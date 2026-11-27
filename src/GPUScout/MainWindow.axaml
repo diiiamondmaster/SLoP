@@ -31,8 +31,8 @@
       <Border Grid.Column="0" Background="#FF18181F" BorderBrush="{StaticResource App.Border}" BorderThickness="0,0,1,0">
         <StackPanel Margin="10,12" Spacing="4">
           <TextBlock Text="GPUs" FontSize="11" Foreground="{StaticResource App.Dim}" Margin="14,4,0,8" FontWeight="SemiBold"/>
-          <Button x:Name="NavDeals" Classes="nav active" Content="Deal List"/>
-          <Button x:Name="NavHistory" Classes="nav" Content="Price History"/>
+          <Button x:Name="NavHistory" Classes="nav active" Content="Price History"/>
+          <Button x:Name="NavDeals" Classes="nav" Content="Deal List"/>
           <Button x:Name="NavScan" Classes="nav" Content="Scan &amp; Schedule"/>
           <TextBlock Text="COMING SOON" FontSize="11" Foreground="{StaticResource App.Dim}" Margin="14,18,0,8" FontWeight="SemiBold"/>
           <Button x:Name="NavCpu" Classes="nav" Content="CPU Deals" Opacity="0.55"/>
@@ -45,8 +45,8 @@
       </Border>
 
       <Grid Grid.Column="1" Margin="14,12,14,8">
-        <v:DealsPage x:Name="DealsPage"/>
-        <v:PriceHistoryPage x:Name="HistoryPage" IsVisible="False"/>
+        <v:PriceHistoryPage x:Name="HistoryPage"/>
+        <v:DealsPage x:Name="DealsPage" IsVisible="False"/>
         <v:ScanPage x:Name="ScanPage" IsVisible="False"/>
         <v:PlaceholderPage x:Name="CpuPage" IsVisible="False"/>
         <v:PlaceholderPage x:Name="RamPage" IsVisible="False"/>

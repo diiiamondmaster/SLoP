@@ -70,6 +70,7 @@ public partial class MainWindow : Window
         _statusTimer.Elapsed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(UpdateFooter);
         _statusTimer.Start();
         UpdateFooter();
+        HistoryPage.RefreshData();
         DealsPage.RefreshData();
 
         if (StartupOptions.ScreenshotDir != null)
