@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -96,6 +97,11 @@ public sealed class AppSettings
         if (MinTotalFloorUsd < 0) MinTotalFloorUsd = 20m;
         DisabledModels ??= new List<string>();
         ExtraExclusions ??= new List<string>();
+        // v1.1 migration: a saved exclusion list that is exactly the old v1.0.x defaults
+        // (which hard-rejected untested/as-is listings and had no PC/merch rules) is
+        // upgraded to the new defaults. Custom edits are always preserved.
+        if (GenericExclusions != null && GenericExclusions.SequenceEqual(ListingFilter.LegacyV101Exclusions))
+            GenericExclusions = null;
     }
 
     public static List<string> SanitizeTimes(IEnumerable<string> times)

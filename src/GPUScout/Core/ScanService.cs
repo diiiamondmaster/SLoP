@@ -120,9 +120,13 @@ public sealed class ScanService
             Report(done, models.Count, model.Name, "searching");
             try
             {
-                var listings = await FetchAndFilterAsync(client, filter, model, settings, ct);
-                Record(runId, model, listings);
-                if (listings.Count == 0) { summary.ModelsEmpty++; Log.Info($"  {model.Name}: no valid used listings found."); }
+                var (clean, flagged, rawCount) = await FetchAndFilterAsync(client, filter, model, settings, ct);
+                Record(runId, model, clean, flagged, rawCount);
+                if (clean.Count == 0 && flagged.Count == 0)
+                {
+                    summary.ModelsEmpty++;
+                    Log.Info($"  {model.Name}: no valid used listings found.");
+                }
                 else summary.ModelsOk++;
             }
             catch (OperationCanceledException) { break; }
@@ -148,38 +152,75 @@ public sealed class ScanService
     private IEnumerable<GpuModel> EnabledModels(AppSettings settings) =>
         _catalog.Models.Where(m => !settings.DisabledModels.Contains(m.Id));
 
-    private async Task<List<ListingCandidate>> FetchAndFilterAsync(EbayClient client, ListingFilter filter,
-        GpuModel model, AppSettings settings, CancellationToken ct)
+    private async Task<(List<ListingCandidate> clean, List<ListingCandidate> flagged, int rawCount)> FetchAndFilterAsync(
+        EbayClient client, ListingFilter filter, GpuModel model, AppSettings settings, CancellationToken ct)
     {
-        var collected = new List<ListingCandidate>();
+        var clean = new List<ListingCandidate>();
+        var flagged = new List<ListingCandidate>();
+        int rawCount = 0;
         for (int page = 0; page < 2; page++)
         {
             var offset = page * 100;
             var results = await client.SearchAsync(model.SearchQuery, model.ApiPriceFloor, settings.ZipCode,
                 settings.UsOnlyItems ? "US" : null, limit: 100, offset: offset, ct: ct);
-            var seen = collected.Select(c => c.ItemId).ToHashSet();
+            rawCount += results.Count;
+            var seenIds = clean.Concat(flagged).Select(c => c.ItemId).ToHashSet();
             foreach (var l in results)
             {
-                if (seen.Contains(l.ItemId)) continue;
-                seen.Add(l.ItemId);
+                if (seenIds.Contains(l.ItemId)) continue;
+                seenIds.Add(l.ItemId);
                 l.CardCount = ListingFilter.DetectCardCount(l.Title);
-                l.RejectReason = filter.Evaluate(model, l);
-                if (l.RejectReason == null) collected.Add(l);
+                l.RejectReason = filter.Evaluate(model, l, MarketMedian(model));
+                if (l.RejectReason != null) continue;               // certain junk: gone
+                if (l.FlagReason.Length == 0) clean.Add(l);          // counts toward stats
+                else
+                {
+                    l.FlagReason = TruncFlags(l.FlagReason);
+                    flagged.Add(l);                                  // review queue: visible, not counted
+                }
             }
-            if (collected.Count >= 3 || results.Count < 100) break; // enough valid listings, or no more pages
+            // Enough clean listings and some review candidates -> stop paginating.
+            if (clean.Count >= 3 && flagged.Count >= 3 || results.Count < 100) break;
             if (ct.IsCancellationRequested) break;
         }
-        return collected
-            .OrderBy(l => l.PerCardTotal)
-            .ToList();
+        clean.Sort((a, b) => a.PerCardTotal.CompareTo(b.PerCardTotal));
+        flagged.Sort((a, b) => a.PerCardTotal.CompareTo(b.PerCardTotal));
+        return (clean, flagged, rawCount);
     }
 
-    private void Record(long runId, GpuModel model, List<ListingCandidate> valid)
+    /// <summary>Median of the model's recent clean averages (30 days), or null without history.</summary>
+    private decimal? MarketMedian(GpuModel model)
     {
-        if (valid.Count == 0) return;
-        var top = valid.Take(3).ToList();
-        var avgLow3 = top.Average(l => (double)l.PerCardTotal);
+        var recent = _db.RecentAverages(model.Id, 30, 8);
+        if (recent.Count < 3) return null;
+        var ordered = recent.OrderBy(x => x).ToList();
+        var mid = ordered.Count / 2;
+        var median = ordered.Count % 2 == 1 ? ordered[mid] : (ordered[mid - 1] + ordered[mid]) / 2.0;
+        return median > 0 ? (decimal)median : null;
+    }
+
+    private static string TruncFlags(string f) => f.Length <= 160 ? f : f[..157] + "...";
+
+    private void Record(long runId, GpuModel model, List<ListingCandidate> clean, List<ListingCandidate> flagged, int rawCount)
+    {
         var now = DateTime.UtcNow;
+
+        // Snapshots: clean listings first (rank 1..N), then flagged ones for review (rank 100+).
+        var snapshotRows = clean.Take(5).Select((l, i) => Row(l, i + 1, "")).ToList();
+        snapshotRows.AddRange(flagged.Take(5).Select((l, i) => Row(l, 100 + i + 1, l.FlagReason)));
+        if (snapshotRows.Count > 0)
+            _db.InsertSnapshots(runId, model.Id, now, snapshotRows);
+
+        if (clean.Count == 0)
+        {
+            if (flagged.Count > 0)
+                Log.Info($"  {model.Name}: 0 clean, {flagged.Count} flagged for review (cheapest ${flagged[0].PerCardTotal:F2}: {TruncFlags(flagged[0].FlagReason)}).");
+            return;
+        }
+
+        // Price point: averages come from CLEAN listings only - junk never touches the stats.
+        var top = clean.Take(3).ToList();
+        var avgLow3 = top.Average(l => (double)l.PerCardTotal);
         var low1 = top[0];
         var point = new PricePoint
         {
@@ -197,19 +238,22 @@ public sealed class ScanService
             Low1Condition = low1.Condition,
             Low1End = low1.ItemEndDate,
             Low1IsLot = low1.CardCount > 1,
-            ListingsFound = valid.Count,
-            ListingsValid = valid.Count,
+            ListingsFound = rawCount,
+            ListingsValid = clean.Count,
         };
         _db.InsertPricePoint(runId, point);
-        _db.InsertSnapshots(runId, model.Id, now, valid.Take(5).Select((l, i) => new ListingSnapshotRow
-        {
-            ModelId = model.Id, Ts = now, Rank = i + 1, ItemId = l.ItemId, Title = l.Title,
-            Price = (double)l.Price, Ship = (double)(l.Shipping ?? 0m), Total = (double)l.Total,
-            Seller = l.Seller, Url = l.Url, Condition = l.Condition, EndTime = l.ItemEndDate,
-            LotCount = l.CardCount,
-        }));
-        Log.Info($"  {model.Name}: avg(lowest {top.Count}) ${avgLow3:F2} | lowest ${low1.Total:F2} ({TruncTitle(low1.Title)})");
+        Log.Info($"  {model.Name}: avg(lowest {top.Count}) ${avgLow3:F2} | lowest ${low1.Total:F2}" +
+                 (flagged.Count > 0 ? $" | {flagged.Count} flagged for review" : "") +
+                 $" ({TruncTitle(low1.Title)})");
     }
+
+    private static ListingSnapshotRow Row(ListingCandidate l, int rank, string flag) => new()
+    {
+        ModelId = "", Ts = default, Rank = rank, ItemId = l.ItemId, Title = l.Title,
+        Price = (double)l.Price, Ship = (double)(l.Shipping ?? 0m), Total = (double)l.Total,
+        Seller = l.Seller, Url = l.Url, Condition = l.Condition, EndTime = l.ItemEndDate,
+        LotCount = l.CardCount, Flag = flag,
+    };
 
     private static string TruncTitle(string t) => t.Length <= 70 ? t : t[..70] + "...";
 

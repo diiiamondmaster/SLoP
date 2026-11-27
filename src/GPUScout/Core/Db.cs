@@ -49,12 +49,22 @@ public sealed class Db : IDisposable
               rank INTEGER NOT NULL,
               item_id TEXT, title TEXT, price REAL, ship REAL, total REAL,
               seller TEXT, url TEXT, condition TEXT, end_time TEXT,
-              lot_count INTEGER NOT NULL DEFAULT 1);
+              lot_count INTEGER NOT NULL DEFAULT 1,
+              flag TEXT NOT NULL DEFAULT '');
             CREATE INDEX IF NOT EXISTS ix_pp_model_ts ON price_points(model_id, ts);
             CREATE INDEX IF NOT EXISTS ix_pp_ts ON price_points(ts);
             CREATE INDEX IF NOT EXISTS ix_ls_model ON listing_snapshots(model_id, ts);
             """;
         cmd.ExecuteNonQuery();
+
+        // Migration for databases created before v1.1.0: snapshots can now carry a review flag.
+        try
+        {
+            using var m = c.CreateCommand();
+            m.CommandText = "ALTER TABLE listing_snapshots ADD COLUMN flag TEXT NOT NULL DEFAULT ''";
+            m.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
     }
 
     private SqliteConnection Open()
@@ -144,8 +154,8 @@ public sealed class Db : IDisposable
                 cmd.Transaction = tx;
                 cmd.CommandText = """
                     INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
-                      price, ship, total, seller, url, condition, end_time, lot_count)
-                    VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot);
+                      price, ship, total, seller, url, condition, end_time, lot_count, flag)
+                    VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag);
                     """;
                 cmd.Parameters.AddWithValue("@run", runId);
                 cmd.Parameters.AddWithValue("@mid", modelId);
@@ -161,6 +171,7 @@ public sealed class Db : IDisposable
                 cmd.Parameters.AddWithValue("@co", r.Condition);
                 cmd.Parameters.AddWithValue("@en", r.EndTime);
                 cmd.Parameters.AddWithValue("@lot", r.LotCount);
+                cmd.Parameters.AddWithValue("@flag", r.Flag);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -201,6 +212,13 @@ public sealed class Db : IDisposable
     {
         var i = r.GetOrdinal(col);
         return r.IsDBNull(i) ? "" : r.GetString(i);
+    }
+
+    private static bool HasColumn(SqliteDataReader r, string col)
+    {
+        for (int i = 0; i < r.FieldCount; i++)
+            if (r.GetName(i).Equals(col, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
     }
 
     /// <summary>Latest price point for each model.</summary>
@@ -303,6 +321,7 @@ public sealed class Db : IDisposable
                     Condition = GetS(r, "condition"),
                     EndTime = GetS(r, "end_time"),
                     LotCount = r.GetInt32(r.GetOrdinal("lot_count")),
+                    Flag = HasColumn(r, "flag") ? GetS(r, "flag") : "",
                 });
             }
             return list;
@@ -321,6 +340,39 @@ public sealed class Db : IDisposable
                 return dt;
             return null;
         }
+    }
+
+    /// <summary>Up to <paramref name="maxPoints"/> most recent clean average prices for a model
+    /// within the last <paramref name="days"/> days (newest first). Feeds the market-median check.</summary>
+    public List<double> RecentAverages(string modelId, int days, int maxPoints)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT avg_low3 FROM price_points WHERE model_id = @mid AND ts >= @since ORDER BY ts DESC LIMIT @max";
+            cmd.Parameters.AddWithValue("@mid", modelId);
+            cmd.Parameters.AddWithValue("@since", DateTime.UtcNow.AddDays(-days).ToString("o"));
+            cmd.Parameters.AddWithValue("@max", maxPoints);
+            var list = new List<double>();
+            using var r = cmd.ExecuteReader();
+            while (r.Read() && !r.IsDBNull(0)) list.Add(r.GetDouble(0));
+            return list;
+        }
+    }
+
+    /// <summary>Deletes every recorded price point, snapshot and scan run (settings are kept).
+    /// Use after filter rule changes so stale averages built from junk don't skew the market median.</summary>
+    public void ClearPriceHistory()
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "DELETE FROM price_points; DELETE FROM listing_snapshots; DELETE FROM scan_runs;";
+            cmd.ExecuteNonQuery();
+        }
+        Vacuum();
     }
 
     public (int points, int runs, long sizeBytes) Stats()
