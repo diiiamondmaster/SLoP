@@ -11,9 +11,12 @@ no .NET install, no prerequisites.
 
 GPUScout scans eBay for the lowest-priced **working used** GPUs, tracks market prices
 over time, and ranks every card by price-to-performance using baked-in 3DMark Time Spy
-scores. It filters out broken/parts-only/box-only/laptop listings with a meticulous
-regex engine, records the average of the lowest 3 valid listings per model, and charts
-prices over time so you can strike when the market dips.
+scores. Every listing gets one of three verdicts: **rejected** (broken/parts-only/
+box-only/laptop/whole-PC/digital-scam junk - never shown), **flagged for review**
+(untested, scam-level prices, brand-new sellers, wrong eBay category, comparison
+titles - shown in amber but never counted), or **clean** (counts toward the recorded
+market price). This catches junk without raising price floors, so genuinely low-priced
+deals stay visible in the review queue.
 
 ## Quick start
 
@@ -45,21 +48,29 @@ your real data).
 
 ### How listings are filtered
 
-Every listing must pass **all** of these gates before it can ever be counted:
+Every listing gets one of **three verdicts** - REJECT (certain junk, hidden),
+FLAG (suspicious, shown in amber for review, never counted) or CLEAN (counted):
 
 1. eBay-side: condition = Used (plus used sub-grades; "For parts or not working"
    excluded at the API level), Buy-It-Now only, USD, price above a per-model scam floor.
 2. Title must match the exact model - a "3080 Ti" never counts as a "3080", a 4GB RX 580
-   never counts as an 8GB, a "Gaming 3X" cooler name is not a 3-card lot.
-3. Title junk filter: broken, bricked, untested, as-is, for parts/parts only, for repair,
-   faulty, damaged, artifacts, no display, dead, overheating, crashing, fan problems,
-   bracket/backplate/box/heatsink/waterblock/riser/IO-shield-only sales, 3D-printed
-   trinkets, dummy/replica cards, laptop/MXM cards, mining-only P10x cards, and
-   problem-words unless negated ("no issues", "zero problems"). The full pattern list is
-   editable in Settings.
-4. Multi-card lots ("2x RTX 3080") are excluded by default (toggle in Settings).
-5. Scam floor: price + shipping far below any plausible working price for that model
-   (max of an absolute floor and a % of MSRP - both configurable).
+   never counts as an 8GB, a "Gaming 3X" cooler name is not a 3-card lot, and "not a
+   3080 Ti" is understood as a plain 3080.
+3. Cross-model analysis: a title that leads with a *different* GPU ("GTX 1070 vs RTX
+   3080", "3070 or 3080, pick one") or joins two models like a bundle ("3080 + 3090")
+   is rejected; "selling my 3080, upgraded from a 3070" passes clean.
+4. Title junk filter (fully editable in Settings): broken, bricked, for parts/parts
+   only, for repair, faulty, damaged, artifacts, no display, dead, overheating,
+   crashing, fan problems, bracket/backplate/box/heatsink/waterblock/riser/IO-shield/
+   cable/thermal-pad/keychain/mousepad sales, 3D-printed trinkets, dummy/replica cards,
+   digital codes and gift-card scams, repair services, laptop/MXM cards, mining-only
+   P10x/CMP cards, whole-PC and system-bundle listings ("pulled from my gaming PC"
+   passes), and problem-words unless negated ("no issues", "zero problems").
+5. Multi-card lots ("2x RTX 3080") are excluded by default (toggle in Settings).
+6. Review-queue signals: untested, as-is, refurbished, accessory phrasing ("for RTX
+   3080"), other models mentioned in comparison, sellers with < 10 feedback or < 90%,
+   odd eBay categories, prices below the scam floor, and prices below 40% of the
+   model's rolling 30-day market median - all visible in amber, none counted.
 
 See **[docs/FILTERING.md](docs/FILTERING.md)** for the complete list and rationale.
 
@@ -87,7 +98,7 @@ Requires the .NET 8 SDK.
 
 ```
 dotnet build src/GPUScout/GPUScout.csproj -c Release          # build
-dotnet test tests/GPUScout.Tests/GPUScout.Tests.csproj        # run the 124 tests
+dotnet test tests/GPUScout.Tests/GPUScout.Tests.csproj        # run the 206 tests
 dotnet publish src/GPUScout/GPUScout.csproj -c Release -r win-x64 --self-contained -o publish/win-x64
 ```
 

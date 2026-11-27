@@ -1,5 +1,11 @@
 # Troubleshooting
 
+## My price history is full of junk from an older version
+Older versions (pre-1.1.0) let some junk through into the recorded averages, and the
+market-median check learns from history. After updating, open **Settings -> Data ->
+Reset price history** (it writes a backup first), then **Scan Now**. Everything
+re-records under the new three-tier filter.
+
 ## "eBay rejected the App ID / Cert ID (401)"
 You pasted Sandbox keys, typo'd, or copied extra spaces. Re-copy the **Production**
 App ID and Cert ID from https://developer.ebay.com/my/keys (the Cert ID needs a

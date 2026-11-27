@@ -1,8 +1,20 @@
 # How GPUScout filters eBay listings
 
 The goal: for each GPU model, find the **lowest-priced, actually-working, actually-the-card**
-used Buy-It-Now listings - and never let junk distort the price data. A listing passes
-through five gates:
+used Buy-It-Now listings - and never let junk distort the price data, while never hiding a
+genuinely great deal from you. Every listing gets one of three verdicts:
+
+| Verdict  | Meaning | Shown? | Counts toward prices? |
+|----------|---------|--------|-----------------------|
+| **REJECT** | Certainly not a working single card of this model | never | no |
+| **FLAG** | Plausible but suspicious (review queue) | yes - amber rows with the reason in the Deal List | no |
+| **CLEAN** | A normal working-card listing | yes | yes |
+
+The FLAG tier is the important idea: eBay is full of "maybe" listings (untested pulls,
+too-good-to-be-true prices, brand-new sellers). Deleting them would hide real deals;
+counting them would poison your price history. So they are **shown for you to judge,
+but kept out of the statistics**. Clean-listing prices also feed a rolling 30-day market
+median per model, which powers the too-good-to-be-true check.
 
 ## Gate 1 - eBay API filters
 
@@ -37,38 +49,74 @@ A title must match the model's `include` pattern (e.g. `\b3080\b`) and none of i
 | RX 7900 XTX                      | 7900 XTX, never 7900 XT            |
 | GT 1030 DDR4                     | nothing (much slower DDR4 variant) |
 
+Exclusions are negation-aware: "**not** a 3080 Ti" is a plain 3080 listing and counts
+as one.
+
 Ambiguity policies: bare "GTX 1060" -> 6GB, bare "RX 580" -> 8GB, bare "RTX 3060" ->
 12GB, bare "RTX 3080" -> 10GB, bare "RX 570" -> 4GB (the most common configurations).
 A few rare OEM-only numbers (bare "RX 6700") are deliberately not counted anywhere.
 
-## Gate 3 - the junk title filter
+## Gate 3 - cross-model title analysis
+
+Which GPU models does the title mention, and in what order?
+
+- **A different model is mentioned before ours** (and isn't preceded by "not", "vs",
+  "from", "upgraded from"...): the listing describes that other card - REJECTED.
+  "GTX 1070 vs RTX 3080 benchmark" and "RTX 3070 or 3080, pick one" are not 3080
+  listings.
+- **Two models joined like a bundle** ("3080 + 3090 combo"): REJECTED - the price is
+  meaningless for either model.
+- **Another model mentioned later in a neutral or comparison context** ("3080 vs 3090"):
+  FLAGGED as `mentions <model>` - usually comparison/SEO spam, but "selling my 3080,
+  upgraded from a 3070" passes clean because "from" marks an upgrade context.
+- Overlapping mentions ("3080 Ti" contains "3080") count as one reference - matching a
+  3080 Ti never flags "mentions 3080".
+
+## Gate 4 - the junk title filter (hard rejects)
 
 One case-insensitive regex per line (editable in **Settings -> Listing title filters**).
 A match rejects the listing. The built-in list covers:
 
-- **Dead/damaged**: broken, bricked, untested, as-is, for parts, parts only, for
-  spares, for repair, needs repair, repairable, faulty, defective, defects, damaged
-  (except "damaged box/packaging"), cracked, bent, artifacts/artefacts (unless "no
-  artifacts"), no display output/signal, dead, died, overheating, runs hot, thermal
-  throttling, shuts down, BSOD, driver crash/timeout, crashes, fan not
-  working/dead/broken/missing/fail, no fans, missing fan/heatsink, modded/flashed
-  BIOS, reball, reflow, baked.
-- **Not the actual product**: bracket only, backplate only, box only, empty box, no
-  card, card not included, GPU not included, shroud only, cooler only, heatsink only,
-  fans only, fan assembly, fan shroud, replacement fan(s), fan kit, IO shield/plate,
-  case badge, driver CD, manual only, sticker, keychain, lanyard, water block,
-  riser, 3D printed, dummy, replica, fake, paperweight, display model/unit.
-- **Wrong hardware**: laptop, notebook, MXM, mobile, gaming laptop, P102/P104/P106
+- **Dead/damaged**: broken, bricked, for parts, parts only, for spares, for repair,
+  needs repair, repairable, faulty, defective, defects, damaged (except "damaged
+  box/packaging"), cracked, bent, artifacts (unless "no artifacts"), no display
+  output/signal, dead, died, overheating, thermal throttling, shuts down, BSOD, driver
+  crash/timeout, crashes, fan not working/dead/broken/missing/fail, no fans, missing
+  fan/heatsink, modded/flashed BIOS, reball, reflow, baked, core only, PCB only,
+  board only, stripped.
+- **Not the actual product - accessories**: bracket only, backplate for/only/copper/
+  replacement, bracket-and-backplate combos, box only, empty box, no card, card not
+  included, GPU not included, shroud only, cooler only, heatsink for/only, fans only,
+  fan assembly, fan shroud, replacement fans, fan replacement, fan kit, IO
+  shield/plate, case badge, driver CD, manual only, sticker, keychain, keycap,
+  lanyard, mouse pad, desk mat, poster, art print, t-shirt, mug, phone case, decal,
+  skin, stand, water block (accessory phrasing), riser, extension/adapter/power cable,
+  12VHPWR, 6/8-pin cable or adapter, screws set, thermal pads/paste, anti-sag
+  bracket, GPU stand/mount, vertical mount, replacement shroud/cover, 3D printed,
+  dummy, replica, fake, paperweight, display model/unit, test card.
+- **Digital & service scams**: digital code, e-delivery, instant delivery, activation
+  code, code only, voucher, coupon, gift card, promo code, NFT, cryptocurrency,
+  mining contract, cloud mining, repair/reballing/reflow service, "we repair".
+- **Wrong hardware**: laptop, notebook, MXM, mobile, P102/P104/P106 and CMP 30HX-90HX
   (mining cards without display outputs).
+- **Whole PCs / system bundles**: gaming PC/desktop/computer/rig/system, desktop PC,
+  custom PC, PC build, PC bundle/combo, prebuilt, pre-assembled, full/complete/whole
+  build or system, "bundled with <component>", "includes <component>",
+  "with motherboard/PSU/power supply/i7/Ryzen", workstation. These have **pull
+  guards**: "pulled from my gaming PC", "removed from a working system", "out of a
+  Dell desktop" and similar phrases mean the *card* was merely inside that machine -
+  those listings pass. Negations ("no PC included") and marketing speak ("perfect for
+  a new PC build") are also forgiven.
 - **Problem words with negation handling**: "issues"/"problems" are rejected *unless*
   preceded by "no", "zero" or "without" - so "no issues, runs great" passes while
   "fan issues" does not.
 
-Deliberately **allowed**: mining history ("used for mining"), coil whine, scratched
-cosmetics, "open box" phrasing, "pulled from working system", "no box" (card-only
-sales). These are normal used-card conditions, not defects.
+Deliberately **allowed**: mining history ("used for mining", hashrate in the title),
+coil whine, scratched cosmetics, "pulled from working system", "no box" (card-only
+sales), custom-loop cards' "water cooling system" phrasing. These are normal used-card
+conditions, not defects.
 
-## Gate 4 - multi-card lots
+## Gate 5 - multi-card lots
 
 "2x RTX 3080", "3080 x2", "lot of 3", "pair of", "2 cards" are detected as lots and
 **excluded by default** (a cheap bundle can hide one dead card). Enable
@@ -77,16 +125,43 @@ sales). These are normal used-card conditions, not defects.
 "Ventus **3X**", "Gaming **2X**", "**2x** 8pin", "**3x** fans", "PCIe **x16**" are all
 recognized as card features, not lots.
 
-## Gate 5 - client-side scam floor
+## Gate 6 - the review queue (flags)
 
-`max(absolute floor, MSRP %)` applied to **price + shipping**: default $20 minimum and
-10% of MSRP. A $55 "RTX 3080" is either a scam, a broken card, or a typo - it never
-pollutes your price history. Both values are configurable, and legit bargain outliers
-still pass (a real $150 3080 would be 30% of MSRP).
+Not rejected, but excluded from statistics and shown in amber with the reason:
+
+- **Wording**: untested, sold as-is, mentions backplate/cooler/heatsink/screws,
+  waterblock (maybe block-only), watercooled/custom loop (different product tier),
+  refurbished/renewed wording.
+- **Condition**: anything that is not "Used" (e.g. Seller refurbished) - real cards,
+  but not the used-card price you are tracking.
+- **Accessory phrasing**: "for RTX 3080" directly before the model number almost
+  always means "an accessory for that card" ("For sale: RTX 3080" is excluded from
+  this rule).
+- **PC/system mentions** that are not pull-guarded.
+- **Other GPU model** mentioned later in the title (comparison leftovers).
+- **Seller reputation**: fewer than 10 feedback points, or feedback below 90%.
+  Missing feedback data is neutral.
+- **eBay category**: listed under Video Games, Cell Phones, Clothing, Art, Toys,
+  Books, Desktops, Laptops, Monitors... - categories where a working card does not
+  belong. (Category is a hint, never a rejection.)
+- **Price sanity**, two signals:
+  - below the scam floor `max($20, 10% of MSRP)` (configurable) - a $45 "3080" is
+    flagged, not deleted;
+  - below 40% of the model's **30-day market median** (built from clean listings
+    only) - "too good to be true" territory. A $330 3080 with a $420 median passes
+    clean; a $140 one gets flagged for review.
+
+The market median needs at least 3 clean price points from the last 30 days; without
+history only the static floor applies.
 
 ## What gets recorded
 
-For each model the **lowest 3 distinct-item listings** (by price + shipping) are
-averaged into a price point with a timestamp; the top 5 listings are snapshotted for
-the details pane. Fewer than 3 valid listings -> the average is over what exists;
-zero -> no data point that run (the previous price stays visible, marked with age).
+For each model the **lowest 3 CLEAN listings** (by price + shipping) are averaged into
+a price point with a timestamp; the top 5 clean + top 5 flagged listings are
+snapshotted for the Deal List details pane. Fewer than 3 clean listings -> the average
+is over what exists; zero -> no data point that run (flagged listings still show in
+the Deal List so a real deal is never hidden).
+
+After a filter overhaul, use **Settings -> Data -> Reset price history** to drop
+averages that were built under the old rules - the market-median check then re-learns
+from clean data only.
