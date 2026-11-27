@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="GPUScout.Views.ScanPage">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Spacing="12">
+
+      <!-- ===== Run now ===== -->
+      <Border Classes="card">
+        <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto,Auto">
+          <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Manual scan" Classes="h2" VerticalAlignment="Center"/>
+            <TextBlock x:Name="ScanStateText" Text="Idle" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+          </StackPanel>
+          <Button Grid.Row="0" Grid.Column="1" x:Name="BtnCancel" Content="Cancel" Classes="small" Margin="0,0,8,0" IsEnabled="False"/>
+          <Button Grid.Row="0" Grid.Column="2" x:Name="BtnRun" Content="Run scan now" Classes="accent"/>
+          <ProgressBar Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" x:Name="ScanProgress" MinHeight="10" Margin="0,12,0,4" IsVisible="False"/>
+          <TextBlock Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" x:Name="ScanProgressText" Text="" Foreground="{StaticResource App.Dim}" FontSize="12" Margin="0,2,0,0"/>
+        </Grid>
+      </Border>
+
+      <!-- ===== Schedule ===== -->
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Automatic scan schedule" Classes="h2"/>
+          <TextBlock Text="Times of day (24h, local time) when GPUScout scans every enabled model. Comma or space separated, e.g. 09:00, 13:00, 17:00, 21:00."
+                     Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>
+          <TextBox x:Name="TimesInput" MinWidth="420" Watermark="09:00, 13:00, 17:00, 21:00"/>
+          <WrapPanel>
+            <Button x:Name="BtnEvery3h" Content="Every 3h" Classes="small"/>
+            <Button x:Name="BtnEvery2hDay" Content="Every 2h (8:00-22:00)" Classes="small"/>
+            <Button x:Name="BtnFourDaily" Content="4x daily" Classes="small"/>
+            <Button x:Name="BtnHourly" Content="Hourly" Classes="small"/>
+            <Button x:Name="BtnSaveTimes" Content="Save schedule" Classes="accent small"/>
+          </WrapPanel>
+          <TextBlock x:Name="TimesValidation" Text="" Foreground="{StaticResource App.Warn}" FontSize="12"/>
+          <TextBlock x:Name="NextScanText" Text="" Foreground="{StaticResource App.Dim}" FontSize="12.5"/>
+        </StackPanel>
+      </Border>
+
+      <!-- ===== Activity log ===== -->
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Activity log" Classes="h2"/>
+          <TextBox x:Name="LogBox" Classes="mono" TextWrapping="NoWrap" IsReadOnly="True"
+                   AcceptsReturn="True" MinHeight="220" MaxHeight="340"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto"
+                   ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

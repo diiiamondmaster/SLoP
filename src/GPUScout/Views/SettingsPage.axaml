@@ -1,0 +1,144 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="GPUScout.Views.SettingsPage">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Spacing="12" MaxWidth="1000">
+
+      <!-- eBay credentials -->
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Text="eBay API credentials" Classes="h2"/>
+          <TextBlock Text="Create a free developer account at developer.ebay.com, create an application set, and copy the App ID (Client ID) and Cert ID (Client Secret). See docs/SETUP.md in the repository."
+                     Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>
+          <Grid ColumnDefinitions="140,*,Auto" RowDefinitions="Auto,Auto,Auto" Margin="0">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="App ID (Client ID)" VerticalAlignment="Center" FontSize="12.5"/>
+            <TextBox Grid.Row="0" Grid.Column="1" x:Name="EbayAppId" Margin="0,4" PasswordChar="*"/>
+            <Button Grid.Row="0" Grid.Column="2" x:Name="BtnTestEbay" Content="Test connection" Classes="small" Margin="8,4,0,4"/>
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="Cert ID (Client Secret)" VerticalAlignment="Center" FontSize="12.5"/>
+            <TextBox Grid.Row="1" Grid.Column="1" x:Name="EbayCertId" Margin="0,4" PasswordChar="*"/>
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="Shipping zip code" VerticalAlignment="Center" FontSize="12.5"/>
+            <TextBox Grid.Row="2" Grid.Column="1" x:Name="ZipInput" Margin="0,4" MaxWidth="140" HorizontalAlignment="Left"/>
+          </Grid>
+          <TextBlock x:Name="EbayTestResult" Text="" FontSize="12" Foreground="{StaticResource App.Dim}"/>
+          <Button x:Name="BtnSaveKeys" Content="Save credentials" Classes="accent small" HorizontalAlignment="Left"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Scanning behavior -->
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Scanning" Classes="h2"/>
+          <Grid ColumnDefinitions="340,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+            <CheckBox Grid.Row="0" x:Name="ChkScanOnStart" Content="Scan on launch if data is older than" Margin="0,3"/>
+            <TextBox Grid.Row="0" Grid.Column="1" x:Name="StaleHours" Width="50" Margin="0,3" HorizontalAlignment="Left"/>
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="hours" Foreground="{StaticResource App.Dim}" FontSize="12" VerticalAlignment="Center" Margin="68,0,0,0"/>
+            <CheckBox Grid.Row="1" x:Name="ChkLots" Content="Include multi-card lots (2x RTX 3080 = per-card price)" Margin="0,3"/>
+            <CheckBox Grid.Row="2" x:Name="ChkUsOnly" Content="Only items located in the US" Margin="0,3"/>
+            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,6,0,0" Spacing="8">
+              <TextBlock Text="Absolute scam floor ($):" VerticalAlignment="Center" FontSize="12.5"/>
+              <TextBox x:Name="FloorInput" Width="70"/>
+              <TextBlock Text="MSRP floor (%):" VerticalAlignment="Center" FontSize="12.5" Margin="16,0,0,0"/>
+              <TextBox x:Name="MsrpPctInput" Width="60"/>
+              <TextBlock Text="Listings priced+shipped below these floors are ignored (junk, scams, brackets)." Foreground="{StaticResource App.Dim}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Grid>
+          <Button x:Name="BtnSaveScan" Content="Save scanning options" Classes="accent small" HorizontalAlignment="Left"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Windows integration -->
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Windows integration" Classes="h2"/>
+          <CheckBox x:Name="ChkStartWithWindows" Content="Start GPUScout automatically with Windows (default: on)" Margin="0,3"/>
+          <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,3">
+            <TextBlock Text="When it starts:" VerticalAlignment="Center" FontSize="12.5"/>
+            <ComboBox x:Name="StartModeBox" MinWidth="180" SelectedIndex="1">
+              <ComboBoxItem Content="Show window"/>
+              <ComboBoxItem Content="Start minimized"/>
+              <ComboBoxItem Content="Start hidden in tray"/>
+            </ComboBox>
+          </StackPanel>
+          <CheckBox x:Name="ChkKeepInTray" Content="Closing the window keeps GPUScout running in the tray (needed for scheduled scans)" Margin="0,3"/>
+          <Button x:Name="BtnSaveWindows" Content="Save Windows options" Classes="accent small" HorizontalAlignment="Left"/>
+          <TextBlock x:Name="WindowsNote" Text="" Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Title filters -->
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Listing title filters (junk exclusion)" Classes="h2"/>
+          <TextBlock Text="One regex per line, case-insensitive. A listing whose title matches any pattern is rejected - broken/parts/box-only/accessory/laptop listings etc. Edit carefully; 'Validate' checks every line compiles."
+                     Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>
+          <TextBox x:Name="ExclusionsBox" Classes="mono" MinHeight="200" MaxHeight="320" AcceptsReturn="True"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+          <WrapPanel>
+            <Button x:Name="BtnValidateFilters" Content="Validate" Classes="small" Margin="0,0,6,0"/>
+            <Button x:Name="BtnRestoreFilters" Content="Restore defaults" Classes="small" Margin="0,0,6,0"/>
+            <Button x:Name="BtnSaveFilters" Content="Save filters" Classes="accent small"/>
+          </WrapPanel>
+          <TextBlock x:Name="FiltersValidation" Text="" FontSize="12" Foreground="{StaticResource App.Dim}"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Models -->
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Tracked GPU models" Classes="h2"/>
+          <TextBlock Text="Disabled models are skipped during scans (saves API quota). 78 models ship with the app: NVIDIA GT 1000 to RTX 4090, AMD RX 570 to RX 7900 XTX."
+                     Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBox x:Name="ModelSearch" Watermark="Filter models..." MinWidth="200"/>
+            <Button x:Name="BtnEnableAll" Content="Enable all" Classes="small"/>
+            <Button x:Name="BtnDisableAll" Content="Disable all" Classes="small"/>
+            <Button x:Name="BtnSaveModels" Content="Save models" Classes="accent small"/>
+            <TextBlock x:Name="ModelsCount" Text="" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
+          </StackPanel>
+          <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+            <ItemsControl x:Name="ModelsList">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel/>
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <CheckBox Content="{Binding Name}" IsChecked="{Binding Checked}" Margin="6,2" FontSize="12"/>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </StackPanel>
+      </Border>
+
+      <!-- Data -->
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Data" Classes="h2"/>
+          <TextBlock x:Name="DataStats" Text="" Foreground="{StaticResource App.Dim}" FontSize="12.5"/>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="BtnOpenFolder" Content="Open data folder" Classes="small"/>
+            <Button x:Name="BtnBackup" Content="Back up database now" Classes="small"/>
+            <Button x:Name="BtnVacuum" Content="Compact database" Classes="small"/>
+          </StackPanel>
+          <TextBlock Text="All data lives in %APPDATA%\GPUScout, so app updates never touch it. Backups go to %APPDATA%\GPUScout\backups."
+                     Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+
+      <!-- About -->
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Text="About" Classes="h2"/>
+          <TextBlock x:Name="AboutText" Text="" Foreground="{StaticResource App.Dim}" FontSize="12.5"/>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="BtnRepo" Content="GitHub repository" Classes="small"/>
+            <Button x:Name="BtnReleases" Content="Releases page" Classes="small"/>
+            <Button x:Name="BtnUpdateNow" Content="Check for updates" Classes="small"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

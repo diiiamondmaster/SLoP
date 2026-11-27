@@ -1,0 +1,212 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using GPUScout.Core;
+
+namespace GPUScout.Views;
+
+public sealed class ModelToggle
+{
+    public required string Id { get; init; }
+    public string Name { get; set; } = "";
+    public bool Checked { get; set; }
+}
+
+public partial class SettingsPage : UserControl
+{
+    private List<ModelToggle> _models = new();
+
+    public SettingsPage()
+    {
+        InitializeComponent();
+        LoadValues();
+        BtnSaveKeys.Click += (_, _) => SaveKeys();
+        BtnTestEbay.Click += async (_, _) => await TestEbay();
+        BtnSaveScan.Click += (_, _) => SaveScan();
+        BtnSaveWindows.Click += (_, _) => SaveWindows();
+        BtnValidateFilters.Click += (_, _) => ValidateFilters();
+        BtnRestoreFilters.Click += (_, _) => RestoreFilters();
+        BtnSaveFilters.Click += (_, _) => SaveFilters();
+        ModelSearch.TextChanged += (_, _) => RebuildModelList();
+        BtnEnableAll.Click += (_, _) => { foreach (var m in _models) m.Checked = true; RebuildModelList(); UpdateModelsCount(); };
+        BtnDisableAll.Click += (_, _) => { foreach (var m in _models) m.Checked = false; RebuildModelList(); UpdateModelsCount(); };
+        BtnSaveModels.Click += (_, _) => SaveModels();
+        BtnOpenFolder.Click += (_, _) => MainWindow.OpenFolder(AppSettings.SettingsDir);
+        BtnBackup.Click += (_, _) => Backup();
+        BtnVacuum.Click += (_, _) => { AppServices.Database.Vacuum(); LoadDataStats(); };
+        BtnRepo.Click += (_, _) => MainWindow.OpenUrl($"https://github.com/{UpdaterService.RepoOwner}/{UpdaterService.RepoName}");
+        BtnReleases.Click += (_, _) => MainWindow.OpenUrl(UpdaterService.ReleasesUrl);
+        BtnUpdateNow.Click += (_, _) => new UpdateDialog().ShowDialog(App.MainWindowInstance!);
+        ModelsList.AttachedToVisualTree += (_, _) => { };
+    }
+
+    public void LoadValues()
+    {
+        var s = AppServices.Settings;
+        EbayAppId.Text = s.EbayAppId;
+        EbayCertId.Text = s.EbayCertId;
+        ZipInput.Text = s.ZipCode;
+        ChkScanOnStart.IsChecked = s.ScanOnStartIfStale;
+        StaleHours.Text = s.StaleHours.ToString();
+        ChkLots.IsChecked = s.IncludeMultiCardLots;
+        ChkUsOnly.IsChecked = s.UsOnlyItems;
+        FloorInput.Text = s.MinTotalFloorUsd.ToString("0");
+        MsrpPctInput.Text = (s.MsrpFloorFraction * 100).ToString("0");
+        ChkStartWithWindows.IsChecked = s.StartWithWindows;
+        StartModeBox.SelectedIndex = (int)s.StartMode;
+        ChkKeepInTray.IsChecked = s.KeepRunningInTray;
+        WindowsNote.Text = AutoStart.IsSupported
+            ? "Startup is registered per-user (no admin rights needed)."
+            : "Startup with Windows is only available on Windows (this is a Linux/macOS test run).";
+        var exclusions = s.GenericExclusions ?? ListingFilter.DefaultExclusions.ToList();
+        ExclusionsBox.Text = string.Join(Environment.NewLine, exclusions);
+        _models = AppServices.Catalog.Models.Select(m => new ModelToggle { Id = m.Id, Name = m.Name, Checked = !s.DisabledModels.Contains(m.Id) }).ToList();
+        RebuildModelList();
+        UpdateModelsCount();
+        var v = UpdaterService.CurrentVersion;
+        AboutText.Text = $"GPUScout v{v.Major}.{v.Minor}.{v.Build} - eBay GPU deal hunter with long-term price tracking. " +
+                         $"Data: {AppServices.Database.Path}\nMIT licensed. GPU specs and Time Spy scores are baked in; see docs/TIME_SPY.md for sources.";
+        LoadDataStats();
+    }
+
+    private void UpdateModelsCount()
+    {
+        ModelsCount.Text = $"{_models.Count(m => m.Checked)} of {_models.Count} enabled";
+    }
+
+    private void RebuildModelList()
+    {
+        var search = (ModelSearch.Text ?? "").Trim().ToLowerInvariant();
+        ModelsList.ItemsSource = _models.Where(m => search.Length == 0 || m.Name.ToLowerInvariant().Contains(search)).ToList();
+        UpdateModelsCount();
+    }
+
+    private void LoadDataStats()
+    {
+        var (points, runs, size) = AppServices.Database.Stats();
+        DataStats.Text = $"{points:N0} price points across {runs:N0} scans. Database: {size / 1024.0 / 1024.0:F1} MB at {AppServices.Database.Path}";
+    }
+
+    private void SaveKeys()
+    {
+        var s = AppServices.Settings;
+        s.EbayAppId = (EbayAppId.Text ?? "").Trim();
+        s.EbayCertId = (EbayCertId.Text ?? "").Trim();
+        s.ZipCode = (ZipInput.Text ?? "").Trim();
+        s.Save();
+        EbayTestResult.Text = "Saved.";
+        Log.Info("eBay credentials and zip code saved.");
+    }
+
+    private async Task TestEbay()
+    {
+        SaveKeys();
+        EbayTestResult.Text = "Testing connection...";
+        try
+        {
+            using var cts = new CancellationTokenSource(20000);
+            using var client = new EbayClient(AppServices.Settings.EbayAppId, AppServices.Settings.EbayCertId, AppServices.Settings.ApiBaseUrl);
+            await client.TestConnectionAsync(cts.Token);
+            EbayTestResult.Text = "Connected successfully - credentials are valid.";
+        }
+        catch (Exception ex)
+        {
+            EbayTestResult.Text = $"Failed: {ex.Message}";
+        }
+    }
+
+    private void SaveScan()
+    {
+        var s = AppServices.Settings;
+        s.ScanOnStartIfStale = ChkScanOnStart.IsChecked == true;
+        s.StaleHours = int.TryParse(StaleHours.Text?.Trim(), out var sh) && sh >= 1 && sh <= 48 ? sh : 4;
+        s.IncludeMultiCardLots = ChkLots.IsChecked == true;
+        s.UsOnlyItems = ChkUsOnly.IsChecked == true;
+        if (decimal.TryParse(FloorInput.Text?.Trim().TrimStart('$'), out var floor) && floor >= 0) s.MinTotalFloorUsd = floor;
+        if (double.TryParse(MsrpPctInput.Text?.Trim().TrimEnd('%', ' '), out var pct) && pct >= 0 && pct <= 90) s.MsrpFloorFraction = pct / 100.0;
+        s.Save();
+        Log.Info("Scanning options saved.");
+        LoadValues();
+    }
+
+    private void SaveWindows()
+    {
+        var s = AppServices.Settings;
+        s.StartWithWindows = ChkStartWithWindows.IsChecked == true;
+        s.StartMode = (StartMode)Math.Clamp(StartModeBox.SelectedIndex, 0, 2);
+        s.KeepRunningInTray = ChkKeepInTray.IsChecked == true;
+        s.Save();
+        if (AutoStart.IsSupported)
+            AutoStart.SetEnabled(s.StartWithWindows, s.StartMode);
+        Log.Info($"Windows integration saved: startWithWindows={s.StartWithWindows}, mode={s.StartMode}.");
+    }
+
+    private void ValidateFilters()
+    {
+        var lines = (ExclusionsBox.Text ?? "").Split('\n')
+            .Select(l => l.Trim().TrimEnd('\r')).Where(l => l.Length > 0).ToList();
+        var bad = new List<string>();
+        foreach (var l in lines)
+        {
+            try { _ = new Regex(l, RegexOptions.IgnoreCase); }
+            catch (ArgumentException) { bad.Add(l); }
+        }
+        FiltersValidation.Text = bad.Count == 0
+            ? $"{lines.Count} patterns - all valid."
+            : $"{bad.Count} INVALID pattern(s): {string.Join(" | ", bad.Take(5))}";
+        FiltersValidation.Foreground = bad.Count == 0
+            ? new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FF3DDC84"))
+            : new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FFFF5C5C"));
+    }
+
+    private void RestoreFilters()
+    {
+        ExclusionsBox.Text = string.Join(Environment.NewLine, ListingFilter.DefaultExclusions);
+    }
+
+    private void SaveFilters()
+    {
+        ValidateFilters();
+        var lines = (ExclusionsBox.Text ?? "").Split('\n')
+            .Select(l => l.Trim().TrimEnd('\r')).Where(l => l.Length > 0).ToList();
+        if (lines.Any(l => !ValidRegex(l))) return;
+        AppServices.Settings.GenericExclusions = lines;
+        AppServices.Settings.Save();
+        Log.Info($"Title filters saved ({lines.Count} patterns).");
+    }
+
+    private static bool ValidRegex(string p)
+    {
+        try { _ = new Regex(p, RegexOptions.IgnoreCase); return true; }
+        catch { return false; }
+    }
+
+    private void SaveModels()
+    {
+        AppServices.Settings.DisabledModels = _models.Where(m => !m.Checked).Select(m => m.Id).ToList();
+        AppServices.Settings.Save();
+        Log.Info($"Model tracking saved: {_models.Count(m => m.Checked)} enabled.");
+        UpdateModelsCount();
+    }
+
+    private void Backup()
+    {
+        try
+        {
+            var src = AppServices.Database.Path;
+            var dir = Path.Combine(AppSettings.SettingsDir, "backups");
+            Directory.CreateDirectory(dir);
+            var dst = Path.Combine(dir, $"gpuscout-{DateTime.Now:yyyyMMdd-HHmmss}.db");
+            File.Copy(src, dst, true);
+            Log.Info($"Database backed up to {dst}");
+            DataStats.Text += $"\nBackup written: {dst}";
+        }
+        catch (Exception ex) { Log.Error("Backup failed", ex); }
+    }
+}

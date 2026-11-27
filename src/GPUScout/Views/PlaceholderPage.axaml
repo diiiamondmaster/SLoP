@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="GPUScout.Views.PlaceholderPage">
+  <Border Classes="card">
+    <StackPanel Spacing="12" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="640">
+      <TextBlock x:Name="Title" Text="Coming soon" Classes="h1" HorizontalAlignment="Center"/>
+      <TextBlock x:Name="Subtitle" Text="" Foreground="{StaticResource App.Warn}" FontSize="14" HorizontalAlignment="Center" FontWeight="SemiBold"/>
+      <TextBlock x:Name="Body" Text="" Foreground="{StaticResource App.Dim}" TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" FontSize="13"/>
+    </StackPanel>
+  </Border>
+</UserControl>
