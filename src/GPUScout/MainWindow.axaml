@@ -1,0 +1,65 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:GPUScout.Views"
+        x:Class="GPUScout.MainWindow"
+        Title="GPUScout - eBay GPU Deal Hunter"
+        Width="1280" Height="820" MinWidth="1080" MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource App.Bg}">
+  <Grid RowDefinitions="Auto,*,Auto">
+
+    <!-- ===== Header ===== -->
+    <Border Grid.Row="0" Background="#FF191920" BorderBrush="{StaticResource App.Border}" BorderThickness="0,0,0,1" Padding="18,10,14,10">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto">
+        <Image Grid.Column="0" Width="26" Height="26" Source="avares://GPUScout/Assets/app.png" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" Text="GPUScout" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0"/>
+        <TextBlock Grid.Column="2" x:Name="VersionText" Text="v1.0.0" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center" Margin="8,2,0,0"/>
+        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="0,0,12,0">
+          <Border x:Name="DemoBadge" Background="#4A3B14" CornerRadius="4" Padding="6,2" IsVisible="False">
+            <TextBlock Text="DEMO DATA" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource App.Warn}"/>
+          </Border>
+          <ProgressBar x:Name="ScanProgressBar" Width="140" IsVisible="False" MinHeight="8" MinWidth="140"/>
+          <TextBlock x:Name="StatusText" Text="Ready" FontSize="12.5" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+        </StackPanel>
+        <Button Grid.Column="5" x:Name="BtnCheckUpdate" Content="Check for Updates" Padding="12,6" Margin="0,0,8,0"/>
+        <Button Grid.Column="6" x:Name="BtnScanNowTop" Content="Scan Now" Classes="accent" Padding="14,6"/>
+      </Grid>
+    </Border>
+
+    <!-- ===== Body: nav + content ===== -->
+    <Grid Grid.Row="1" ColumnDefinitions="212,*">
+      <Border Grid.Column="0" Background="#FF18181F" BorderBrush="{StaticResource App.Border}" BorderThickness="0,0,1,0">
+        <StackPanel Margin="10,12" Spacing="4">
+          <TextBlock Text="GPUs" FontSize="11" Foreground="{StaticResource App.Dim}" Margin="14,4,0,8" FontWeight="SemiBold"/>
+          <Button x:Name="NavDeals" Classes="nav active" Content="Deal List"/>
+          <Button x:Name="NavHistory" Classes="nav" Content="Price History"/>
+          <Button x:Name="NavScan" Classes="nav" Content="Scan &amp; Schedule"/>
+          <TextBlock Text="COMING SOON" FontSize="11" Foreground="{StaticResource App.Dim}" Margin="14,18,0,8" FontWeight="SemiBold"/>
+          <Button x:Name="NavCpu" Classes="nav" Content="CPU Deals" Opacity="0.55"/>
+          <Button x:Name="NavRam" Classes="nav" Content="RAM Deals" Opacity="0.55"/>
+          <TextBlock Text="APP" FontSize="11" Foreground="{StaticResource App.Dim}" Margin="14,18,0,8" FontWeight="SemiBold"/>
+          <Button x:Name="NavSettings" Classes="nav" Content="Settings"/>
+          <Panel Height="14"/>
+          <Button x:Name="BtnOpenData" Classes="nav" Content="Open data folder" FontSize="12"/>
+        </StackPanel>
+      </Border>
+
+      <Grid Grid.Column="1" Margin="14,12,14,8">
+        <v:DealsPage x:Name="DealsPage"/>
+        <v:PriceHistoryPage x:Name="HistoryPage" IsVisible="False"/>
+        <v:ScanPage x:Name="ScanPage" IsVisible="False"/>
+        <v:PlaceholderPage x:Name="CpuPage" IsVisible="False"/>
+        <v:PlaceholderPage x:Name="RamPage" IsVisible="False"/>
+        <v:SettingsPage x:Name="SettingsPage" IsVisible="False"/>
+      </Grid>
+    </Grid>
+
+    <!-- ===== Footer ===== -->
+    <Border Grid.Row="2" Background="#FF191920" BorderBrush="{StaticResource App.Border}" BorderThickness="0,1,0,0" Padding="18,5">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="FooterInfo" Grid.Column="0" Text="Loading..." FontSize="11.5" Foreground="{StaticResource App.Dim}"/>
+        <TextBlock Grid.Column="1" Text="Data stays in %APPDATA%\GPUScout - updates never touch it" FontSize="11.5" Foreground="#FF6C6C78"/>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

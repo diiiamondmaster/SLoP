@@ -1,0 +1,113 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="GPUScout.App"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <SolidColorBrush x:Key="App.Bg" Color="#FF16161C"/>
+    <SolidColorBrush x:Key="App.Panel" Color="#FF1D1D24"/>
+    <SolidColorBrush x:Key="App.Card" Color="#FF232330"/>
+    <SolidColorBrush x:Key="App.CardAlt" Color="#FF1A1A21"/>
+    <SolidColorBrush x:Key="App.Border" Color="#FF34343F"/>
+    <SolidColorBrush x:Key="App.Text" Color="#FFE9E9EE"/>
+    <SolidColorBrush x:Key="App.Dim" Color="#FF9A9AA6"/>
+    <SolidColorBrush x:Key="App.Accent" Color="#FF4F9CF9"/>
+    <SolidColorBrush x:Key="App.Good" Color="#FF3DDC84"/>
+    <SolidColorBrush x:Key="App.Bad" Color="#FFFF5C5C"/>
+    <SolidColorBrush x:Key="App.Warn" Color="#FFFFB454"/>
+    <SolidColorBrush x:Key="App.Mono" Color="#FFD7D7E0"/>
+    <x:Double x:Key="App.H1">20</x:Double>
+    <x:Double x:Key="App.H2">15</x:Double>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme/>
+    <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>
+
+    <Style Selector="TextBlock.h1">
+      <Setter Property="FontSize" Value="{StaticResource App.H1}"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Text}"/>
+    </Style>
+    <Style Selector="TextBlock.h2">
+      <Setter Property="FontSize" Value="{StaticResource App.H2}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Text}"/>
+    </Style>
+    <Style Selector="TextBlock.dim">
+      <Setter Property="Foreground" Value="{StaticResource App.Dim}"/>
+    </Style>
+    <Style Selector="TextBlock.mono">
+      <Setter Property="FontFamily" Value="Consolas, Menlo, DejaVu Sans Mono"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Mono}"/>
+    </Style>
+
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{StaticResource App.Card}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource App.Border}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Padding" Value="14"/>
+    </Style>
+
+    <Style Selector="TextBox.mono">
+      <Setter Property="FontFamily" Value="Consolas, Menlo, DejaVu Sans Mono"/>
+    </Style>
+
+    <!-- DataGrid look -->
+    <Style Selector="DataGrid">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="RowBackground" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="{StaticResource App.Border}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Text}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="GridLinesVisibility" Value="None"/>
+    </Style>
+    <Style Selector="DataGridColumnHeader">
+      <Setter Property="Background" Value="#202028"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Dim}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="6,6"/>
+      <Style Selector="^:pointerover /template/ Grid#PART_HeaderGripper">
+        <Setter Property="Background" Value="{StaticResource App.Accent}"/>
+      </Style>
+    </Style>
+    <Style Selector="DataGridCell">
+      <Setter Property="Padding" Value="4,4"/>
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="DataGrid:focused /template/ DataGridRow">
+      <Setter Property="Background" Value="#2A3550"/>
+    </Style>
+    <Style Selector="DataGridRow:selected">
+      <Setter Property="Background" Value="#2A3550"/>
+    </Style>
+
+    <!-- Nav buttons -->
+    <Style Selector="Button.nav">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Dim}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="Padding" Value="14,10"/>
+      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="Button.nav:pointerover">
+      <Setter Property="Background" Value="#23232E"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Text}"/>
+    </Style>
+    <Style Selector="Button.nav.active">
+      <Setter Property="Background" Value="#243046"/>
+      <Setter Property="Foreground" Value="#DCE9FB"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <Style Selector="Button.small">
+      <Setter Property="Padding" Value="10,5"/>
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
+  </Application.Styles>
+</Application>

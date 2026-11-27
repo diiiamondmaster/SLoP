@@ -1,0 +1,23 @@
+# Build artifacts
+bin/
+obj/
+publish/
+*.user
+*.suo
+.vs/
+.idea/
+
+# Runtime data (never commit databases, logs, settings or secrets)
+*.db
+*.db-*
+logs/
+settings.json
+
+# OS junk
+Thumbs.db
+.DS_Store
+
+# NEVER commit credentials or the repo instructions file
+GITHUB-REPO-INSTRUCTIONS.md
+*.token
+*.key
