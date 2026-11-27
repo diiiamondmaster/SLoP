@@ -1,0 +1,355 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+
+namespace GPUScout.Views;
+
+public sealed class ChartSeries
+{
+    public string Name { get; set; } = "";
+    public IBrush Brush { get; set; } = Brushes.White;
+    public List<(DateTime Time, double Value)> Points { get; } = new();
+    public bool Visible { get; set; } = true;
+    public double Latest => Points.Count == 0 ? 0 : Points[^1].Value;
+}
+
+/// <summary>Custom multi-series time/price line chart with zoom, pan and hover tooltip.</summary>
+public sealed class PriceChart : Control
+{
+    public static readonly string[] Palette =
+    {
+        "#4F9CF9", "#3DDC84", "#FFB454", "#FF5C7A", "#B48CFF", "#42D4C8",
+        "#FF8F4F", "#7EC8FF", "#E05CFF", "#9ADF5A", "#FF5CF0", "#C9D14F",
+    };
+
+    private static readonly Typeface ChartFont = new(
+        FontFamily.Parse("avares://Avalonia.Fonts.Inter/Assets#Inter"), FontStyle.Normal, FontWeight.Normal);
+    private static readonly Typeface ChartFontBold = new(
+        FontFamily.Parse("avares://Avalonia.Fonts.Inter/Assets#Inter"), FontStyle.Normal, FontWeight.SemiBold);
+
+    private readonly List<ChartSeries> _series = new();
+    private DateTime _xMin = DateTime.UtcNow.AddDays(-30);
+    private DateTime _xMax = DateTime.UtcNow;
+    private bool _auto = true;
+    private Point? _hover;
+    private bool _dragging;
+    private Point _dragStart;
+    private DateTime _dragXMin, _dragXMax;
+
+    private const double ML = 68, MR = 18, MT = 16, MB = 36;
+
+    public PriceChart()
+    {
+        ClipToBounds = true;
+        Focusable = true;
+        AddHandler(DoubleTappedEvent, (_, _) => ResetView(), Avalonia.Interactivity.RoutingStrategies.Bubble);
+    }
+
+    public void SetSeries(IEnumerable<ChartSeries> series)
+    {
+        _series.Clear();
+        _series.AddRange(series);
+        if (_auto) AutoRange();
+        InvalidateVisual();
+    }
+
+    public void SeriesChanged()
+    {
+        if (_auto) AutoRange();
+        InvalidateVisual();
+    }
+
+    public void ResetView()
+    {
+        _auto = true;
+        AutoRange();
+        InvalidateVisual();
+    }
+
+    private void AutoRange()
+    {
+        var pts = _series.Where(s => s.Visible).SelectMany(s => s.Points).ToList();
+        if (pts.Count == 0)
+        {
+            var n = DateTime.Now;
+            _xMin = n.AddDays(-7);
+            _xMax = n;
+            return;
+        }
+        _xMin = pts.Min(p => p.Time).AddHours(-6);
+        _xMax = pts.Max(p => p.Time).AddHours(6);
+        if (_xMax - _xMin < TimeSpan.FromDays(1)) _xMin = _xMax.AddDays(-1);
+    }
+
+    private Rect Plot => new(ML, MT, Math.Max(10, Bounds.Width - ML - MR), Math.Max(10, Bounds.Height - MT - MB));
+
+    private DateTime XToDate(double x)
+    {
+        var f = (x - Plot.X) / Plot.Width;
+        return _xMin + TimeSpan.FromSeconds((_xMax - _xMin).TotalSeconds * Math.Clamp(f, -0.2, 1.2));
+    }
+
+    private double DateToX(DateTime t) => Plot.X + (t - _xMin).TotalSeconds / (_xMax - _xMin).TotalSeconds * Plot.Width;
+
+    // ---------------- interaction ----------------
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        var pos = e.GetPosition(this);
+        if (!Plot.Contains(pos)) return;
+        _dragging = true;
+        _dragStart = pos;
+        _dragXMin = _xMin;
+        _dragXMax = _xMax;
+        _auto = false;
+        e.Pointer.Capture(this);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        var pos = e.GetPosition(this);
+        if (_dragging)
+        {
+            var span = _dragXMax - _dragXMin;
+            var dt = -((pos.X - _dragStart.X) / Plot.Width) * span;
+            _xMin = _dragXMin + dt;
+            _xMax = _dragXMax + dt;
+        }
+        _hover = Plot.Contains(pos) ? pos : null;
+        InvalidateVisual();
+        e.Handled = true;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        _dragging = false;
+        e.Pointer.Capture(null);
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        _hover = null;
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        var pos = e.GetPosition(this);
+        if (!Plot.Contains(pos)) return;
+        var anchor = XToDate(pos.X);
+        var span = _xMax - _xMin;
+        var factor = e.Delta.Y > 0 ? 0.78 : 1.28;
+        var newSpan = TimeSpan.FromSeconds(Math.Clamp(span.TotalSeconds * factor,
+            TimeSpan.FromHours(2).TotalSeconds, TimeSpan.FromDays(1825).TotalSeconds));
+        var frac = span.TotalSeconds == 0 ? 0.5 : (anchor - _xMin).TotalSeconds / span.TotalSeconds;
+        _xMin = anchor - TimeSpan.FromSeconds(newSpan.TotalSeconds * frac);
+        _xMax = _xMin + newSpan;
+        _auto = false;
+        InvalidateVisual();
+        e.Handled = true;
+    }
+
+    // ---------------- rendering ----------------
+
+    public override void Render(DrawingContext ctx)
+    {
+        var w = Bounds.Width;
+        var h = Bounds.Height;
+        if (double.IsNaN(w) || w < 40 || h < 40) return;
+        ctx.DrawRectangle(new SolidColorBrush(Color.Parse("#FF1A1A21")), null, new Rect(0, 0, w, h));
+
+        var plot = Plot;
+        var visible = _series.Where(s => s.Visible && s.Points.Count > 0).ToList();
+        if (visible.Count == 0)
+        {
+            DrawCentered(ctx, w, h, "No data - tick some models on the left, then wait for a scan.", "#FF6C6C78");
+            return;
+        }
+
+        var vals = visible.SelectMany(s => s.Points).Where(p => p.Time >= _xMin && p.Time <= _xMax)
+            .Select(p => p.Value).ToList();
+        double yMin = 0, yMax = 1;
+        if (vals.Count > 0)
+        {
+            yMin = vals.Min(); yMax = vals.Max();
+            var pad = (yMax - yMin) < 1 ? 5 : (yMax - yMin) * 0.08;
+            yMin -= pad; yMax += pad;
+        }
+        var yStep = NiceStep((yMax - yMin) / 5);
+        yMin = Math.Floor(yMin / yStep) * yStep;
+        yMax = Math.Ceiling(yMax / yStep) * yStep;
+        if (yMax <= yMin) yMax = yMin + yStep;
+
+        double Y(double v) => plot.Bottom - (v - yMin) / (yMax - yMin) * plot.Height;
+
+        // horizontal grid + Y labels
+        var gridPen = new Pen(new SolidColorBrush(Color.Parse("#FF3A3A46")), 1);
+        var axisBrush = new SolidColorBrush(Color.Parse("#FF9A9AA6"));
+        for (var v = yMin; v <= yMax + yStep * 0.01; v += yStep)
+        {
+            var y = Y(v);
+            if (y < plot.Top - 1 || y > plot.Bottom + 1) continue;
+            ctx.DrawLine(gridPen, new Point(plot.X, y), new Point(plot.Right, y));
+            DrawText(ctx, $"${v:N0}", new Point(plot.X - 8, y), 11, axisBrush, alignRight: true);
+        }
+
+        // vertical grid + X labels
+        var span = _xMax - _xMin;
+        var tick = PickTick(span);
+        var t = CeilTo(_xMin, tick);
+        var labelFmt = span.TotalDays > 220 ? "MMM yy" : (span.TotalDays <= 2 ? "d MMM HH:mm" : "d MMM");
+        while (t <= _xMax)
+        {
+            var x = DateToX(t);
+            if (x >= plot.X && x <= plot.Right)
+            {
+                ctx.DrawLine(gridPen, new Point(x, plot.Top), new Point(x, plot.Bottom));
+                DrawText(ctx, t.ToString(labelFmt, CultureInfo.InvariantCulture), new Point(x, plot.Bottom + 18), 11, axisBrush, alignCenter: true);
+            }
+            t += tick;
+        }
+
+        // axes
+        var axisPen = new Pen(new SolidColorBrush(Color.Parse("#FF3A3A46")), 1);
+        ctx.DrawLine(axisPen, new Point(plot.X, plot.Top), new Point(plot.X, plot.Bottom));
+        ctx.DrawLine(axisPen, new Point(plot.X, plot.Bottom), new Point(plot.Right, plot.Bottom));
+
+        // series lines (clipped)
+        using (ctx.PushClip(plot))
+        {
+            foreach (var s in visible)
+            {
+                var geo = new StreamGeometry();
+                using (var g = geo.Open())
+                {
+                    bool started = false;
+                    foreach (var p in s.Points)
+                    {
+                        var pt = new Point(DateToX(p.Time), Y(p.Value));
+                        if (!started) { g.BeginFigure(pt, false); started = true; }
+                        else g.LineTo(pt);
+                    }
+                    g.EndFigure(false);
+                }
+                ctx.DrawGeometry(null, new Pen(s.Brush, 2, null, PenLineCap.Round, PenLineJoin.Round), geo);
+
+                // end dot + value tag
+                var last = s.Points[^1];
+                var lp = new Point(Math.Min(DateToX(last.Time), plot.Right - 4), Y(last.Value));
+                ctx.DrawEllipse(s.Brush, null, lp, 3.5, 3.5);
+            }
+        }
+
+        // hover crosshair + tooltip
+        if (_hover is { } hv && plot.Contains(hv))
+        {
+            var hoverPen = new Pen(new SolidColorBrush(Color.Parse("#FF5A5A68")), 1) { DashStyle = DashStyle.Dash };
+            ctx.DrawLine(hoverPen, new Point(hv.X, plot.Top), new Point(hv.X, plot.Bottom));
+            var ht = XToDate(hv.X);
+            var rows = new List<(string name, string val, IBrush brush)>();
+            foreach (var s in visible)
+            {
+                var best = s.Points.Aggregate((a, b) => Math.Abs((a.Time - ht).TotalSeconds) < Math.Abs((b.Time - ht).TotalSeconds) ? a : b);
+                if (Math.Abs((best.Time - ht).TotalDays) > 2) continue;
+                var bp = new Point(DateToX(best.Time), Y(best.Value));
+                ctx.DrawEllipse(s.Brush, null, bp, 4.5, 4.5);
+                rows.Add((s.Name, $"${best.Value:F2}  ({best.Time:MMM d HH:mm})", s.Brush));
+            }
+            if (rows.Count > 0)
+            {
+                rows.Insert(0, (ht.ToString("ddd, d MMM yyyy HH:mm", CultureInfo.InvariantCulture), "", axisBrush));
+                DrawTooltip(ctx, hv, plot, rows);
+            }
+        }
+
+        // hint
+        DrawText(ctx, "scroll = zoom   drag = pan   double-click = reset", new Point(plot.Right, plot.Top - 2), 10.5,
+            new SolidColorBrush(Color.Parse("#FF7A7A88")), alignRight: true);
+    }
+
+    private static void DrawTooltip(DrawingContext ctx, Point hv, Rect plot, List<(string name, string val, IBrush brush)> rows)
+    {
+        var width = 0.0;
+        foreach (var (name, val, _) in rows)
+            width = Math.Max(width, Measure(ctx, name + "  " + val, 11.5) + 20);
+        width = Math.Max(width, 120);
+        var height = rows.Count * 17 + 12;
+        var x = hv.X + 14;
+        if (x + width > plot.Right) x = hv.X - width - 14;
+        var y = Math.Clamp(hv.Y - height / 2, plot.Top + 2, plot.Bottom - height - 2);
+        var rect = new Rect(x, y, width, height);
+        ctx.DrawRectangle(new SolidColorBrush(Color.Parse("#F0222230")), new Pen(new SolidColorBrush(Color.Parse("#FF3A3A46"))), rect, 6);
+        double ty = y + 8;
+        foreach (var (name, val, brush) in rows)
+        {
+            if (val.Length == 0)
+            {
+                DrawText(ctx, name, new Point(x + 10, ty), 11, brush, bold: true);
+            }
+            else
+            {
+                ctx.DrawRectangle(brush, null, new Rect(x + 10, ty + 4, 8, 8), 2);
+                DrawText(ctx, name, new Point(x + 24, ty), 11.5, new SolidColorBrush(Color.Parse("#FFE9E9EE")));
+                DrawText(ctx, val, new Point(x + width - 10, ty), 11.5, new SolidColorBrush(Color.Parse("#FFE9E9EE")), alignRight: true);
+            }
+            ty += 17;
+        }
+    }
+
+    private static double Measure(DrawingContext ctx, string text, double size) =>
+        new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, ChartFont, size, Brushes.Black).Width;
+
+    private static void DrawText(DrawingContext ctx, string text, Point pos, double size, IBrush brush,
+        bool alignRight = false, bool alignCenter = false, bool bold = false)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            bold ? ChartFontBold : ChartFont, size, brush);
+        var p = pos;
+        if (alignRight) p = new Point(pos.X - ft.Width, pos.Y - ft.Height / 2);
+        else if (alignCenter) p = new Point(pos.X - ft.Width / 2, pos.Y - ft.Height / 2);
+        else p = new Point(pos.X, pos.Y - ft.Height / 2);
+        ctx.DrawText(ft, p);
+    }
+
+    private void DrawCentered(DrawingContext ctx, double w, double h, string text, string color)
+    {
+        var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, ChartFont, 13,
+            new SolidColorBrush(Color.Parse(color)));
+        ctx.DrawText(ft, new Point(w / 2 - ft.Width / 2, h / 2 - ft.Height / 2));
+    }
+
+    private static double NiceStep(double raw)
+    {
+        if (raw <= 0 || double.IsNaN(raw) || double.IsInfinity(raw)) return 1;
+        var pow = Math.Pow(10, Math.Floor(Math.Log10(raw)));
+        foreach (var m in new[] { 1, 2, 2.5, 5, 10 })
+            if (raw <= m * pow) return m * pow;
+        return 10 * pow;
+    }
+
+    private static TimeSpan PickTick(TimeSpan span)
+    {
+        if (span.TotalHours <= 12) return TimeSpan.FromHours(2);
+        if (span.TotalDays <= 1) return TimeSpan.FromHours(6);
+        if (span.TotalDays <= 3) return TimeSpan.FromHours(12);
+        if (span.TotalDays <= 8) return TimeSpan.FromDays(1);
+        if (span.TotalDays <= 20) return TimeSpan.FromDays(2);
+        if (span.TotalDays <= 45) return TimeSpan.FromDays(7);
+        if (span.TotalDays <= 120) return TimeSpan.FromDays(14);
+        if (span.TotalDays <= 365) return TimeSpan.FromDays(30);
+        return TimeSpan.FromDays(90);
+    }
+
+    private static DateTime CeilTo(DateTime t, TimeSpan step)
+    {
+        var ticks = (long)Math.Ceiling((double)t.Ticks / step.Ticks) * step.Ticks;
+        return new DateTime(ticks, t.Kind);
+    }
+}

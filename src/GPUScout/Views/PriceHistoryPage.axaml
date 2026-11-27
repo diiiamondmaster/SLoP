@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:GPUScout.Views"
+             x:Class="GPUScout.Views.PriceHistoryPage">
+  <Grid ColumnDefinitions="250,*">
+
+    <!-- ===== Model picker ===== -->
+    <Border Grid.Column="0" Classes="card" Margin="0,0,10,0" Padding="12">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
+        <TextBlock Grid.Row="0" Text="Models" Classes="h2" Margin="2,0,0,8"/>
+        <TextBox Grid.Row="1" x:Name="ModelSearch" Watermark="Filter models..." Margin="0,0,0,8"/>
+        <WrapPanel Grid.Row="2" Margin="0,0,0,8">
+          <Button x:Name="PresetAll30" Content="30-series" Classes="small" Margin="0,0,6,4"/>
+          <Button x:Name="PresetAll40" Content="40-series" Classes="small" Margin="0,0,6,4"/>
+          <Button x:Name="PresetRx6000" Content="RX 6000" Classes="small" Margin="0,0,6,4"/>
+          <Button x:Name="PresetRx7000" Content="RX 7000" Classes="small" Margin="0,0,6,4"/>
+          <Button x:Name="PresetClear" Content="Clear" Classes="small" Margin="0,0,0,4"/>
+        </WrapPanel>
+        <TextBlock Grid.Row="3" Text="Range" Foreground="{StaticResource App.Dim}" FontSize="12" Margin="2,2,0,4"/>
+        <ComboBox Grid.Row="4" x:Name="RangeBox" SelectedIndex="1" Margin="0,0,0,8">
+          <ComboBoxItem Content="7 days"/>
+          <ComboBoxItem Content="30 days"/>
+          <ComboBoxItem Content="90 days"/>
+          <ComboBoxItem Content="All time"/>
+        </ComboBox>
+        <ScrollViewer Grid.Row="5" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="ModelList" Spacing="1"/>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <!-- ===== Chart ===== -->
+    <Border Grid.Column="1" Classes="card" Padding="10">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="4,2,4,8">
+          <TextBlock Text="Average of lowest 3 used listings (price + shipping)" Classes="h2" VerticalAlignment="Center"/>
+          <Button x:Name="BtnResetZoom" Content="Reset zoom" Classes="small" VerticalAlignment="Center"/>
+        </StackPanel>
+        <v:PriceChart x:Name="Chart" Grid.Row="1"/>
+        <ItemsControl x:Name="Legend" Grid.Row="2" Margin="2,8,2,2">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel/>
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Button Background="Transparent" BorderThickness="0" Padding="6,3" Margin="0,0,4,2" Click="OnLegendClick">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Border Width="10" Height="10" CornerRadius="2" Background="{Binding Brush}"/>
+                  <TextBlock Text="{Binding Label}" FontSize="11.5" Foreground="{Binding TextBrush}"/>
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>
