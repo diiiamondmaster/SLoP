@@ -95,6 +95,15 @@ public partial class MainWindow : Window
             StatusText.Text = "A scan is already running";
     }
 
+    /// <summary>Refreshes every page's data (used after destructive actions like a history reset).</summary>
+    public void RefreshPages()
+    {
+        DealsPage.RefreshData();
+        HistoryPage.RefreshData();
+        ScanPage.RefreshState();
+        UpdateFooter();
+    }
+
     private Button? _activeNav;
     private void ShowPage(Control page, Button nav)
     {

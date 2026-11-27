@@ -63,6 +63,13 @@ public sealed class ListingDisplay
     public string Title { get; set; } = "";
     public string PriceText { get; set; } = "";
     public string Url { get; set; } = "";
+    public bool IsFlagged { get; set; }
+    public string FlagText => IsFlagged ? "\u26A0 review: " + Flag : "";
+    public string Flag { get; set; } = "";
+    public string FeedbackText { get; set; } = "";
+    public IBrush RankBrush => IsFlagged ? FlagBrushValue : WarnBrushValue;
+    private static readonly IBrush FlagBrushValue = new SolidColorBrush(Color.Parse("#FFFFB454"));
+    private static readonly IBrush WarnBrushValue = new SolidColorBrush(Color.Parse("#FF9A9AA6"));
 }
 
 public partial class DealsPage : UserControl
@@ -95,6 +102,10 @@ public partial class DealsPage : UserControl
             tb.TextChanged += (_, _) => Rebuild();
         }
         FilterInStock.IsCheckedChanged += (_, _) => Rebuild();
+        ChkShowFlagged.IsCheckedChanged += (_, _) =>
+        {
+            if (_selected != null) RebuildListings(_selected.Model.Id);
+        };
         BtnOpenLowest.Click += (_, _) => OpenSelected();
         BtnCopyLink.Click += async (_, _) =>
         {
@@ -211,6 +222,7 @@ public partial class DealsPage : UserControl
     private void LoadDetails(DealsRow row)
     {
         var m = row.Model;
+        _selected = row;
         DetailsName.Text = m.Name;
         DetailsSpecs.Text =
             $"{m.Brand} | {m.VramGb} GB {m.VramType} @ {m.VramSpeedGbps:0.##} Gbps ({m.BandwidthGBs:0} GB/s) | {m.TdpW} W TDP | " +
@@ -219,16 +231,32 @@ public partial class DealsPage : UserControl
         BtnOpenLowest.IsEnabled = hasListing;
         BtnCopyLink.IsEnabled = hasListing;
         BtnRefreshModel.IsEnabled = true;
+        RebuildListings(m.Id);
+        var flaggedCount = _currentListings.Count(s => s.IsFlagged);
+        DetailsHint.Text = hasListing
+            ? (flaggedCount > 0 ? $"{flaggedCount} flagged listing(s) - shown in amber, excluded from averages." : "Double-click a row to open the lowest listing.")
+            : "No clean used listing in the last scan - check flagged entries.";
+    }
 
-        var snaps = AppServices.Database.LatestSnapshots(m.Id, 5);
-        ListingsList.ItemsSource = snaps.Select(s => new ListingDisplay
-        {
-            RankText = $"#{s.Rank}",
-            Title = s.Title + (s.LotCount > 1 ? $"  [{s.LotCount}x lot]" : ""),
-            PriceText = $"${s.Price:F2} + {(s.Ship <= 0 ? "free" : $"${s.Ship:F2}")} = ${s.Total:F2}",
-            Url = s.Url,
-        }).ToList();
-        DetailsHint.Text = hasListing ? "Double-click a grid row to open the lowest listing." : "No valid used listing found in the last scan.";
+    private List<ListingSnapshotRow> _currentListings = new();
+
+    private void RebuildListings(string modelId)
+    {
+        var snaps = AppServices.Database.LatestSnapshots(modelId, 10);
+        bool showFlagged = ChkShowFlagged.IsChecked == true;
+        _currentListings = snaps;
+        ListingsList.ItemsSource = snaps
+            .Where(s => showFlagged || !s.IsFlagged)
+            .Select(s => new ListingDisplay
+            {
+                RankText = s.IsFlagged ? "\u26A0" : $"#{s.Rank}",
+                Title = s.Title + (s.LotCount > 1 ? $"  [{s.LotCount}x lot]" : ""),
+                PriceText = $"${s.Price:F2} + {(s.Ship <= 0 ? "free" : $"${s.Ship:F2}")} = ${s.Total:F2}",
+                Url = s.Url,
+                IsFlagged = s.IsFlagged,
+                Flag = s.Flag,
+                FeedbackText = string.IsNullOrEmpty(s.Seller) ? "" : $"{s.Seller}",
+            }).ToList();
     }
 
     public void SelectFirstRow()

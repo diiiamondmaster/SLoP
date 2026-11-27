@@ -28,19 +28,21 @@
       <Border Classes="card">
         <StackPanel Spacing="10">
           <TextBlock Text="Scanning" Classes="h2"/>
-          <Grid ColumnDefinitions="340,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
-            <CheckBox Grid.Row="0" x:Name="ChkScanOnStart" Content="Scan on launch if data is older than" Margin="0,3"/>
-            <TextBox Grid.Row="0" Grid.Column="1" x:Name="StaleHours" Width="50" Margin="0,3" HorizontalAlignment="Left"/>
-            <TextBlock Grid.Row="0" Grid.Column="1" Text="hours" Foreground="{StaticResource App.Dim}" FontSize="12" VerticalAlignment="Center" Margin="68,0,0,0"/>
-            <CheckBox Grid.Row="1" x:Name="ChkLots" Content="Include multi-card lots (2x RTX 3080 = per-card price)" Margin="0,3"/>
-            <CheckBox Grid.Row="2" x:Name="ChkUsOnly" Content="Only items located in the US" Margin="0,3"/>
-            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,6,0,0" Spacing="8">
+          <Grid ColumnDefinitions="Auto,Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+            <CheckBox Grid.Row="0" Grid.Column="0" x:Name="ChkScanOnStart" Content="Scan on launch if data is older than" Margin="0,3,8,0" VerticalAlignment="Center"/>
+            <TextBox Grid.Row="0" Grid.Column="1" x:Name="StaleHours" Width="50" Margin="0,3" VerticalAlignment="Center"/>
+            <TextBlock Grid.Row="0" Grid.Column="2" Text="hours" Foreground="{StaticResource App.Dim}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"/>
+            <CheckBox Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" x:Name="ChkLots" Content="Include multi-card lots (2x RTX 3080 = per-card price)" Margin="0,3"/>
+            <CheckBox Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" x:Name="ChkUsOnly" Content="Only items located in the US" Margin="0,3"/>
+            <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,6,0,0" Spacing="8">
               <TextBlock Text="Absolute scam floor ($):" VerticalAlignment="Center" FontSize="12.5"/>
               <TextBox x:Name="FloorInput" Width="70"/>
               <TextBlock Text="MSRP floor (%):" VerticalAlignment="Center" FontSize="12.5" Margin="16,0,0,0"/>
               <TextBox x:Name="MsrpPctInput" Width="60"/>
-              <TextBlock Text="Listings priced+shipped below these floors are ignored (junk, scams, brackets)." Foreground="{StaticResource App.Dim}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
             </StackPanel>
+            <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3"
+                       Text="Listings below these floors are not deleted - they are flagged for review in the Deal List (amber rows) and excluded from the recorded averages, so real low-ball deals stay visible without polluting the data."
+                       Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
           </Grid>
           <Button x:Name="BtnSaveScan" Content="Save scanning options" Classes="accent small" HorizontalAlignment="Left"/>
         </StackPanel>
@@ -79,6 +81,8 @@
             <Button x:Name="BtnSaveFilters" Content="Save filters" Classes="accent small"/>
           </WrapPanel>
           <TextBlock x:Name="FiltersValidation" Text="" FontSize="12" Foreground="{StaticResource App.Dim}"/>
+          <TextBlock Text="These patterns REJECT listings (never shown). Suspicious-but-possibly-real listings (untested, as-is, scam-level prices, brand-new sellers, wrong eBay category, other GPU models in the title, whole-PC mentions) are additionally detected by built-in rules and routed to the review queue instead - amber rows in the Deal List, excluded from averages."
+                     Foreground="{StaticResource App.Dim}" FontSize="11.5" TextWrapping="Wrap"/>
         </StackPanel>
       </Border>
 
@@ -121,6 +125,11 @@
             <Button x:Name="BtnOpenFolder" Content="Open data folder" Classes="small"/>
             <Button x:Name="BtnBackup" Content="Back up database now" Classes="small"/>
             <Button x:Name="BtnVacuum" Content="Compact database" Classes="small"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="BtnResetHistory" Content="Reset price history" Classes="small"/>
+            <TextBlock x:Name="ResetHistoryNote" Text="Deletes all recorded prices and listings (settings are kept). Use this after a filter overhaul so old junk-based averages don't skew the market-median check."
+                       Foreground="{StaticResource App.Dim}" FontSize="11.5" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="620"/>
           </StackPanel>
           <TextBlock Text="All data lives in %APPDATA%\GPUScout, so app updates never touch it. Backups go to %APPDATA%\GPUScout\backups."
                      Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>

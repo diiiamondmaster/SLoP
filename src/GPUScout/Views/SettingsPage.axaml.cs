@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using GPUScout.Core;
 
 namespace GPUScout.Views;
@@ -40,6 +41,7 @@ public partial class SettingsPage : UserControl
         BtnOpenFolder.Click += (_, _) => MainWindow.OpenFolder(AppSettings.SettingsDir);
         BtnBackup.Click += (_, _) => Backup();
         BtnVacuum.Click += (_, _) => { AppServices.Database.Vacuum(); LoadDataStats(); };
+        BtnResetHistory.Click += (_, _) => ResetHistory();
         BtnRepo.Click += (_, _) => MainWindow.OpenUrl($"https://github.com/{UpdaterService.RepoOwner}/{UpdaterService.RepoName}");
         BtnReleases.Click += (_, _) => MainWindow.OpenUrl(UpdaterService.ReleasesUrl);
         BtnUpdateNow.Click += (_, _) => new UpdateDialog().ShowDialog(App.MainWindowInstance!);
@@ -208,5 +210,37 @@ public partial class SettingsPage : UserControl
             DataStats.Text += $"\nBackup written: {dst}";
         }
         catch (Exception ex) { Log.Error("Backup failed", ex); }
+    }
+
+    /// <summary>Two-click confirm: first click arms the button for 4 seconds, second click wipes.
+    /// A backup is written first so the action is reversible.</summary>
+    private bool _resetArmed;
+    private void ResetHistory()
+    {
+        if (!_resetArmed)
+        {
+            _resetArmed = true;
+            BtnResetHistory.Content = "Really reset? Click again";
+            DispatcherTimer.RunOnce(() =>
+            {
+                _resetArmed = false;
+                if (BtnResetHistory is not null) BtnResetHistory.Content = "Reset price history";
+            }, TimeSpan.FromSeconds(4));
+            return;
+        }
+        _resetArmed = false;
+        BtnResetHistory.Content = "Reset price history";
+        try
+        {
+            Backup();
+            AppServices.Database.ClearPriceHistory();
+            Log.Info("Price history reset (all points, snapshots and runs deleted; settings kept).");
+            LoadDataStats();
+            (App.MainWindowInstance as MainWindow)?.RefreshPages();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Price history reset failed", ex);
+        }
     }
 }
