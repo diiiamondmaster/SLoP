@@ -1,0 +1,50 @@
+# Troubleshooting
+
+## "eBay rejected the App ID / Cert ID (401)"
+You pasted Sandbox keys, typo'd, or copied extra spaces. Re-copy the **Production**
+App ID and Cert ID from https://developer.ebay.com/my/keys (the Cert ID needs a
+*Show* click first).
+
+## "Scan aborted: eBay API keys are not configured"
+Settings -> eBay API credentials -> paste keys -> Save credentials.
+
+## Scan log shows "no valid used listings found" for everything
+- Check that your zip code is set (Settings) - some markets return odd results without
+  a buyer location.
+- If you enabled *Only items located in the US*, try disabling it.
+- Rare: eBay's `conditionIds` filter can act up for brand-new key sets; the client
+  already retries with the classic Used condition automatically.
+
+## "Update check failed" / GitHub rate limit
+GitHub allows 60 anonymous API requests per hour per IP. Wait a few minutes and click
+Check for Updates again. The updater only *checks* GitHub - scans never touch it.
+
+## The app disappeared! (tray)
+Closing the window keeps GPUScout running in the tray so scheduled scans keep working
+(disable in Settings -> Windows integration). Look for the GPUScout icon in the system
+tray; double-click it to reopen. To quit entirely: tray icon -> Exit.
+
+## Automatic update failed / "only works for the packaged Windows build"
+You are probably running from a build output folder without `GPUScout.exe`, or the app
+folder is not writable (e.g. `Program Files`). Download the latest zip from the
+[Releases](https://github.com/diiiamondmaster/gpuscout/releases) page and extract to a
+writable folder. Your data in `%APPDATA%\GPUScout` is never affected.
+
+## Where is my data?
+`%APPDATA%\GPUScout` (Win+R, paste that). `gpuscout.db` is the database,
+`settings.json` your configuration, `logs/` the scan logs, `backups/` automatic
+pre-update backups. Settings -> Data can open it and make manual backups.
+
+## API quota
+One call per model per page, two pages max. 78 models every 3 hours is well within the
+free 5,000/day. Check usage at https://developer.ebay.com/my/keys (Usage). If you hit
+the cap, reduce scan frequency or disable models you don't care about in
+Settings -> Tracked GPU models.
+
+## Demo data won't go away
+Demo mode (`--demo`) uses a separate database under `%APPDATA%\GPUScout\demo` and
+launching the app normally never reads it. Delete that folder to remove demo data.
+
+## Found a bug?
+Open an issue at https://github.com/diiiamondmaster/gpuscout/issues with the log lines
+from Settings -> (data folder) -> `logs`.

@@ -1,0 +1,100 @@
+# GPUScout - eBay GPU Deal Hunter
+
+# [Download the latest release](https://github.com/diiiamondmaster/gpuscout/releases)
+
+Grab **`GPUScout-vX.X.X-win-x64.zip`** from the Releases page - just the runnable files,
+no git needed. Extract it to any folder you can write to (e.g. `Documents\GPUScout`,
+**not** `Program Files`) and run **`GPUScout.exe`**. Everything is self-contained -
+no .NET install, no prerequisites.
+
+![Deal List](docs/screenshots/deal-list.png)
+
+GPUScout scans eBay for the lowest-priced **working used** GPUs, tracks market prices
+over time, and ranks every card by price-to-performance using baked-in 3DMark Time Spy
+scores. It filters out broken/parts-only/box-only/laptop listings with a meticulous
+regex engine, records the average of the lowest 3 valid listings per model, and charts
+prices over time so you can strike when the market dips.
+
+## Quick start
+
+1. Download and extract the release zip, run `GPUScout.exe`.
+2. Create free eBay API keys (5 minutes, no credit card): **[docs/SETUP.md](docs/SETUP.md)**.
+3. Paste your App ID + Cert ID into Settings and click **Test connection**.
+4. Set your zip code (used for accurate price + shipping sorting), click **Scan Now**.
+5. Leave it running - it auto-scans on a schedule (default: every 3 hours) and builds
+   your long-term price history. It starts with Windows, minimized, by default; all of
+   that is configurable in Settings.
+
+Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated demo
+database with 3 weeks of synthetic market data (clearly marked, stored separately from
+your real data).
+
+## What it does
+
+- **Deal List** - one row per GPU model (78 models: NVIDIA GT 1030 through RTX 4090,
+  AMD RX 570 through RX 7900 XTX). Sorted by **$ per 1,000 Time Spy points** by default
+  so the best value floats to the top. Click a row to see the current lowest-priced
+  used listings, then open the cheapest one on eBay with one click.
+- **Price History** - pick any models and chart the average-of-lowest-3 price over time.
+  Zoom with the mouse wheel, pan by dragging, hover for exact values, double-click to
+  reset. Presets for whole GPU generations.
+- **Scan & Schedule** - run scans manually or on a configurable schedule (any list of
+  daily times). A full log shows exactly what was found and what was filtered out.
+- **Settings** - eBay keys, zip code, scan times, junk-listing filters (fully editable),
+  which models to track, Windows startup options, data folder and backups.
+
+### How listings are filtered
+
+Every listing must pass **all** of these gates before it can ever be counted:
+
+1. eBay-side: condition = Used (plus used sub-grades; "For parts or not working"
+   excluded at the API level), Buy-It-Now only, USD, price above a per-model scam floor.
+2. Title must match the exact model - a "3080 Ti" never counts as a "3080", a 4GB RX 580
+   never counts as an 8GB, a "Gaming 3X" cooler name is not a 3-card lot.
+3. Title junk filter: broken, bricked, untested, as-is, for parts/parts only, for repair,
+   faulty, damaged, artifacts, no display, dead, overheating, crashing, fan problems,
+   bracket/backplate/box/heatsink/waterblock/riser/IO-shield-only sales, 3D-printed
+   trinkets, dummy/replica cards, laptop/MXM cards, mining-only P10x cards, and
+   problem-words unless negated ("no issues", "zero problems"). The full pattern list is
+   editable in Settings.
+4. Multi-card lots ("2x RTX 3080") are excluded by default (toggle in Settings).
+5. Scam floor: price + shipping far below any plausible working price for that model
+   (max of an absolute floor and a % of MSRP - both configurable).
+
+See **[docs/FILTERING.md](docs/FILTERING.md)** for the complete list and rationale.
+
+### Price-to-performance
+
+Each model's 3DMark **Time Spy Graphics** score is baked into the app (stock desktop
+reference values, rounded to 100). The $/1k pts column divides the average-of-lowest-3
+price by the score - lower is better value. Sources and confidence notes for every
+score: **[docs/TIME_SPY.md](docs/TIME_SPY.md)**.
+
+## Data, updates and privacy
+
+- All your data (settings, database, logs, backups) lives in `%APPDATA%\GPUScout` and is
+  **never touched by app updates**.
+- **Check for Updates** (top-right) queries this repository's Releases, downloads the
+  new package, backs up your database, swaps the app folder and restarts - your data,
+  schedule and keys survive intact.
+- GPU specs and Time Spy scores are embedded in the app - no telemetry, no accounts.
+- CPU and RAM deal hunting are planned (placeholders in the navigation); the
+  price-to-performance formula will be refined in future releases.
+
+## Building from source
+
+Requires the .NET 8 SDK.
+
+```
+dotnet build src/GPUScout/GPUScout.csproj -c Release          # build
+dotnet test tests/GPUScout.Tests/GPUScout.Tests.csproj        # run the 124 tests
+dotnet publish src/GPUScout/GPUScout.csproj -c Release -r win-x64 --self-contained -o publish/win-x64
+```
+
+The GPU catalog is generated by `scripts/make_catalog.py` (with built-in self-tests)
+into `src/GPUScout/Core/Data/gpu_catalog.json`; the app icon by `scripts/make_icon.py`.
+`scripts/ui_shots.py` renders every page under Xvfb for visual verification.
+
+MIT licensed - see [LICENSE](LICENSE). eBay API usage is subject to eBay's Developer
+Program terms; you use your own API keys and your own API quota (a full 78-model scan
+uses roughly 80-160 calls against the free 5,000/day allocation).
