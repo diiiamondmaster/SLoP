@@ -1,0 +1,113 @@
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+
+namespace GPUScout.Core;
+
+/// <summary>A GPU model tracked by the app (from the baked-in catalog).</summary>
+public sealed class GpuModel
+{
+    public string Id { get; set; } = "";
+    public string Brand { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Series { get; set; } = "";
+    public int VramGb { get; set; }
+    public string VramType { get; set; } = "";
+    public double VramSpeedGbps { get; set; }
+    public double BandwidthGBs { get; set; }
+    public int TdpW { get; set; }
+    public int TimeSpyGraphics { get; set; }
+    public int MsrpUsd { get; set; }
+    public int ReleaseYear { get; set; }
+    public string SearchQuery { get; set; } = "";
+    public string[] IncludePatterns { get; set; } = Array.Empty<string>();
+    public string[] ExcludePatterns { get; set; } = Array.Empty<string>();
+    public string[] RequirePatterns { get; set; } = Array.Empty<string>();
+    public bool DefaultEnabled { get; set; } = true;
+
+    // Compiled at load time
+    [NonSerialized] public Regex[]? IncludeRegex;
+    [NonSerialized] public Regex[]? ExcludeRegex;
+    [NonSerialized] public Regex[]? RequireRegex;
+
+    /// <summary>Per-model scam floor for the eBay API price filter (item price).</summary>
+    public decimal ApiPriceFloor => Math.Max(15m, Math.Round((decimal)(MsrpUsd * 0.08m), 0));
+
+    /// <summary>Client-side floor applied to price+shipping total.</summary>
+    public decimal ClientFloorBase => Math.Max(20m, Math.Round((decimal)(MsrpUsd * 0.10m), 0));
+}
+
+/// <summary>A candidate listing returned by the eBay Browse API.</summary>
+public sealed class ListingCandidate
+{
+    public string ItemId { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Url { get; set; } = "";
+    public string Condition { get; set; } = "";
+    public string ConditionId { get; set; } = "";
+    public string Seller { get; set; } = "";
+    public string ItemEndDate { get; set; } = "";
+    public decimal Price { get; set; }
+    public decimal? Shipping { get; set; }
+    public string Currency { get; set; } = "USD";
+    public string PostalCode { get; set; } = "";
+    public string Country { get; set; } = "";
+    public int CardCount { get; set; } = 1;          // detected multi-card lot size
+    public string? RejectReason { get; set; }         // set when filtered out
+
+    public decimal Total => Price + (Shipping ?? 0m);
+    public decimal PerCardTotal => Total / Math.Max(1, CardCount);
+    public bool ShippingUnknown => Shipping is null;
+}
+
+/// <summary>A recorded market price point for a model (average of lowest 3 valid listings).</summary>
+public sealed class PricePoint
+{
+    public long Id { get; set; }
+    public long RunId { get; set; }
+    public string ModelId { get; set; } = "";
+    public DateTime Ts { get; set; }
+    public double AvgLow3 { get; set; }
+    public double Low1Price { get; set; }
+    public double Low1Ship { get; set; }
+    public double Low1Total { get; set; }
+    public string Low1ItemId { get; set; } = "";
+    public string Low1Title { get; set; } = "";
+    public string Low1Url { get; set; } = "";
+    public string Low1Seller { get; set; } = "";
+    public string Low1Condition { get; set; } = "";
+    public string Low1End { get; set; } = "";
+    public bool Low1IsLot { get; set; }
+    public int ListingsFound { get; set; }
+    public int ListingsValid { get; set; }
+}
+
+/// <summary>One of the top-N listings snapshotted for a model at scan time.</summary>
+public sealed class ListingSnapshotRow
+{
+    public long Id { get; set; }
+    public string ModelId { get; set; } = "";
+    public DateTime Ts { get; set; }
+    public int Rank { get; set; }
+    public string ItemId { get; set; } = "";
+    public string Title { get; set; } = "";
+    public double Price { get; set; }
+    public double Ship { get; set; }
+    public double Total { get; set; }
+    public string Seller { get; set; } = "";
+    public string Url { get; set; } = "";
+    public string Condition { get; set; } = "";
+    public string EndTime { get; set; } = "";
+    public int LotCount { get; set; } = 1;
+}
+
+public sealed class ScanRunRow
+{
+    public long Id { get; set; }
+    public DateTime StartedAt { get; set; }
+    public DateTime? FinishedAt { get; set; }
+    public string Trigger { get; set; } = "";
+    public int ModelsOk { get; set; }
+    public int ModelsErr { get; set; }
+    public int ModelsEmpty { get; set; }
+}
