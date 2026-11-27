@@ -182,6 +182,7 @@ public partial class MainWindow : Window
             Width = 1380; Height = 880;
             Position = new Avalonia.PixelPoint(0, 0);
             await System.Threading.Tasks.Task.Delay(1800);
+            ShowPage(DealsPage, NavDeals);
             await Dwell("01-deals");
 
             DealsPage.SelectFirstRow();
