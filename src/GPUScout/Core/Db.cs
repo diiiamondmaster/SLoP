@@ -1,0 +1,356 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Microsoft.Data.Sqlite;
+
+namespace GPUScout.Core;
+
+/// <summary>SQLite persistence for scan runs, price points and listing snapshots.</summary>
+public sealed class Db : IDisposable
+{
+    private readonly string _path;
+    private readonly object _lock = new();
+
+    public string Path => _path;
+
+    public Db(string dbPath)
+    {
+        _path = dbPath;
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(dbPath)!);
+        using var c = Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS scan_runs(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              started_at TEXT NOT NULL,
+              finished_at TEXT,
+              trigger_kind TEXT NOT NULL DEFAULT 'manual',
+              models_ok INTEGER NOT NULL DEFAULT 0,
+              models_err INTEGER NOT NULL DEFAULT 0,
+              models_empty INTEGER NOT NULL DEFAULT 0,
+              note TEXT);
+            CREATE TABLE IF NOT EXISTS price_points(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              run_id INTEGER NOT NULL,
+              model_id TEXT NOT NULL,
+              ts TEXT NOT NULL,
+              avg_low3 REAL NOT NULL,
+              low1_price REAL, low1_ship REAL, low1_total REAL,
+              low1_item_id TEXT, low1_title TEXT, low1_url TEXT, low1_seller TEXT,
+              low1_condition TEXT, low1_end TEXT, low1_lot INTEGER NOT NULL DEFAULT 0,
+              listings_found INTEGER NOT NULL DEFAULT 0,
+              listings_valid INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS listing_snapshots(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              run_id INTEGER NOT NULL,
+              model_id TEXT NOT NULL,
+              ts TEXT NOT NULL,
+              rank INTEGER NOT NULL,
+              item_id TEXT, title TEXT, price REAL, ship REAL, total REAL,
+              seller TEXT, url TEXT, condition TEXT, end_time TEXT,
+              lot_count INTEGER NOT NULL DEFAULT 1);
+            CREATE INDEX IF NOT EXISTS ix_pp_model_ts ON price_points(model_id, ts);
+            CREATE INDEX IF NOT EXISTS ix_pp_ts ON price_points(ts);
+            CREATE INDEX IF NOT EXISTS ix_ls_model ON listing_snapshots(model_id, ts);
+            """;
+        cmd.ExecuteNonQuery();
+    }
+
+    private SqliteConnection Open()
+    {
+        var c = new SqliteConnection($"Data Source={_path}");
+        c.Open();
+        return c;
+    }
+
+    public long BeginRun(string trigger)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "INSERT INTO scan_runs(started_at, trigger_kind) VALUES(@ts, @tr); SELECT last_insert_rowid();";
+            cmd.Parameters.AddWithValue("@ts", DateTime.UtcNow.ToString("o"));
+            cmd.Parameters.AddWithValue("@tr", trigger);
+            return (long)(cmd.ExecuteScalar() ?? 0L);
+        }
+    }
+
+    public void FinishRun(long runId, int ok, int err, int empty, string? note)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "UPDATE scan_runs SET finished_at=@ts, models_ok=@ok, models_err=@err, models_empty=@em, note=@note WHERE id=@id";
+            cmd.Parameters.AddWithValue("@ts", DateTime.UtcNow.ToString("o"));
+            cmd.Parameters.AddWithValue("@ok", ok);
+            cmd.Parameters.AddWithValue("@err", err);
+            cmd.Parameters.AddWithValue("@em", empty);
+            cmd.Parameters.AddWithValue("@note", note ?? (object)DBNull.Value);
+            cmd.Parameters.AddWithValue("@id", runId);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public void InsertPricePoint(long runId, PricePoint p)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = """
+                INSERT INTO price_points(run_id, model_id, ts, avg_low3,
+                  low1_price, low1_ship, low1_total, low1_item_id, low1_title, low1_url,
+                  low1_seller, low1_condition, low1_end, low1_lot, listings_found, listings_valid)
+                VALUES(@run, @mid, @ts, @avg,
+                  @p1, @s1, @t1, @i1, @ti, @u1, @se, @co, @en, @lot, @lf, @lv);
+                """;
+            FillPoint(cmd, runId, p);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    private static void FillPoint(SqliteCommand cmd, long runId, PricePoint p)
+    {
+        cmd.Parameters.AddWithValue("@run", runId);
+        cmd.Parameters.AddWithValue("@mid", p.ModelId);
+        cmd.Parameters.AddWithValue("@ts", p.Ts.ToString("o"));
+        cmd.Parameters.AddWithValue("@avg", p.AvgLow3);
+        cmd.Parameters.AddWithValue("@p1", p.Low1Price);
+        cmd.Parameters.AddWithValue("@s1", p.Low1Ship);
+        cmd.Parameters.AddWithValue("@t1", p.Low1Total);
+        cmd.Parameters.AddWithValue("@i1", p.Low1ItemId);
+        cmd.Parameters.AddWithValue("@ti", p.Low1Title);
+        cmd.Parameters.AddWithValue("@u1", p.Low1Url);
+        cmd.Parameters.AddWithValue("@se", p.Low1Seller);
+        cmd.Parameters.AddWithValue("@co", p.Low1Condition);
+        cmd.Parameters.AddWithValue("@en", p.Low1End);
+        cmd.Parameters.AddWithValue("@lot", p.Low1IsLot ? 1 : 0);
+        cmd.Parameters.AddWithValue("@lf", p.ListingsFound);
+        cmd.Parameters.AddWithValue("@lv", p.ListingsValid);
+    }
+
+    public void InsertSnapshots(long runId, string modelId, DateTime ts, IEnumerable<ListingSnapshotRow> rows)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var tx = c.BeginTransaction())
+        {
+            foreach (var r in rows)
+            {
+                using var cmd = c.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = """
+                    INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
+                      price, ship, total, seller, url, condition, end_time, lot_count)
+                    VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot);
+                    """;
+                cmd.Parameters.AddWithValue("@run", runId);
+                cmd.Parameters.AddWithValue("@mid", modelId);
+                cmd.Parameters.AddWithValue("@ts", ts.ToString("o"));
+                cmd.Parameters.AddWithValue("@rank", r.Rank);
+                cmd.Parameters.AddWithValue("@iid", r.ItemId);
+                cmd.Parameters.AddWithValue("@ti", r.Title);
+                cmd.Parameters.AddWithValue("@p", r.Price);
+                cmd.Parameters.AddWithValue("@s", r.Ship);
+                cmd.Parameters.AddWithValue("@t", r.Total);
+                cmd.Parameters.AddWithValue("@se", r.Seller);
+                cmd.Parameters.AddWithValue("@u", r.Url);
+                cmd.Parameters.AddWithValue("@co", r.Condition);
+                cmd.Parameters.AddWithValue("@en", r.EndTime);
+                cmd.Parameters.AddWithValue("@lot", r.LotCount);
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+    }
+
+    private static PricePoint ReadPoint(SqliteDataReader r)
+    {
+        return new PricePoint
+        {
+            Id = r.GetInt64(r.GetOrdinal("id")),
+            RunId = r.GetInt64(r.GetOrdinal("run_id")),
+            ModelId = r.GetString(r.GetOrdinal("model_id")),
+            Ts = DateTime.Parse(r.GetString(r.GetOrdinal("ts")), null, System.Globalization.DateTimeStyles.RoundtripKind),
+            AvgLow3 = r.GetDouble(r.GetOrdinal("avg_low3")),
+            Low1Price = GetD(r, "low1_price"),
+            Low1Ship = GetD(r, "low1_ship"),
+            Low1Total = GetD(r, "low1_total"),
+            Low1ItemId = GetS(r, "low1_item_id"),
+            Low1Title = GetS(r, "low1_title"),
+            Low1Url = GetS(r, "low1_url"),
+            Low1Seller = GetS(r, "low1_seller"),
+            Low1Condition = GetS(r, "low1_condition"),
+            Low1End = GetS(r, "low1_end"),
+            Low1IsLot = r.GetInt32(r.GetOrdinal("low1_lot")) != 0,
+            ListingsFound = r.GetInt32(r.GetOrdinal("listings_found")),
+            ListingsValid = r.GetInt32(r.GetOrdinal("listings_valid")),
+        };
+    }
+
+    private static double GetD(SqliteDataReader r, string col)
+    {
+        var i = r.GetOrdinal(col);
+        return r.IsDBNull(i) ? 0 : r.GetDouble(i);
+    }
+
+    private static string GetS(SqliteDataReader r, string col)
+    {
+        var i = r.GetOrdinal(col);
+        return r.IsDBNull(i) ? "" : r.GetString(i);
+    }
+
+    /// <summary>Latest price point for each model.</summary>
+    public List<PricePoint> LatestPoints()
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT p.* FROM price_points p
+                JOIN (SELECT model_id, MAX(ts) AS mts FROM price_points GROUP BY model_id) t
+                  ON p.model_id = t.model_id AND p.ts = t.mts
+                GROUP BY p.model_id
+                """;
+            var list = new List<PricePoint>();
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) list.Add(ReadPoint(r));
+            return list;
+        }
+    }
+
+    /// <summary>Price history for the given models since a UTC timestamp.</summary>
+    public List<PricePoint> History(IEnumerable<string> modelIds, DateTime sinceUtc)
+    {
+        var ids = string.Join(",", System.Linq.Enumerable.Select(modelIds, s => $"'{s.Replace("'", "''")}'"));
+        if (ids.Length == 0) return new List<PricePoint>();
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = $"SELECT * FROM price_points WHERE model_id IN ({ids}) AND ts >= @since ORDER BY ts";
+            cmd.Parameters.AddWithValue("@since", sinceUtc.ToString("o"));
+            var list = new List<PricePoint>();
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) list.Add(ReadPoint(r));
+            return list;
+        }
+    }
+
+    /// <summary>Closest point at or before the given time per model (for the 7-day change column).</summary>
+    public Dictionary<string, PricePoint> PointsAtOrBefore(IEnumerable<string> modelIds, DateTime utc)
+    {
+        var result = new Dictionary<string, PricePoint>();
+        var ids = System.Linq.Enumerable.ToList(modelIds);
+        if (ids.Count == 0) return result;
+        var idList = string.Join(",", System.Linq.Enumerable.Select(ids, s => $"'{s.Replace("'", "''")}'"));
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = $"""
+                SELECT p.* FROM price_points p
+                JOIN (SELECT model_id, MAX(ts) AS mts FROM price_points
+                      WHERE model_id IN ({idList}) AND ts <= @before GROUP BY model_id) t
+                  ON p.model_id = t.model_id AND p.ts = t.mts
+                """;
+            cmd.Parameters.AddWithValue("@before", utc.ToString("o"));
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var p = ReadPoint(r);
+                result[p.ModelId] = p;
+            }
+        }
+        return result;
+    }
+
+    /// <summary>Most recent snapshot rows for a model (top listings for the details pane).</summary>
+    public List<ListingSnapshotRow> LatestSnapshots(string modelId, int max)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT * FROM listing_snapshots l
+                WHERE model_id = @mid AND ts = (SELECT MAX(ts) FROM listing_snapshots WHERE model_id = @mid)
+                ORDER BY rank LIMIT @max
+                """;
+            cmd.Parameters.AddWithValue("@mid", modelId);
+            cmd.Parameters.AddWithValue("@max", max);
+            var list = new List<ListingSnapshotRow>();
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add(new ListingSnapshotRow
+                {
+                    Id = r.GetInt64(r.GetOrdinal("id")),
+                    ModelId = modelId,
+                    Ts = DateTime.Parse(r.GetString(r.GetOrdinal("ts")), null, System.Globalization.DateTimeStyles.RoundtripKind),
+                    Rank = r.GetInt32(r.GetOrdinal("rank")),
+                    ItemId = GetS(r, "item_id"),
+                    Title = GetS(r, "title"),
+                    Price = GetD(r, "price"),
+                    Ship = GetD(r, "ship"),
+                    Total = GetD(r, "total"),
+                    Seller = GetS(r, "seller"),
+                    Url = GetS(r, "url"),
+                    Condition = GetS(r, "condition"),
+                    EndTime = GetS(r, "end_time"),
+                    LotCount = r.GetInt32(r.GetOrdinal("lot_count")),
+                });
+            }
+            return list;
+        }
+    }
+
+    public DateTime? LastSuccessfulScanUtc()
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT MAX(ts) FROM price_points";
+            var o = cmd.ExecuteScalar();
+            if (o is string s && DateTime.TryParse(s, null, System.Globalization.DateTimeStyles.RoundtripKind, out var dt))
+                return dt;
+            return null;
+        }
+    }
+
+    public (int points, int runs, long sizeBytes) Stats()
+    {
+        lock (_lock)
+        using (var c = Open())
+        {
+            long points = 0, runs = 0;
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = "SELECT COUNT(*) FROM price_points";
+                points = (long)(cmd.ExecuteScalar() ?? 0L);
+                cmd.CommandText = "SELECT COUNT(*) FROM scan_runs";
+                runs = (long)(cmd.ExecuteScalar() ?? 0L);
+            }
+            var fi = new FileInfo(_path);
+            return ((int)points, (int)runs, fi.Exists ? fi.Length : 0);
+        }
+    }
+
+    public void Vacuum()
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "VACUUM;";
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public void Dispose() { }
+}
