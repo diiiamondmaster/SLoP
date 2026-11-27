@@ -65,12 +65,22 @@ public static class DemoDataSeeder
                 })
                 .OrderBy(l => l.Total)
                 .ToList();
-            db.InsertSnapshots(0, m.Id, DateTime.UtcNow, listings.Select((l, i) => new Core.ListingSnapshotRow
+            var rows = listings.Select((l, i) => new Core.ListingSnapshotRow
             {
                 ModelId = m.Id, Ts = DateTime.UtcNow, Rank = i + 1, ItemId = l.ItemId, Title = l.Title,
                 Price = (double)l.Price, Ship = (double)l.Shipping, Total = (double)l.Total,
                 Seller = l.Seller, Url = l.Url, Condition = l.Condition,
-            }));
+            }).ToList();
+            rows.Add(new Core.ListingSnapshotRow
+            {
+                ModelId = m.Id, Ts = DateTime.UtcNow, Rank = 101, ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
+                Title = $"[demo] {m.Brand} {m.Name} - UNTESTED pull, sold as-is",
+                Price = Math.Round(basePrice * 0.28, 2), Ship = 0,
+                Total = Math.Round(basePrice * 0.28, 2),
+                Seller = "new_seller_2026", Url = "https://www.ebay.com/", Condition = "Used",
+                Flag = "untested; sold as-is; seller has 0 feedback; price well below market median",
+            });
+            db.InsertSnapshots(0, m.Id, DateTime.UtcNow, rows);
         }
         Core.Log.Info($"Demo mode: seeded {catalog.Models.Count} models x {days + 1} days of price history.");
     }
@@ -130,12 +140,23 @@ public static class DemoDataSeeder
                 ListingsFound = listings.Count,
                 ListingsValid = listings.Count,
             });
-            db.InsertSnapshots(runId, m.Id, now, listings.Take(5).Select((l, i) => new Core.ListingSnapshotRow
+            var rows = listings.Take(5).Select((l, i) => new Core.ListingSnapshotRow
             {
                 ModelId = m.Id, Ts = now, Rank = i + 1, ItemId = l.ItemId, Title = l.Title,
                 Price = (double)l.Price, Ship = (double)l.Shipping, Total = (double)l.Total,
                 Seller = l.Seller, Url = l.Url, Condition = l.Condition,
-            }));
+            }).ToList();
+            // One suspicious "too good to be true" listing per model to demo the review queue.
+            rows.Add(new Core.ListingSnapshotRow
+            {
+                ModelId = m.Id, Ts = now, Rank = 101, ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
+                Title = DemoTitle(m) + " - UNTESTED pull",
+                Price = Math.Round(basePrice * 0.28, 2), Ship = 0,
+                Total = Math.Round(basePrice * 0.28, 2),
+                Seller = "new_seller_2026", Url = "https://www.ebay.com/", Condition = "Used",
+                Flag = "untested; sold as-is; seller has 0 feedback; price well below market median",
+            });
+            db.InsertSnapshots(runId, m.Id, now, rows);
             ok++;
         }
         db.FinishRun(runId, ok, 0, empty, "demo");
