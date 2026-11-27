@@ -8,6 +8,13 @@ App ID and Cert ID from https://developer.ebay.com/my/keys (the Cert ID needs a
 ## "Scan aborted: eBay API keys are not configured"
 Settings -> eBay API credentials -> paste keys -> Save credentials.
 
+## Scan log shows "The JSON value could not be converted to ... ConditionDto" for every model
+This was a bug in **v1.0.0**: the search parser expected eBay's `condition` field to be an
+object, but the Browse API returns it as a plain string (`"Used"`). Fixed in **v1.0.1** -
+use Settings -> Check for Updates (or download the latest zip from the
+[Releases](https://github.com/diiiamondmaster/gpuscout/releases) page). Your keys and
+database are kept.
+
 ## Scan log shows "no valid used listings found" for everything
 - Check that your zip code is set (Settings) - some markets return odd results without
   a buyer location.

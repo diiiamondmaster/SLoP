@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -203,35 +204,136 @@ public sealed class EbayClient : IDisposable
         return z.Length >= 3 ? z : "10001";
     }
 
-    private static List<ListingCandidate> ParseSummaries(string json)
+    // ---------------- Response parsing ----------------
+
+    /// <summary>
+    /// Parses a Browse API item_summary/search response into listing candidates.
+    /// Deliberately schema-tolerant (manual JsonDocument reads, per-item try/catch):
+    /// eBay field shapes vary between endpoints and over time. On search results
+    /// "condition" is a plain string ("Used") with a sibling top-level "conditionId",
+    /// while the single-item endpoint nests { conditionId, condition } — both are
+    /// accepted, amounts may arrive as strings or JSON numbers, and any field may be
+    /// null or missing. One oddly-shaped item never aborts a whole model's scan.
+    /// Public so the test suite can feed it raw real-world payloads.
+    /// </summary>
+    public static List<ListingCandidate> ParseSummaries(string json)
     {
-        var doc = JsonSerializer.Deserialize<SearchResponse>(json, JsonOpts);
         var list = new List<ListingCandidate>();
-        if (doc?.ItemSummaries == null) return list;
-        foreach (var s in doc.ItemSummaries)
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("itemSummaries", out var summaries) ||
+            summaries.ValueKind != JsonValueKind.Array)
+            return list;
+
+        foreach (var s in summaries.EnumerateArray())
         {
-            if (s?.ItemId is null || s.Title is null) continue;
-            decimal? ship = null;
-            var so = s.ShippingOptions?.FirstOrDefault(o => o?.ShippingCost?.Value != null);
-            if (so?.ShippingCost is { } sc)
-                ship = sc.Value;
-            list.Add(new ListingCandidate
+            try
             {
-                ItemId = s.ItemId,
-                Title = s.Title,
-                Url = s.ItemWebUrl ?? $"https://www.ebay.com/itm/{s.ItemId}",
-                Price = s.Price?.Value ?? 0m,
-                Shipping = ship,
-                Currency = s.Price?.Currency ?? "USD",
-                Condition = s.Condition?.ConditionDisplayName ?? "",
-                ConditionId = s.Condition?.ConditionId ?? "",
-                Seller = s.Seller?.Username ?? "",
-                ItemEndDate = s.ItemEndDate ?? "",
-                PostalCode = s.ItemLocation?.PostalCode ?? "",
-                Country = s.ItemLocation?.Country ?? "",
-            });
+                if (s.ValueKind != JsonValueKind.Object) continue;
+                var itemId = GetStr(s, "itemId");
+                var title = GetStr(s, "title");
+                if (itemId is null || title is null) continue;
+
+                decimal? price = null;
+                var currency = "USD";
+                if (s.TryGetProperty("price", out var p) && p.ValueKind == JsonValueKind.Object)
+                {
+                    price = GetAmount(p, "value");
+                    currency = GetStr(p, "currency") ?? "USD";
+                }
+                if (price is null) continue; // no parsable price -> useless for price tracking
+
+                decimal? ship = null;
+                if (s.TryGetProperty("shippingOptions", out var options) && options.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var o in options.EnumerateArray())
+                    {
+                        if (o.ValueKind != JsonValueKind.Object) continue;
+                        if (!o.TryGetProperty("shippingCost", out var sc) || sc.ValueKind != JsonValueKind.Object) continue;
+                        if (GetAmount(sc, "value") is { } cost) { ship = cost; break; }
+                    }
+                }
+
+                var condition = "";
+                var conditionId = GetStrOrNumber(s, "conditionId") ?? "";
+                if (s.TryGetProperty("condition", out var c))
+                {
+                    if (c.ValueKind == JsonValueKind.String)
+                        condition = c.GetString() ?? "";
+                    else if (c.ValueKind == JsonValueKind.Object) // getItem-style nested form
+                    {
+                        condition = GetStr(c, "condition") ?? GetStr(c, "conditionDisplayName") ?? "";
+                        conditionId = GetStr(c, "conditionId") ?? conditionId;
+                    }
+                    // null / missing -> leave empty
+                }
+
+                var url = GetStr(s, "itemWebUrl");
+                if (url is null)
+                {
+                    // itemIds look like "v1|290123456789|0"; the web URL wants the numeric legacy id.
+                    var legacy = GetStr(s, "legacyItemId")
+                                 ?? (itemId.Contains('|') ? itemId.Split('|').Skip(1).FirstOrDefault() : null);
+                    url = $"https://www.ebay.com/itm/{legacy ?? itemId}";
+                }
+
+                string? seller = null, end = null, postal = null, country = null;
+                if (s.TryGetProperty("seller", out var se) && se.ValueKind == JsonValueKind.Object)
+                    seller = GetStr(se, "username");
+                end = GetStr(s, "itemEndDate");
+                if (s.TryGetProperty("itemLocation", out var loc) && loc.ValueKind == JsonValueKind.Object)
+                {
+                    postal = GetStr(loc, "postalCode");
+                    country = GetStr(loc, "country");
+                }
+
+                list.Add(new ListingCandidate
+                {
+                    ItemId = itemId,
+                    Title = title,
+                    Url = url,
+                    Price = price.Value,
+                    Shipping = ship,
+                    Currency = currency,
+                    Condition = condition,
+                    ConditionId = conditionId,
+                    Seller = seller ?? "",
+                    ItemEndDate = end ?? "",
+                    PostalCode = postal ?? "",
+                    Country = country ?? "",
+                });
+            }
+            catch { /* skip a malformed item, keep the rest of the batch */ }
         }
         return list;
+    }
+
+    private static string? GetStr(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
+            ? v.GetString()
+            : null;
+
+    /// <summary>Reads a scalar eBay may send as either a string or a number (e.g. conditionId).</summary>
+    private static string? GetStrOrNumber(JsonElement e, string name)
+    {
+        if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(name, out var v)) return null;
+        return v.ValueKind switch
+        {
+            JsonValueKind.String => v.GetString(),
+            JsonValueKind.Number => v.GetRawText(),
+            _ => null,
+        };
+    }
+
+    /// <summary>Reads a decimal that eBay may send as a JSON number or a string ("184.95").</summary>
+    private static decimal? GetAmount(JsonElement e, string name)
+    {
+        if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(name, out var v)) return null;
+        if (v.ValueKind == JsonValueKind.Number)
+            return v.TryGetDecimal(out var d) ? d : null;
+        if (v.ValueKind == JsonValueKind.String &&
+            decimal.TryParse(v.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
+            return parsed;
+        return null;
     }
 
     private static bool TryReadError(string json, out (string message, string? code) err)
@@ -264,51 +366,4 @@ public sealed class EbayClient : IDisposable
         [JsonPropertyName("token_type")] public string TokenType { get; set; } = "";
     }
 
-    private sealed class SearchResponse
-    {
-        [JsonPropertyName("itemSummaries")] public List<ItemSummaryDto>? ItemSummaries { get; set; }
-        [JsonPropertyName("total")] public int? Total { get; set; }
-        [JsonPropertyName("next")] public string? Next { get; set; }
-    }
-
-    private sealed class ItemSummaryDto
-    {
-        [JsonPropertyName("itemId")] public string? ItemId { get; set; }
-        [JsonPropertyName("title")] public string? Title { get; set; }
-        [JsonPropertyName("itemWebUrl")] public string? ItemWebUrl { get; set; }
-        [JsonPropertyName("price")] public AmountDto? Price { get; set; }
-        [JsonPropertyName("shippingOptions")] public List<ShippingOptionDto>? ShippingOptions { get; set; }
-        [JsonPropertyName("condition")] public ConditionDto? Condition { get; set; }
-        [JsonPropertyName("seller")] public SellerDto? Seller { get; set; }
-        [JsonPropertyName("itemEndDate")] public string? ItemEndDate { get; set; }
-        [JsonPropertyName("itemLocation")] public ItemLocationDto? ItemLocation { get; set; }
-    }
-
-    private sealed class AmountDto
-    {
-        [JsonPropertyName("value")] public decimal Value { get; set; }
-        [JsonPropertyName("currency")] public string Currency { get; set; } = "USD";
-    }
-
-    private sealed class ShippingOptionDto
-    {
-        [JsonPropertyName("shippingCost")] public AmountDto? ShippingCost { get; set; }
-    }
-
-    private sealed class ConditionDto
-    {
-        [JsonPropertyName("conditionId")] public string? ConditionId { get; set; }
-        [JsonPropertyName("conditionDisplayName")] public string? ConditionDisplayName { get; set; }
-    }
-
-    private sealed class SellerDto
-    {
-        [JsonPropertyName("username")] public string? Username { get; set; }
-    }
-
-    private sealed class ItemLocationDto
-    {
-        [JsonPropertyName("postalCode")] public string? PostalCode { get; set; }
-        [JsonPropertyName("country")] public string? Country { get; set; }
-    }
 }
