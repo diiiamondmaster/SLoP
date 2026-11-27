@@ -44,7 +44,13 @@ public sealed class GpuCatalog
 
     public GpuModel? Find(string id) => Models.FirstOrDefault(m => m.Id == id);
 
-    /// <summary>Does the listing title refer to this model? (include ANY + require ANY + exclude NONE)</summary>
+    private static readonly Regex NegationBeforeRx =
+        new(@"\b(?:not|no|non|never|without)\s+(?:a\s+|an\s+|the\s+)?(?:\S+\s+){0,2}$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>Does the listing title refer to this model? (include ANY + require ANY + exclude NONE)
+    /// Exclude patterns are forgiven when the excluded token is directly negated
+    /// ("not a 3080 Ti" is a plain 3080 listing, not a Ti).</summary>
     public bool TitleMatches(GpuModel model, string title)
     {
         if (model.RequireRegex is { Length: > 0 } &&
@@ -53,7 +59,11 @@ public sealed class GpuCatalog
         if (!model.IncludeRegex.Any(r => r.IsMatch(title))) return false;
         if (model.ExcludeRegex != null)
             foreach (var r in model.ExcludeRegex)
-                if (r.IsMatch(title)) return false;
+            {
+                var m = r.Match(title);
+                if (m.Success && !NegationBeforeRx.IsMatch(title[Math.Max(0, m.Index - 24)..m.Index]))
+                    return false;
+            }
         return true;
     }
 

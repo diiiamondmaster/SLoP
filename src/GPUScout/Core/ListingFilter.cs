@@ -10,32 +10,90 @@ public sealed class FilterOptions
 {
     /// <summary>When false, multi-card lots ("2x RTX 3080") are rejected.</summary>
     public bool IncludeMultiCardLots { get; set; } = false;
-    /// <summary>Absolute minimum price+shipping in USD (any model).</summary>
+    /// <summary>Absolute minimum price+shipping in USD (any model). Below = flagged for review, not hidden.</summary>
     public decimal MinTotalFloorUsd { get; set; } = 20m;
-    /// <summary>Per-model floor = max(MinTotalFloorUsd, MsrpUsd * this fraction).</summary>
+    /// <summary>Per-model floor = max(MinTotalFloorUsd, MsrpUsd * this fraction). Below = flagged for review.</summary>
     public double MsrpFloorFraction { get; set; } = 0.10;
     /// <summary>Generic title exclusion patterns; null means the built-in defaults.</summary>
     public List<string>? GenericExclusions { get; set; }
     /// <summary>Extra exclusion patterns added on top of the generic list.</summary>
     public List<string> ExtraExclusions { get; set; } = new();
+    /// <summary>
+    /// A listing priced (per card, incl. shipping) below this fraction of the model's recent
+    /// market median is flagged "too good to be true" for review - never silently dropped.
+    /// </summary>
+    public double SuspiciousMarketFraction { get; set; } = 0.40;
+    /// <summary>Sellers with fewer feedback points than this are flagged (new seller).</summary>
+    public int MinSellerFeedback { get; set; } = 10;
+    /// <summary>Sellers with feedback percentage below this are flagged.</summary>
+    public double MinSellerFeedbackPct { get; set; } = 90.0;
 }
 
 /// <summary>
-/// The deal-quality gate: rejects broken/parts-only/box-only/laptop/scam listings and
-/// model mismatches. Every listing must pass Evaluate() before it can ever be counted
-/// toward a price point or shown as a deal.
+/// The deal-quality gate. Every listing gets one of three verdicts:
+///
+///   REJECT  - certainly not a working single card of this model (broken/parts, accessories,
+///             boxes, merch, digital scams, whole PCs, wrong/other model, non-Used condition,
+///             lots when disabled, non-USD). Never shown, never counted.
+///   FLAG    - plausible but suspicious (untested/as-is, scam-level price, brand-new seller,
+///             odd eBay category, accessory phrasing, mentions another GPU model, ...).
+///             Excluded from price statistics but SHOWN in the Deal List with the reason,
+///             so a genuinely great deal is never hidden - it just never pollutes the data.
+///   CLEAN   - counts toward the recorded market price.
 /// </summary>
 public sealed class ListingFilter
 {
     private static readonly RegexOptions RxOpts = RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant;
 
     /// <summary>
-    /// Default generic title exclusion patterns (regex, case-insensitive), applied to every model.
-    /// Users can edit this list in Settings. Each pattern rejects a listing if it matches the title.
+    /// Default hard-reject title patterns (regex, case-insensitive). Certain junk only -
+    /// anything that could describe a real working card belongs to the flag rules below.
+    /// Users can edit this list in Settings.
     /// </summary>
     public static readonly string[] DefaultExclusions = new[]
     {
         // --- Not working / damaged ---
+        @"broken|bricked",
+        @"\bfor parts\b|\bparts only\b|for spares?|spares? or repair|spare parts|for repair|needs? repair|\brepairable\b|repair kit",
+        @"not working|non[- ]?working|doesn'?t work|does not work|won'?t (power|post|boot|turn on)|no power[- ]?on|fails? to (boot|post)|no post",
+        @"faulty|defective|\bdefects?\b|\bsalvage\b|\bscrap\b",
+        @"damaged\b(?!\s*(box|packaging|carton))",
+        @"\bcracked\b|\bbent\b",
+        @"(?<!no )artefacts?|(?<!no )artifacts?|artifacting",
+        @"no display (out|output|signal)|no signal|no video (out|output|signal)",
+        @"\bdead\b|\bdied\b",
+        @"overheat|over heat|thermal (issue|throttl)|shut(s|ting)? ?(itself )?down|randomly (shut|restart)|\bbsod\b|driver (crash|timeout)|\bcrash(es|ing)?\b",
+        @"fans? (not working|dead|broken|missing|issues?|problems?|fail)|no fans?\b|fan fail",
+        @"missing (fan|fans|heatsink)",
+        @"bios (mod|flashed|modded)|modded bios|flashed bios|vbios mod",
+        @"reball|reflow|\bbaked\b",
+        @"\bcore only\b|bare (die|core)|\bpcb only\b|board only|no (vram|memory|gpu core)|\bstripped\b",
+        // --- Not the actual card: parts / accessories ---
+        @"bracket only|backplate (for|only)|copper backplate|replacement backplate|bracket[ &+]{0,3}(and|with|plus)[ &+]{0,3}backplate|backplate[ &+]{0,3}(and|with|plus)[ &+]{0,3}bracket",
+        @"box only|empty box|no card\b|card not included|gpu not included|graphics card not included|no gpu\b|no dgpu\b",
+        @"shroud only|cooler only|heatsink (for|only)|fans? only|fan assembly|fan shroud|replacement fans?|fans? replacement|fan kit",
+        @"i/?o\s*(shield|plate)|\bio shield\b|\bio plate\b",
+        @"case badge|driver (cd|disk|dvd)|manual only|\bsticker\b|key ?chain|key ?ring|keycap|lanyard|mouse ?-?pad|desk ?mat|poster|art print|canvas|t-?shirt|\bmug\b|phone case|\bdecal\b|\bskins?\b|stands? for",
+        @"water ?-?block (for|only)|for [a-z0-9' -]{0,24}water ?-?block",
+        @"\briser\b|extension cable|adapter cable|power cable|power adapter|12vhpwr|8-?pin (cable|adapter|extension)|6-?pin (cable|adapter|extension)|screw set|screws for|thermal pads?|thermal paste|pad set",
+        @"anti[- ]?sag|support (bracket|stand)|gpu (stand|mount)|vertical mount|gpu bracket|replacement (shroud|cover)",
+        @"3d printed",
+        @"\bdummy\b|\breplica\b|\bfake\b|paperweight|display (model|unit)|store display|test (card|er)\b",
+        // --- Digital / service scams ---
+        @"\bdigital\b|e-?delivery|instant delivery|activation code|code only|voucher|coupon|gift card|promo code|\bnft\b|crypto ?currency|mining contract|cloud mining",
+        @"repair(ing)? service|reballing service|reflow service|we repair|gpu repair\b",
+        // --- Wrong hardware ---
+        @"\blaptop\b|\bnotebook\b|\bmxm\b|\bmobile\b|gaming (laptop|notebook)",
+        @"p10[246]",                                  // P102/P104/P106 mining cards
+        @"\bcmp\b|\b(30|40|50|90)hx\b|cmp ?170",      // NVIDIA CMP mining cards
+        // --- Problem words, unless negated ("no issues", "zero problems") ---
+        @"(?<!no )(?<!zero )(?<!without )\bissues?\b",
+        @"(?<!no )(?<!zero )(?<!without )\bproblems?\b",
+    };
+
+    /// <summary>The v1.0.x default exclusion list - used to migrate saved settings forward.</summary>
+    public static readonly string[] LegacyV101Exclusions = new[]
+    {
         @"broken|bricked",
         @"\buntested\b",
         @"\bas[- ]is\b",
@@ -49,10 +107,9 @@ public sealed class ListingFilter
         @"\bdead\b|\bdied\b",
         @"overheat|over heat|runs? hot|thermal (issue|throttl)|shut(s|ting)? ?(itself )?down|randomly (shut|restart)|\bbsod\b|driver (crash|timeout)|\bcrash(es|ing)?\b",
         @"fans? (not working|dead|broken|missing|issues?|problems?|fail)|no fans?\b|fan fail",
-        @"missing (fan|fans|heatsink)",
+        @"missing (fan|heatsink)",
         @"bios (mod|flashed|modded)|modded bios|flashed bios|vbios mod",
         @"reball|reflow|\bbaked\b",
-        // --- Not the actual card (accessories / boxes / parts) ---
         @"bracket only|backplate only|box only|empty box|no card|card not included|gpu not included|graphics card not included",
         @"shroud only|cooler only|heatsink only|fans? only|fan assembly|fan shroud|replacement fan|fan kit|replacement fans",
         @"i/?o\s*(shield|plate)|\bio shield\b|\bio plate\b",
@@ -61,16 +118,76 @@ public sealed class ListingFilter
         @"\briser\b",
         @"3d printed",
         @"\bdummy\b|\breplica\b|\bfake\b|paperweight|display (model|unit)|store display",
-        // --- Wrong hardware ---
         @"\blaptop\b|\bnotebook\b|\bmxm\b|\bmobile\b|gaming (laptop|notebook)",
-        @"p10[246]",                                  // P102/P104/P106 mining cards
-        // --- Problem words, unless negated ("no issues", "zero problems") ---
+        @"p10[246]",
         @"(?<!no )(?<!zero )(?<!without )\bissues?\b",
         @"(?<!no )(?<!zero )(?<!without )\bproblems?\b",
     };
 
+    /// <summary>(pattern, label) pairs whose match flags a listing for review instead of rejecting.</summary>
+    private static readonly (Regex rx, string label)[] FlagPatterns =
+    {
+        (new Regex(@"\buntested\b", RxOpts), "untested"),
+        (new Regex(@"\bas[- ]?is\b", RxOpts), "sold as-is"),
+        (new Regex(@"\bscrews?\b", RxOpts), "mentions screws"),
+        (new Regex(@"(?<!\b(?:rgb|argb|stock|original)\s+)\bbackplate\b(?!\s+(?:is\s+)?(?:pre)?installed)", RxOpts), "mentions backplate"),
+        (new Regex(@"\bcooler\b(?!\s*(pre)?installed)", RxOpts), "mentions cooler"),
+        (new Regex(@"\bheatsink\b", RxOpts), "mentions heatsink"),
+        (new Regex(@"water ?-?block", RxOpts), "waterblock (maybe block-only)"), // "for X" form is rejected below
+        (new Regex(@"water ?cooled|custom loop|ekwb|bykski|barrow|distro plate", RxOpts), "watercooled build"),
+        (new Regex(@"renewed|refurbished", RxOpts), "refurbished/renewed wording"),
+        (new Regex(@"\bfor parts\b", RxOpts), "parts wording"),
+    };
+
+    /// <summary>Strong whole-PC / system-bundle phrases. Checked with pull/negation guards below.</summary>
+    private static readonly Regex[] PcBundleRx =
+    {
+        new Regex(@"gaming (pc|desktop|computer|rig|system)\b", RxOpts),
+        new Regex(@"desktop pc|custom pc|pc build|gaming bundle|pc bundle|desktop bundle|computer bundle|pc combo|pc\s*\+", RxOpts),
+        new Regex(@"pre[- ]?built|pre[- ]?assembled|\bworkstation\b", RxOpts),
+        new Regex(@"\bfull (build|system)\b|\bcomplete (build|system)\b|\bwhole (build|system)\b", RxOpts),
+        new Regex(@"bundl\w+ with [a-z0-9' -]{0,28}\b(pc|desktop|computer|system|motherboard|cpu|psu|power supply|monitor|keyboard|case)\b", RxOpts),
+        new Regex(@"includes? (pc|desktop|computer|motherboard|cpu|psu|power supply|monitor|keyboard)\b", RxOpts),
+        new Regex(@"with (motherboard|psu|power supply)\b|with (i[3579][- ]?\d{3,4}|ryzen\s+\d)", RxOpts),
+    };
+
+    /// <summary>A pull/market phrase right before a PC mention means the card was merely inside
+    /// that machine, or the mention is marketing speak. Guards the strong phrases (reject rules).</summary>
+    private static readonly Regex PcGuardBeforeRx = new(
+        @"\b(?:(?:pulled|removed|taken)\s+(?:of\s+|from\s+)?|out\s+of\s+|from\s+)(?:\S+\s+){0,3}$" +
+        @"|\b(?:no|not|without|never)\s+(?:a\s+|an\s+|the\s+|gaming\s+|whole\s+|full\s+|complete\s+)*$" +
+        @"|\bfor\s+(?:a\s+|an\s+|your\s+|any\s+|the\s+|my\s+)?(?:new\s+|next\s+|first\s+|budget\s+|gaming\s+|dream\s+|office\s+|pc\s+|desktop\s+|rig\s+)*$", RxOpts);
+
+    private static readonly Regex PcNounRx = new(@"\b(?:pc|desktop|computer|system|rig|build|tower|workstation)s?\b", RxOpts);
+
+    /// <summary>"desktop version/model/GPU" and "works in any system" are not PC references.</summary>
+    private static readonly Regex PcNounNeutralAfterRx = new(@"^\s+(?:version|model|card|class|gpu|chip|variant|edition|replacement)\b", RxOpts);
+    private static readonly Regex PcNounNeutralBeforeRx = new(@"\b(?:in|for|into|on|with|upgrade|fits?)\s+(?:any|most|every|your)\s*$", RxOpts);
+    private static readonly Regex CoolingSystemRx = new(@"(?:water|cooling|loop)s?\s+systems?$", RxOpts);
+
+    /// <summary>eBay categories that (almost) never contain a working graphics card.</summary>
+    private static readonly string[] JunkCategoryMarkers =
+    {
+        "video games", "cell phones", "clothing", "shoes", "sticker", "decal",
+        "toy", "book", "movie", "music", "trading card", "sports mem", "health & beauty",
+        "jewelry", "pet supplies", "baby", "craft", "collectibles", "antique", "camera",
+        "dvd", "vinyl", "pottery", "dolls", "memorabilia", "monitors", "desktops",
+        "laptops", "all-in-one", "printers", "tablets",
+    };
+
+    /// <summary>Words right before another model's name that make the mention harmless
+    /// (upgrade/negation context - "upgraded from my 3070", "not a 3070").</summary>
+    private static readonly Regex SkipTransitionRx =
+        new(@"\b(?:not|no|from|instead of|replac\w*|upgrad\w*)\s+(?:\S+\s+){0,2}(?:a\s+|an\s+|the\s+|my\s+|your\s+|his\s+|her\s+|our\s+|their\s+|to\s+)?$", RxOpts);
+
+    /// <summary>Comparison context ("vs 3070", "faster than a 3070") - never rejects, but flags.</summary>
+    private static readonly Regex CompareTransitionRx =
+        new(@"\b(?:vs\.?|versus|compar\w*|better|worse|faster|slower|cheaper|newer|older|than)\s+(?:a\s+|an\s+|the\s+|my\s+|your\s+)?$", RxOpts);
+
     private readonly List<Regex> _generic;
     private readonly GpuCatalog _catalog;
+    // Lazily built cross-model mention finder (used by the first-model rule).
+    private List<(GpuModel model, Regex rx)>? _mentionMatchers;
 
     public ListingFilter(GpuCatalog catalog, FilterOptions options)
     {
@@ -120,10 +237,11 @@ public sealed class ListingFilter
     }
 
     /// <summary>
-    /// Full evaluation. Returns null when the listing is a valid working-card listing for this
-    /// model, otherwise a human-readable rejection reason.
+    /// Full evaluation. Returns a reject reason when the listing is certainly junk for this
+    /// model. When null, the listing is either clean or flagged: check <see cref="ListingCandidate.FlagReason"/>
+    /// (empty = clean). Flagged listings must NOT enter price statistics but stay visible.
     /// </summary>
-    public string? Evaluate(GpuModel model, ListingCandidate l)
+    public string? Evaluate(GpuModel model, ListingCandidate l, decimal? marketMedianUsd = null)
     {
         if (string.IsNullOrWhiteSpace(l.Title)) return "no title";
         if (!string.IsNullOrEmpty(l.Currency) && !l.Currency.Equals("USD", StringComparison.OrdinalIgnoreCase))
@@ -132,31 +250,184 @@ public sealed class ListingFilter
         // 1. Title must actually refer to this exact model (not Ti/Super/VRAM siblings).
         if (!_catalog.TitleMatches(model, l.Title)) return "different model";
 
-        // 2. Defense in depth: eBay-side conditionIds filter should have handled this, but
-        //    sellers miscategorize, so check the returned condition text again.
+        // 2. Condition: eBay-side filter should have handled this, but sellers miscategorize.
         var cond = (l.Condition ?? "").ToLowerInvariant();
         if (cond.Contains("parts") || cond.Contains("not working")) return $"condition: {l.Condition}";
         if (Regex.IsMatch(cond, @"(?<!like )\bnew\b")) return $"condition: {l.Condition}"; // not a Used listing
 
-        // 3. Generic junk / broken / accessories exclusions on the title.
+        // 3. Generic junk / broken / accessory exclusions on the title.
         foreach (var rx in _generic)
             if (rx.IsMatch(l.Title))
                 return "title filter (broken/parts/accessory)";
 
-        // 4. Multi-card lots.
+        // 4. Whole PCs / system bundles - strong phrases, but matches inside a
+        //    "pulled from (my) PC" guard context are forgiven (real card listings).
+        if (HasUnguardedPcMatch(l.Title)) return "whole PC / system bundle";
+
+        // 5. Cross-model title analysis: which GPU models does the title mention, in what order?
+        var (rejectModel, flagModel) = AnalyzeModelMentions(model, l.Title);
+        if (rejectModel != null) return rejectModel;
+
+        // 6. Multi-card lots.
         if (l.CardCount > 1 && !Options.IncludeMultiCardLots) return $"{l.CardCount}x lot";
 
-        // 5. Scam floor: price+shipping far below what any working card of this model costs.
-        var floor = Options.MinTotalFloorUsd;
-        var msrpFloor = Options.MsrpFloorFraction > 0
-            ? (decimal)(model.MsrpUsd * Options.MsrpFloorFraction)
-            : 0m;
-        if (msrpFloor > floor) floor = msrpFloor;
-        if (l.PerCardTotal < floor) return $"below scam floor (${floor:F0})";
-
-        // 6. Sanity: price+shipping must be positive.
+        // 7. Sanity: price must be positive.
         if (l.Price <= 0) return "invalid price";
 
+        // ---- Everything below only FLAGS (review queue), never rejects ----
+        var flags = new List<string>();
+
+        // 8. Suspicious wording that can still be a real card.
+        foreach (var (rx, label) in FlagPatterns)
+            if (rx.IsMatch(l.Title)) { flags.Add(label); break; }
+
+        // 9. Not exactly a Used condition (e.g. Seller refurbished / Renewed - real cards, wrong tier).
+        if (cond.Length > 0 && !cond.StartsWith("used"))
+            flags.Add($"condition: {l.Condition}");
+
+        // 10. Accessory phrasing: "for ... RTX 3080" right before the model token.
+        if (LooksLikeAccessoryForModel(model, l.Title)) flags.Add("'for <model>' accessory phrasing");
+
+        // 11. Bare PC/system nouns without a pull-guard.
+        if (HasUnguardedPcNoun(l.Title)) flags.Add("mentions PC/system");
+
+        // 12. Another model mentioned later in the title in a neutral context (comparison leftovers).
+        if (flagModel != null) flags.Add($"mentions {flagModel}");
+
+        // 13. Seller reputation (missing feedback data is neutral, never a signal).
+        if (l.SellerFeedbackScore is int score && score >= 0 && score < Options.MinSellerFeedback)
+            flags.Add(score == 0 ? "seller has 0 feedback" : $"new seller ({score} fb)");
+        if (l.SellerFeedbackScore is int score2 && score2 > 0 &&
+            l.SellerFeedbackPct is double pct && pct < Options.MinSellerFeedbackPct)
+            flags.Add($"seller feedback {pct:0.#}%");
+
+        // 14. eBay category that does not fit graphics cards.
+        if (IsJunkCategory(l.PrimaryCategory)) flags.Add($"listed under '{l.PrimaryCategory.Trim()}'");
+
+        // 15. Price sanity - flagged for review, never hidden (deals must stay visible).
+        var floor = Options.MinTotalFloorUsd;
+        var msrpFloor = Options.MsrpFloorFraction > 0 ? (decimal)(model.MsrpUsd * Options.MsrpFloorFraction) : 0m;
+        if (msrpFloor > floor) floor = msrpFloor;
+        if (l.PerCardTotal < floor) flags.Add($"${l.PerCardTotal:F0} below ${floor:F0} scam floor");
+        if (marketMedianUsd is > 0 && l.PerCardTotal < (decimal)(Options.SuspiciousMarketFraction * (double)marketMedianUsd))
+            flags.Add($"${l.PerCardTotal:F0} = {(int)(100 * (double)l.PerCardTotal / (double)marketMedianUsd)}% of market median");
+
+        l.FlagReason = string.Join("; ", flags);
         return null;
+    }
+
+    // ---------------- helper rules ----------------
+
+    /// <summary>True when a strong PC/bundle phrase hits outside any guard context.</summary>
+    private static bool HasUnguardedPcMatch(string title)
+    {
+        foreach (var rx in PcBundleRx)
+            foreach (Match m in rx.Matches(title))
+            {
+                var start = Math.Max(0, m.Index - 48);
+                if (!PcGuardBeforeRx.IsMatch(title[start..m.Index])) return true;
+            }
+        return false;
+    }
+
+    /// <summary>True when any bare PC noun occurs outside a guard ("my son's PC" without 'pulled from').</summary>
+    private static bool HasUnguardedPcNoun(string title)
+    {
+        foreach (Match m in PcNounRx.Matches(title))
+        {
+            var start = Math.Max(0, m.Index - 48);
+            var before = title[start..m.Index];
+            var after = title[(m.Index + m.Length)..];
+            if (CoolingSystemRx.IsMatch(before + m.Value)) continue;                 // "water cooling system"
+            if (PcNounNeutralAfterRx.IsMatch(after)) continue;                      // "desktop version"
+            if (PcNounNeutralBeforeRx.IsMatch(before)) continue;                    // "works in any system"
+            if (PcGuardBeforeRx.IsMatch(before)) continue;                          // "pulled from my ..."
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Cross-model analysis. Returns (rejectReason, flagModelName):
+    ///  - reject when a DIFFERENT model is mentioned before ours without a negation/transition
+    ///    word in front of it (the title then describes that other card, e.g. comparison spam),
+    ///    or when two models are joined like a bundle ("3080 + 3090").
+    ///  - flag when another model appears later in a neutral context.
+    /// "Selling my 3080, upgraded from 3070" passes because "3070" follows a transition word.
+    /// Mentions that physically overlap the target's match ("3080 Ti" mentions both the plain
+    /// 3080 and the Ti variant at the same spot) are treated as one reference and ignored.
+    /// </summary>
+    private (string? reject, string? flagModel) AnalyzeModelMentions(GpuModel target, string title)
+    {
+        _mentionMatchers ??= _catalog.Models
+            .Select(m => (m, rx: m.IncludeRegex?.FirstOrDefault()))
+            .Where(t => t.rx != null)
+            .Select(t => (t.m, (Regex)t.rx!))
+            .ToList();
+
+        var mentions = new List<(int pos, int len, GpuModel model)>();
+        foreach (var (m, rx) in _mentionMatchers)
+        {
+            var match = rx.Match(title);
+            if (match.Success) mentions.Add((match.Index, match.Length, m));
+        }
+        if (mentions.Count == 0) return (null, null);
+
+        var targetMentions = mentions.Where(t => t.model.Id == target.Id).OrderBy(t => t.pos).ToList();
+        if (targetMentions.Count == 0) return (null, null);
+        var first = targetMentions[0];
+        var others = mentions.Where(t => t.model.Id != target.Id).OrderBy(t => t.pos).ToList();
+        if (others.Count == 0) return (null, null);
+
+        string? flagModel = null;
+        foreach (var other in others)
+        {
+            // Physically overlapping mentions ("3080 Ti" = plain 3080 + Ti at the same spot) are one reference.
+            if (other.pos < first.pos + first.len + 2 && other.pos + other.len > first.pos - 2)
+                continue;
+
+            if (other.pos < first.pos)
+            {
+                // Different model mentioned first. Allowed when a skip/compare transition precedes it
+                // ("not 3070", "vs 3070", "upgraded from 3070", "better than a 3070").
+                var start = Math.Max(0, other.pos - 32);
+                var before = title[start..other.pos];
+                if (SkipTransitionRx.IsMatch(before) || CompareTransitionRx.IsMatch(before)) continue;
+                return ($"title leads with {other.model.Name}", null);
+            }
+
+            // Other model mentioned AFTER ours: bundle when joined, ignored after a skip
+            // transition ("upgraded from my 3070"), flagged after a compare transition
+            // ("vs 1660 Super") or in a neutral context (comparison leftovers).
+            var startBefore = Math.Max(0, other.pos - 32);
+            var beforeOther = title[startBefore..other.pos];
+            if (SkipTransitionRx.IsMatch(beforeOther)) continue;
+            var isCompare = CompareTransitionRx.IsMatch(beforeOther);
+            var between = title[(first.pos + first.len)..other.pos].ToLowerInvariant();
+            if (!isCompare &&
+                Regex.IsMatch(between, @"(\+|&|,|/|\band\b|\bwith\b|\bplus\b|\bbundle\b|\bcombo\b|\blot\b|\bpair\b|\bchoose\b|\bor\b)"))
+                return ($"bundle with {other.model.Name}", null);
+            flagModel ??= other.model.Name;
+        }
+        return (null, flagModel);
+    }
+
+    /// <summary>"for ... RTX 3080" immediately before the model token = almost always an accessory.</summary>
+    private static bool LooksLikeAccessoryForModel(GpuModel model, string title)
+    {
+        var rx = model.IncludeRegex?.FirstOrDefault();
+        if (rx == null) return false;
+        var m = rx.Match(title);
+        if (!m.Success) return false;
+        var start = Math.Max(0, m.Index - 34);
+        var before = title[start..m.Index];
+        return Regex.IsMatch(before, @"\bfor\s+((?!sale\b|trade\b|cheap\b|free\b|shipping\b|auction\b|parts\b|repair\b)\w+[ ,-]*){0,3}$", RxOpts);
+    }
+
+    private static bool IsJunkCategory(string? category)
+    {
+        if (string.IsNullOrWhiteSpace(category)) return false;
+        var c = category.ToLowerInvariant();
+        return JunkCategoryMarkers.Any(k => c.Contains(k));
     }
 }

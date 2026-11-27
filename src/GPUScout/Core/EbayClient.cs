@@ -276,9 +276,33 @@ public sealed class EbayClient : IDisposable
                     url = $"https://www.ebay.com/itm/{legacy ?? itemId}";
                 }
 
-                string? seller = null, end = null, postal = null, country = null;
+                string? seller = null, end = null, postal = null, country = null, category = null;
+                int? feedbackScore = null;
+                double? feedbackPct = null;
                 if (s.TryGetProperty("seller", out var se) && se.ValueKind == JsonValueKind.Object)
+                {
                     seller = GetStr(se, "username");
+                    if (se.TryGetProperty("feedbackScore", out var fs))
+                        feedbackScore = fs.ValueKind switch
+                        {
+                            JsonValueKind.Number => fs.TryGetInt32(out var n) ? n : null,
+                            JsonValueKind.String when int.TryParse(fs.GetString(), out var n) => n,
+                            _ => null,
+                        };
+                    var fp = GetStr(se, "feedbackPercentage");
+                    if (fp != null && fp.EndsWith('%')) fp = fp[..^1];
+                    if (fp != null && double.TryParse(fp, NumberStyles.Float, CultureInfo.InvariantCulture, out var pct))
+                        feedbackPct = pct;
+                }
+                if (s.TryGetProperty("categories", out var cats) && cats.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var cat in cats.EnumerateArray())
+                    {
+                        if (cat.ValueKind != JsonValueKind.Object) continue;
+                        category = GetStr(cat, "categoryName");
+                        if (category != null) break;
+                    }
+                }
                 end = GetStr(s, "itemEndDate");
                 if (s.TryGetProperty("itemLocation", out var loc) && loc.ValueKind == JsonValueKind.Object)
                 {
@@ -297,6 +321,9 @@ public sealed class EbayClient : IDisposable
                     Condition = condition,
                     ConditionId = conditionId,
                     Seller = seller ?? "",
+                    SellerFeedbackScore = feedbackScore,
+                    SellerFeedbackPct = feedbackPct,
+                    PrimaryCategory = category ?? "",
                     ItemEndDate = end ?? "",
                     PostalCode = postal ?? "",
                     Country = country ?? "",

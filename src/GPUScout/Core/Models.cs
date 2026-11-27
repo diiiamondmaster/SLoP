@@ -46,6 +46,10 @@ public sealed class ListingCandidate
     public string Condition { get; set; } = "";
     public string ConditionId { get; set; } = "";
     public string Seller { get; set; } = "";
+    public int? SellerFeedbackScore { get; set; }
+    public double? SellerFeedbackPct { get; set; }
+    /// <summary>Primary eBay category name (missing on some items).</summary>
+    public string PrimaryCategory { get; set; } = "";
     public string ItemEndDate { get; set; } = "";
     public decimal Price { get; set; }
     public decimal? Shipping { get; set; }
@@ -53,7 +57,10 @@ public sealed class ListingCandidate
     public string PostalCode { get; set; } = "";
     public string Country { get; set; } = "";
     public int CardCount { get; set; } = 1;          // detected multi-card lot size
-    public string? RejectReason { get; set; }         // set when filtered out
+    public string? RejectReason { get; set; }         // set when filtered out as junk
+    /// <summary>Non-empty when the listing is suspicious (review queue): shown in the Deal
+    /// List but excluded from price statistics. Empty = clean.</summary>
+    public string FlagReason { get; set; } = "";
 
     public decimal Total => Price + (Shipping ?? 0m);
     public decimal PerCardTotal => Total / Math.Max(1, CardCount);
@@ -99,6 +106,10 @@ public sealed class ListingSnapshotRow
     public string Condition { get; set; } = "";
     public string EndTime { get; set; } = "";
     public int LotCount { get; set; } = 1;
+    /// <summary>Review-queue reason ("" = clean listing, counted toward the price point).</summary>
+    public string Flag { get; set; } = "";
+
+    public bool IsFlagged => !string.IsNullOrEmpty(Flag);
 }
 
 public sealed class ScanRunRow
