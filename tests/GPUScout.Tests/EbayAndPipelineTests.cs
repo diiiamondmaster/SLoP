@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -103,7 +104,8 @@ public sealed class MockEbayServer : IDisposable
                   price = new { value = "419.99", currency = "USD" },
                   shippingOptions = new object[] { new { shippingCost = new { value = "12.99", currency = "USD" } } },
                   condition = "Used", conditionId = "3000",
-                  seller = new { username = "gpudeals99" },
+                  seller = new { username = "gpudeals99", feedbackPercentage = "99.4%", feedbackScore = 2871 },
+                  categories = new object[] { new { categoryId = "27386", categoryName = "Graphics/Video Cards" } },
                   itemEndDate = "2026-12-20T00:00:00Z",
                   itemLocation = new { postalCode = "98109", country = "US" } },
             new { itemId = "222", title = "NVIDIA RTX 3080 Founders Edition - BROKEN FOR PARTS",
@@ -111,7 +113,8 @@ public sealed class MockEbayServer : IDisposable
                   price = new { value = "79.99", currency = "USD" },
                   shippingOptions = new object[] { new { shippingCost = new { value = "10.00", currency = "USD" } } },
                   condition = "Used", conditionId = "3000",
-                  seller = new { username = "junkmail" },
+                  seller = new { username = "junkmail", feedbackPercentage = "100.0%", feedbackScore = 12 },
+                  categories = new object[] { new { categoryId = "27386", categoryName = "Graphics/Video Cards" } },
                   itemEndDate = "2026-12-18T00:00:00Z",
                   itemLocation = new { postalCode = "10001", country = "US" } },
             new { itemId = "333", title = "RTX 3080 backplate only",
@@ -119,7 +122,8 @@ public sealed class MockEbayServer : IDisposable
                   price = new { value = "15.00", currency = "USD" },
                   shippingOptions = Array.Empty<object>(),
                   condition = "Used", conditionId = "3000",
-                  seller = new { username = "parts4u" },
+                  seller = new { username = "parts4u", feedbackPercentage = "98.1%", feedbackScore = 433 },
+                  categories = new object[] { new { categoryId = "1249", categoryName = "Video Games & Consoles" } },
                   itemEndDate = "2026-12-19T00:00:00Z",
                   itemLocation = new { postalCode = "90210", country = "US" } },
             new { itemId = "444", title = "Gigabyte RTX 3080 Gaming OC 10GB works perfectly",
@@ -127,7 +131,8 @@ public sealed class MockEbayServer : IDisposable
                   price = new { value = "425.00", currency = "USD" },
                   shippingOptions = new object[] { new { shippingCost = new { value = "0.00", currency = "USD" } } },
                   condition = "Used", conditionId = "3000",
-                  seller = new { username = "trusty" },
+                  seller = new { username = "trusty", feedbackPercentage = "99.9%", feedbackScore = 12871 },
+                  categories = new object[] { new { categoryId = "27386", categoryName = "Graphics/Video Cards" } },
                   itemEndDate = "2026-12-21T00:00:00Z",
                   itemLocation = new { postalCode = "60601", country = "US" } },
             new { itemId = "555", title = "Zotac RTX 3080 Trinity 10GB - excellent condition",
@@ -135,9 +140,19 @@ public sealed class MockEbayServer : IDisposable
                   price = new { value = "430.00", currency = "USD" },
                   shippingOptions = new object[] { new { shippingCost = new { value = "8.00", currency = "USD" } } },
                   condition = "Used", conditionId = "3000",
-                  seller = new { username = "gpu_barn" },
+                  seller = new { username = "gpu_barn", feedbackPercentage = "97.8%", feedbackScore = 654 },
+                  categories = new object[] { new { categoryId = "27386", categoryName = "Graphics/Video Cards" } },
                   itemEndDate = "2026-12-22T00:00:00Z",
                   itemLocation = new { postalCode = "78701", country = "US" } },
+            new { itemId = "666", title = "ASUS RTX 3080 TUF - UNTESTED as-is from storage",
+                  itemWebUrl = "https://www.ebay.com/itm/666",
+                  price = new { value = "250.00", currency = "USD" },
+                  shippingOptions = new object[] { new { shippingCost = new { value = "0.00", currency = "USD" } } },
+                  condition = "Used", conditionId = "3000",
+                  seller = new { username = "newguy2026", feedbackPercentage = "0.0%", feedbackScore = 0 },
+                  categories = new object[] { new { categoryId = "27386", categoryName = "Graphics/Video Cards" } },
+                  itemEndDate = "2026-12-23T00:00:00Z",
+                  itemLocation = new { postalCode = "80202", country = "US" } },
         };
         return JsonSerializer.Serialize(new { itemSummaries = items, total = items.Length });
     }
@@ -167,7 +182,7 @@ public class EbayClientTests
         using var client = new EbayClient("appid", "certid", server.BaseUrl);
         var results = await client.SearchAsync("RTX 3080", 40, "98109");
 
-        Assert.Equal(5, results.Count);
+        Assert.Equal(6, results.Count);
         Assert.NotNull(server.LastFilter);
         Assert.Contains("conditionIds:{3000|4000|5000|6000}", server.LastFilter);
         Assert.Contains("buyingOptions:{FIXED_PRICE}", server.LastFilter);
@@ -183,6 +198,9 @@ public class EbayClientTests
         Assert.Equal(432.98m, first.Total);
         Assert.Equal("Used", first.Condition);
         Assert.Equal("gpudeals99", first.Seller);
+        Assert.Equal(2871, first.SellerFeedbackScore);
+        Assert.Equal(99.4, first.SellerFeedbackPct);
+        Assert.Equal("Graphics/Video Cards", first.PrimaryCategory);
         var noShip = results.First(r => r.ItemId == "333");
         Assert.Null(noShip.Shipping);
     }
@@ -193,7 +211,7 @@ public class EbayClientTests
         using var server = new MockEbayServer { RejectFirstFilterWith400 = true };
         using var client = new EbayClient("appid", "certid", server.BaseUrl);
         var results = await client.SearchAsync("RTX 3080", 40, "10001");
-        Assert.Equal(5, results.Count);
+        Assert.Equal(6, results.Count);
         Assert.Equal(2, server.SearchCalls);
         Assert.Contains("conditionIds:{3000}", server.LastFilter);
     }
@@ -243,6 +261,7 @@ public class EbayResponseShapeTests
               "condition": "Used",
               "conditionId": "3000",
               "seller": { "username": "gpudeals99", "feedbackPercentage": "99.4", "feedbackScore": 2871 },
+              "categories": [ { "categoryId": "27386", "categoryName": "Graphics/Video Cards" } ],
               "shippingOptions": [ { "type": "FIXED", "shippingCost": { "value": "12.99", "currency": "USD" } } ],
               "itemLocation": { "postalCode": "98109", "country": "US" },
               "itemEndDate": "2026-12-20T18:22:34.000Z",
@@ -286,6 +305,9 @@ public class EbayResponseShapeTests
         Assert.Equal(12.99m, used.Shipping);
         Assert.Equal("USD", used.Currency);
         Assert.Equal("gpudeals99", used.Seller);
+        Assert.Equal(2871, used.SellerFeedbackScore);
+        Assert.Equal(99.4, used.SellerFeedbackPct);
+        Assert.Equal("Graphics/Video Cards", used.PrimaryCategory);
         Assert.Equal("98109", used.PostalCode);
         Assert.Equal("US", used.Country);
         Assert.Equal("https://www.ebay.com/itm/290123456789", used.Url);
@@ -376,17 +398,82 @@ public class DbTests : IDisposable
     }
 
     [Fact]
-    public void Snapshots_Round_Trip()
+    public void Snapshots_Round_Trip_With_Flags()
     {
         _db.InsertSnapshots(1, "rx-580-8gb", DateTime.UtcNow, new[]
         {
-            new ListingSnapshotRow { Rank = 1, ItemId = "1", Title = "a", Price = 60, Ship = 0, Total = 60, Url = "u" },
-            new ListingSnapshotRow { Rank = 2, ItemId = "2", Title = "b", Price = 65, Ship = 5, Total = 70, Url = "u" },
+            new ListingSnapshotRow { Rank = 1, ItemId = "1", Title = "a", Price = 60, Ship = 0, Total = 60, Url = "u", Flag = "" },
+            new ListingSnapshotRow { Rank = 101, ItemId = "2", Title = "b", Price = 65, Ship = 5, Total = 70, Url = "u", Flag = "untested; new seller (3 fb)" },
         });
         var snaps = _db.LatestSnapshots("rx-580-8gb", 5);
         Assert.Equal(2, snaps.Count);
         Assert.Equal(1, snaps[0].Rank);
-        Assert.Equal(70, snaps[1].Total);
+        Assert.False(snaps[0].IsFlagged);
+        Assert.Equal(101, snaps[1].Rank);
+        Assert.True(snaps[1].IsFlagged);
+        Assert.Equal("untested; new seller (3 fb)", snaps[1].Flag);
+    }
+
+    [Fact]
+    public void RecentAverages_And_ClearHistory_Work()
+    {
+        var run = _db.BeginRun("t");
+        for (int i = 0; i < 5; i++)
+            _db.InsertPricePoint(run, new PricePoint
+            {
+                RunId = run, ModelId = "rtx-3080-10gb",
+                Ts = DateTime.UtcNow.AddHours(-i),
+                AvgLow3 = 400 + i, Low1Price = 390, Low1Ship = 10, Low1Total = 400,
+            });
+        var recent = _db.RecentAverages("rtx-3080-10gb", 30, 8);
+        Assert.Equal(5, recent.Count);
+        Assert.Equal(400, recent[0]); // newest first
+
+        _db.ClearPriceHistory();
+        Assert.Empty(_db.RecentAverages("rtx-3080-10gb", 30, 8));
+        var (points, runs, _) = _db.Stats();
+        Assert.Equal(0, points);
+        Assert.Equal(0, runs);
+    }
+
+    [Fact]
+    public void Old_Database_Without_Flag_Column_Is_Migrated()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"gdh-mig-{Guid.NewGuid():N}.db");
+        try
+        {
+            // Create a v1.0.x-era database (no flag column).
+            using (var raw = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path}"))
+            {
+                raw.Open();
+                using var cmd = raw.CreateCommand();
+                cmd.CommandText = @"CREATE TABLE listing_snapshots(
+                  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER NOT NULL, model_id TEXT NOT NULL,
+                  ts TEXT NOT NULL, rank INTEGER NOT NULL, item_id TEXT, title TEXT, price REAL, ship REAL,
+                  total REAL, seller TEXT, url TEXT, condition TEXT, end_time TEXT, lot_count INTEGER NOT NULL DEFAULT 1);
+                  INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title, price, ship, total, seller, url, condition, end_time, lot_count)
+                  VALUES(1, 'm', '2026-11-01T00:00:00Z', 1, 'x', 'old row', 100, 0, 100, 's', 'u', 'Used', '', 1);";
+                cmd.ExecuteNonQuery();
+            }
+
+            // Opening with the new Db class migrates the schema in place.
+            using var db = new Db(path);
+            var snaps = db.LatestSnapshots("m", 5);
+            Assert.Single(snaps);
+            Assert.Equal("old row", snaps[0].Title);
+            Assert.Equal("", snaps[0].Flag); // default for pre-existing rows
+
+            // New flagged rows round-trip through the migrated table.
+            db.InsertSnapshots(2, "m", DateTime.UtcNow, new[]
+            {
+                new ListingSnapshotRow { Rank = 1, ItemId = "y", Title = "new", Price = 1, Ship = 0, Total = 1, Flag = "untested" },
+            });
+            var after = db.LatestSnapshots("m", 5);
+            Assert.Single(after);
+            Assert.Equal("new", after[0].Title);
+            Assert.Equal("untested", after[0].Flag);
+        }
+        finally { File.Delete(path); }
     }
 
     public void Dispose() => _db.Dispose();
@@ -410,21 +497,32 @@ public class ScanPipelineTests
             new ListingCandidate { ItemId = "4", Title = "Gigabyte RTX 3080 Gaming OC 10GB works perfectly", Price = 425m, Shipping = 0m, Currency = "USD", Condition = "Used" },
             new ListingCandidate { ItemId = "5", Title = "Zotac RTX 3080 Trinity 10GB excellent", Price = 430m, Shipping = 8m, Currency = "USD", Condition = "Used" },
             new ListingCandidate { ItemId = "6", Title = "RTX 3080 Ti FE", Price = 550m, Shipping = 0m, Currency = "USD", Condition = "Used" },
+            new ListingCandidate { ItemId = "7", Title = "ASUS RTX 3080 TUF - UNTESTED as-is", Price = 250m, Shipping = 0m, Currency = "USD", Condition = "Used" },
+            new ListingCandidate { ItemId = "8", Title = "NVIDIA RTX 3080 Founders - super sale price error, ships today", Price = 45m, Shipping = 0m, Currency = "USD", Condition = "Used" },
         };
         foreach (var l in mock) l.CardCount = ListingFilter.DetectCardCount(l.Title);
 
-        var valid = mock
-            .Where(l => filter.Evaluate(model, l) == null)
-            .OrderBy(l => l.PerCardTotal)
-            .ToList();
+        var clean = new List<ListingCandidate>();
+        var flagged = new List<ListingCandidate>();
+        foreach (var l in mock)
+        {
+            l.RejectReason = filter.Evaluate(model, l);
+            if (l.RejectReason != null) continue;
+            if (l.FlagReason.Length == 0) clean.Add(l); else flagged.Add(l);
+        }
 
-        Assert.Equal(3, valid.Count);
+        var valid = clean.OrderBy(l => l.PerCardTotal).ToList();
+        Assert.Equal(3, valid.Count);                          // 1, 4, 5 clean
+        Assert.Equal(2, flagged.Count);                        // 7 (untested/as-is), 8 (below floor)
         var top3 = valid.Take(3).ToList();
         var avg = top3.Average(l => (double)l.PerCardTotal);
         Assert.Equal("4", valid[0].ItemId);                              // 425.00 + free shipping beats 419.99 + 12.99
         Assert.Equal(425.0, (double)top3[0].PerCardTotal, 2);
         Assert.InRange(avg, 425, 440);
         Assert.All(valid, v => Assert.DoesNotContain("PARTS", v.Title, StringComparison.OrdinalIgnoreCase));
+        Assert.All(flagged, f => Assert.True(f.FlagReason.Length > 0));
+        Assert.Contains(flagged, f => f.ItemId == "7" && f.FlagReason.Contains("untested"));
+        Assert.Contains(flagged, f => f.ItemId == "8" && f.FlagReason.Contains("scam floor"));
     }
 }
 
