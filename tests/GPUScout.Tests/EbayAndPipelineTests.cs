@@ -102,7 +102,7 @@ public sealed class MockEbayServer : IDisposable
                   itemWebUrl = "https://www.ebay.com/itm/111",
                   price = new { value = "419.99", currency = "USD" },
                   shippingOptions = new object[] { new { shippingCost = new { value = "12.99", currency = "USD" } } },
-                  condition = new { conditionId = "3000", conditionDisplayName = "Used" },
+                  condition = "Used", conditionId = "3000",
                   seller = new { username = "gpudeals99" },
                   itemEndDate = "2026-12-20T00:00:00Z",
                   itemLocation = new { postalCode = "98109", country = "US" } },
@@ -110,7 +110,7 @@ public sealed class MockEbayServer : IDisposable
                   itemWebUrl = "https://www.ebay.com/itm/222",
                   price = new { value = "79.99", currency = "USD" },
                   shippingOptions = new object[] { new { shippingCost = new { value = "10.00", currency = "USD" } } },
-                  condition = new { conditionId = "3000", conditionDisplayName = "Used" },
+                  condition = "Used", conditionId = "3000",
                   seller = new { username = "junkmail" },
                   itemEndDate = "2026-12-18T00:00:00Z",
                   itemLocation = new { postalCode = "10001", country = "US" } },
@@ -118,7 +118,7 @@ public sealed class MockEbayServer : IDisposable
                   itemWebUrl = "https://www.ebay.com/itm/333",
                   price = new { value = "15.00", currency = "USD" },
                   shippingOptions = Array.Empty<object>(),
-                  condition = new { conditionId = "3000", conditionDisplayName = "Used" },
+                  condition = "Used", conditionId = "3000",
                   seller = new { username = "parts4u" },
                   itemEndDate = "2026-12-19T00:00:00Z",
                   itemLocation = new { postalCode = "90210", country = "US" } },
@@ -126,7 +126,7 @@ public sealed class MockEbayServer : IDisposable
                   itemWebUrl = "https://www.ebay.com/itm/444",
                   price = new { value = "425.00", currency = "USD" },
                   shippingOptions = new object[] { new { shippingCost = new { value = "0.00", currency = "USD" } } },
-                  condition = new { conditionId = "3000", conditionDisplayName = "Used" },
+                  condition = "Used", conditionId = "3000",
                   seller = new { username = "trusty" },
                   itemEndDate = "2026-12-21T00:00:00Z",
                   itemLocation = new { postalCode = "60601", country = "US" } },
@@ -134,7 +134,7 @@ public sealed class MockEbayServer : IDisposable
                   itemWebUrl = "https://www.ebay.com/itm/555",
                   price = new { value = "430.00", currency = "USD" },
                   shippingOptions = new object[] { new { shippingCost = new { value = "8.00", currency = "USD" } } },
-                  condition = new { conditionId = "3000", conditionDisplayName = "Used" },
+                  condition = "Used", conditionId = "3000",
                   seller = new { username = "gpu_barn" },
                   itemEndDate = "2026-12-22T00:00:00Z",
                   itemLocation = new { postalCode = "78701", country = "US" } },
@@ -213,6 +213,108 @@ public class EbayClientTests
         // token endpoint on a port with nothing listening
         using var client = new EbayClient("x", "y", "http://127.0.0.1:1");
         await Assert.ThrowsAnyAsync<Exception>(() => client.TestConnectionAsync(CancellationToken.None));
+    }
+}
+
+/// <summary>
+/// Regression tests against the verbatim shape of real eBay Browse API search responses.
+/// v1.0.0 crashed on every model ("The JSON value could not be converted to ConditionDto")
+/// because it modelled "condition" as an object; the search endpoint returns a plain string.
+/// </summary>
+public class EbayResponseShapeTests
+{
+    // Mirrors a genuine item_summary/search payload (2026-11): condition is a string,
+    // conditionId is a sibling field, plus every shape variation seen in the wild.
+    private const string RealSearchResponse = """
+        {
+          "href": "https://api.ebay.com/buy/browse/v1/item_summary/search?q=RTX+3080&limit=10&offset=0&sort=price",
+          "total": 1734,
+          "next": "https://api.ebay.com/buy/browse/v1/item_summary/search?q=RTX+3080&limit=10&offset=10&sort=price",
+          "itemSummaries": [
+            {
+              "itemId": "v1|290123456789|0",
+              "legacyItemId": "290123456789",
+              "title": "NVIDIA GeForce RTX 3080 Founders Edition 10GB GDDR6X - tested",
+              "itemGroupType": "SINGLE_ITEM",
+              "itemWebUrl": "https://www.ebay.com/itm/290123456789",
+              "imageUrl": "https://i.ebayimg.com/thumbs/images/g/abc/s-l225.jpg",
+              "price": { "value": "419.99", "currency": "USD" },
+              "buyingOptions": [ "FIXED_PRICE" ],
+              "condition": "Used",
+              "conditionId": "3000",
+              "seller": { "username": "gpudeals99", "feedbackPercentage": "99.4", "feedbackScore": 2871 },
+              "shippingOptions": [ { "type": "FIXED", "shippingCost": { "value": "12.99", "currency": "USD" } } ],
+              "itemLocation": { "postalCode": "98109", "country": "US" },
+              "itemEndDate": "2026-12-20T18:22:34.000Z",
+              "listingMarketplaceId": "EBAY_US"
+            },
+            {
+              "itemId": "v1|290222222222|0",
+              "title": "MSI RTX 3080 Ventus 3X 10G OC - works great",
+              "price": { "value": 399.99, "currency": "USD" },
+              "condition": { "conditionId": "3000", "condition": "Used" },
+              "shippingOptions": [
+                { "type": "PICKUP", "shippingCostType": "NOT_APPLICABLE" },
+                { "type": "FIXED", "shippingCost": { "value": "5.00", "currency": "USD" } }
+              ],
+              "seller": { "username": "trusty" },
+              "itemEndDate": "2026-12-22T00:00:00.000Z"
+            },
+            {
+              "itemId": "333",
+              "title": "RTX 3080 backplate only",
+              "price": { "value": "15.00", "currency": "USD" },
+              "condition": null,
+              "conditionId": 3000
+            },
+            { "itemId": 12345, "title": "itemId is a number -> skipped" },
+            "not an object at all"
+          ]
+        }
+        """;
+
+    [Fact]
+    public void Real_World_Search_Response_Parses_Without_Errors()
+    {
+        var results = EbayClient.ParseSummaries(RealSearchResponse);
+        Assert.Equal(3, results.Count); // two malformed entries skipped
+
+        var used = results.Single(r => r.ItemId == "v1|290123456789|0");
+        Assert.Equal("Used", used.Condition);           // plain-string condition (the v1.0.0 crash)
+        Assert.Equal("3000", used.ConditionId);        // sibling top-level field
+        Assert.Equal(419.99m, used.Price);              // string amount
+        Assert.Equal(12.99m, used.Shipping);
+        Assert.Equal("USD", used.Currency);
+        Assert.Equal("gpudeals99", used.Seller);
+        Assert.Equal("98109", used.PostalCode);
+        Assert.Equal("US", used.Country);
+        Assert.Equal("https://www.ebay.com/itm/290123456789", used.Url);
+        Assert.Equal("2026-12-20T18:22:34.000Z", used.ItemEndDate);
+
+        var nested = results.Single(r => r.ItemId == "v1|290222222222|0");
+        Assert.Equal("Used", nested.Condition);        // getItem-style nested object also accepted
+        Assert.Equal("3000", nested.ConditionId);
+        Assert.Equal(399.99m, nested.Price);            // JSON-number amount also accepted
+        Assert.Equal(5.00m, nested.Shipping);           // first option had no cost; second one used
+        Assert.Equal("https://www.ebay.com/itm/290222222222", nested.Url); // built from v1| itemId
+
+        var bare = results.Single(r => r.ItemId == "333");
+        Assert.Equal("", bare.Condition);              // null condition -> empty, not a crash
+        Assert.Equal("3000", bare.ConditionId);        // numeric conditionId -> string
+        Assert.Null(bare.Shipping);
+        Assert.Equal("", bare.Seller);
+        Assert.Equal("", bare.PostalCode);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"total\": 0}")]
+    [InlineData("{\"itemSummaries\": null}")]
+    [InlineData("{\"itemSummaries\": []}")]
+    [InlineData("{\"errors\":[{\"message\":\"no results\"}]}")]
+    public void Empty_Or_Resultless_Responses_Produce_No_Listings(string json)
+    {
+        Assert.Empty(EbayClient.ParseSummaries(json));
     }
 }
 
