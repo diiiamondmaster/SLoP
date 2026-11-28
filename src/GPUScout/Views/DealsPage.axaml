@@ -50,8 +50,8 @@
             <TextBox x:Name="FilterPriceMax" Width="60" Watermark="total"/>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,14,0">
-            <TextBlock Text="Max $/1k pts" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
-            <TextBox x:Name="FilterPerfMax" Width="50" Watermark="value"/>
+            <TextBlock Text="Min score/$" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
+            <TextBox x:Name="FilterPerfMin" Width="54" Watermark="pts/$"/>
           </StackPanel>
           <CheckBox x:Name="FilterInStock" Content="Has live listing" VerticalAlignment="Center" Margin="0,0,14,0"/>
           <Button x:Name="FilterReset" Content="Reset" Classes="small"/>
@@ -85,7 +85,7 @@
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="$/1k pts" SortMemberPath="PerfValue" Width="96">
+          <DataGridTemplateColumn Header="Score/$" SortMemberPath="PerfValue" Width="100">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
                 <TextBlock Text="{Binding PerfText}" FontWeight="SemiBold" Foreground="{Binding PerfBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>

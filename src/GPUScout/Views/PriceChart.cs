@@ -168,7 +168,7 @@ public sealed class PriceChart : Control
         var visible = _series.Where(s => s.Visible && s.Points.Count > 0).ToList();
         if (visible.Count == 0)
         {
-            DrawCentered(ctx, w, h, "No data - tick some models on the left, then wait for a scan.", "#FF6C6C78");
+            DrawCentered(ctx, w, h, "No data yet - select series and run a scan.", "#FF6C6C78");
             return;
         }
 
@@ -178,7 +178,8 @@ public sealed class PriceChart : Control
         if (vals.Count > 0)
         {
             yMin = vals.Min(); yMax = vals.Max();
-            var pad = (yMax - yMin) < 1 ? 5 : (yMax - yMin) * 0.08;
+            // proportional padding: an absolute pad would dwarf sub-$1 series ($/GB)
+            var pad = Math.Max((yMax - yMin) * 0.15, Math.Abs(yMax) * 0.02);
             yMin -= pad; yMax += pad;
         }
         var yStep = NiceStep((yMax - yMin) / 5);
@@ -191,12 +192,13 @@ public sealed class PriceChart : Control
         // horizontal grid + Y labels
         var gridPen = new Pen(new SolidColorBrush(Color.Parse("#FF3A3A46")), 1);
         var axisBrush = new SolidColorBrush(Color.Parse("#FF9A9AA6"));
+        var yFmt = yStep < 0.99 ? "0.00" : "N0";   // $/GB series need cents
         for (var v = yMin; v <= yMax + yStep * 0.01; v += yStep)
         {
             var y = Y(v);
             if (y < plot.Top - 1 || y > plot.Bottom + 1) continue;
             ctx.DrawLine(gridPen, new Point(plot.X, y), new Point(plot.Right, y));
-            DrawText(ctx, $"${v:N0}", new Point(plot.X - 8, y), 11, axisBrush, alignRight: true);
+            DrawText(ctx, $"${v.ToString(yFmt, CultureInfo.InvariantCulture)}", new Point(plot.X - 8, y), 11, axisBrush, alignRight: true);
         }
 
         // vertical grid + X labels

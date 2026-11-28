@@ -9,6 +9,10 @@ no .NET install, no prerequisites.
 
 ![Deal List](docs/screenshots/deal-list.png)
 
+![RAM Tracker](docs/screenshots/ram-tracker.png)
+
+![Drives Tracker](docs/screenshots/drives-tracker.png)
+
 GPUScout scans eBay for the lowest-priced **working used** GPUs, tracks market prices
 over time, and ranks every card by price-to-performance using baked-in 3DMark Time Spy
 scores. Every listing gets one of three verdicts: **rejected** (broken/parts-only/
@@ -35,16 +39,30 @@ your real data).
 ## What it does
 
 - **Deal List** - one row per GPU model (78 models: NVIDIA GT 1030 through RTX 4090,
-  AMD RX 570 through RX 7900 XTX). Sorted by **$ per 1,000 Time Spy points** by default
-  so the best value floats to the top. Click a row to see the current lowest-priced
-  used listings, then open the cheapest one on eBay with one click.
+  AMD RX 570 through RX 7900 XTX). Sorted by **Time Spy points per dollar** by
+  default so the best value floats to the top. Click a row to see the current
+  lowest-priced used listings, then open the cheapest one on eBay with one click.
+- **RAM Tracker** - 31 series across DDR3, DDR3 Registered ECC, DDR4, DDR4 Registered
+  ECC and DDR5, each split by speed (1066 through 8000 MT/s). The mega list shows the
+  best listing per series ranked by **$/GB** (single sticks, 2-stick kits and 4-stick
+  kits - the 4-stick ones can be turned off), and the value is speed-weighted: 2.5%
+  of the speed difference for DDR3, 5% for DDR4 and 7.5% for DDR5, so a faster kit
+  needs slightly fewer dollars per GB to win. Charts track the average-of-lowest-3
+  $/GB per speed series.
+- **Drives Tracker** - 21 buckets: SATA HDDs (500GB through 6TB), 2.5" SATA SSDs,
+  M.2 SATA, and NVMe Gen3 / Gen4 / Gen5 (512GB, 1TB, 2TB each). Generation is
+  detected from explicit "Gen4/PCIe 5.0" tokens plus a built-in table of known SSD
+  models (a bare "SN850X" files under Gen4, an unmarked OEM pull defaults to Gen3).
+  Rankings are $/GB within each capacity bucket; charts track the average-of-lowest-3
+  total price.
 - **Price History** - pick any models and chart the average-of-lowest-3 price over time.
   Zoom with the mouse wheel, pan by dragging, hover for exact values, double-click to
   reset. Presets for whole GPU generations.
 - **Scan & Schedule** - run scans manually or on a configurable schedule (any list of
   daily times). A full log shows exactly what was found and what was filtered out.
-- **Settings** - eBay keys, zip code, scan times, junk-listing filters (fully editable),
-  which models to track, Windows startup options, data folder and backups.
+- **Settings** - eBay keys, zip code, scan times, which categories to scan (GPUs /
+  RAM / drives), junk-listing filters (fully editable), which models to track, Windows
+  startup options, data folder and backups.
 
 ### How listings are filtered
 
@@ -84,15 +102,44 @@ FLAG (suspicious, shown in amber for review, never counted) or CLEAN (counted):
 
 See **[docs/FILTERING.md](docs/FILTERING.md)** for the complete list and rationale.
 
+### RAM and drive filtering
+
+The same three-verdict engine guards the parts trackers, with rules built from a
+corpus of live eBay search results:
+
+- **RAM**: the title must state the DDR generation, a single consistent speed (a
+  "DDR5-6000" kit whose PC5-57600 token means 7200 is rejected as ambiguous), a
+  parseable kit capacity ("16GB (2x8GB)" = 16GB, 2 sticks; a bare "2x8GB" = 16GB),
+  and a kit size of 1, 2 or 4 sticks. Registered/server sticks only match the
+  REG ECC series, "Non-ECC" wording stays consumer, ECC-unbuffered is excluded
+  from both, and LPDDR (soldered) is rejected. Box-only listings, GPUs caught by
+  DDR queries ("Quadro 6000 DDR5"), motherboards advertising "DDR4 4000", whole
+  thin clients, heat-spreader products and multi-capacity pick lists are all
+  rejected outright.
+- **Drives**: capacity must match the bucket (multi-capacity "128 256 512GB 1TB"
+  pick lists and "80GB to 2TB" ranges are rejected), interface must match (SAS,
+  SCSI, U.2 and Apple blade SSDs never enter the SATA/NVMe buckets; M.2 SATA and
+  NVMe are kept apart; SSHDs are excluded), PCIe generation must be evidenced
+  (explicit token or a known model; conflicting tokens reject), and the usual
+  junk (box only, trays/caddies, PCBs, enclosures, adapters, "Windows 11
+  installed" drives, external/portable/USB) is rejected.
+- Both trackers apply $/GB sanity bounds per family (a $3 "32GB DDR4 kit" or a $648
+  1TB SATA SSD is rejected), deep-verify the cheapest listings' category via the
+  item API, patch the authoritative shipping cost, and flag unknown-shipping /
+  new-seller / below-median listings for review - exactly like the GPU pipeline.
+
 ### Price-to-performance
 
 Each model's 3DMark **Time Spy Graphics** score is baked into the app. Since v1.3.0
 these are **real measured values**: averages of 3DMark's global result database
 (single-GPU runs) for 56 cards, cross-checked consensus for everything newer - not
 estimates (v1.0-v1.2 carried estimated scores that were off by up to ~40%, e.g. the
-GTX 1060 6GB was listed 5,800 vs ~4,200 real). The $/1k pts column divides the
-average-of-lowest-3 price by the score - lower is better value. Sources and
-confidence notes for every score: **[docs/TIME_SPY.md](docs/TIME_SPY.md)**.
+GTX 1060 6GB was listed 5,800 vs ~4,200 real). The **Score/$** column divides the
+score by the average-of-lowest-3 price - higher is better value, the convention used
+by most benchmark sites. (v1.4.0 also fixed the Titan X split: plain "Titan X"
+listings are the 2015 Maxwell card at ~5,900 points, while "Titan Xp" and "Titan X
+Pascal" share the ~10,500-point Pascal entry.) Sources and confidence notes for
+every score: **[docs/TIME_SPY.md](docs/TIME_SPY.md)**.
 
 ## Data, updates and privacy
 
@@ -102,8 +149,8 @@ confidence notes for every score: **[docs/TIME_SPY.md](docs/TIME_SPY.md)**.
   new package, backs up your database, swaps the app folder and restarts - your data,
   schedule and keys survive intact.
 - GPU specs and Time Spy scores are embedded in the app - no telemetry, no accounts.
-- CPU and RAM deal hunting are planned (placeholders in the navigation); the
-  price-to-performance formula will be refined in future releases.
+- CPU deal hunting is planned for a future release; the RAM and drive trackers
+  shipped in v1.4.0.
 
 ## Building from source
 
@@ -111,7 +158,7 @@ Requires the .NET 8 SDK.
 
 ```
 dotnet build src/GPUScout/GPUScout.csproj -c Release          # build
-dotnet test tests/GPUScout.Tests/GPUScout.Tests.csproj        # run the 206 tests
+dotnet test tests/GPUScout.Tests/GPUScout.Tests.csproj        # run the 1,463 test cases
 dotnet publish src/GPUScout/GPUScout.csproj -c Release -r win-x64 --self-contained -o publish/win-x64
 ```
 
@@ -120,5 +167,6 @@ into `src/GPUScout/Core/Data/gpu_catalog.json`; the app icon by `scripts/make_ic
 `scripts/ui_shots.py` renders every page under Xvfb for visual verification.
 
 MIT licensed - see [LICENSE](LICENSE). eBay API usage is subject to eBay's Developer
-Program terms; you use your own API keys and your own API quota (a full 78-model scan
-uses roughly 80-160 calls against the free 5,000/day allocation).
+Program terms; you use your own API keys and your own API quota (a full scan of all
+130 series - 78 GPUs + 31 RAM + 21 drives - uses roughly 150-350 calls against the
+free 5,000/day allocation; turn off categories you don't care about in Settings).

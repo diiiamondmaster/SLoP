@@ -1,0 +1,130 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:GPUScout.Views"
+             x:Class="GPUScout.Views.PartsPage">
+  <Grid RowDefinitions="Auto,Auto,3,*,3,Auto">
+
+    <!-- ===== Filters ===== -->
+    <Border Grid.Row="0" Classes="card" Padding="12,8" Margin="0,0,0,8">
+      <WrapPanel>
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,14,0">
+          <TextBlock x:Name="TypeLabel" Text="Type" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
+          <ComboBox x:Name="ComboType" MinWidth="130" SelectedIndex="0"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,14,0">
+          <TextBlock x:Name="SubLabel" Text="Speed" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
+          <ComboBox x:Name="ComboSub" MinWidth="110" SelectedIndex="0">
+            <ComboBoxItem Content="All"/>
+          </ComboBox>
+        </StackPanel>
+        <CheckBox x:Name="Chk4Stick" Content="Include 4-stick kits" VerticalAlignment="Center" Margin="0,0,14,0" FontSize="12"/>
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,14,0">
+          <TextBlock Text="Range" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
+          <ComboBox x:Name="RangeBox" MinWidth="90" SelectedIndex="1">
+            <ComboBoxItem Content="7 days"/>
+            <ComboBoxItem Content="30 days"/>
+            <ComboBoxItem Content="90 days"/>
+            <ComboBoxItem Content="All time"/>
+          </ComboBox>
+        </StackPanel>
+        <Button x:Name="BtnResetZoom" Content="Reset zoom" Classes="small" VerticalAlignment="Center"/>
+        <TextBlock x:Name="ValueHint" Text="" VerticalAlignment="Center" Foreground="#FF6C6C78" FontSize="11" Margin="10,0,0,0"
+                   TextTrimming="CharacterEllipsis" MaxWidth="430"/>
+      </WrapPanel>
+    </Border>
+
+    <!-- ===== Chart ===== -->
+    <Border Grid.Row="1" Classes="card" Padding="10,6" Height="228" Margin="0,0,0,8">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <TextBlock Grid.Row="0" x:Name="ChartTitle" Text="" Classes="h2" Margin="4,0,4,4" FontSize="14"/>
+        <v:PriceChart x:Name="Chart" Grid.Row="1"/>
+        <ItemsControl x:Name="Legend" Grid.Row="2" Margin="2,6,2,0">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel/>
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Button Background="Transparent" BorderThickness="0" Padding="6,2" Margin="0,0,4,2" Click="OnLegendClick">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Border Width="9" Height="9" CornerRadius="2" Background="{Binding Brush}"/>
+                  <TextBlock Text="{Binding Label}" FontSize="11" Foreground="{Binding TextBrush}"/>
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Grid>
+    </Border>
+
+    <GridSplitter Grid.Row="2" ResizeDirection="Auto" Background="Transparent"/>
+
+    <!-- ===== Series grid ===== -->
+    <Border Grid.Row="3" Classes="card" Padding="2" ClipToBounds="True">
+      <DataGrid x:Name="Grid" IsReadOnly="True" CanUserResizeColumns="True"
+                SelectionMode="Single" RowHeight="28"
+                GridLinesVisibility="None" AutoGenerateColumns="False"
+                DoubleTapped="OnGridDoubleTapped">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Series" Binding="{Binding Name}" Width="*" MinWidth="120"/>
+          <DataGridTextColumn Header="Best total" Binding="{Binding BestTotalText}" Width="118"/>
+          <DataGridTextColumn Header="$/GB" Binding="{Binding PerGbText}" Width="86"/>
+          <DataGridTextColumn Header="Adj $/GB" Binding="{Binding AdjPerGbText}" Width="100"/>
+          <DataGridTextColumn Header="Sticks" Binding="{Binding SticksText}" Width="90"/>
+          <DataGridTextColumn Header="Capacity" Binding="{Binding CapText}" Width="106"/>
+          <DataGridTextColumn Header="Avg-3" Binding="{Binding AvgText}" Width="96"/>
+          <DataGridTextColumn Header="7d" Binding="{Binding Change7dText}" Width="66"/>
+          <DataGridTextColumn Header="Last" Binding="{Binding LastText}" Width="96"/>
+          <DataGridTextColumn Header="Clean" Binding="{Binding ListingsText}" Width="Auto"/>
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+
+    <GridSplitter Grid.Row="4" ResizeDirection="Auto" Background="Transparent"/>
+
+    <!-- ===== Details pane ===== -->
+    <Border Grid.Row="5" x:Name="DetailsPane" Classes="card" Padding="14" MinHeight="110" MaxHeight="250">
+      <Grid ColumnDefinitions="280,*,Auto">
+        <StackPanel Grid.Column="0" Spacing="5" VerticalAlignment="Top">
+          <TextBlock x:Name="DetailsName" Text="Select a series" Classes="h2" TextTrimming="CharacterEllipsis"/>
+          <TextBlock x:Name="DetailsSpecs" Text="Pick a row to see its cheapest listings." TextWrapping="Wrap"
+                     Foreground="{StaticResource App.Dim}" FontSize="12"/>
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,3,0,0">
+            <Button x:Name="BtnOpenLowest" Content="Open best on eBay" Classes="accent small" IsEnabled="False"/>
+          </StackPanel>
+          <CheckBox x:Name="ChkShowFlagged" Content="Show flagged (needs review)" IsChecked="True"
+                    Margin="0,5,0,0" FontSize="12" Foreground="{StaticResource App.Warn}"/>
+        </StackPanel>
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="14,0,0,0">
+          <ItemsControl x:Name="ListingsList">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid ColumnDefinitions="26,*,230,64" Margin="0,3" MinHeight="28">
+                  <TextBlock Grid.Column="0" Text="{Binding RankText}" Foreground="{Binding RankBrush}" FontWeight="Bold"
+                             VerticalAlignment="Center" FontSize="12"/>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="12.5"/>
+                    <TextBlock Text="{Binding FlagText}" IsVisible="{Binding IsFlagged}" TextTrimming="CharacterEllipsis"
+                               FontSize="11" Foreground="{StaticResource App.Warn}"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding PriceText}" FontSize="12.5" Foreground="{StaticResource App.Mono}"
+                               TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding ValueText}" FontSize="10.5" Foreground="{StaticResource App.Dim}"
+                               TextTrimming="CharacterEllipsis"/>
+                  </StackPanel>
+                  <Button Grid.Column="3" Content="Open" Classes="small" Click="OnOpenListing"
+                          HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <TextBlock Grid.Column="2" x:Name="DetailsHint" Text="" Foreground="#FF6C6C78" FontSize="11"
+                   VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="10,0,0,0"
+                   MaxWidth="170" TextWrapping="Wrap"/>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

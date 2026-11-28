@@ -58,6 +58,10 @@ public partial class SettingsPage : UserControl
         StaleHours.Text = s.StaleHours.ToString();
         ChkLots.IsChecked = s.IncludeMultiCardLots;
         ChkUsOnly.IsChecked = s.UsOnlyItems;
+        ChkScanGpus.IsChecked = s.ScanGpus;
+        ChkScanRam.IsChecked = s.ScanRam;
+        ChkScanDrives.IsChecked = s.ScanDrives;
+        Chk4Stick.IsChecked = s.RamInclude4StickKits;
         FloorInput.Text = s.MinTotalFloorUsd.ToString("0");
         MsrpPctInput.Text = (s.MsrpFloorFraction * 100).ToString("0");
         ChkStartWithWindows.IsChecked = s.StartWithWindows;
@@ -130,6 +134,10 @@ public partial class SettingsPage : UserControl
         s.StaleHours = int.TryParse(StaleHours.Text?.Trim(), out var sh) && sh >= 1 && sh <= 48 ? sh : 4;
         s.IncludeMultiCardLots = ChkLots.IsChecked == true;
         s.UsOnlyItems = ChkUsOnly.IsChecked == true;
+        s.ScanGpus = ChkScanGpus.IsChecked == true;
+        s.ScanRam = ChkScanRam.IsChecked == true;
+        s.ScanDrives = ChkScanDrives.IsChecked == true;
+        s.RamInclude4StickKits = Chk4Stick.IsChecked == true;
         if (decimal.TryParse(FloorInput.Text?.Trim().TrimStart('$'), out var floor) && floor >= 0) s.MinTotalFloorUsd = floor;
         if (double.TryParse(MsrpPctInput.Text?.Trim().TrimEnd('%', ' '), out var pct) && pct >= 0 && pct <= 90) s.MsrpFloorFraction = pct / 100.0;
         s.Save();

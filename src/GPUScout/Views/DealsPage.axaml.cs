@@ -25,8 +25,8 @@ public sealed class DealsRow
     public string PriceText => Point == null ? "-" : $"${Point.Low1Price:F2}";
     public string ShipText => Point == null ? "-" : (Point.Low1Ship <= 0 ? "Free" : $"${Point.Low1Ship:F2}");
     public string AvgText => Point == null ? "-" : $"${Point.AvgLow3:F2}";
-    public double PerfValue => Point == null || Model.TimeSpyGraphics == 0 ? double.MaxValue : Point.AvgLow3 * 1000.0 / Model.TimeSpyGraphics;
-    public string PerfText => Point == null ? "-" : $"${PerfValue:F2}";
+    public double PerfValue => Point == null || Model.TimeSpyGraphics == 0 || Point.AvgLow3 <= 0 ? double.MinValue : Model.TimeSpyGraphics / Point.AvgLow3;
+    public string PerfText => Point == null ? "-" : $"{PerfValue:F1} pts/$";
     public IBrush PerfBrush { get; set; } = Brushes.Transparent;
     public IBrush LowestBrush => Point == null ? DimBrushValue : AppGoodBrushValue;
     public int TimeSpy => Model.TimeSpyGraphics;
@@ -88,7 +88,7 @@ public partial class DealsPage : UserControl
             FilterVramMin.Text = FilterVramMax.Text = "";
             FilterSpeedMin.Text = FilterBwMin.Text = "";
             FilterTsMin.Text = FilterTsMax.Text = "";
-            FilterTdpMax.Text = FilterPriceMax.Text = FilterPerfMax.Text = "";
+            FilterTdpMax.Text = FilterPriceMax.Text = FilterPerfMin.Text = "";
             FilterInStock.IsChecked = false;
             Rebuild();
         };
@@ -96,7 +96,7 @@ public partial class DealsPage : UserControl
         FilterSearch.TextChanged += (_, _) => Rebuild();
         foreach (var name in new[] { nameof(FilterVramMin), nameof(FilterVramMax), nameof(FilterSpeedMin),
                                      nameof(FilterBwMin), nameof(FilterTsMin), nameof(FilterTsMax),
-                                     nameof(FilterTdpMax), nameof(FilterPriceMax), nameof(FilterPerfMax) })
+                                     nameof(FilterTdpMax), nameof(FilterPriceMax), nameof(FilterPerfMin) })
         {
             var tb = this.GetControl<TextBox>(name);
             tb.TextChanged += (_, _) => Rebuild();
@@ -162,7 +162,7 @@ public partial class DealsPage : UserControl
         var speedMin = ParseNum(FilterSpeedMin); var bwMin = ParseNum(FilterBwMin);
         var tsMin = ParseNum(FilterTsMin); var tsMax = ParseNum(FilterTsMax);
         var tdpMax = ParseNum(FilterTdpMax); var priceMax = ParseNum(FilterPriceMax);
-        var perfMax = ParseNum(FilterPerfMax);
+        var perfMin = ParseNum(FilterPerfMin);
         bool inStock = FilterInStock.IsChecked == true;
 
         IEnumerable<DealsRow> rows = _all;
@@ -176,16 +176,16 @@ public partial class DealsPage : UserControl
         if (tsMax is { } tmax) rows = rows.Where(r => r.Model.TimeSpyGraphics <= tmax);
         if (tdpMax is { } wmax) rows = rows.Where(r => r.Model.TdpW <= wmax);
         if (priceMax is { } pmax) rows = rows.Where(r => r.Point != null && r.Point.Low1Total <= pmax);
-        if (perfMax is { } fmax) rows = rows.Where(r => r.Point != null && r.PerfValue <= fmax);
+        if (perfMin is { } fmin) rows = rows.Where(r => r.Point != null && r.PerfValue >= fmin);
         if (inStock) rows = rows.Where(r => r.Point != null);
 
-        var list = rows.OrderBy(r => r.PerfValue).ToList();
+        var list = rows.OrderByDescending(r => r.PerfValue).ToList();
 
-        // Color the perf column: cheapest per point = green, worst = red-ish
+        // Color the perf column: most points per dollar = green, worst = amber
         var priced = list.Where(r => r.Point != null).ToList();
         if (priced.Count > 0)
         {
-            var ordered = priced.OrderBy(r => r.PerfValue).ToList();
+            var ordered = priced.OrderByDescending(r => r.PerfValue).ToList();
             foreach (var r in list)
             {
                 var idx = ordered.IndexOf(r);

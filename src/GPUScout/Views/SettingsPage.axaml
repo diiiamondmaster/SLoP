@@ -28,19 +28,31 @@
       <Border Classes="card">
         <StackPanel Spacing="10">
           <TextBlock Text="Scanning" Classes="h2"/>
-          <Grid ColumnDefinitions="Auto,Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+          <Grid ColumnDefinitions="Auto,Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
             <CheckBox Grid.Row="0" Grid.Column="0" x:Name="ChkScanOnStart" Content="Scan on launch if data is older than" Margin="0,3,8,0" VerticalAlignment="Center"/>
             <TextBox Grid.Row="0" Grid.Column="1" x:Name="StaleHours" Width="50" Margin="0,3" VerticalAlignment="Center"/>
             <TextBlock Grid.Row="0" Grid.Column="2" Text="hours" Foreground="{StaticResource App.Dim}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"/>
             <CheckBox Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" x:Name="ChkLots" Content="Include multi-card lots (2x RTX 3080 = per-card price)" Margin="0,3"/>
             <CheckBox Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" x:Name="ChkUsOnly" Content="Only items located in the US" Margin="0,3"/>
-            <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,6,0,0" Spacing="8">
+            <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="18" Margin="0,5,0,0">
+              <StackPanel Orientation="Vertical" Spacing="3">
+                <TextBlock Text="Categories to scan" Foreground="{StaticResource App.Dim}" FontSize="11.5"/>
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                  <CheckBox x:Name="ChkScanGpus" Content="GPUs (78 models)"/>
+                  <CheckBox x:Name="ChkScanRam" Content="RAM (31 series)"/>
+                  <CheckBox x:Name="ChkScanDrives" Content="Drives (21 buckets)"/>
+                </StackPanel>
+              </StackPanel>
+              <CheckBox x:Name="Chk4Stick" Content="RAM: include 4-stick kits" VerticalAlignment="Bottom" Margin="0,0,0,2"
+                        ToolTip.Tip="When unchecked, 4-stick kits are skipped entirely - single sticks and 2-stick kits still count."/>
+            </StackPanel>
+            <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,6,0,0" Spacing="8">
               <TextBlock Text="Absolute scam floor ($):" VerticalAlignment="Center" FontSize="12.5"/>
               <TextBox x:Name="FloorInput" Width="70"/>
               <TextBlock Text="MSRP floor (%):" VerticalAlignment="Center" FontSize="12.5" Margin="16,0,0,0"/>
               <TextBox x:Name="MsrpPctInput" Width="60"/>
             </StackPanel>
-            <TextBlock Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3"
+            <TextBlock Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3"
                        Text="Listings below these floors are not deleted - they are flagged for review in the Deal List (amber rows) and excluded from the recorded averages, so real low-ball deals stay visible without polluting the data."
                        Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
           </Grid>

@@ -24,19 +24,15 @@ public partial class MainWindow : Window
         var icon = App.LoadIcon();
         if (icon != null) Icon = icon;
 
-        CpuPage.Configure("CPU Deals", "Coming soon",
-            "CPU deal hunting is planned for a future release: PassMark / Cinebench scores baked in per CPU, " +
-            "lowest-price tracking and price-per-thread value ranking, same meticulous junk filtering as GPUs.");
-        RamPage.Configure("RAM Deals", "Coming soon",
-            "RAM kit tracking is planned for a future release: DDR4/DDR5 kits, $-per-GB rankings, speed and " +
-            "CAS-latency filters, and the same broken/parts listing filters used for GPUs.");
+        RamPage.Init(Core.PartKind.Ram);
+        DrivesPage.Init(Core.PartKind.Drive);
 
         // nav
         NavDeals.Click += (_, _) => ShowPage(DealsPage, NavDeals);
         NavHistory.Click += (_, _) => { HistoryPage.RefreshData(); ShowPage(HistoryPage, NavHistory); };
         NavScan.Click += (_, _) => ShowPage(ScanPage, NavScan);
-        NavCpu.Click += (_, _) => ShowPage(CpuPage, NavCpu);
-        NavRam.Click += (_, _) => ShowPage(RamPage, NavRam);
+        NavRam.Click += (_, _) => { RamPage.RefreshData(); ShowPage(RamPage, NavRam); };
+        NavDrives.Click += (_, _) => { DrivesPage.RefreshData(); ShowPage(DrivesPage, NavDrives); };
         NavSettings.Click += (_, _) => ShowPage(SettingsPage, NavSettings);
         BtnOpenData.Click += (_, _) => OpenFolder(AppSettings.SettingsDir);
 
@@ -63,6 +59,8 @@ public partial class MainWindow : Window
             StatusText.Text = AppServices.DemoMode ? "Demo scan complete" : "Scan complete";
             DealsPage.RefreshData();
             HistoryPage.RefreshData();
+            RamPage.RefreshData();
+            DrivesPage.RefreshData();
             ScanPage.RefreshState();
             UpdateFooter();
         });
@@ -100,6 +98,8 @@ public partial class MainWindow : Window
     {
         DealsPage.RefreshData();
         HistoryPage.RefreshData();
+        RamPage.RefreshData();
+        DrivesPage.RefreshData();
         ScanPage.RefreshState();
         UpdateFooter();
     }
@@ -110,8 +110,8 @@ public partial class MainWindow : Window
         DealsPage.IsVisible = page == DealsPage;
         HistoryPage.IsVisible = page == HistoryPage;
         ScanPage.IsVisible = page == ScanPage;
-        CpuPage.IsVisible = page == CpuPage;
         RamPage.IsVisible = page == RamPage;
+        DrivesPage.IsVisible = page == DrivesPage;
         SettingsPage.IsVisible = page == SettingsPage;
         if (_activeNav != null) _activeNav.Classes.Remove("active");
         _activeNav = nav;
@@ -205,11 +205,19 @@ public partial class MainWindow : Window
             ShowPage(ScanPage, NavScan);
             await Dwell("04-scan");
 
-            ShowPage(SettingsPage, NavSettings);
-            await Dwell("05-settings");
+            RamPage.RefreshData();
+            ShowPage(RamPage, NavRam);
+            await Dwell("05-ram");
 
-            ShowPage(CpuPage, NavCpu);
-            await Dwell("06-cpu-placeholder");
+            RamPage.SelectFirstRow();
+            await Dwell("06-ram-details");
+
+            DrivesPage.RefreshData();
+            ShowPage(DrivesPage, NavDrives);
+            await Dwell("07-drives");
+
+            ShowPage(SettingsPage, NavSettings);
+            await Dwell("08-settings");
 
             await System.IO.File.WriteAllTextAsync(marker, "done");
         }

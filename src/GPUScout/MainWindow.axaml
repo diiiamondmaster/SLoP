@@ -34,11 +34,12 @@
           <TextBlock Text="GPUs" FontSize="11" Foreground="{StaticResource App.Dim}" Margin="14,4,0,8" FontWeight="SemiBold"/>
           <Button x:Name="NavHistory" Classes="nav active" Content="Price History"/>
           <Button x:Name="NavDeals" Classes="nav" Content="Deal List"/>
-          <Button x:Name="NavScan" Classes="nav" Content="Scan &amp; Schedule"/>
-          <TextBlock Text="COMING SOON" FontSize="11" Foreground="{StaticResource App.Dim}" Margin="14,18,0,8" FontWeight="SemiBold"/>
-          <Button x:Name="NavCpu" Classes="nav" Content="CPU Deals" Opacity="0.55"/>
-          <Button x:Name="NavRam" Classes="nav" Content="RAM Deals" Opacity="0.55"/>
+          <TextBlock Text="MEMORY" FontSize="11" Foreground="{StaticResource App.Dim}" Margin="14,18,0,8" FontWeight="SemiBold"/>
+          <Button x:Name="NavRam" Classes="nav" Content="RAM Tracker"/>
+          <TextBlock Text="STORAGE" FontSize="11" Foreground="{StaticResource App.Dim}" Margin="14,18,0,8" FontWeight="SemiBold"/>
+          <Button x:Name="NavDrives" Classes="nav" Content="Drives Tracker"/>
           <TextBlock Text="APP" FontSize="11" Foreground="{StaticResource App.Dim}" Margin="14,18,0,8" FontWeight="SemiBold"/>
+          <Button x:Name="NavScan" Classes="nav" Content="Scan &amp; Schedule"/>
           <Button x:Name="NavSettings" Classes="nav" Content="Settings"/>
           <Panel Height="14"/>
           <Button x:Name="BtnOpenData" Classes="nav" Content="Open data folder" FontSize="12"/>
@@ -49,8 +50,8 @@
         <v:PriceHistoryPage x:Name="HistoryPage"/>
         <v:DealsPage x:Name="DealsPage" IsVisible="False"/>
         <v:ScanPage x:Name="ScanPage" IsVisible="False"/>
-        <v:PlaceholderPage x:Name="CpuPage" IsVisible="False"/>
-        <v:PlaceholderPage x:Name="RamPage" IsVisible="False"/>
+        <v:PartsPage x:Name="RamPage" IsVisible="False"/>
+        <v:PartsPage x:Name="DrivesPage" IsVisible="False"/>
         <v:SettingsPage x:Name="SettingsPage" IsVisible="False"/>
       </Grid>
     </Grid>
