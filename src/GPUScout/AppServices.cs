@@ -36,10 +36,14 @@ public static class AppServices
                 Core.Log.Info("Scheduled scan skipped: another scan is still running.");
         });
 
-        // v1.1 one-time history scrub: rows recorded by v1.0.x (when junk reached the
-        // database) are re-judged with the current filter engine and the junk is deleted,
-        // so charts and stats start clean. Runs in the background; never blocks startup.
-        if (!demoMode && !Settings.HistoryScrubDone)
+        // Versioned history scrub: rows recorded by an older filter are re-judged with
+        // the current rules and the junk is deleted, so charts, stats and the market
+        // medians the "too good to be true" check relies on all start clean.
+        // v1.1 introduced the scrub (HistoryScrubDone), v1.3 re-runs it because the
+        // gutted-card rules (no core / no vram / without pcb / water blocks) reject
+        // listings earlier filters accepted. Runs in the background; never blocks startup.
+        var scrubEpoch = 2;   // bump whenever the filter gets materially stricter
+        if (!demoMode && Settings.HistoryScrubVersion < scrubEpoch)
         {
             var filter = new Core.ListingFilter(Catalog, Core.ScanService.BuildFilterOptions(Settings));
             System.Threading.Tasks.Task.Run(() =>
@@ -48,8 +52,9 @@ public static class AppServices
                 {
                     var (points, snaps) = Database.ScrubHistory(Catalog, filter);
                     if (points > 0 || snaps > 0)
-                        Core.Log.Info($"History scrub: removed {points} junk price points and {snaps} junk snapshots left over by v1.0.x.");
-                    Settings.HistoryScrubDone = true;
+                        Core.Log.Info($"History scrub v{scrubEpoch}: removed {points} junk price points and {snaps} junk snapshots left over by older filters.");
+                    Settings.HistoryScrubVersion = scrubEpoch;
+                    Settings.HistoryScrubDone = true;   // keep the legacy flag true for downgrades
                     Settings.Save();
                 }
                 catch (Exception ex) { Core.Log.Error("History scrub failed", ex); }

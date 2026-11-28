@@ -50,8 +50,19 @@ public sealed class AppSettings
     public bool DemoData { get; set; } = false;
 
     /// <summary>Set once the v1.1 history scrub (re-judging v1.0.x rows with the new
-    /// filter) has run; the scrub never repeats.</summary>
+    /// filter) has run; the scrub never repeats. Superseded by HistoryScrubVersion.</summary>
     public bool HistoryScrubDone { get; set; } = false;
+
+    /// <summary>Bumped every time the filter defaults change enough to justify
+    /// re-judging stored price history (v1.1 = 1, v1.3 gutted-card rules = 2).
+    /// When lower than <see cref="ListingFilter.DefaultsVersion"/>'s scrub epoch the
+    /// app re-runs the scrub on startup.</summary>
+    public int HistoryScrubVersion { get; set; } = 0;
+
+    /// <summary>Which version of <see cref="ListingFilter.DefaultExclusions"/> the saved
+    /// GenericExclusions list was written against (0 = written by v1.0.x which had no
+    /// stamp). Lets the app refresh the default entries underneath the user's custom ones.</summary>
+    public int ExclusionsDefaultsVersion { get; set; } = 0;
 
     public static List<string> DefaultScanTimes() => new()
     { "00:00", "03:00", "06:00", "09:00", "12:00", "15:00", "18:00", "21:00" };
@@ -101,11 +112,41 @@ public sealed class AppSettings
         if (MinTotalFloorUsd < 0) MinTotalFloorUsd = 20m;
         DisabledModels ??= new List<string>();
         ExtraExclusions ??= new List<string>();
-        // v1.1 migration: a saved exclusion list that is exactly the old v1.0.x defaults
-        // (which hard-rejected untested/as-is listings and had no PC/merch rules) is
-        // upgraded to the new defaults. Custom edits are always preserved.
-        if (GenericExclusions != null && GenericExclusions.SequenceEqual(ListingFilter.LegacyV101Exclusions))
+        // v1.3 migration: refresh the default exclusion entries underneath the user's
+        // custom ones. A list saved by an older build contains that build's defaults
+        // (plus any custom edits). Without this, every default pattern added after the
+        // user first saved their settings would silently never apply - which is exactly
+        // how gutted "no core / no vram" cards kept slipping past v1.1/v1.2 filters.
+        UpgradeSavedExclusions();
+    }
+
+    /// <summary>
+    /// Splits a saved exclusion list into (old default entries, custom entries) and
+    /// rebuilds it as: current defaults (via null) + the user's custom entries moved to
+    /// ExtraExclusions. Entries that appear in ANY historical default list (v1.0.1,
+    /// v1.1, v1.2) are treated as defaults; everything else is the user's own and is
+    /// preserved. Runs only when the list was written by an older defaults version.
+    /// </summary>
+    public void UpgradeSavedExclusions()
+    {
+        if (ExclusionsDefaultsVersion >= ListingFilter.DefaultsVersion) return;
+
+        if (GenericExclusions != null)
+        {
+            var customs = new List<string>();
+            foreach (var p in GenericExclusions)
+                if (!string.IsNullOrWhiteSpace(p) && !ListingFilter.KnownDefaultPatterns.Contains(p))
+                    customs.Add(p);
             GenericExclusions = null;
+            if (customs.Count > 0)
+            {
+                ExtraExclusions ??= new List<string>();
+                foreach (var c in customs)
+                    if (!ExtraExclusions.Contains(c))
+                        ExtraExclusions.Add(c);
+            }
+        }
+        ExclusionsDefaultsVersion = ListingFilter.DefaultsVersion;
     }
 
     public static List<string> SanitizeTimes(IEnumerable<string> times)

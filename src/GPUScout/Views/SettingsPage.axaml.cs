@@ -178,9 +178,15 @@ public partial class SettingsPage : UserControl
         var lines = (ExclusionsBox.Text ?? "").Split('\n')
             .Select(l => l.Trim().TrimEnd('\r')).Where(l => l.Length > 0).ToList();
         if (lines.Any(l => !ValidRegex(l))) return;
-        AppServices.Settings.GenericExclusions = lines;
+        // Unedited defaults are stored as null so every future default-pattern update
+        // applies automatically; a genuinely edited list is stamped with the current
+        // defaults version and later upgraded in place by AppSettings.UpgradeSavedExclusions.
+        var isUnedited = lines.Count == ListingFilter.DefaultExclusions.Length &&
+                         lines.SequenceEqual(ListingFilter.DefaultExclusions);
+        AppServices.Settings.GenericExclusions = isUnedited ? null : lines;
+        AppServices.Settings.ExclusionsDefaultsVersion = ListingFilter.DefaultsVersion;
         AppServices.Settings.Save();
-        Log.Info($"Title filters saved ({lines.Count} patterns).");
+        Log.Info($"Title filters saved ({lines.Count} patterns{(isUnedited ? ", defaults" : ", custom")}).");
     }
 
     private static bool ValidRegex(string p)
