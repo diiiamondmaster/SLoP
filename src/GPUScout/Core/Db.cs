@@ -60,6 +60,12 @@ public sealed class Db : IDisposable
               reason TEXT NOT NULL DEFAULT '',
               verified_at TEXT NOT NULL,
               shipping_cost REAL);
+            CREATE TABLE IF NOT EXISTS part_verifications(
+              item_id TEXT PRIMARY KEY,
+              ok INTEGER NOT NULL,
+              reason TEXT NOT NULL DEFAULT '',
+              verified_at TEXT NOT NULL,
+              shipping_cost REAL);
             """;
         cmd.ExecuteNonQuery();
 
@@ -81,6 +87,28 @@ public sealed class Db : IDisposable
             m.ExecuteNonQuery();
         }
         catch (SqliteException) { /* column already exists */ }
+
+        // Migration for databases created before v1.4.0: part-series (RAM/drives)
+        // snapshots carry parsed attributes, and price points carry the lowest
+        // listing's $/GB. All nullable - GPU rows leave them NULL.
+        foreach (var col in new[]
+        {
+            "ALTER TABLE listing_snapshots ADD COLUMN capacity_gb REAL",
+            "ALTER TABLE listing_snapshots ADD COLUMN sticks INTEGER",
+            "ALTER TABLE listing_snapshots ADD COLUMN speed_mt INTEGER",
+            "ALTER TABLE listing_snapshots ADD COLUMN per_gb REAL",
+            "ALTER TABLE listing_snapshots ADD COLUMN adj_per_gb REAL",
+            "ALTER TABLE price_points ADD COLUMN low1_per_gb REAL",
+        })
+        {
+            try
+            {
+                using var m = c.CreateCommand();
+                m.CommandText = col;
+                m.ExecuteNonQuery();
+            }
+            catch (SqliteException) { /* column already exists */ }
+        }
     }
 
     /// <summary>Cached deep-verification result for an item (null = not verified yet).
@@ -104,12 +132,41 @@ public sealed class Db : IDisposable
 
     public void SaveVerification(string itemId, bool ok, string reason, double? shipCost = null)
     {
+        SaveVer("item_verifications", itemId, ok, reason, shipCost);
+    }
+
+    /// <summary>Same cache as <see cref="GetVerification"/> but for RAM/drive items:
+    /// a GPU verdict ("listed under Memory (RAM)" = junk for a GPU) must never reject
+    /// a RAM listing, so the two caches are kept separate.</summary>
+    public (bool ok, string reason, double? shipCost)? GetPartVerification(string itemId)
+        => GetVer("part_verifications", itemId);
+
+    public void SavePartVerification(string itemId, bool ok, string reason, double? shipCost = null)
+        => SaveVer("part_verifications", itemId, ok, reason, shipCost);
+
+    private (bool ok, string reason, double? shipCost)? GetVer(string table, string itemId)
+    {
         lock (_lock)
         using (var c = Open())
         using (var cmd = c.CreateCommand())
         {
-            cmd.CommandText = """
-                INSERT INTO item_verifications(item_id, ok, reason, verified_at, shipping_cost)
+            cmd.CommandText = $"SELECT ok, reason, shipping_cost FROM {table} WHERE item_id = $id";
+            cmd.Parameters.AddWithValue("$id", itemId);
+            using var r = cmd.ExecuteReader();
+            if (!r.Read()) return null;
+            double? ship = r.IsDBNull(2) ? null : r.GetDouble(2);
+            return (r.GetInt64(0) != 0, r.GetString(1), ship);
+        }
+    }
+
+    private void SaveVer(string table, string itemId, bool ok, string reason, double? shipCost)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = $"""
+                INSERT INTO {table}(item_id, ok, reason, verified_at, shipping_cost)
                 VALUES($id, $ok, $reason, $ts, $ship)
                 ON CONFLICT(item_id) DO UPDATE SET ok=$ok, reason=$reason, verified_at=$ts, shipping_cost=$ship
                 """;
@@ -246,9 +303,9 @@ public sealed class Db : IDisposable
             cmd.CommandText = """
                 INSERT INTO price_points(run_id, model_id, ts, avg_low3,
                   low1_price, low1_ship, low1_total, low1_item_id, low1_title, low1_url,
-                  low1_seller, low1_condition, low1_end, low1_lot, listings_found, listings_valid)
+                  low1_seller, low1_condition, low1_end, low1_lot, listings_found, listings_valid, low1_per_gb)
                 VALUES(@run, @mid, @ts, @avg,
-                  @p1, @s1, @t1, @i1, @ti, @u1, @se, @co, @en, @lot, @lf, @lv);
+                  @p1, @s1, @t1, @i1, @ti, @u1, @se, @co, @en, @lot, @lf, @lv, @lpgb);
                 """;
             FillPoint(cmd, runId, p);
             cmd.ExecuteNonQuery();
@@ -273,6 +330,7 @@ public sealed class Db : IDisposable
         cmd.Parameters.AddWithValue("@lot", p.Low1IsLot ? 1 : 0);
         cmd.Parameters.AddWithValue("@lf", p.ListingsFound);
         cmd.Parameters.AddWithValue("@lv", p.ListingsValid);
+        cmd.Parameters.AddWithValue("@lpgb", (object?)p.Low1PerGb ?? DBNull.Value);
     }
 
     public void InsertSnapshots(long runId, string modelId, DateTime ts, IEnumerable<ListingSnapshotRow> rows)
@@ -287,8 +345,10 @@ public sealed class Db : IDisposable
                 cmd.Transaction = tx;
                 cmd.CommandText = """
                     INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
-                      price, ship, total, seller, url, condition, end_time, lot_count, flag)
-                    VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag);
+                      price, ship, total, seller, url, condition, end_time, lot_count, flag,
+                      capacity_gb, sticks, speed_mt, per_gb, adj_per_gb)
+                    VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag,
+                      @cap, @sticks, @spd, @pgb, @apgb);
                     """;
                 cmd.Parameters.AddWithValue("@run", runId);
                 cmd.Parameters.AddWithValue("@mid", modelId);
@@ -305,6 +365,11 @@ public sealed class Db : IDisposable
                 cmd.Parameters.AddWithValue("@en", r.EndTime);
                 cmd.Parameters.AddWithValue("@lot", r.LotCount);
                 cmd.Parameters.AddWithValue("@flag", r.Flag);
+                cmd.Parameters.AddWithValue("@cap", (object?)r.CapacityGb ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@sticks", (object?)r.Sticks ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@spd", (object?)r.SpeedMt ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@pgb", (object?)r.PerGb ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@apgb", (object?)r.AdjPerGb ?? DBNull.Value);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -332,7 +397,20 @@ public sealed class Db : IDisposable
             Low1IsLot = r.GetInt32(r.GetOrdinal("low1_lot")) != 0,
             ListingsFound = r.GetInt32(r.GetOrdinal("listings_found")),
             ListingsValid = r.GetInt32(r.GetOrdinal("listings_valid")),
+            Low1PerGb = GetNullableDouble(r, "low1_per_gb"),
         };
+    }
+
+    private static double? GetNullableDouble(SqliteDataReader r, string col)
+    {
+        var i = r.GetOrdinal(col);
+        return r.IsDBNull(i) ? null : r.GetDouble(i);
+    }
+
+    private static int? GetNullableInt(SqliteDataReader r, string col)
+    {
+        var i = r.GetOrdinal(col);
+        return r.IsDBNull(i) ? null : (int)r.GetDouble(i);
     }
 
     private static double GetD(SqliteDataReader r, string col)
@@ -455,6 +533,11 @@ public sealed class Db : IDisposable
                     EndTime = GetS(r, "end_time"),
                     LotCount = r.GetInt32(r.GetOrdinal("lot_count")),
                     Flag = HasColumn(r, "flag") ? GetS(r, "flag") : "",
+                    CapacityGb = HasColumn(r, "capacity_gb") ? GetNullableDouble(r, "capacity_gb") : null,
+                    Sticks = HasColumn(r, "sticks") ? GetNullableInt(r, "sticks") : null,
+                    SpeedMt = HasColumn(r, "speed_mt") ? GetNullableInt(r, "speed_mt") : null,
+                    PerGb = HasColumn(r, "per_gb") ? GetNullableDouble(r, "per_gb") : null,
+                    AdjPerGb = HasColumn(r, "adj_per_gb") ? GetNullableDouble(r, "adj_per_gb") : null,
                 });
             }
             return list;
@@ -492,6 +575,42 @@ public sealed class Db : IDisposable
             while (r.Read() && !r.IsDBNull(0)) list.Add(r.GetDouble(0));
             return list;
         }
+    }
+
+    /// <summary>Deletes every price point and snapshot whose model/series id is no
+    /// longer tracked (e.g. the renamed Titan X series, or rows left by experimental
+    /// builds). Runs as part of the versioned history scrub.</summary>
+    public (int pointsDeleted, int snapshotsDeleted) DeleteRowsForUnknownModels(IReadOnlyCollection<string> validIds)
+    {
+        int points = 0, snaps = 0;
+        lock (_lock)
+        using (var c = Open())
+        {
+            foreach (var (table, col) in new[] { ("price_points", "model_id"), ("listing_snapshots", "model_id") })
+            {
+                var ids = new HashSet<string>(validIds, StringComparer.Ordinal);
+                var doomed = new List<string>();
+                using (var cmd = c.CreateCommand())
+                {
+                    cmd.CommandText = $"SELECT DISTINCT {col} FROM {table}";
+                    using var r = cmd.ExecuteReader();
+                    while (r.Read())
+                    {
+                        var id = r.GetString(0);
+                        if (!ids.Contains(id)) doomed.Add(id);
+                    }
+                }
+                foreach (var id in doomed)
+                {
+                    using var del = c.CreateCommand();
+                    del.CommandText = $"DELETE FROM {table} WHERE {col} = @id";
+                    del.Parameters.AddWithValue("@id", id);
+                    var n = del.ExecuteNonQuery();
+                    if (table == "price_points") points += n; else snaps += n;
+                }
+            }
+        }
+        return (points, snaps);
     }
 
     /// <summary>Deletes every recorded price point, snapshot and scan run (settings are kept).

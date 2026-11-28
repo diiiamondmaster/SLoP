@@ -36,6 +36,13 @@ public sealed class AppSettings
     public bool ScanOnStartIfStale { get; set; } = true;
     public int StaleHours { get; set; } = 4;
 
+    /// <summary>Scan categories: GPUs (78 models), RAM (31 speed series), drives (21 capacity buckets).</summary>
+    public bool ScanGpus { get; set; } = true;
+    public bool ScanRam { get; set; } = true;
+    public bool ScanDrives { get; set; } = true;
+    /// <summary>When false, 4-stick RAM kits are skipped (single sticks and 2-stick kits stay).</summary>
+    public bool RamInclude4StickKits { get; set; } = true;
+
     /// <summary>null = built-in defaults, otherwise the full replacement list.</summary>
     public List<string>? GenericExclusions { get; set; }
     public List<string> ExtraExclusions { get; set; } = new();

@@ -94,6 +94,191 @@ public static class DemoDataSeeder
             db.InsertSnapshots(0, m.Id, DateTime.UtcNow, rows);
         }
         Core.Log.Info($"Demo mode: seeded {catalog.Models.Count} models x {days + 1} days of price history.");
+        SeedPartsHistory(db);
+    }
+
+    // ---- parts (RAM / drives) demo data ----
+
+    private static double RamBasePerGb(PartSeries s)
+    {
+        var perGb = s.TypeId switch
+        {
+            "ddr3" => 1.30, "ddr3-ecc" => 0.55, "ddr4" => 1.10, "ddr4-ecc" => 1.05, "ddr5" => 2.40, _ => 1.0,
+        };
+        var type = PartsCatalog.RamType(s.TypeId)!;
+        var idx = Array.IndexOf(type.Speeds, s.SpeedMt);
+        return perGb * (1.0 + 0.22 * idx / Math.Max(1, type.Speeds.Length - 1));
+    }
+
+    private static double DriveBasePrice(PartSeries s) => (s.TypeId, s.CapacityLabel) switch
+    {
+        ("hdd", "500GB") => 11, ("hdd", "1TB") => 16, ("hdd", "2TB") => 24,
+        ("hdd", "3TB") => 33, ("hdd", "4TB") => 42, ("hdd", "6TB") => 62,
+        ("sata-ssd", "512GB") => 27, ("sata-ssd", "1TB") => 47, ("sata-ssd", "2TB") => 86,
+        ("nvme3", "512GB") => 26, ("nvme3", "1TB") => 43, ("nvme3", "2TB") => 80,
+        ("nvme4", "512GB") => 37, ("nvme4", "1TB") => 57, ("nvme4", "2TB") => 103,
+        ("nvme5", "512GB") => 74, ("nvme5", "1TB") => 109, ("nvme5", "2TB") => 193,
+        ("m2-sata", "512GB") => 29, ("m2-sata", "1TB") => 54, ("m2-sata", "2TB") => 98,
+        _ => 40,
+    };
+
+    private static (double capGb, int sticks) DemoRamKit(PartSeries s) =>
+        s.TypeId.Contains("ddr5")
+            ? (new[] { 16.0, 16.0, 32.0, 32.0, 48.0 }[Rnd.Next(5)], Rnd.NextDouble() < 0.5 ? 1 : 2)
+            : s.TypeId.Contains("ecc")
+                ? (new[] { 8.0, 16.0, 16.0, 32.0, 32.0, 64.0 }[Rnd.Next(6)], 1)
+                : (new[] { 8.0, 8.0, 16.0, 16.0, 32.0 }[Rnd.Next(5)], Rnd.NextDouble() < 0.55 ? 1 : 2);
+
+    private static string DemoRamTitle(PartSeries s, double capGb, int sticks)
+    {
+        var per = capGb / sticks;
+        var brands = new[] { "Samsung", "SK hynix", "Micron", "Crucial", "Kingston" };
+        var b = brands[Rnd.Next(brands.Length)];
+        var kit = sticks > 1 ? $" ({sticks}x{per:0}GB)" : "";
+        var gen = s.TypeId.Contains("ddr3") ? "3" : s.TypeId.Contains("ddr4") ? "4" : "5";
+        if (s.TypeId.Contains("ecc"))
+        {
+            var pc = s.TypeId.Contains("ddr3") ? 3 : 4;
+            var g = s.TypeId.Contains("ddr3") ? "3L" : "4";
+            return $"[demo] {b} {capGb:0}GB{kit} DDR{g} {s.SpeedMt} PC{pc}-{s.SpeedMt * 8}R ECC Registered Server Memory";
+        }
+        return $"[demo] {b} {capGb:0}GB{kit} DDR{gen} {s.SpeedMt}MHz Desktop Memory";
+    }
+
+    private static string DemoDriveTitle(PartSeries s)
+    {
+        var brands = new[] { "Samsung", "WD", "Crucial", "Seagate", "Kingston", "SK hynix" };
+        var b = brands[Rnd.Next(brands.Length)];
+        return s.TypeId switch
+        {
+            "hdd" => $"[demo] {b} {s.CapacityLabel} 3.5\" SATA HDD 7200RPM - tested, SMART OK",
+            "sata-ssd" => $"[demo] {b} {s.CapacityLabel} 2.5\" SATA III SSD - tested",
+            "m2-sata" => $"[demo] {b} {s.CapacityLabel} M.2 2280 SATA SSD - tested",
+            "nvme4" => $"[demo] {b} {s.CapacityLabel} NVMe Gen4 M.2 2280 SSD - tested",
+            "nvme5" => $"[demo] {b} {s.CapacityLabel} NVMe Gen5 M.2 2280 SSD - tested",
+            _ => $"[demo] {b} {s.CapacityLabel} NVMe M.2 SSD - tested",
+        };
+    }
+
+    /// <summary>Seeds synthetic history + snapshots for every RAM/drive series (demo mode).</summary>
+    public static void SeedPartsHistory(Core.Db db)
+    {
+        var days = 21;
+        foreach (var s in PartsCatalog.All)
+        {
+            var isRam = s.Kind == PartKind.Ram;
+            var baseVal = isRam ? RamBasePerGb(s) : DriveBasePrice(s);
+            var trend = (Rnd.NextDouble() - 0.45) * 0.002;
+            var (capGb, sticks) = isRam ? DemoRamKit(s) : (s.CapacityGb, 1);
+
+            // Snapshots first, so the newest price point can be derived from the
+            // exact same listings the details pane shows (no seed-internal mismatch).
+            var rows = new List<Core.ListingSnapshotRow>();
+            for (int i = 0; i < 3; i++)
+            {
+                var total = isRam
+                    ? Math.Round((baseVal * capGb) * (1 + i * 0.06), 2)
+                    : Math.Round(baseVal * (1 + i * 0.07), 2);
+                var price = Math.Round(total * 0.92, 2);
+                rows.Add(new Core.ListingSnapshotRow
+                {
+                    ModelId = s.Id, Ts = DateTime.UtcNow, Rank = i + 1,
+                    ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
+                    Title = isRam ? DemoRamTitle(s, capGb, sticks) : DemoDriveTitle(s),
+                    Price = price, Ship = Math.Round(total - price, 2), Total = total,
+                    Seller = DemoSeller(), Url = "https://www.ebay.com/", Condition = "Used",
+                    LotCount = isRam ? sticks : 1,
+                    CapacityGb = capGb, Sticks = isRam ? sticks : null,
+                    SpeedMt = isRam ? s.SpeedMt : null,
+                    PerGb = Math.Round(total / capGb, 3),
+                    AdjPerGb = isRam ? Math.Round(total / capGb, 3) : null,
+                });
+            }
+            rows.Add(new Core.ListingSnapshotRow
+            {
+                ModelId = s.Id, Ts = DateTime.UtcNow, Rank = 101,
+                ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
+                Title = isRam
+                    ? DemoRamTitle(s, capGb, sticks) + " - UNTESTED pull, sold as-is"
+                    : DemoDriveTitle(s) + " - UNTESTED pull, sold as-is",
+                Price = Math.Round((isRam ? baseVal * capGb : baseVal) * 0.3, 2), Ship = 0,
+                Total = Math.Round((isRam ? baseVal * capGb : baseVal) * 0.3, 2),
+                Seller = "new_seller_2026", Url = "https://www.ebay.com/", Condition = "Used",
+                Flag = "untested; sold as-is; seller has 0 feedback; price well below market median",
+                CapacityGb = capGb, Sticks = isRam ? sticks : null,
+                SpeedMt = isRam ? s.SpeedMt : null,
+                PerGb = Math.Round((isRam ? baseVal * capGb : baseVal) * 0.3 / capGb, 3),
+            });
+            db.InsertSnapshots(0, s.Id, DateTime.UtcNow, rows);
+
+            // History: one point per day (past days get random-walk values), and the
+            // newest point mirrors the snapshots so the grid and details pane agree.
+            for (int d = days; d >= 0; d--)
+            {
+                var day = DateTime.UtcNow.Date.AddDays(-d);
+                foreach (var hour in new[] { 4, 12, 20 })
+                {
+                    var ts = day.AddHours(hour);
+                    if (ts > DateTime.UtcNow) continue;   // never seed future points
+                    var val = baseVal * Math.Exp(trend * (days - d)) * (1 + (Rnd.NextDouble() - 0.5) * 0.05);
+                    var low1 = rows[0];
+                    var useSnapshots = d == 0;
+                    db.InsertPricePoint(0, new Core.PricePoint
+                    {
+                        RunId = 0, ModelId = s.Id, Ts = ts,
+                        AvgLow3 = useSnapshots
+                            ? (isRam ? Math.Round(rows.Average(r => r.Total / capGb), 3) : Math.Round(rows.Average(r => r.Total), 2))
+                            : Math.Round(val, isRam ? 3 : 2),
+                        Low1Price = useSnapshots ? low1.Price : Math.Round((isRam ? val * capGb : val) * 0.92, 2),
+                        Low1Ship = useSnapshots ? low1.Ship : Math.Round((isRam ? val * capGb : val) * 0.08, 2),
+                        Low1Total = useSnapshots ? low1.Total : Math.Round(isRam ? val * capGb : val, 2),
+                        Low1ItemId = useSnapshots ? low1.ItemId : $"demo{Rnd.Next(10000000, 99999999)}",
+                        Low1Title = useSnapshots ? low1.Title : (isRam ? DemoRamTitle(s, capGb, sticks) : DemoDriveTitle(s)),
+                        Low1Url = "https://www.ebay.com/", Low1Seller = DemoSeller(), Low1Condition = "Used",
+                        Low1PerGb = isRam ? Math.Round(val, 3) : null,
+                        ListingsFound = 10 + Rnd.Next(30), ListingsValid = 4 + Rnd.Next(6),
+                    });
+                }
+            }
+        }
+        Core.Log.Info($"Demo mode: seeded {PartsCatalog.All.Count} part series (RAM + drives).");
+    }
+
+    /// <summary>Simulates a parts scan without network access (demo mode only).</summary>
+    public static (int ok, int empty, int err) SimulatePartsScan(Core.Db db, IReadOnlyList<PartSeries> series)
+    {
+        int ok = 0, empty = 0;
+        var runId = db.BeginRun("demo parts scan");
+        var now = DateTime.UtcNow;
+        foreach (var s in series)
+        {
+            var isRam = s.Kind == PartKind.Ram;
+            var baseVal = isRam ? RamBasePerGb(s) : DriveBasePrice(s);
+            var (capGb, sticks) = isRam ? DemoRamKit(s) : (s.CapacityGb, 1);
+            var count = 2 + Rnd.Next(4);
+            var totals = Enumerable.Range(0, count)
+                .Select(i => (isRam ? baseVal * capGb : baseVal) * (1 + i * 0.05 + Rnd.NextDouble() * 0.03))
+                .OrderBy(x => x)
+                .ToList();
+            var top = totals.Take(3).ToList();
+            var low1 = top[0];
+            db.InsertPricePoint(runId, new Core.PricePoint
+            {
+                RunId = runId, ModelId = s.Id, Ts = now,
+                AvgLow3 = isRam ? Math.Round(top.Average(), 3) : Math.Round(top.Average(), 2),
+                Low1Price = Math.Round(low1 * 0.92, 2), Low1Ship = Math.Round(low1 * 0.08, 2),
+                Low1Total = Math.Round(low1, 2),
+                Low1ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
+                Low1Title = isRam ? DemoRamTitle(s, capGb, sticks) : DemoDriveTitle(s),
+                Low1Url = "https://www.ebay.com/", Low1Seller = DemoSeller(), Low1Condition = "Used",
+                ListingsFound = 40, ListingsValid = count,
+                Low1PerGb = Math.Round(low1 / capGb, 3),
+            });
+            ok++;
+        }
+        db.FinishRun(runId, ok, 0, empty, "demo parts");
+        Core.Log.Info($"Demo parts scan finished: {ok} series updated.");
+        return (ok, empty, 0);
     }
 
     private static double BasePrice(Core.GpuModel m) =>

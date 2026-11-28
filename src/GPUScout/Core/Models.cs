@@ -99,6 +99,8 @@ public sealed class PricePoint
     public bool Low1IsLot { get; set; }
     public int ListingsFound { get; set; }
     public int ListingsValid { get; set; }
+    /// <summary>$/GB of the lowest listing (RAM / drive series only; null for GPUs).</summary>
+    public double? Low1PerGb { get; set; }
 }
 
 /// <summary>One of the top-N listings snapshotted for a model at scan time.</summary>
@@ -120,6 +122,13 @@ public sealed class ListingSnapshotRow
     public int LotCount { get; set; } = 1;
     /// <summary>Review-queue reason ("" = clean listing, counted toward the price point).</summary>
     public string Flag { get; set; } = "";
+
+    // ---- part-series attributes (null for GPU rows) ----
+    public double? CapacityGb { get; set; }
+    public int? Sticks { get; set; }
+    public int? SpeedMt { get; set; }
+    public double? PerGb { get; set; }
+    public double? AdjPerGb { get; set; }
 
     public bool IsFlagged => !string.IsNullOrEmpty(Flag);
 }
