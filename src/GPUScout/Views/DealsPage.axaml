@@ -151,7 +151,7 @@
           <ItemsControl x:Name="ListingsList">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Grid ColumnDefinitions="26,*,196,64" Margin="0,3" MinHeight="30">
+                <Grid ColumnDefinitions="26,*,210,64" Margin="0,3" MinHeight="30">
                   <TextBlock Grid.Column="0" Text="{Binding RankText}" Foreground="{Binding RankBrush}" FontWeight="Bold" VerticalAlignment="Center" FontSize="12"/>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
                     <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="12.5"/>
@@ -159,7 +159,8 @@
                                FontSize="11" Foreground="{StaticResource App.Warn}"/>
                   </StackPanel>
                   <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding PriceText}" FontSize="12.5" Foreground="{StaticResource App.Mono}"/>
+                    <TextBlock Text="{Binding PriceText}" FontSize="12.5" Foreground="{StaticResource App.Mono}"
+                               TextTrimming="CharacterEllipsis"/>
                     <TextBlock Text="{Binding FeedbackText}" FontSize="10.5" Foreground="{StaticResource App.Dim}" TextTrimming="CharacterEllipsis"/>
                   </StackPanel>
                   <Button Grid.Column="3" Content="Open" Classes="small" Click="OnOpenListing" HorizontalAlignment="Right" VerticalAlignment="Center"/>

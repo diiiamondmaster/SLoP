@@ -268,20 +268,29 @@ public sealed class PriceChart : Control
             }
         }
 
-        // hint
-        DrawText(ctx, "scroll = zoom   drag = pan   double-click = reset", new Point(plot.Right, plot.Top - 2), 10.5,
+        // hint (kept fully inside the top margin so it never crosses the first gridline)
+        DrawText(ctx, "scroll = zoom   drag = pan   double-click = reset", new Point(plot.Right, 8), 10.5,
             new SolidColorBrush(Color.Parse("#FF7A7A88")), alignRight: true);
     }
 
     private static void DrawTooltip(DrawingContext ctx, Point hv, Rect plot, List<(string name, string val, IBrush brush)> rows)
     {
-        var width = 0.0;
+        // Measure name and value separately: the name is drawn after a fixed 24px color
+        // swatch gutter, the value is right-aligned with a 10px right pad. The old math
+        // measured name+value as one string, which was always ~14px too narrow and made
+        // the two collide ("text overlapping itself").
+        var nameW = 0.0;
+        var valW = 0.0;
         foreach (var (name, val, _) in rows)
-            width = Math.Max(width, Measure(ctx, name + "  " + val, 11.5) + 20);
-        width = Math.Max(width, 120);
+        {
+            nameW = Math.Max(nameW, Measure(ctx, name, 11.5));
+            if (val.Length > 0) valW = Math.Max(valW, Measure(ctx, val, 11.5));
+        }
+        var width = Math.Max(150, 24 + nameW + 14 + valW + 10);   // gutter + name + gap + value + pad
         var height = rows.Count * 17 + 12;
         var x = hv.X + 14;
         if (x + width > plot.Right) x = hv.X - width - 14;
+        if (x < plot.X) x = plot.X + 2;
         var y = Math.Clamp(hv.Y - height / 2, plot.Top + 2, plot.Bottom - height - 2);
         var rect = new Rect(x, y, width, height);
         ctx.DrawRectangle(new SolidColorBrush(Color.Parse("#F0222230")), new Pen(new SolidColorBrush(Color.Parse("#FF3A3A46"))), rect, 6);

@@ -130,7 +130,7 @@ public partial class PriceHistoryPage : UserControl
                 _series[id] = s;
                 _legend.Add(new LegendItem
                 {
-                    Label = $"{model.Name}  ${s.Latest:F2}",
+                    Label = $"{model.Name}  \u00B7  ${s.Latest:F2}",
                     Brush = brush,
                     TextBrush = new SolidColorBrush(Color.Parse("#FFC9C9D2")),
                     ModelId = id,

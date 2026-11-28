@@ -251,7 +251,10 @@ public partial class DealsPage : UserControl
             {
                 RankText = s.IsFlagged ? "\u26A0" : $"#{s.Rank}",
                 Title = s.Title + (s.LotCount > 1 ? $"  [{s.LotCount}x lot]" : ""),
-                PriceText = $"${s.Price:F2} + {(s.Ship <= 0 ? "free" : $"${s.Ship:F2}")} = ${s.Total:F2}",
+                // Ship < 0 = eBay does not expose the shipping cost (flagged rows only).
+                PriceText = s.Ship < 0
+                    ? $"${s.Price:F2} + ?ship"
+                    : $"${s.Price:F2} + {(s.Ship <= 0 ? "free" : $"${s.Ship:F2}")} = ${s.Total:F2}",
                 Url = s.Url,
                 IsFlagged = s.IsFlagged,
                 Flag = s.Flag,

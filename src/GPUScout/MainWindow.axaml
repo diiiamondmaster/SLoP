@@ -19,7 +19,8 @@
             <TextBlock Text="DEMO DATA" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource App.Warn}"/>
           </Border>
           <ProgressBar x:Name="ScanProgressBar" Width="140" IsVisible="False" MinHeight="8" MinWidth="140"/>
-          <TextBlock x:Name="StatusText" Text="Ready" FontSize="12.5" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+          <TextBlock x:Name="StatusText" Text="Ready" FontSize="12.5" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" MaxWidth="420"/>
         </StackPanel>
         <Button Grid.Column="5" x:Name="BtnCheckUpdate" Content="Check for Updates" Padding="12,6" Margin="0,0,8,0"/>
         <Button Grid.Column="6" x:Name="BtnScanNowTop" Content="Scan Now" Classes="accent" Padding="14,6"/>
@@ -57,8 +58,8 @@
     <!-- ===== Footer ===== -->
     <Border Grid.Row="2" Background="#FF191920" BorderBrush="{StaticResource App.Border}" BorderThickness="0,1,0,0" Padding="18,5">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock x:Name="FooterInfo" Grid.Column="0" Text="Loading..." FontSize="11.5" Foreground="{StaticResource App.Dim}"/>
-        <TextBlock Grid.Column="1" Text="Data stays in %APPDATA%\GPUScout - updates never touch it" FontSize="11.5" Foreground="#FF6C6C78"/>
+        <TextBlock x:Name="FooterInfo" Grid.Column="0" Text="Loading..." FontSize="11.5" Foreground="{StaticResource App.Dim}" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Grid.Column="1" Text="Data stays in %APPDATA%\GPUScout - updates never touch it" FontSize="11.5" Foreground="#FF6C6C78" Margin="12,0,0,0"/>
       </Grid>
     </Border>
   </Grid>
