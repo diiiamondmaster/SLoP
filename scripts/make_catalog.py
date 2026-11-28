@@ -68,7 +68,7 @@ def derive_strict_loose(model):
         if p == r"titan\s*x\b":
             # "Titan X" collides with LEGO sets / Nissan Titan pickups -> context required
             loose.append(r"titan\s*x\b")
-        elif p in (r"titan\s*xp", r"titan\s*rtx"):
+        elif p in (r"titan\s*xp", r"titan\s*x\s*[\(\s]*pascal", r"titan\s*rtx"):
             loose.append(p)
         elif p == r"radeon\s*vii":
             strict.append(p)          # "Radeon VII" is inherently GPU-specific
@@ -170,14 +170,22 @@ MODELS = [
       vramGb=11, vramType="GDDR5X", vramSpeedGbps=11.0, bandwidthGBs=484, tdpW=250,
       timeSpyGraphics=9965, msrpUsd=699, releaseYear=2017, searchQuery="GTX 1080 Ti",
       includePatterns=[r"1080\s*ti"], excludePatterns=[]),
-    m(id="titan-x-pascal", brand="NVIDIA", name="Titan X (Pascal)", series="Titan",
-      vramGb=12, vramType="GDDR5X", vramSpeedGbps=10.0, bandwidthGBs=480, tdpW=250,
-      timeSpyGraphics=10100, msrpUsd=1199, releaseYear=2016, searchQuery="NVIDIA Titan X",
-      includePatterns=[r"titan\s*x\b"], excludePatterns=[r"maxwell", r"2015", r"nissan", r"truck", r"tailgate"]),
-    m(id="titan-xp", brand="NVIDIA", name="Titan Xp", series="Titan",
+    # The ORIGINAL Maxwell Titan X (GM200, 2015, GDDR5) - plain "Titan X" listings.
+    # Time Spy ~5,900 graphics (about half of the Pascal Titan X / Titan Xp), so it
+    # must never borrow the Pascal card's score: eBay's plain "Titan X" supply is
+    # overwhelmingly the Maxwell card.
+    m(id="titan-x-maxwell", brand="NVIDIA", name="Titan X (Maxwell)", series="Titan",
+      vramGb=12, vramType="GDDR5", vramSpeedGbps=7.0, bandwidthGBs=336, tdpW=250,
+      timeSpyGraphics=5900, msrpUsd=999, releaseYear=2015, searchQuery="NVIDIA Titan X",
+      includePatterns=[r"titan\s*x\b"],
+      excludePatterns=[r"titan\s*xp", r"\bpascal\b", r"gddr5x", r"1g611",
+                       r"titan\s*rtx", r"titan\s*black", r"titan\s*z\b", r"nissan", r"truck", r"tailgate"]),
+    # The Pascal-generation Titan X (GP102, 2016) and the Titan Xp (2017 refresh)
+    # are the same card family (~11k Time Spy, 3% apart); both spellings land here.
+    m(id="titan-xp", brand="NVIDIA", name="Titan Xp / Titan X Pascal", series="Titan",
       vramGb=12, vramType="GDDR5X", vramSpeedGbps=11.4, bandwidthGBs=547, tdpW=250,
       timeSpyGraphics=10500, msrpUsd=1199, releaseYear=2017, searchQuery="NVIDIA Titan Xp",
-      includePatterns=[r"titan\s*xp"], excludePatterns=[]),
+      includePatterns=[r"titan\s*xp", r"titan\s*x\s*[\(\s]*pascal"], excludePatterns=[r"maxwell", r"2015"]),
     # ---------------- NVIDIA GeForce 16 series ----------------
     m(id="gtx-1630", brand="NVIDIA", name="GeForce GTX 1630", series="GeForce 16",
       vramGb=4, vramType="GDDR6", vramSpeedGbps=12.0, bandwidthGBs=96, tdpW=75,
@@ -531,9 +539,14 @@ def main():
         ("rx-6600", "ASRock RX 6600 XT Challenger D 8GB", False),
         ("rx-5700", "Sapphire Pulse RX 5700 8GB", True),
         ("rx-5700", "Sapphire Pulse RX 5700 XT 8GB", False),
-        ("titan-x-pascal", "NVIDIA TITAN X Pascal 12GB", True),
-        ("titan-x-pascal", "NVIDIA Titan Xp 12GB", False),
+        ("titan-x-maxwell", "NVIDIA TITAN X Pascal 12GB", False),
+        ("titan-x-maxwell", "NVIDIA Titan Xp 12GB", False),
+        ("titan-x-maxwell", "NVIDIA GeForce GTX TITAN X 12GB GDDR5 Graphics Card Video Card", True),
+        ("titan-x-maxwell", "NVIDIA GeForce GTX Titan X 12GB 2015", True),
+        ("titan-xp", "NVIDIA TITAN X Pascal 12GB", True),
         ("titan-xp", "NVIDIA Titan Xp 12GB", True),
+        ("titan-xp", "NVIDIA Titan X (Pascal) 12GB GDDR5X", True),
+        ("titan-xp", "NVIDIA GeForce GTX Titan X (Maxwell) 12GB", False),
         ("gtx-1050", "EVGA GTX 1050 Ti SC Gaming 4GB", False),
         ("gtx-1050-ti", "EVGA GTX 1050 Ti SC Gaming 4GB", True),
         ("gtx-1660", "GTX 1660 Super Gaming X", False),
@@ -586,7 +599,8 @@ def main():
         ("rx-7900-gre", "GIGABYTE GEFORCE RX 7900 GRE GAMING OC 16GB GDDR6 256 Bit Bus", True),
         ("rx-5600-xt", "rx 5600 xt 6gb", True),
         ("titan-xp", "NVIDIA GeForce GTX TITAN XP 12GB GDDR5X Graphics Card 900-1G611-2530-000", True),
-        ("titan-x-pascal", "NVIDIA GeForce GTX Titan X Pascal EK Waterblocked 12GB GDDRX5 Graphics Card", True),
+        ("titan-xp", "NVIDIA GeForce GTX Titan X Pascal EK Waterblocked 12GB GDDRX5 Graphics Card", True),
+        ("titan-x-maxwell", "NVIDIA GeForce GTX TITAN X 12GB Maxwell GM200 Tested", True),
         ("rtx-4060-ti-8gb", "Gigabyte RTX 4060 Ti Gaming OC 8GB", True),
     ]
     failed = 0

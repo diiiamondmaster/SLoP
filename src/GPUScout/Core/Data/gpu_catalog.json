@@ -299,23 +299,28 @@
   },
   {
    "defaultEnabled": true,
-   "id": "titan-x-pascal",
+   "id": "titan-x-maxwell",
    "brand": "NVIDIA",
-   "name": "Titan X (Pascal)",
+   "name": "Titan X (Maxwell)",
    "series": "Titan",
    "vramGb": 12,
-   "vramType": "GDDR5X",
-   "vramSpeedGbps": 10.0,
-   "bandwidthGBs": 480,
+   "vramType": "GDDR5",
+   "vramSpeedGbps": 7.0,
+   "bandwidthGBs": 336,
    "tdpW": 250,
-   "timeSpyGraphics": 10100,
-   "msrpUsd": 1199,
-   "releaseYear": 2016,
+   "timeSpyGraphics": 5900,
+   "msrpUsd": 999,
+   "releaseYear": 2015,
    "searchQuery": "NVIDIA Titan X",
    "includePatterns": [],
    "excludePatterns": [
-    "maxwell",
-    "2015",
+    "titan\\s*xp",
+    "\\bpascal\\b",
+    "gddr5x",
+    "1g611",
+    "titan\\s*rtx",
+    "titan\\s*black",
+    "titan\\s*z\\b",
     "nissan",
     "truck",
     "tailgate"
@@ -335,7 +340,7 @@
    "defaultEnabled": true,
    "id": "titan-xp",
    "brand": "NVIDIA",
-   "name": "Titan Xp",
+   "name": "Titan Xp / Titan X Pascal",
    "series": "Titan",
    "vramGb": 12,
    "vramType": "GDDR5X",
@@ -347,12 +352,17 @@
    "releaseYear": 2017,
    "searchQuery": "NVIDIA Titan Xp",
    "includePatterns": [],
-   "excludePatterns": [],
+   "excludePatterns": [
+    "maxwell",
+    "2015"
+   ],
    "mentionPatterns": [
-    "titan\\s*xp"
+    "titan\\s*xp",
+    "titan\\s*x\\s*[\\(\\s]*pascal"
    ],
    "looseIncludePatterns": [
-    "titan\\s*xp"
+    "titan\\s*xp",
+    "titan\\s*x\\s*[\\(\\s]*pascal"
    ],
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"

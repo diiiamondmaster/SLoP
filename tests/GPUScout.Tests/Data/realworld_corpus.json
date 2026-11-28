@@ -7297,7 +7297,7 @@
   "ship": 0.0,
   "condition": "Used",
   "categories": "Graphics/Video Cards | Computers/Tablets & Networking | Computer Components & Parts",
-  "label": "junk"
+  "label": "real"
  },
  {
   "source": "live",
@@ -7317,7 +7317,7 @@
   "ship": 0.0,
   "condition": "Used",
   "categories": "Graphics/Video Cards | Computers/Tablets & Networking | Computer Components & Parts",
-  "label": "junk"
+  "label": "real"
  },
  {
   "source": "live",
@@ -7407,7 +7407,7 @@
   "ship": 2.97,
   "condition": "Used",
   "categories": "Graphics/Video Cards | Computers/Tablets & Networking | Computer Components & Parts",
-  "label": "junk"
+  "label": "real"
  },
  {
   "source": "live",
@@ -7587,7 +7587,7 @@
   "ship": 0.0,
   "condition": "Used",
   "categories": "Graphics/Video Cards | Computers/Tablets & Networking | Computer Components & Parts",
-  "label": "junk"
+  "label": "real"
  },
  {
   "source": "live",
@@ -7597,7 +7597,7 @@
   "ship": 79.99,
   "condition": "Used",
   "categories": "Graphics/Video Cards | Computers/Tablets & Networking | Computer Components & Parts",
-  "label": "junk"
+  "label": "real"
  },
  {
   "source": "live",
@@ -7637,7 +7637,7 @@
   "ship": 21.06,
   "condition": "Used",
   "categories": "Graphics/Video Cards | Computers/Tablets & Networking | Computer Components & Parts",
-  "label": "junk"
+  "label": "real"
  },
  {
   "source": "live",
@@ -13281,7 +13281,7 @@
  },
  {
   "source": "db",
-  "modelId": "titan-x-pascal",
+  "modelId": "titan-x-maxwell",
   "title": "USED NVIDIA GeForce GTX TITAN X 12GB GDDR5 Graphics Card GPU | 12G-P4-2990-KR \ud83d\ude9a",
   "price": 130.0,
   "ship": 0.0,
@@ -13291,7 +13291,7 @@
  },
  {
   "source": "db",
-  "modelId": "titan-x-pascal",
+  "modelId": "titan-x-maxwell",
   "title": "Gigabyte GeForce GTX TITAN X 12GB GDDR5 699-1G600-0000-500 H Graphics Card",
   "price": 130.0,
   "ship": 15.0,
@@ -13301,7 +13301,7 @@
  },
  {
   "source": "db",
-  "modelId": "titan-x-pascal",
+  "modelId": "titan-x-maxwell",
   "title": "Gigabyte GeForce GTX TITAN X   Graphics Card ",
   "price": 139.99,
   "ship": 9.99,
@@ -13311,7 +13311,7 @@
  },
  {
   "source": "db",
-  "modelId": "titan-x-pascal",
+  "modelId": "titan-x-maxwell",
   "title": "Nvidia Titan X Graphics Card",
   "price": 159.99,
   "ship": 0.0,
@@ -13321,7 +13321,7 @@
  },
  {
   "source": "db",
-  "modelId": "titan-x-pascal",
+  "modelId": "titan-x-maxwell",
   "title": "** NVIDIA GEFORCE GTX TITAN X 12GB GDDR5 DisplayPort DVI HDMI Graphics Card**",
   "price": 163.99,
   "ship": 0.0,

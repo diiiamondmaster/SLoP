@@ -73,7 +73,7 @@ public class GuttedCardTests
 
     [Theory]
     [InlineData("rtx-3090", "NVIDIA GeForce RTX 3090 FE with water block installed - works great")]
-    [InlineData("titan-x-pascal", "NVIDIA GeForce GTX Titan X Pascal EK Waterblocked 12GB GDDRX5 Graphics Card")]
+    [InlineData("titan-xp", "NVIDIA GeForce GTX Titan X Pascal EK Waterblocked 12GB GDDRX5 Graphics Card")]
     [InlineData("rtx-3080-10gb", "Gigabyte RTX 3080 Gaming OC Waterblock (card included)")]
     [InlineData("rtx-3090", "MSI RTX 3090 Gaming X Trio 24G pulled from my watercooled build")]
     [InlineData("titan-rtx", "NVIDIA Titan RTX 24GB GDDR6 Graphics Card (No Cooler Shroud) - AI Cuda GPU")]

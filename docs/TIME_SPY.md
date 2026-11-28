@@ -69,8 +69,8 @@ The dataset is internally consistent with well-known relative performance:
 | GeForce GTX 1070 Ti | 6,847 | 3DMark avg |
 | GeForce GTX 1080 | 7,567 | 3DMark avg |
 | GeForce GTX 1080 Ti | 9,965 | 3DMark avg |
-| Titan X (Pascal) | 10,100 | consensus (reviews + 1080 Ti scaling) |
-| Titan Xp | 10,500 | consensus (reviews + 1080 Ti scaling) |
+| Titan X (Maxwell) | 5,900 | consensus (stock HWBOT runs ~6.2k, GTX 1070 +3-8% with 1070 measured 6,080) |
+| Titan Xp / Titan X Pascal | 10,500 | consensus (reviews + 1080 Ti scaling; Pascal Titan X is the same family, ~3% apart) |
 | GeForce GTX 1630 | 2,091 | 3DMark avg |
 | GeForce GTX 1650 | 3,543 | 3DMark avg |
 | GeForce GTX 1650 Super | 4,702 | 3DMark avg |
