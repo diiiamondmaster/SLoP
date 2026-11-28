@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -22,6 +23,12 @@ public sealed class MockEbayServer : IDisposable
     public string? LastQuery { get; private set; }
     public int SearchCalls;
     public bool RejectFirstFilterWith400;
+
+    /// <summary>Per-item deep-verification payload: itemId -> (categoryPath, aspects).
+    /// Items not in the dictionary return default card-like details.</summary>
+    public Dictionary<string, (string categoryPath, Dictionary<string, string> aspects)> ItemDetails { get; } = new();
+    /// <summary>How many times each itemId was fetched via the single-item endpoint.</summary>
+    public ConcurrentDictionary<string, int> ItemCalls { get; } = new();
 
     public MockEbayServer()
     {
@@ -89,6 +96,35 @@ public sealed class MockEbayServer : IDisposable
                 return;
             }
             await WriteJson(ctx, SampleResults());
+            return;
+        }
+        // Single-item deep verification: GET /buy/browse/v1/item/{itemId}
+        if (path.Contains("/buy/browse/v1/item/"))
+        {
+            var auth = ctx.Request.Headers["Authorization"];
+            if (auth != "Bearer mock-token-abc")
+            {
+                ctx.Response.StatusCode = 401;
+                await WriteJson(ctx, @"{""errors"":[{""message"":""token expired""}]}");
+                return;
+            }
+            var idx = path.LastIndexOf("/item/");
+            var id = Uri.UnescapeDataString(path[(idx + "/item/".Length)..]);
+            ItemCalls.AddOrUpdate(id, 1, (_, n) => n + 1);
+            // Real getItem categoryPath order: root first, leaf LAST.
+            var (categoryPath, aspects) = ItemDetails.TryGetValue(id, out var d)
+                ? d
+                : ("Computers/Tablets & Networking|Computer Components & Parts|Graphics/Video Cards",
+                   new Dictionary<string, string> { ["Chipset/GPU Model"] = "NVIDIA GeForce RTX 3080" });
+            var json = JsonSerializer.Serialize(new
+            {
+                itemId = id,
+                title = "fetched item",
+                categoryPath,
+                brand = "NVIDIA",
+                localizedAspects = aspects.Select(kv => new { name = kv.Key, value = kv.Value }),
+            });
+            await WriteJson(ctx, json);
             return;
         }
         ctx.Response.StatusCode = 404;
@@ -552,6 +588,209 @@ public class DemoSeederTests : IDisposable
         }
         var latest = _db.LatestPoints();
         Assert.True(latest.Count >= 5);
+    }
+
+    public void Dispose() => _db.Dispose();
+}
+
+/// <summary>Single-item endpoint client tests: category path, item specifics, caching behavior.</summary>
+public class GetItemTests
+{
+    [Fact]
+    public async Task GetItem_Parses_Category_Path_And_Aspects()
+    {
+        using var server = new MockEbayServer();
+        server.ItemDetails["v1|444|0"] = ("Computers/Tablets & Networking|Computer Components & Parts|Fans & Heatsinks",
+            new Dictionary<string, string>
+            {
+                ["Cooling Component Included"] = "Fan with Heatsink",
+                ["Compatible GPU Brand"] = "NVIDIA",
+            });
+        using var client = new EbayClient("appid", "certid", server.BaseUrl);
+
+        var details = await client.GetItemAsync("v1|444|0");
+
+        Assert.NotNull(details);
+        Assert.Contains("Fans & Heatsinks", details!.CategoryPath);
+        Assert.Equal("Fan with Heatsink", details.Aspects["Cooling Component Included"]);
+        Assert.Equal(1, server.ItemCalls["v1|444|0"]);
+    }
+
+    [Fact]
+    public async Task GetItem_Returns_Null_On_Http_Failure()
+    {
+        // Port 1 refuses every connection - the client must swallow it, not throw.
+        using var client = new EbayClient("appid", "certid", "http://127.0.0.1:1");
+        Assert.Null(await client.GetItemAsync("v1|123|0"));
+    }
+
+    [Fact]
+    public void VerifyItemDetails_Rejects_Junk_Categories_Laptop_Parts_And_Part_Types()
+    {
+        // Junk category even with card-like specifics.
+        Assert.NotNull(ListingFilter.VerifyItemDetails(
+            "Computers/Tablets & Networking|Computer Components & Parts|Fans & Heatsinks",
+            new Dictionary<string, string> { ["Chipset/GPU Model"] = "NVIDIA GeForce RTX 3080" }));
+
+        // Laptop part by compatibility.
+        Assert.NotNull(ListingFilter.VerifyItemDetails("Computers/Tablets & Networking|Computer Components & Parts|Graphics/Video Cards",
+            new Dictionary<string, string> { ["Compatible Product"] = "Laptop" }));
+
+        // "Type" aspect admitting a part (not a card).
+        Assert.NotNull(ListingFilter.VerifyItemDetails("Computers/Tablets & Networking|Computer Components & Parts|Graphics/Video Cards",
+            new Dictionary<string, string> { ["Type"] = "GPU Cooling Fan" }));
+        Assert.NotNull(ListingFilter.VerifyItemDetails("Computers/Tablets & Networking|Computer Components & Parts|Graphics/Video Cards",
+            new Dictionary<string, string> { ["Type"] = "Water Block" }));
+
+        // Live-data regression: REAL cards carry "Cooling Component Included: Fan with
+        // Heatsink" - this must NEVER reject (v1.1.0-beta false positive).
+        Assert.Null(ListingFilter.VerifyItemDetails("Computers/Tablets & Networking|Computer Components & Parts|Graphics/Video Cards",
+            new Dictionary<string, string> { ["Cooling Component Included"] = "Fan with Heatsink" }));
+        Assert.Null(ListingFilter.VerifyItemDetails("Computers/Tablets & Networking|Computer Components & Parts|Graphics/Video Cards",
+            new Dictionary<string, string> { ["Cooling Component Type"] = "None/Video Card only" }));
+        // "Type: Graphics Card" is a card, not a part.
+        Assert.Null(ListingFilter.VerifyItemDetails("Computers/Tablets & Networking|Computer Components & Parts|Graphics/Video Cards",
+            new Dictionary<string, string> { ["Type"] = "Graphics Card" }));
+
+        // A genuine card passes.
+        Assert.Null(ListingFilter.VerifyItemDetails("Computers/Tablets & Networking|Computer Components & Parts|Graphics/Video Cards",
+            new Dictionary<string, string>
+            {
+                ["Chipset/GPU Model"] = "NVIDIA GeForce RTX 3080",
+                ["Brand"] = "MSI",
+                ["Memory Size"] = "10 GB",
+                ["Cooling Component Included"] = "Fan with Heatsink",
+            }));
+
+        // Missing details never reject (verification hiccup must not hide a deal).
+        Assert.Null(ListingFilter.VerifyItemDetails("", new Dictionary<string, string>()));
+    }
+}
+
+/// <summary>End-to-end scan against the mock server including the deep-verification layer.</summary>
+public class DeepVerificationPipelineTests : IDisposable
+{
+    private readonly Db _db = new(Path.Combine(Path.GetTempPath(), $"gdh-verify-{Guid.NewGuid():N}.db"));
+
+    private static AppSettings SettingsFor(MockEbayServer server) => new()
+    {
+        EbayAppId = "appid",
+        EbayCertId = "certid",
+        ZipCode = "98109",
+        ApiBaseUrl = server.BaseUrl,
+    };
+
+    [Fact]
+    public async Task Verified_Junk_Is_Dropped_From_Stats_And_Cached_Across_Scans()
+    {
+        using var server = new MockEbayServer();
+        // Item 444 is the cheapest clean listing (425.00 free shipping) - a card-like
+        // title that passes the title filter, but its own category path reveals it is a
+        // cooling part listed in the wrong (or right, for the seller) place.
+        server.ItemDetails["444"] = ("Computers/Tablets & Networking|Computer Components & Parts|Fans & Heatsinks",
+            new Dictionary<string, string> { ["Chipset/GPU Model"] = "NVIDIA GeForce RTX 3080" });
+
+        var catalog = GpuCatalog.LoadDefault();
+        var model = catalog.Find("rtx-3080-10gb")!;
+        var scanner = new ScanService(catalog, _db, () => SettingsFor(server));
+
+        await scanner.RunScanAsync("test", new[] { model }, new CancellationTokenSource());
+
+        var point = _db.LatestPoints().Single(p => p.ModelId == "rtx-3080-10gb");
+        Assert.Equal("111", point.Low1ItemId);                      // 444 dropped, 111 (432.98) is the new low
+        Assert.Equal(2, point.ListingsValid);
+        Assert.Equal(432.98, point.Low1Total, 2);
+        Assert.DoesNotContain(_db.LatestSnapshots("rtx-3080-10gb", 10), s => s.ItemId == "444");
+
+        // The rejection is cached: a second scan never fetches 444 again.
+        var callsAfterFirst = server.ItemCalls["444"];
+        Assert.Equal(1, callsAfterFirst);
+        await scanner.RunScanAsync("test2", new[] { model }, new CancellationTokenSource());
+        Assert.Equal(callsAfterFirst, server.ItemCalls["444"]);
+        var cached = _db.GetVerification("444");
+        Assert.Equal((false, "verified category: Fans & Heatsinks"), cached);
+    }
+
+    [Fact]
+    public async Task Items_With_Card_Like_Details_Pass_Verification()
+    {
+        using var server = new MockEbayServer();
+        // Items missing from ItemDetails get the default card-like payload: verification
+        // passes, the item is kept and the positive result is cached for later scans.
+        var catalog = GpuCatalog.LoadDefault();
+        var model = catalog.Find("rtx-3080-10gb")!;
+        var scanner = new ScanService(catalog, _db, () => SettingsFor(server));
+
+        await scanner.RunScanAsync("test", new[] { model }, new CancellationTokenSource());
+
+        var point = _db.LatestPoints().Single(p => p.ModelId == "rtx-3080-10gb");
+        Assert.Equal("444", point.Low1ItemId);                      // cheapest clean item survives
+        Assert.True(point.ListingsValid >= 3);
+        Assert.True(_db.GetVerification("444") is { ok: true });
+    }
+
+    public void Dispose() => _db.Dispose();
+}
+
+/// <summary>The v1.1 startup scrub: junk recorded by v1.0.x is deleted, clean history kept.</summary>
+public class HistoryScrubTests : IDisposable
+{
+    private readonly Db _db = new(Path.Combine(Path.GetTempPath(), $"gdh-scrub-{Guid.NewGuid():N}.db"));
+
+    [Fact]
+    public void ScrubHistory_Removes_V10x_Junk_And_Keeps_Clean_Rows()
+    {
+        var catalog = GpuCatalog.LoadDefault();
+        var filter = new ListingFilter(catalog, new FilterOptions());
+        var now = DateTime.UtcNow;
+        var run = _db.BeginRun("v1.0.x scan");
+
+        // Real rows from the user's v1.0.x database (all junk), under the models they
+        // actually polluted (heatsink for a 2080 Ti, a GTX 1080 Ti heatsink/fan, a
+        // Yamaha stereo receiver and PC2-6400 RAM that collided with model names).
+        var junk = new[]
+        {
+            new ListingSnapshotRow { Rank = 1, ItemId = "j1", Title = "heatsink for Palit RTX 2080 Ti", Price = 78, Ship = 3, Total = 81, Url = "u", Condition = "Used" },
+            new ListingSnapshotRow { Rank = 2, ItemId = "j2", Title = "For ASUS ROG STRIX GTX1080Ti Heatsink Cooling Fan", Price = 82, Ship = 0, Total = 82, Url = "u", Condition = "Used" },
+            new ListingSnapshotRow { Rank = 3, ItemId = "j3", Title = "Genuine OEM Original Parts for Yamaha RX-570 Stereo Receiver", Price = 15, Ship = 6, Total = 21, Url = "u", Condition = "Used" },
+            new ListingSnapshotRow { Rank = 4, ItemId = "j4", Title = "KINGSTON 1 GB 1Rx8 PC2 6400 S 666 12 82. Memory stick.", Price = 20, Ship = 0, Total = 20, Url = "u", Condition = "Used" },
+        };
+        _db.InsertSnapshots(run, "rtx-2080-ti", now, new[] { junk[0] });
+        _db.InsertSnapshots(run, "gtx-1080-ti", now, new[] { junk[1] });
+        _db.InsertSnapshots(run, "rx-570-4gb", now, new[] { junk[2] });
+        _db.InsertSnapshots(run, "rx-6400", now, new[] { junk[3] });
+        // Clean rows that must survive.
+        _db.InsertSnapshots(run, "rtx-3080-10gb", now, new[]
+        {
+            new ListingSnapshotRow { Rank = 1, ItemId = "c1", Title = "MSI GeForce RTX 3080 Ventus 3X 10G OC tested working", Price = 420, Ship = 0, Total = 420, Url = "u", Condition = "Used" },
+        });
+        // Price points: one backed by a junk lowest listing, one clean.
+        _db.InsertPricePoint(run, new PricePoint
+        {
+            RunId = run, ModelId = "rtx-2080-ti", Ts = now, AvgLow3 = 85, Low1Price = 78, Low1Ship = 3,
+            Low1Total = 81, Low1ItemId = "j1", Low1Title = "heatsink for Palit RTX 2080 Ti", ListingsFound = 50, ListingsValid = 5,
+        });
+        _db.InsertPricePoint(run, new PricePoint
+        {
+            RunId = run, ModelId = "rtx-3080-10gb", Ts = now, AvgLow3 = 430, Low1Price = 420, Low1Ship = 0,
+            Low1Total = 420, Low1ItemId = "c1", Low1Title = "MSI GeForce RTX 3080 Ventus 3X 10G OC tested working", ListingsFound = 40, ListingsValid = 6,
+        });
+
+        var (pointsDeleted, snapsDeleted) = _db.ScrubHistory(catalog, filter);
+
+        Assert.Equal(1, pointsDeleted);                                  // the junk-backed rtx-2080-ti point
+        Assert.Equal(4, snapsDeleted);                                   // all four junk snapshots
+        var remainingPoints = _db.LatestPoints();
+        Assert.Single(remainingPoints);
+        Assert.Equal("rtx-3080-10gb", remainingPoints[0].ModelId);
+        var remainingSnaps = _db.LatestSnapshots("rtx-3080-10gb", 10);
+        Assert.Single(remainingSnaps);
+        Assert.Equal("c1", remainingSnaps[0].ItemId);
+
+        // Idempotent: a second scrub finds nothing more to delete.
+        var (p2, s2) = _db.ScrubHistory(catalog, filter);
+        Assert.Equal(0, p2);
+        Assert.Equal(0, s2);
     }
 
     public void Dispose() => _db.Dispose();

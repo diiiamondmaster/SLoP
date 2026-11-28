@@ -13,4 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\GPUScout\GPUScout.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="Data\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

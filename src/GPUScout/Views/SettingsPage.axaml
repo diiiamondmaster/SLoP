@@ -52,7 +52,9 @@
       <Border Classes="card">
         <StackPanel Spacing="10">
           <TextBlock Text="Windows integration" Classes="h2"/>
-          <CheckBox x:Name="ChkStartWithWindows" Content="Start GPUScout automatically with Windows (default: on)" Margin="0,3"/>
+          <CheckBox x:Name="ChkStartWithWindows" Margin="0,3">
+            <TextBlock Text="Start GPUScout automatically with Windows (default: on)" TextWrapping="Wrap"/>
+          </CheckBox>
           <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,3">
             <TextBlock Text="When it starts:" VerticalAlignment="Center" FontSize="12.5"/>
             <ComboBox x:Name="StartModeBox" MinWidth="180" SelectedIndex="1">
@@ -61,7 +63,9 @@
               <ComboBoxItem Content="Start hidden in tray"/>
             </ComboBox>
           </StackPanel>
-          <CheckBox x:Name="ChkKeepInTray" Content="Closing the window keeps GPUScout running in the tray (needed for scheduled scans)" Margin="0,3"/>
+          <CheckBox x:Name="ChkKeepInTray" Margin="0,3">
+            <TextBlock Text="Closing the window keeps GPUScout running in the tray (needed for scheduled scans)" TextWrapping="Wrap"/>
+          </CheckBox>
           <Button x:Name="BtnSaveWindows" Content="Save Windows options" Classes="accent small" HorizontalAlignment="Left"/>
           <TextBlock x:Name="WindowsNote" Text="" Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>
         </StackPanel>

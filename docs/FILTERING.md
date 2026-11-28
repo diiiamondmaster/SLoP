@@ -28,6 +28,12 @@ header X-EBAY-C-ENDUSERCTX: contextualLocation=country=US,zip=<your zip>
 
 - `sort=price` ranks by **price + shipping to your zip code** (that's why the zip
   matters), so the cheapest delivered listings come back first.
+- Search queries are collision-proofed: models whose bare number collides with other
+  products search with their brand ("**GeForce** GT 1030", "**Radeon** RX 580",
+  "**Radeon** RX 6400", "**NVIDIA** Titan Xp"). Without it, "RX 6400" returns almost
+  only PC2-6400 memory sticks, "RX 570" returns Yamaha receivers, "Titan Xp" returns
+  LEGO sets - all junk the title filter then rejects, but each junk result wastes one
+  of the 200 slots per model scan and pushes real cards out of the price-sorted window.
 - "For parts or not working" (condition 7000) is excluded on eBay's side. If eBay ever
   rejects the extended used-condition set, the client automatically falls back to the
   classic `{3000}` condition id.
@@ -97,8 +103,11 @@ A match rejects the listing. The built-in list covers:
 - **Digital & service scams**: digital code, e-delivery, instant delivery, activation
   code, code only, voucher, coupon, gift card, promo code, NFT, cryptocurrency,
   mining contract, cloud mining, repair/reballing/reflow service, "we repair".
-- **Wrong hardware**: laptop, notebook, MXM, mobile, P102/P104/P106 and CMP 30HX-90HX
-  (mining cards without display outputs).
+- **Wrong hardware**: laptop, notebook, MXM (incl. "MXM3.2" module boards), mobile,
+  Max-Q, laptop module chips (N18E-G2, GN20-E7), Clevo parts, laptop "M" GPU names
+  ("RTX 3080M"), graphics/GPU module or board-only phrasing, motherboards,
+  P102/P104/P106 and CMP 30HX-90HX (mining cards without display outputs),
+  AMD Instinct, driver/utility discs.
 - **Whole PCs / system bundles**: gaming PC/desktop/computer/rig/system, desktop PC,
   custom PC, PC build, PC bundle/combo, prebuilt, pre-assembled, full/complete/whole
   build or system, "bundled with <component>", "includes <component>",
@@ -154,14 +163,36 @@ Not rejected, but excluded from statistics and shown in amber with the reason:
 The market median needs at least 3 clean price points from the last 30 days; without
 history only the static floor applies.
 
+## Gate 7 - deep verification (single-item API check)
+
+The cheapest 5 clean and 2 flagged candidates per model are verified against their own
+single-item API response (`GET /item/{id}`) before anything is recorded:
+
+- **Category path**: the item's own category placement. A card-like title listed under
+  *Fans & Heatsinks*, *Motherboards*, *Laptop Components*... is junk no matter how
+  convincing the title - rejected as `verified category: <leaf>`.
+- **Item specifics**: "Compatible Product: Laptop" (never a desktop card) or
+  "Type: Fan/Cooler/Heatsink/Water Block" (a part, not a card).
+
+Verification results are **cached per item** in the database, so an item is fetched once
+across scans (~5 extra API calls per model on first scan, near zero afterwards). A
+failed lookup (ended item, network hiccup, rate limit) **never** rejects a listing - an
+unverifiable item is kept exactly as the title filter judged it.
+
+One deliberate non-signal: real cards and heatsink kits share the item specific
+"Cooling Component Included: Fan with Heatsink", so it is never used - rejecting on it
+would throw away perfectly good cards.
+
 ## What gets recorded
 
-For each model the **lowest 3 CLEAN listings** (by price + shipping) are averaged into
-a price point with a timestamp; the top 5 clean + top 5 flagged listings are
-snapshotted for the Deal List details pane. Fewer than 3 clean listings -> the average
-is over what exists; zero -> no data point that run (flagged listings still show in
-the Deal List so a real deal is never hidden).
+For each model the **lowest 3 CLEAN listings** (by price + shipping, after deep
+verification) are averaged into a price point with a timestamp; the top 5 clean + top 5
+flagged listings are snapshotted for the Deal List details pane. Fewer than 3 clean
+listings -> the average is over what exists; zero -> no data point that run (flagged
+listings still show in the Deal List so a real deal is never hidden).
 
-After a filter overhaul, use **Settings -> Data -> Reset price history** to drop
-averages that were built under the old rules - the market-median check then re-learns
-from clean data only.
+**Upgrading from v1.0.x:** on first launch the new version automatically re-runs the
+current filter over your stored price points and snapshots and deletes every row that
+would now be rejected (heatsinks, receivers, printer boards, RAM that collided with
+model numbers...). Clean history is untouched; no manual reset is needed. A full reset
+remains available in **Settings -> Data -> Reset price history**.

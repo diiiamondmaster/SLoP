@@ -101,15 +101,7 @@ public sealed class ScanService
 
         var ct = cts.Token;
         using var client = new EbayClient(settings.EbayAppId, settings.EbayCertId, settings.ApiBaseUrl);
-        var filterOpts = new FilterOptions
-        {
-            IncludeMultiCardLots = settings.IncludeMultiCardLots,
-            MinTotalFloorUsd = settings.MinTotalFloorUsd,
-            MsrpFloorFraction = settings.MsrpFloorFraction,
-            GenericExclusions = settings.GenericExclusions,
-            ExtraExclusions = settings.ExtraExclusions,
-        };
-        var filter = new ListingFilter(_catalog, filterOpts);
+        var filter = new ListingFilter(_catalog, BuildFilterOptions(settings));
 
         var runId = _db.BeginRun(trigger);
         Log.Info($"Scan started ({trigger}): {models.Count} models.");
@@ -152,6 +144,17 @@ public sealed class ScanService
     private IEnumerable<GpuModel> EnabledModels(AppSettings settings) =>
         _catalog.Models.Where(m => !settings.DisabledModels.Contains(m.Id));
 
+    /// <summary>The filter options implied by the user's settings (shared by scans and the
+    /// startup history scrub, so stored rows are judged by exactly the rules live rows are).</summary>
+    public static FilterOptions BuildFilterOptions(AppSettings settings) => new()
+    {
+        IncludeMultiCardLots = settings.IncludeMultiCardLots,
+        MinTotalFloorUsd = settings.MinTotalFloorUsd,
+        MsrpFloorFraction = settings.MsrpFloorFraction,
+        GenericExclusions = settings.GenericExclusions,
+        ExtraExclusions = settings.ExtraExclusions,
+    };
+
     private async Task<(List<ListingCandidate> clean, List<ListingCandidate> flagged, int rawCount)> FetchAndFilterAsync(
         EbayClient client, ListingFilter filter, GpuModel model, AppSettings settings, CancellationToken ct)
     {
@@ -185,7 +188,50 @@ public sealed class ScanService
         }
         clean.Sort((a, b) => a.PerCardTotal.CompareTo(b.PerCardTotal));
         flagged.Sort((a, b) => a.PerCardTotal.CompareTo(b.PerCardTotal));
+
+        await DeepVerifyCheapestAsync(client, clean, flagged, ct);
         return (clean, flagged, rawCount);
+    }
+
+    /// <summary>
+    /// Third defense layer: the cheapest listings that would enter price statistics (and
+    /// the top review candidates) are verified against their own single-item details -
+    /// category path and eBay item specifics. A cooling part that slipped past the title
+    /// filter (card-like title, listed under Graphics/Video Cards) still exposes itself
+    /// here: its own specifics say "Cooling Component Type: Fan". Verified rejections
+    /// are cached in the database, so an item is only fetched once across scans.
+    /// A verification hiccup (ended item, network error, rate limit) NEVER hides a
+    /// listing - unverified items are kept as-is.
+    /// </summary>
+    private async Task DeepVerifyCheapestAsync(EbayClient client, List<ListingCandidate> clean, List<ListingCandidate> flagged, CancellationToken ct)
+    {
+        // Verify the 5 cheapest clean (enough headroom to still have a low-3 if some fail)
+        // plus the 2 cheapest review candidates (keeps the review queue free of junk).
+        foreach (var l in clean.Take(5).Concat(flagged.Take(2)).ToList())
+        {
+            if (ct.IsCancellationRequested) break;
+            if (string.IsNullOrEmpty(l.ItemId)) continue;
+
+            string? reason;
+            var cached = _db.GetVerification(l.ItemId);
+            if (cached is { ok: true }) continue;                 // already verified as a real item
+            if (cached is { ok: false } bad) reason = bad.reason; // already proven junk
+            else
+            {
+                var details = await client.GetItemAsync(l.ItemId, ct);
+                if (details is null) continue;                     // unverifiable -> keep the listing
+                reason = ListingFilter.VerifyItemDetails(details.CategoryPath, details.Aspects);
+                _db.SaveVerification(l.ItemId, reason == null, reason ?? "");
+            }
+
+            if (reason != null)
+            {
+                l.RejectReason = $"verified junk: {reason}";
+                clean.Remove(l);
+                flagged.Remove(l);
+                Log.Info($"  deep-verified reject: {TruncTitle(l.Title)} ({reason})");
+            }
+        }
     }
 
     /// <summary>Median of the model's recent clean averages (30 days), or null without history.</summary>

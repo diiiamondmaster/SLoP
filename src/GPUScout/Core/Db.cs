@@ -54,6 +54,11 @@ public sealed class Db : IDisposable
             CREATE INDEX IF NOT EXISTS ix_pp_model_ts ON price_points(model_id, ts);
             CREATE INDEX IF NOT EXISTS ix_pp_ts ON price_points(ts);
             CREATE INDEX IF NOT EXISTS ix_ls_model ON listing_snapshots(model_id, ts);
+            CREATE TABLE IF NOT EXISTS item_verifications(
+              item_id TEXT PRIMARY KEY,
+              ok INTEGER NOT NULL,
+              reason TEXT NOT NULL DEFAULT '',
+              verified_at TEXT NOT NULL);
             """;
         cmd.ExecuteNonQuery();
 
@@ -65,6 +70,119 @@ public sealed class Db : IDisposable
             m.ExecuteNonQuery();
         }
         catch (SqliteException) { /* column already exists */ }
+    }
+
+    /// <summary>Cached deep-verification result for an item (null = not verified yet).
+    /// ok=false + reason explains why the item failed the single-item API check.</summary>
+    public (bool ok, string reason)? GetVerification(string itemId)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT ok, reason FROM item_verifications WHERE item_id = $id";
+            cmd.Parameters.AddWithValue("$id", itemId);
+            using var r = cmd.ExecuteReader();
+            if (!r.Read()) return null;
+            return (r.GetInt64(0) != 0, r.GetString(1));
+        }
+    }
+
+    public void SaveVerification(string itemId, bool ok, string reason)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = """
+                INSERT INTO item_verifications(item_id, ok, reason, verified_at)
+                VALUES($id, $ok, $reason, $ts)
+                ON CONFLICT(item_id) DO UPDATE SET ok=$ok, reason=$reason, verified_at=$ts
+                """;
+            cmd.Parameters.AddWithValue("$id", itemId);
+            cmd.Parameters.AddWithValue("$ok", ok ? 1 : 0);
+            cmd.Parameters.AddWithValue("$reason", reason ?? "");
+            cmd.Parameters.AddWithValue("$ts", DateTime.UtcNow.ToString("o"));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>v1.1 history scrub: re-runs the current filter over stored titles and
+    /// deletes every row that would now be rejected. Junk that reached price statistics
+    /// in v1.0.x (heatsinks, receivers, RAM matched to model numbers...) disappears from
+    /// charts and the deal list; clean history is untouched.</summary>
+    public (int pointsDeleted, int snapshotsDeleted) ScrubHistory(GpuCatalog catalog, ListingFilter filter)
+    {
+        int points = 0, snaps = 0;
+        lock (_lock)
+        using (var c = Open())
+        {
+            // price_points: drop rows whose lowest listing is now rejected
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = "SELECT id, model_id, low1_title FROM price_points WHERE low1_title IS NOT NULL";
+                using var rows = cmd.ExecuteReader();
+                var doomed = new List<long>();
+                while (rows.Read())
+                {
+                    var model = catalog.Find(rows.GetString(1));
+                    if (model is null) continue;
+                    var title = rows.GetString(2);
+                    var verdict = filter.Evaluate(model, new ListingCandidate
+                    {
+                        ItemId = "scrub", Title = title, Price = 1000m, Currency = "USD",
+                        Condition = "Used", CardCount = 1,
+                    });
+                    if (verdict != null) doomed.Add(rows.GetInt64(0));
+                }
+                rows.Close();
+                if (doomed.Count > 0)
+                {
+                    using var del = c.CreateCommand();
+                    del.Parameters.Add("$id", SqliteType.Integer);
+                    del.CommandText = "DELETE FROM price_points WHERE id = $id";
+                    foreach (var id in doomed)
+                    {
+                        del.Parameters["$id"].Value = id;
+                        del.ExecuteNonQuery();
+                    }
+                    points = doomed.Count;
+                }
+            }
+
+            // listing_snapshots: same treatment for every stored title
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = "SELECT id, model_id, title FROM listing_snapshots WHERE title IS NOT NULL";
+                using var rows = cmd.ExecuteReader();
+                var doomed = new List<long>();
+                while (rows.Read())
+                {
+                    var model = catalog.Find(rows.GetString(1));
+                    if (model is null) continue;
+                    var verdict = filter.Evaluate(model, new ListingCandidate
+                    {
+                        ItemId = "scrub", Title = rows.GetString(2), Price = 1000m, Currency = "USD",
+                        Condition = "Used", CardCount = 1,
+                    });
+                    if (verdict != null) doomed.Add(rows.GetInt64(0));
+                }
+                rows.Close();
+                if (doomed.Count > 0)
+                {
+                    using var del = c.CreateCommand();
+                    del.Parameters.Add("$id", SqliteType.Integer);
+                    del.CommandText = "DELETE FROM listing_snapshots WHERE id = $id";
+                    foreach (var id in doomed)
+                    {
+                        del.Parameters["$id"].Value = id;
+                        del.ExecuteNonQuery();
+                    }
+                    snaps = doomed.Count;
+                }
+            }
+        }
+        return (points, snaps);
     }
 
     private SqliteConnection Open()

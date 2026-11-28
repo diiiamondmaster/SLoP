@@ -4,8 +4,14 @@
 Fields per model:
   id, brand, name, series, vramGb, vramType, vramSpeedGbps (effective), bandwidthGBs,
   tdpW, timeSpyGraphics (3DMark Time Spy GRAPHICS score, stock desktop reference),
-  msrpUsd, releaseYear, searchQuery (eBay q=), includePatterns (ANY must match title),
-  excludePatterns (NONE may match title), defaultEnabled
+  msrpUsd, releaseYear, searchQuery (eBay q=), defaultEnabled,
+  includePatterns (STRICT: a match alone identifies the model - e.g. "gtx 1060",
+                   "radeon ... 570": token pairs that never occur in non-GPU products),
+  looseIncludePatterns (a match only counts when contextPatterns also match - e.g. the
+                   bare number "1060", or AMD's "rx 570" which collides with Yamaha
+                   RX-570 receivers and Epson RX 580 printers),
+  contextPatterns (GPU-context words required to accept a loose match),
+  excludePatterns (NONE may match title), requirePatterns (ANY must match).
 
 Regex syntax: .NET, evaluated case-insensitively. Generic junk exclusions
 (broken/parts/box-only/laptop...) live in ListingFilter.cs and apply to every model.
@@ -16,6 +22,111 @@ See docs/TIME_SPY.md for the source table and confidence notes.
 """
 import json, os, re, sys
 
+# GPU-context words. A title that mentions ONLY a bare number ("1060", "rx 570")
+# must also contain one of these to count as a GPU listing. Brand-specific so that
+# "GeForce FX 5600 XT" (an AGP card from 2003) can never satisfy the AMD context
+# and a Yamaha "RX-570" stereo receiver can never satisfy it either.
+NVIDIA_CONTEXT = (
+    r"nvidia|geforce|\bgtx\b|\brtx\b|graphics|gpu\b|video\s?card|graphic\s?card|gddr|vram|"
+    r"pcie|pci-?e|displayport|hdmi|\bdvi\b|\bdp\b|gaming|\boc\b|\bitx\b|low\s?profile|\blp\b|"
+    r"msi|asus|gigabyte|evga|zotac|palit|gainward|\bpny\b|inno3d|galax|kfa2|colorful|yeston|"
+    r"maxsun|peladn|\bdell\b|\bhp\b|single\s?fan|dual\s?fan|triple\s?fan|twin\s?fan|founders|"
+    r"armor|ventus|strix|aorus|eagle|gaming\s?[xz]\b|\b\d{1,2}\s*g[bb]?\b"
+)
+# NOTE: no model suffixes (ti/super/xt/xtx/gre) and no AMD-only brands here - "GeForce FX
+# 5600 XT" must never count as AMD context. Shared AIB brands (msi/asus/gigabyte...) are
+# fine on the NVIDIA side because NVIDIA's loose numbers are not AMD card numbers.
+AMD_CONTEXT = (
+    r"\bamd\b|radeon|\bati\b|graphics|gpu\b|video\s?card|graphic\s?card|gddr|vram|hbm|"
+    r"pcie|pci-?e|displayport|hdmi|\bdvi\b|\bdp\b|gaming|\boc\b|\bitx\b|low\s?profile|\blp\b|"
+    r"\bxfx\b|sapphire|powercolor|asrock|\bhis\b|diamond|visiontek|peladn|showkings|"
+    r"single\s?fan|dual\s?fan|triple\s?fan|twin\s?fan|nitro|pulse|thicc|red\s?devil|hellhound|"
+    r"phantom|\bmech\b|swft|qick|\bmerc\b|challenger|gaming\s?[xz]\b|\b\d{1,2}\s*g[bb]?\b"
+)
+# NOTE: no shared brands (msi/asus/gigabyte/dell/hp make NVIDIA cards too) and no model
+# suffixes (xt/xtx/gre are part of the token being matched) - a Yamaha RX-570 receiver,
+# an Epson RX 580 printer or 2003's "GeForce FX 5600 XT" can never satisfy this.
+
+# Extra sibling/SKU exclusions discovered from real-world data (v1.2.0).
+EXTRA_EXCLUDES = {
+    "rtx-2080":      [r"2080\s*ti"],
+    "rx-590":        [r"590\s*gme"],
+    "gtx-1060-6gb":  [r"\b3\s?gt\b", r"\b2\s*gb?\b", r"\b8\s*gb?\b"],   # no real 1060 2/8GB exists - mislabels/fakes
+    "gtx-1060-3gb":  [r"\b2\s*gb?\b"],
+    "rx-570-4gb":    [r"570\s*de", r"570\s*gme"],
+    "rtx-3050-8gb":  [r"\b4\s*gb?\b"],
+    "gt-1030":       [r"\bg?ddr4\b", r"\b1030\s*-?\s*d4\b", r"2gd4\b"],
+}
+
+def derive_strict_loose(model):
+    """Splits the v1 include patterns into strict (self-sufficient) and
+    loose (need GPU context) forms."""
+    strict, loose = [], []
+    num_rx = re.compile(r"^\\b(\d{3,4})\\b$")
+    tok_rx = re.compile(r"^(\d{3,4})\\s\*(ti|super|xt|xtx|gre)$")
+    for p in model["includePatterns"]:
+        if p == r"titan\s*x\b":
+            # "Titan X" collides with LEGO sets / Nissan Titan pickups -> context required
+            loose.append(r"titan\s*x\b")
+        elif p in (r"titan\s*xp", r"titan\s*rtx"):
+            loose.append(p)
+        elif p == r"radeon\s*vii":
+            strict.append(p)          # "Radeon VII" is inherently GPU-specific
+        elif p == r"golden\s*rabbit":
+            loose.append(p)           # Chinese-market 7900 GRE name
+        elif p.startswith(r"vega\s*"):
+            n = p[len(r"vega\s*"):]
+            strict.append(r"radeon[\w\s/-]{0,20}vega\s*" + n)
+            loose.append(r"\bvega\s*" + n + r"\b")
+        else:
+            m = num_rx.match(p)
+            t = tok_rx.match(p)
+            if m:
+                num = m.group(1)
+                if model["brand"] == "NVIDIA":
+                    prefix = "gt" if model["id"].startswith("gt-") else \
+                             "gtx" if model["id"].startswith("gtx-") else "rtx"
+                    strict.append(rf"\b{prefix}[\s-]*{num}\b")
+                    loose.append(rf"\b{num}\b")
+                else:
+                    strict.append(rf"radeon[\w\s/-]{{0,14}}\b{num}\b")
+                    loose.append(rf"\brx[\s-]*{num}\b")
+            elif t:
+                num, suffix = t.group(1), t.group(2)
+                if model["brand"] == "NVIDIA":
+                    prefix = "gtx" if model["id"].startswith("gtx-") else "rtx"
+                    strict.append(rf"\b{prefix}[\s-]*{num}\s*{suffix}")
+                    loose.append(rf"\b{num}\s*{suffix}")
+                    if suffix == "ti":
+                        # "GTX 1660 06G-P4-1267-KR Ti" - the Ti lands after the part number
+                        loose.append(rf"\b{num}[\s\w/-]{{0,20}}\bti\b")
+                else:
+                    strict.append(rf"radeon[\w\s/-]{{0,14}}\b{num}\s*{suffix}")
+                    loose.append(rf"\brx[\s-]*{num}\s*{suffix}")
+                    loose.append(rf"\b{num}\s*{suffix}")
+            else:
+                # already a strict-looking custom pattern
+                strict.append(p)
+    return strict, loose
+
+def derive(model):
+    # Mention patterns (cross-model detection in ListingFilter): the ORIGINAL bare
+    # tokens - "3060 3070 3080 3090" keyword spam must be visible even without brand prefixes.
+    model["mentionPatterns"] = list(model["includePatterns"])
+    strict, loose = derive_strict_loose(model)
+    model["includePatterns"] = strict
+    model["looseIncludePatterns"] = loose
+    model["contextPatterns"] = [NVIDIA_CONTEXT if model["brand"] == "NVIDIA" else AMD_CONTEXT]
+    ex = list(model.get("excludePatterns", []))
+    for extra in EXTRA_EXCLUDES.get(model["id"], []):
+        if extra not in ex:
+            ex.append(extra)
+    # VRAM require/exclude patterns must accept "3G"/"8G" shorthand, not just "3GB"
+    ex = [p.replace(r"\s*gb\b", r"\s*gb?\b") for p in ex]
+    model["excludePatterns"] = ex
+    model["requirePatterns"] = [p.replace(r"\s*gb\b", r"\s*gb?\b") for p in model.get("requirePatterns", [])]
+    return model
+
 def m(**kw):
     base = dict(defaultEnabled=True)
     base.update(kw)
@@ -25,7 +136,7 @@ MODELS = [
     # ---------------- NVIDIA GeForce 10 series ----------------
     m(id="gt-1030", brand="NVIDIA", name="GeForce GT 1030", series="GeForce 10",
       vramGb=2, vramType="GDDR5", vramSpeedGbps=6.0, bandwidthGBs=48, tdpW=30,
-      timeSpyGraphics=1600, msrpUsd=79, releaseYear=2017, searchQuery="GT 1030",
+      timeSpyGraphics=1600, msrpUsd=79, releaseYear=2017, searchQuery="GeForce GT 1030",
       includePatterns=[r"\b1030\b"], excludePatterns=[r"\bddr4\b"]),
     m(id="gtx-1050", brand="NVIDIA", name="GeForce GTX 1050 2GB", series="GeForce 10",
       vramGb=2, vramType="GDDR5", vramSpeedGbps=7.0, bandwidthGBs=112, tdpW=75,
@@ -38,11 +149,11 @@ MODELS = [
     m(id="gtx-1060-3gb", brand="NVIDIA", name="GeForce GTX 1060 3GB", series="GeForce 10",
       vramGb=3, vramType="GDDR5", vramSpeedGbps=8.0, bandwidthGBs=192, tdpW=120,
       timeSpyGraphics=5400, msrpUsd=199, releaseYear=2016, searchQuery="GTX 1060",
-      includePatterns=[r"\b1060\b"], excludePatterns=[r"p10[246]"], requirePatterns=[r"\b3\s*gb\b"]),
+      includePatterns=[r"\b1060\b"], excludePatterns=[r"\bp10[246]\b"], requirePatterns=[r"\b3\s*gb\b"]),
     m(id="gtx-1060-6gb", brand="NVIDIA", name="GeForce GTX 1060 6GB", series="GeForce 10",
       vramGb=6, vramType="GDDR5", vramSpeedGbps=8.0, bandwidthGBs=192, tdpW=120,
       timeSpyGraphics=5800, msrpUsd=249, releaseYear=2016, searchQuery="GTX 1060",
-      includePatterns=[r"\b1060\b"], excludePatterns=[r"\b3\s*gb\b", r"p10[246]"]),
+      includePatterns=[r"\b1060\b"], excludePatterns=[r"\b3\s*gb\b", r"\bp10[246]\b"]),
     m(id="gtx-1070", brand="NVIDIA", name="GeForce GTX 1070", series="GeForce 10",
       vramGb=8, vramType="GDDR5", vramSpeedGbps=8.0, bandwidthGBs=256, tdpW=150,
       timeSpyGraphics=8400, msrpUsd=379, releaseYear=2016, searchQuery="GTX 1070",
@@ -65,7 +176,7 @@ MODELS = [
       includePatterns=[r"titan\s*x\b"], excludePatterns=[r"maxwell", r"2015", r"nissan", r"truck", r"tailgate"]),
     m(id="titan-xp", brand="NVIDIA", name="Titan Xp", series="Titan",
       vramGb=12, vramType="GDDR5X", vramSpeedGbps=11.4, bandwidthGBs=547, tdpW=250,
-      timeSpyGraphics=11900, msrpUsd=1199, releaseYear=2017, searchQuery="Titan Xp",
+      timeSpyGraphics=11900, msrpUsd=1199, releaseYear=2017, searchQuery="NVIDIA Titan Xp",
       includePatterns=[r"titan\s*xp"], excludePatterns=[]),
     # ---------------- NVIDIA GeForce 16 series ----------------
     m(id="gtx-1630", brand="NVIDIA", name="GeForce GTX 1630", series="GeForce 16",
@@ -194,11 +305,11 @@ MODELS = [
     m(id="rtx-4070-super", brand="NVIDIA", name="GeForce RTX 4070 Super", series="GeForce RTX 40",
       vramGb=12, vramType="GDDR6X", vramSpeedGbps=21.0, bandwidthGBs=504, tdpW=220,
       timeSpyGraphics=20000, msrpUsd=599, releaseYear=2024, searchQuery="RTX 4070",
-      includePatterns=[r"4070\s*super"], excludePatterns=[r"ti"]),
+      includePatterns=[r"4070\s*super"], excludePatterns=[r"\bti\b"]),
     m(id="rtx-4070-ti", brand="NVIDIA", name="GeForce RTX 4070 Ti", series="GeForce RTX 40",
       vramGb=12, vramType="GDDR6X", vramSpeedGbps=21.0, bandwidthGBs=504, tdpW=285,
       timeSpyGraphics=21100, msrpUsd=799, releaseYear=2023, searchQuery="RTX 4070",
-      includePatterns=[r"4070\s*ti"], excludePatterns=[r"super"]),
+      includePatterns=[r"4070\s*ti"], excludePatterns=[r"\bsuper\b"]),
     m(id="rtx-4070-ti-super", brand="NVIDIA", name="GeForce RTX 4070 Ti Super", series="GeForce RTX 40",
       vramGb=16, vramType="GDDR6X", vramSpeedGbps=21.0, bandwidthGBs=672, tdpW=285,
       timeSpyGraphics=22600, msrpUsd=799, releaseYear=2024, searchQuery="RTX 4070",
@@ -218,19 +329,19 @@ MODELS = [
     # ---------------- AMD Radeon RX 500 / Vega ----------------
     m(id="rx-570-4gb", brand="AMD", name="Radeon RX 570 4GB", series="Radeon RX 500",
       vramGb=4, vramType="GDDR5", vramSpeedGbps=7.0, bandwidthGBs=224, tdpW=150,
-      timeSpyGraphics=3900, msrpUsd=169, releaseYear=2017, searchQuery="RX 570",
+      timeSpyGraphics=3900, msrpUsd=169, releaseYear=2017, searchQuery="Radeon RX 570",
       includePatterns=[r"\b570\b"], excludePatterns=[r"gtx\s*570", r"\b8\s*gb?\b"]),
     m(id="rx-570-8gb", brand="AMD", name="Radeon RX 570 8GB", series="Radeon RX 500",
       vramGb=8, vramType="GDDR5", vramSpeedGbps=7.0, bandwidthGBs=224, tdpW=150,
-      timeSpyGraphics=4000, msrpUsd=199, releaseYear=2017, searchQuery="RX 570",
+      timeSpyGraphics=4000, msrpUsd=199, releaseYear=2017, searchQuery="Radeon RX 570",
       includePatterns=[r"\b570\b"], excludePatterns=[r"gtx\s*570"], requirePatterns=[r"\b8\s*gb?\b"]),
     m(id="rx-580-4gb", brand="AMD", name="Radeon RX 580 4GB", series="Radeon RX 500",
       vramGb=4, vramType="GDDR5", vramSpeedGbps=8.0, bandwidthGBs=256, tdpW=185,
-      timeSpyGraphics=4500, msrpUsd=199, releaseYear=2017, searchQuery="RX 580",
+      timeSpyGraphics=4500, msrpUsd=199, releaseYear=2017, searchQuery="Radeon RX 580",
       includePatterns=[r"\b580\b"], excludePatterns=[r"gtx\s*580", r"2048\s*sp"], requirePatterns=[r"\b4\s*gb?\b"]),
     m(id="rx-580-8gb", brand="AMD", name="Radeon RX 580 8GB", series="Radeon RX 500",
       vramGb=8, vramType="GDDR5", vramSpeedGbps=8.0, bandwidthGBs=256, tdpW=185,
-      timeSpyGraphics=4600, msrpUsd=229, releaseYear=2017, searchQuery="RX 580",
+      timeSpyGraphics=4600, msrpUsd=229, releaseYear=2017, searchQuery="Radeon RX 580",
       includePatterns=[r"\b580\b"], excludePatterns=[r"gtx\s*580", r"2048\s*sp", r"\b4\s*gb?\b"]),
     m(id="rx-590", brand="AMD", name="Radeon RX 590", series="Radeon RX 500",
       vramGb=8, vramType="GDDR5", vramSpeedGbps=8.0, bandwidthGBs=256, tdpW=175,
@@ -252,15 +363,15 @@ MODELS = [
     m(id="rx-5500-xt-4gb", brand="AMD", name="Radeon RX 5500 XT 4GB", series="Radeon RX 5000",
       vramGb=4, vramType="GDDR6", vramSpeedGbps=14.0, bandwidthGBs=224, tdpW=130,
       timeSpyGraphics=5100, msrpUsd=169, releaseYear=2019, searchQuery="RX 5500 XT",
-      includePatterns=[r"\b5500\b"], excludePatterns=[r"5500\s*m"], requirePatterns=[r"\b4\s*gb?\b"]),
+      includePatterns=[r"5500\s*xt"], excludePatterns=[r"5500\s*m"], requirePatterns=[r"\b4\s*gb?\b"]),
     m(id="rx-5500-xt-8gb", brand="AMD", name="Radeon RX 5500 XT 8GB", series="Radeon RX 5000",
       vramGb=8, vramType="GDDR6", vramSpeedGbps=14.0, bandwidthGBs=224, tdpW=130,
       timeSpyGraphics=5700, msrpUsd=199, releaseYear=2019, searchQuery="RX 5500 XT",
-      includePatterns=[r"\b5500\b"], excludePatterns=[r"5500\s*m", r"\b4\s*gb?\b"]),
+      includePatterns=[r"5500\s*xt"], excludePatterns=[r"5500\s*m", r"\b4\s*gb?\b"]),
     m(id="rx-5600-xt", brand="AMD", name="Radeon RX 5600 XT", series="Radeon RX 5000",
       vramGb=6, vramType="GDDR6", vramSpeedGbps=12.0, bandwidthGBs=288, tdpW=160,
-      timeSpyGraphics=8000, msrpUsd=279, releaseYear=2020, searchQuery="RX 5600 XT",
-      includePatterns=[r"\b5600\b"], excludePatterns=[r"5600\s*m"]),
+      timeSpyGraphics=8000, msrpUsd=279, releaseYear=2020, searchQuery="Radeon RX 5600 XT",
+      includePatterns=[r"5600\s*xt"], excludePatterns=[r"5600\s*m"]),
     m(id="rx-5700", brand="AMD", name="Radeon RX 5700", series="Radeon RX 5000",
       vramGb=8, vramType="GDDR6", vramSpeedGbps=14.0, bandwidthGBs=448, tdpW=180,
       timeSpyGraphics=9200, msrpUsd=349, releaseYear=2019, searchQuery="RX 5700",
@@ -272,12 +383,12 @@ MODELS = [
     # ---------------- AMD Radeon RX 6000 ----------------
     m(id="rx-6400", brand="AMD", name="Radeon RX 6400", series="Radeon RX 6000",
       vramGb=4, vramType="GDDR6", vramSpeedGbps=16.0, bandwidthGBs=144, tdpW=53,
-      timeSpyGraphics=5300, msrpUsd=159, releaseYear=2022, searchQuery="RX 6400",
+      timeSpyGraphics=5300, msrpUsd=159, releaseYear=2022, searchQuery="Radeon RX 6400",
       includePatterns=[r"\b6400\b"], excludePatterns=[r"6400\s*m"]),
     m(id="rx-6500-xt", brand="AMD", name="Radeon RX 6500 XT", series="Radeon RX 6000",
       vramGb=4, vramType="GDDR6", vramSpeedGbps=16.0, bandwidthGBs=144, tdpW=107,
       timeSpyGraphics=5900, msrpUsd=199, releaseYear=2022, searchQuery="RX 6500 XT",
-      includePatterns=[r"\b6500\b"], excludePatterns=[r"6500\s*m"]),
+      includePatterns=[r"6500\s*xt"], excludePatterns=[r"6500\s*m"]),
     m(id="rx-6600", brand="AMD", name="Radeon RX 6600", series="Radeon RX 6000",
       vramGb=8, vramType="GDDR6", vramSpeedGbps=14.0, bandwidthGBs=224, tdpW=132,
       timeSpyGraphics=9600, msrpUsd=329, releaseYear=2021, searchQuery="RX 6600",
@@ -346,12 +457,16 @@ MODELS = [
 ]
 
 def main():
+    # apply the strict/loose/context derivation to every model
+    for x in MODELS:
+        derive(x)
+
     # sanity checks
     ids = [x["id"] for x in MODELS]
     assert len(ids) == len(set(ids)), "duplicate ids"
     bad = []
     for x in MODELS:
-        for key in ("includePatterns", "excludePatterns", "requirePatterns" if "requirePatterns" in x else "includePatterns"):
+        for key in ("includePatterns", "looseIncludePatterns", "contextPatterns", "excludePatterns", "requirePatterns", "mentionPatterns"):
             for p in x.get(key, []):
                 try:
                     re.compile(p, re.IGNORECASE)
@@ -361,12 +476,30 @@ def main():
         for b in bad: print("BAD REGEX:", b)
         sys.exit(1)
     # confusables must NOT cross-match: run quick self-tests
+    # (mirrors GpuCatalog.TitleMatches: strict include, or loose include + context;
+    #  excludes are forgiven when directly negated like "not a 3080 Ti")
     def matches(model, title):
         t = title.lower()
-        if not model.get("requirePatterns") or any(re.search(p, t, re.IGNORECASE) for p in model["requirePatterns"]):
-            if any(re.search(p, t, re.IGNORECASE) for p in model["includePatterns"]):
-                return not any(re.search(p, t, re.IGNORECASE) for p in model.get("excludePatterns", []))
-        return False
+        if model.get("requirePatterns") and not any(re.search(p, t, re.IGNORECASE) for p in model["requirePatterns"]):
+            return False
+        strict = any(re.search(p, t, re.IGNORECASE) for p in model["includePatterns"])
+        loose = any(re.search(p, t, re.IGNORECASE) for p in model["looseIncludePatterns"])
+        if not strict and not loose:
+            return False
+        if not strict and not any(re.search(p, t, re.IGNORECASE) for p in model["contextPatterns"]):
+            return False
+        for p in model.get("excludePatterns", []):
+            m2 = re.search(p, t, re.IGNORECASE)
+            if m2:
+                # VRAM-shaped excludes ("4gb", "8g") are never negated - "(not XT) 4GB"
+                # must NOT forgive the 4GB conflict. Model-suffix excludes ("3080 ti") are
+                # forgiven when directly negated ("not a 3080 Ti").
+                if re.match(r"^\d{1,2}\s*g[bb]?e?d?\d*$", m2.group(0), re.IGNORECASE):
+                    return False
+                before = t[max(0, m2.start() - 24):m2.start()]
+                if not re.search(r"\b(?:not|no|non|never|without)\s+(?:a\s+|an\s+|the\s+)?(?:\S+\s+){0,2}$", before):
+                    return False
+        return True
     byid = {x["id"]: x for x in MODELS}
     tests = [
         ("rtx-3080-10gb", "MSI GeForce RTX 3080 Ventus 3X 10G OC", True),
@@ -415,6 +548,46 @@ def main():
         ("rtx-3060-8gb", "RTX 3060 8GB", True),
         ("rtx-3060-ti", "RTX 3060 Ti 8GB", True),
         ("rtx-3060-12gb", "RTX 3060 Ti 8GB", False),
+        # --- real-world junk that MUST NOT match (from live eBay data) ---
+        ("rx-570-4gb", "Genuine OEM Original Parts for Yamaha RX-570 Stereo Receiver", False),
+        ("rx-570-4gb", "YAMAHA RX-570 RX-770 Receiver Owners Manual Original", False),
+        ("rx-570-4gb", "Pioneer RX-570 RX-570S RX-370 Double Cassette Receiver OEM Service Manual", False),
+        ("rx-580-8gb", "Epson Stylus Photo RX 580 POWER SUPPLY BOARD 2110194 EPS-118 TESTED", False),
+        ("rx-6400", "KINGSTON 1 GB 1Rx8 PC2 6400 S 666 12 82. Memory stick.", False),
+        ("rx-6400", "LOT OF 3 HYNIX HYMP512U64CP8-S6 1GB 2RX8 PC2-6400U-666-12 RAM", False),
+        ("rx-6600", "HP LED DISPLAY BOARD RX36/6600", False),
+        ("rx-6600", "Vintage G-Shock DW-6600 Gundam RX78 Metallic RED UNIQUE Customized Only one", False),
+        ("rx-5600-xt", "GAINWARD GeFORCE FX5600XT 128MB DDR AGP GRAPHICS CARD DVI VGA S-Video", False),
+        ("rx-5600-xt", "Msi Nvidia GeForce Fx 5600 Xt 128Mb Ms-8930", False),
+        ("rx-5600-xt", "AOPEN NVIDIA GEFORCE FX 5600 XT 128MB FX5600XT-DV128 AGP", False),
+        ("rx-5600-xt", "Trimble 20898 TDC-1 Datalogger 4000 4400 Geodimeter 5600 Rec. Antenna Cable", False),
+        ("gt-1030", "Mini GT Mercedes Benz 190E 2.3 16 #6 SCHURTI - 1030", False),
+        ("gt-1030", "Genuine NEC MT830/1030 Projector Lamp for NEC GT2000 MT1030 MT830 S830 GT2000", False),
+        ("gt-1030", "mr-restore Kawasaki Z1100 GT550 EL250 EX250 KLE500 etc. Regulator Rectifier - 21066-1030", False),
+        ("titan-xp", "LEGO Creator Designer Set Titan XP 4508 100% Complete w/ Manual & Box", False),
+        ("titan-xp", "LEGO CREATOR: Titan XP (4508) -Complete With Box And Manual", False),
+        ("rtx-2080", "heatsink for Palit RTX 2080 Ti", False),
+        ("rtx-2080-ti", "heatsink for Palit RTX 2080 Ti", True),
+        ("rx-5500-xt-8gb", "AMD Radeon RX 5500 (not XT) 4GB GDDR6 HDMI/DP*2 Graphics Card", False),
+        ("rx-5500-xt-8gb", "PowerColor Radeon RX 5500 XT 4GB GDDR6 Graphics Card (OC Edition)", False),
+        ("rx-5500-xt-8gb", "AMD Radeon HP RX 5500 (not XT) 4GB GDDR6 HDMI/DP*2 Graphics Card", False),
+        ("rx-590", "SRhonyra Radeon RX 590 8GB GDDR5 Graphics Card SR59D5M8G1/RX590GME", False),
+        ("rx-590", "AMD Radeon RX 590 GME 8GB GDDR5 Desktop Graphics Card", False),
+        ("gtx-1060-6gb", "MSI GEFORCE GTX 1060 3GT OC", False),
+        ("gtx-1060-6gb", "NVIDIA GeForce GTX 1060 3gb ddr5 vram", False),
+        ("gtx-1060-3gb", "NVIDIA GeForce GTX 1060 3gb ddr5 vram", True),
+        # --- real-world listings that MUST match ---
+        ("rx-570-4gb", "ASRock Phantom Gaming GDR RX570 4GB PCI-E 3x DisplayPort/HDMI/DVI Graphic Card", True),
+        ("rx-570-8gb", "RX-570P8D VL.0 RS XXX ED RX 570 8GB 1286M D5 3xDP HDMI DVI", True),
+        ("rx-570-4gb", "Sapphire RX570 4GB", True),
+        ("gt-1030", "GT1030", True),
+        ("gt-1030", "GIGABYTE GeForceGT 1030 Graphics Card GV 1030D4-2GL", False),  # DDR4 SKU - excluded for GDDR5 price purity
+        ("gtx-1060-6gb", "ZOTAC GEFORCE GTX 1060 CARD", True),
+        ("rx-7900-gre", "GIGABYTE GEFORCE RX 7900 GRE GAMING OC 16GB GDDR6 256 Bit Bus", True),
+        ("rx-5600-xt", "rx 5600 xt 6gb", True),
+        ("titan-xp", "NVIDIA GeForce GTX TITAN XP 12GB GDDR5X Graphics Card 900-1G611-2530-000", True),
+        ("titan-x-pascal", "NVIDIA GeForce GTX Titan X Pascal EK Waterblocked 12GB GDDRX5 Graphics Card", True),
+        ("rtx-4060-ti-8gb", "Gigabyte RTX 4060 Ti Gaming OC 8GB", True),
     ]
     failed = 0
     for mid, title, want in tests:
@@ -430,7 +603,7 @@ def main():
     for x in MODELS:
         x.setdefault("requirePatterns", [])
         # order keys nicely
-    data = {"schemaVersion": 1, "models": MODELS}
+    data = {"schemaVersion": 2, "models": MODELS}
     with open(out, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1, ensure_ascii=False)
         f.write("\n")

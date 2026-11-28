@@ -35,6 +35,26 @@ public static class AppServices
             if (!Scanner.RunIfIdle(trigger))
                 Core.Log.Info("Scheduled scan skipped: another scan is still running.");
         });
+
+        // v1.1 one-time history scrub: rows recorded by v1.0.x (when junk reached the
+        // database) are re-judged with the current filter engine and the junk is deleted,
+        // so charts and stats start clean. Runs in the background; never blocks startup.
+        if (!demoMode && !Settings.HistoryScrubDone)
+        {
+            var filter = new Core.ListingFilter(Catalog, Core.ScanService.BuildFilterOptions(Settings));
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try
+                {
+                    var (points, snaps) = Database.ScrubHistory(Catalog, filter);
+                    if (points > 0 || snaps > 0)
+                        Core.Log.Info($"History scrub: removed {points} junk price points and {snaps} junk snapshots left over by v1.0.x.");
+                    Settings.HistoryScrubDone = true;
+                    Settings.Save();
+                }
+                catch (Exception ex) { Core.Log.Error("History scrub failed", ex); }
+            });
+        }
     }
 
     public static void Shutdown()

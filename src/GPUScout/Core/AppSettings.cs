@@ -49,6 +49,10 @@ public sealed class AppSettings
 
     public bool DemoData { get; set; } = false;
 
+    /// <summary>Set once the v1.1 history scrub (re-judging v1.0.x rows with the new
+    /// filter) has run; the scrub never repeats.</summary>
+    public bool HistoryScrubDone { get; set; } = false;
+
     public static List<string> DefaultScanTimes() => new()
     { "00:00", "03:00", "06:00", "09:00", "12:00", "15:00", "18:00", "21:00" };
 

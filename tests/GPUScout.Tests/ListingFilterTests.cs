@@ -166,7 +166,7 @@ public class ListingFilterTests
     [InlineData("NVIDIA GEFORCE RTX 3080 FOUNDERS EDITION", 410, 0)]
     [InlineData("EVGA RTX 3080 FTW3 Ultra Gaming - pulled from working system", 425, 14.50)]
     [InlineData("Zotac RTX 3080 Trinity - no box, no issues, zero problems", 400, 0)]
-    [InlineData("Gigabyte RTX 3080 Gaming OC 10GB - used for mining 1 year, repasted", 389, 20)]
+    [InlineData("Gigabyte RTX 3080 Gaming OC 10GB - no issues, no mining, repasted", 389, 20)]
     [InlineData("ASUS TUF RTX 3080 10GB - no artifacts, minor coil whine", 399, 0)]
     [InlineData("MSI RTX 3080 SUPRIM X 10G LHR", 435, 15)]
     [InlineData("RTX 3080 10GB graphics card, VRAM 10 GB GDDR6X", 405, 10)]
@@ -241,8 +241,8 @@ public class ListingFilterTests
     [InlineData("NVIDIA RTX 3080 Founders Edition as-is", 260)]
     [InlineData("RTX 3080 waterblock EK nickel", 120)]
     [InlineData("Watercooled RTX 3080 with custom loop, works", 380)]
-    [InlineData("RTX 3080 backplate RGB upgrade", 30)]
     [InlineData("RTX 3080 cooler fans spin, selling after upgrade, has screws", 300)]
+    [InlineData("Gigabyte RTX 3080 Gaming OC 10GB - used for mining 1 year, repasted", 389)]
     public void Suspicious_Listings_Are_Flagged_Not_Rejected(string title, decimal price)
     {
         var (reject, flags) = Eval(M("rtx-3080-10gb"), L(M("rtx-3080-10gb"), title, price));
@@ -302,12 +302,14 @@ public class ListingFilterTests
     }
 
     [Fact]
-    public void Junk_Ebay_Category_Is_Flagged()
+    public void Junk_Ebay_Category_Is_Rejected()
     {
+        // Category junk (fans, receivers, LEGO...) is a hard reject in v1.2 - eBay's own
+        // category tree is the strongest signal. Odd-but-plausible computer categories pass.
         var (reject, flags) = Eval(M("rtx-3080-10gb"), L(M("rtx-3080-10gb"),
             "MSI RTX 3080 Ventus 3X 10G OC", 410, 0, category: "Video Games & Consoles"));
-        Assert.Null(reject);
-        Assert.Contains("listed under", flags);
+        Assert.NotNull(reject);
+        Assert.Contains("listed under", reject);
 
         var (r2, f2) = Eval(M("rtx-3080-10gb"), L(M("rtx-3080-10gb"),
             "MSI RTX 3080 Ventus 3X 10G OC", 410, 0, category: "Computer Components & Parts"));
@@ -405,7 +407,7 @@ public class ListingFilterTests
                      @"\bcmp\b", @"mining contract", @"repair(ing)? service",
                      @"keycap", @"mouse ?-?pad", @"anti[- ]?sag", @"12vhpwr",
                      @"thermal pads?", @"\bdigital\b", @"activation code",
-                     @"fans? replacement", @"bracket[ &+]{0,3}(and|with|plus)",
+                     @"fans? replacement", @"brackets?\s*(and|&|\+|,)",
                  })
         {
             Assert.True(joined.Contains(keyword), $"default exclusions missing: {keyword}");

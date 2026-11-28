@@ -21,12 +21,24 @@ public sealed class GpuModel
     public int ReleaseYear { get; set; }
     public string SearchQuery { get; set; } = "";
     public string[] IncludePatterns { get; set; } = Array.Empty<string>();
+    /// <summary>Matches that only count when a GPU-context word is also present
+    /// (bare model numbers, AMD's collision-prone "rx NNN" tokens, Titan names).</summary>
+    public string[] LooseIncludePatterns { get; set; } = Array.Empty<string>();
+    /// <summary>GPU-context patterns (ANY must match) required to accept a loose match.</summary>
+    public string[] ContextPatterns { get; set; } = Array.Empty<string>();
+    /// <summary>Bare tokens ("3060", "titan xp") used ONLY for cross-model mention
+    /// detection - broader than the matching patterns so "3060 3070 3080 3090"
+    /// keyword spam is recognized without brand prefixes.</summary>
+    public string[] MentionPatterns { get; set; } = Array.Empty<string>();
     public string[] ExcludePatterns { get; set; } = Array.Empty<string>();
     public string[] RequirePatterns { get; set; } = Array.Empty<string>();
     public bool DefaultEnabled { get; set; } = true;
 
     // Compiled at load time
     [NonSerialized] public Regex[]? IncludeRegex;
+    [NonSerialized] public Regex[]? LooseIncludeRegex;
+    [NonSerialized] public Regex[]? ContextRegex;
+    [NonSerialized] public Regex[]? MentionRegex;
     [NonSerialized] public Regex[]? ExcludeRegex;
     [NonSerialized] public Regex[]? RequireRegex;
 

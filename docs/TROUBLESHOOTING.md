@@ -1,10 +1,12 @@
 # Troubleshooting
 
 ## My price history is full of junk from an older version
-Older versions (pre-1.1.0) let some junk through into the recorded averages, and the
-market-median check learns from history. After updating, open **Settings -> Data ->
-Reset price history** (it writes a backup first), then **Scan Now**. Everything
-re-records under the new three-tier filter.
+Nothing to do: on first launch, v1.1.0 automatically re-runs the current filter over
+your stored price points and snapshots and deletes every row that would now be rejected
+(heatsinks, laptop parts, receivers, printer boards, RAM that collided with model
+numbers...). Clean history is untouched, and the market-median check re-learns from
+clean data only. A full reset is still available under **Settings -> Data -> Reset
+price history** if you ever want to start over.
 
 ## "eBay rejected the App ID / Cert ID (401)"
 You pasted Sandbox keys, typo'd, or copied extra spaces. Re-copy the **Production**

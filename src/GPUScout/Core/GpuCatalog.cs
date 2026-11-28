@@ -20,6 +20,9 @@ public sealed class GpuCatalog
         foreach (var m in models)
         {
             m.IncludeRegex = Compile(m.IncludePatterns);
+            m.LooseIncludeRegex = Compile(m.LooseIncludePatterns);
+            m.ContextRegex = Compile(m.ContextPatterns);
+            m.MentionRegex = Compile(m.MentionPatterns is { Length: > 0 } ? m.MentionPatterns : m.IncludePatterns);
             m.ExcludeRegex = Compile(m.ExcludePatterns);
             m.RequireRegex = Compile(m.RequirePatterns);
         }
@@ -48,23 +51,49 @@ public sealed class GpuCatalog
         new(@"\b(?:not|no|non|never|without)\s+(?:a\s+|an\s+|the\s+)?(?:\S+\s+){0,2}$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    /// <summary>Does the listing title refer to this model? (include ANY + require ANY + exclude NONE)
-    /// Exclude patterns are forgiven when the excluded token is directly negated
-    /// ("not a 3080 Ti" is a plain 3080 listing, not a Ti).</summary>
+    /// <summary>VRAM-shaped exclude matches ("4gb", "8g", "12gb") - never negated.</summary>
+    private static readonly Regex VramShapeRx =
+        new(@"^\d{1,2}\s*g[bb]?e?d?\d*$", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>Does the listing title refer to this model?
+    ///  1. a STRICT include token ("gtx 1060", "radeon ... 570") is self-sufficient;
+    ///  2. a LOOSE token (bare "1060", AMD's "rx 570", "titan xp") additionally needs a
+    ///     GPU-context word so Yamaha RX-570 receivers, Kingston PC2-6400 RAM, LEGO Titan XP
+    ///     sets and 2003's GeForce FX 5600 XT can never match;
+    ///  3. exclude patterns reject siblings/other variants - forgiven when the excluded
+    ///     token is directly negated ("not a 3080 Ti"), EXCEPT VRAM conflicts which are
+    ///     never forgiven ("(not XT) 4GB" is still a 4GB card).
+    /// </summary>
     public bool TitleMatches(GpuModel model, string title)
     {
         if (model.RequireRegex is { Length: > 0 } &&
             !model.RequireRegex.Any(r => r.IsMatch(title))) return false;
-        if (model.IncludeRegex is null || model.IncludeRegex.Length == 0) return false;
-        if (!model.IncludeRegex.Any(r => r.IsMatch(title))) return false;
+
+        var strict = model.IncludeRegex is { Length: > 0 } && model.IncludeRegex.Any(r => r.IsMatch(title));
+        var loose = !strict && model.LooseIncludeRegex is { Length: > 0 } && model.LooseIncludeRegex.Any(r => r.IsMatch(title));
+        if (!strict && !loose) return false;
+        if (loose && (model.ContextRegex is not { Length: > 0 } || !model.ContextRegex.Any(r => r.IsMatch(title))))
+            return false;
+
         if (model.ExcludeRegex != null)
             foreach (var r in model.ExcludeRegex)
             {
                 var m = r.Match(title);
-                if (m.Success && !NegationBeforeRx.IsMatch(title[Math.Max(0, m.Index - 24)..m.Index]))
+                if (!m.Success) continue;
+                if (VramShapeRx.IsMatch(m.Value)) return false;      // VRAM conflicts are never forgiven
+                if (!NegationBeforeRx.IsMatch(title[Math.Max(0, m.Index - 24)..m.Index]))
                     return false;
             }
         return true;
+    }
+
+    /// <summary>All patterns used for cross-model mention detection in ListingFilter.</summary>
+    public static Regex[] MentionMatchers(GpuModel model)
+    {
+        var mention = model.MentionRegex ?? Array.Empty<Regex>();
+        var strict = model.IncludeRegex ?? Array.Empty<Regex>();
+        var loose = model.LooseIncludeRegex ?? Array.Empty<Regex>();
+        return mention.Concat(strict).Concat(loose).ToArray();
     }
 
     private sealed class CatalogDoc

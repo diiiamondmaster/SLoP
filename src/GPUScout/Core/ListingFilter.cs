@@ -49,6 +49,10 @@ public sealed class ListingFilter
     /// Default hard-reject title patterns (regex, case-insensitive). Certain junk only -
     /// anything that could describe a real working card belongs to the flag rules below.
     /// Users can edit this list in Settings.
+    /// Built from a live eBay corpus (960 real search results) plus the junk that reached
+    /// real users' databases: replacement fans/coolers, laptop parts, power adapters,
+    /// backplates, brackets, water blocks, whole PCs, trades, box-only listings and
+    /// Chinese clone phrasing ("be suitable for").
     /// </summary>
     public static readonly string[] DefaultExclusions = new[]
     {
@@ -63,29 +67,42 @@ public sealed class ListingFilter
         @"no display (out|output|signal)|no signal|no video (out|output|signal)",
         @"\bdead\b|\bdied\b",
         @"overheat|over heat|thermal (issue|throttl)|shut(s|ting)? ?(itself )?down|randomly (shut|restart)|\bbsod\b|driver (crash|timeout)|\bcrash(es|ing)?\b",
-        @"fans? (not working|dead|broken|missing|issues?|problems?|fail)|no fans?\b|fan fail",
-        @"missing (fan|fans|heatsink)",
+        @"fans? (not working|dead|broken|missing|issues?|problems?|fail|wobble|wobbles|noisy|noise)|no fans?\b|fan fail",
         @"bios (mod|flashed|modded)|modded bios|flashed bios|vbios mod",
         @"reball|reflow|\bbaked\b",
-        @"\bcore only\b|bare (die|core)|\bpcb only\b|board only|no (vram|memory|gpu core)|\bstripped\b",
+        @"\bcore only\b|bare (die|core)|\bpcb only\b|board only|no (vram|memory|gpu core)|\bstripped\b|no gpu and no|not included",
+        // --- Cooling parts / fans sold as the product (NOT cards described as dual-fan) ---
+        @"\bheatsinks?\b|\bheat\s?-?sinks?\b|\bheat\s?pipes?\b|\bradiators?\b(?!\s*(for|cover))",
+        @"\bcooling\b|\bcoolers?\s+(for|kit)\b|cooling\s+fan",
+        @"(cooling|card|gpu|graphic|graphics|vga|video|case)\s+fans?\b|fans?\s+for\b|^fans?\b|(?<!dual )(?<!single )(?<!triple )(?<!twin )fan\s*$|\bfans?\s+(kit|set|pair|only|assembly)\b|replacement fans?|fans? replacement",
+        @"\bfan\s+and\s+heatsink\b|\bheatsink\s*(\+|and|&)?\s*fan\b|\bheatsink\s*\+?\s*pcb\b",
+        @"shroud only|fan shroud|fan kit|blower fan|\bturbine fan\b|shell only",
         // --- Not the actual card: parts / accessories ---
-        @"bracket only|backplate (for|only)|copper backplate|replacement backplate|bracket[ &+]{0,3}(and|with|plus)[ &+]{0,3}backplate|backplate[ &+]{0,3}(and|with|plus)[ &+]{0,3}bracket",
-        @"box only|empty box|no card\b|card not included|gpu not included|graphics card not included|no gpu\b|no dgpu\b",
-        @"shroud only|cooler only|heatsink (for|only)|fans? only|fan assembly|fan shroud|replacement fans?|fans? replacement|fan kit",
+        @"bracket only|copper backplate|replacement backplate|back ?plate (tag|rear|cover)|brackets?\s*(and|&|\+|,)\s*(back ?plates?|shrouds?)|back ?plates?\s*(and|&|\+|,)\s*brackets?",
+        @"vga\s+(holder|stand|bracket)|\bcase for\b|case holder",
+        @"box only|empty box|no card\b|card not included|gpu not included|graphics card not included|no gpu\b|no dgpu\b|solo caja|shipping box|retail (box|packaging).*no (gpu|card)",
         @"i/?o\s*(shield|plate)|\bio shield\b|\bio plate\b",
-        @"case badge|driver (cd|disk|dvd)|manual only|\bsticker\b|key ?chain|key ?ring|keycap|lanyard|mouse ?-?pad|desk ?mat|poster|art print|canvas|t-?shirt|\bmug\b|phone case|\bdecal\b|\bskins?\b|stands? for",
-        @"water ?-?block (for|only)|for [a-z0-9' -]{0,24}water ?-?block",
-        @"\briser\b|extension cable|adapter cable|power cable|power adapter|12vhpwr|8-?pin (cable|adapter|extension)|6-?pin (cable|adapter|extension)|screw set|screws for|thermal pads?|thermal paste|pad set",
-        @"anti[- ]?sag|support (bracket|stand)|gpu (stand|mount)|vertical mount|gpu bracket|replacement (shroud|cover)",
-        @"3d printed",
-        @"\bdummy\b|\breplica\b|\bfake\b|paperweight|display (model|unit)|store display|test (card|er)\b",
+        @"case badge|driver (cd|disk|dvd)|drivers?\s*(?:&|and)?\s*(?:utilities\s*)?(?:cd|disc|disk|dvd)|manual only|\bsticker\b|key ?chain|key ?ring|keycap|lanyard|mouse ?-?pad|desk ?mat|poster|art print|canvas|t-?shirt|\bmug\b|phone case|\bdecal\b|\bskins?\b|stands? for|trading cards?",
+        @"ek[- ]?(vector|quantum|fe)\b|heatkiller|eisblock|alphacool|bykski|\bbarrow\b|water\s?-?blocks?\s+(for|only)|distro plate",
+        @"\briser\b|extension cable|adapter cable|power cable|cable for|\bcables?\s+for\b|y-?splitter|molex|pcie\s?-?cable|power adapter|\bcharger\b|ac adapter|power supply|12vhpwr|8-?pin (cable|adapter|extension)|6-?pin (cable|adapter|extension)|screw set|screws for|thermal pads?|thermal paste|pad set|\bbaffle\b|iron strip|programming cable",
+        @"\b\d{1,2}(\.\d+)?\s*v\b|\b\d{2,4}\s*w\b|\b\d+\.\d+\s*a\b|\bmm\s+pin\b|\bpin\s+\d+(\.\d)?\s*mm\b",   // 19.5V / 330W / 9.23A / 7.4mm pin (chargers)
+        @"anti[- ]?sag|support (bracket|stand)|gpu (stand|mount|holder)|vertical mount|gpu bracket|replacement (shroud|cover)|holder bracket|bracket for|graphics card holder",
+        @"\bnvlink\b|sli bridge|bridge for|\begpu\b|dock station|\bdocking\b|\benclosure\b|breakaway puck|thunderbolt",
+        @"3d printed|\bdummy\b|\breplica\b|\bfake\b|paperweight|display (model|unit)|store display|test (card|er)\b|diagnosis|no item|service only|repair service",
+        @"\blaptop\b|\bnotebook\b|\bmxm|\bmobile\b|gaming (laptop|notebook)|max-?q|graphics module|gpu module|gpu board|\bbga\b|\bchipset\b|gpu chip|die only|\bn1[678][ep]-\w|\bgn\d{2}\b|\bms-1\d{3}\b|\btu10[246]\b|\bga10[24]\b|\bclevo\b|\b(?:gtx|rtx|rx)[\s-]*\d{3,4}\s?m\b|\bmotherboards?\b",
+        @"area.?51m|alienware (m1[57]|x1[57])|\bblade 1[4567]\b|\blegion\b|\by540\b|\by7000\b|\bgs66\b|\bgl6[35]\b|\bge76\b|zephyrus|vivobook|\baspire\b|inspiron|\bvostro\b|\blatitude\b|\bprecision 7[57]\d\b|zbook|elitebook|probook|\bzbook\b|conceptd|\bvictus\b|\bkatana\b|\braider ge\b|\bgs66\b|cyborg 15|tuf gaming f1[57]|\bxps\b|\brazer\b|palmrest|touchpad|bottom base|base cover|top cover|lcd\b|screens?\s+(only|assembly|replacement|panel|for)|touch screens?|\bpanel\b|\bwebcam\b|hd cam|camera cable|speakers?\b|usb ports?|io circuit|io board|\bbattery\b",
+        @"all[- ]?in[- ]?one(?!\s*(liquid|water|cool|hybrid))|\baio\b(?!\s*(liquid|water|cooler|hybrid))|pavilion (gaming )?(laptop|15|17|aio)",
+        @"\bcmp\b|\b(30|40|50|90)hx\b|cmp ?170|\binstinct\b",      // NVIDIA CMP / AMD Instinct (not consumer cards)
+        @"\bp10[246]\b",                                // P102/P104/P106 mining cards
+        @"\bryzen\b|\bxeon\b|\bcpu\b|\bi[3579][\s-]*\d{3,5}[a-z]{0,2}\b",
+        @"\bxbox\b|playstation|trade for|will trade|trade only|for trade\b|up for trade",
+        @"be ?suitable|\bsuitable for\b|besuitable",
+        @"\bagp\b|\bddr[123]\b|\bsdram\b|\bpparts\b",
+        @"\blego\b|gundam|g-?shock|\bwatch\b|diecast|hot wheels|maisto|scale model|\bnissan\b|\btundra\b",
         // --- Digital / service scams ---
         @"\bdigital\b|e-?delivery|instant delivery|activation code|code only|voucher|coupon|gift card|promo code|\bnft\b|crypto ?currency|mining contract|cloud mining",
         @"repair(ing)? service|reballing service|reflow service|we repair|gpu repair\b",
-        // --- Wrong hardware ---
-        @"\blaptop\b|\bnotebook\b|\bmxm\b|\bmobile\b|gaming (laptop|notebook)",
-        @"p10[246]",                                  // P102/P104/P106 mining cards
-        @"\bcmp\b|\b(30|40|50|90)hx\b|cmp ?170",      // NVIDIA CMP mining cards
+        @"\bmining\s+(rig|farm)\b",
         // --- Problem words, unless negated ("no issues", "zero problems") ---
         @"(?<!no )(?<!zero )(?<!without )\bissues?\b",
         @"(?<!no )(?<!zero )(?<!without )\bproblems?\b",
@@ -130,13 +147,18 @@ public sealed class ListingFilter
         (new Regex(@"\buntested\b", RxOpts), "untested"),
         (new Regex(@"\bas[- ]?is\b", RxOpts), "sold as-is"),
         (new Regex(@"\bscrews?\b", RxOpts), "mentions screws"),
-        (new Regex(@"(?<!\b(?:rgb|argb|stock|original)\s+)\bbackplate\b(?!\s+(?:is\s+)?(?:pre)?installed)", RxOpts), "mentions backplate"),
+        (new Regex(@"(?<!\b(?:rgb|argb|stock|original)\s+)\bbackplate\b", RxOpts), "mentions backplate"),
         (new Regex(@"\bcooler\b(?!\s*(pre)?installed)", RxOpts), "mentions cooler"),
-        (new Regex(@"\bheatsink\b", RxOpts), "mentions heatsink"),
+        (new Regex(@"\bheatsink\b|missing .*shroud|\bio bracket\b|missing (bracket|io)", RxOpts), "cooler part mention"),
+        (new Regex(@"\bbrackets?\b", RxOpts), "bracket mention"),
         (new Regex(@"water ?-?block", RxOpts), "waterblock (maybe block-only)"), // "for X" form is rejected below
-        (new Regex(@"water ?cooled|custom loop|ekwb|bykski|barrow|distro plate", RxOpts), "watercooled build"),
+        (new Regex(@"water ?cooled|custom loop|ekwb|bykski|barrow|distro plate|waterblocked", RxOpts), "watercooled build"),
         (new Regex(@"renewed|refurbished", RxOpts), "refurbished/renewed wording"),
         (new Regex(@"\bfor parts\b", RxOpts), "parts wording"),
+        (new Regex(@"quality assurance", RxOpts), "mass-listed clone wording"),
+        (new Regex(@"(?<!no )(?<!never )\bmining\b|\bmined\b", RxOpts), "mining history wording"),
+        (new Regex(@"\bmac pro\b|metal 3", RxOpts), "Mac-flashed card"),
+        (new Regex(@"\bgrade [bc]\b|\bheavy use\b|\bwell used\b", RxOpts), "cosmetic grade wording"),
     };
 
     /// <summary>Strong whole-PC / system-bundle phrases. Checked with pull/negation guards below.</summary>
@@ -165,15 +187,119 @@ public sealed class ListingFilter
     private static readonly Regex PcNounNeutralBeforeRx = new(@"\b(?:in|for|into|on|with|upgrade|fits?)\s+(?:any|most|every|your)\s*$", RxOpts);
     private static readonly Regex CoolingSystemRx = new(@"(?:water|cooling|loop)s?\s+systems?$", RxOpts);
 
-    /// <summary>eBay categories that (almost) never contain a working graphics card.</summary>
+    /// <summary>eBay categories that (almost) never contain a working graphics card.
+    /// Matched as substrings against every category in the item's category path
+    /// (the search response includes them). Unknown/odd-but-plausible computer
+    /// categories are deliberately NOT listed - a real card in a weird category
+    /// must never be lost ("Other Components & Parts", "Video Capture & TV Tuner
+    /// Cards" and "Other Consumer Electronics" all contain real cards).</summary>
     private static readonly string[] JunkCategoryMarkers =
     {
-        "video games", "cell phones", "clothing", "shoes", "sticker", "decal",
-        "toy", "book", "movie", "music", "trading card", "sports mem", "health & beauty",
-        "jewelry", "pet supplies", "baby", "craft", "collectibles", "antique", "camera",
-        "dvd", "vinyl", "pottery", "dolls", "memorabilia", "monitors", "desktops",
-        "laptops", "all-in-one", "printers", "tablets",
+        // cooling / fans
+        "fan", "heat sink", "heatsink", "cooling", "thermal management",
+        // laptop world
+        "laptop", "notebook",
+        // non-GPU computer parts
+        "memory (ram)", "motherboard", "power suppl", "processor", "cpu",
+        "computer case", "case parts", "case & accessor", "keyboard", "battery",
+        "cable", "chipset", "docking",
+        // consumer electronics that collide with GPU model names (Yamaha RX-570!)
+        "receiver", "amplifier", "home audio", "tv, video & home audio", "antenna",
+        "satellite", "manual", "printer", "ink", "projector", "vintage",
+        "consumer electronics parts", "electronic components", "electrical equipment",
+        "business & industrial", "automation", "semiconductor", "total station",
+        "data logging", "instrument",
+        // whole systems
+        "desktops & all-in-one", "monitors",
+        // collectibles / toys / merch
+        "lego", "toy", "diecast", "gaming merchandise", "memorabilia", "sticker",
+        "decal", "clothing", "shoes", "jewelry", "watch", "book", "dvd", "vinyl",
+        "sports mem", "health & beauty", "pet supplies", "craft", "camera",
+        "pottery", "dolls", "video games", "cell phones", "collectibles",
+        // localized "other/misc" buckets the junk lands in (deliberately narrow:
+        // generic German/Italian "other" buckets can also hold real cards)
+        "sonstiges automations", "unspecified, unknown",
     };
+
+    /// <summary>Category names that must never be treated as junk even though a
+    /// marker above might substring-match them (none needed so far - markers are
+    /// specific enough; the GPU-category fast-path below handles the rest).</summary>
+    private static bool IsJunkCategory(string? category)
+    {
+        if (string.IsNullOrWhiteSpace(category)) return false;
+        var c = category.ToLowerInvariant();
+        // Fast-path: any GPU-card category level is never junk - even when a cooling/
+        // laptop marker also appears in the path ("Video Card/GPU Cooling" contains "gpu",
+        // but it is a cooling category, not a card category, so only the exact card
+        // category names unlock the fast path).
+        if (c.Contains("graphics/video cards") || c.Contains("grafik-/videokarten") ||
+            c.Contains("cartes graphiques"))
+            return false;
+        return JunkCategoryMarkers.Any(k => c.Contains(k));
+    }
+
+    private static bool IsJunkCategoryPath(IEnumerable<string?> categories)
+    {
+        // The category string from the eBay client is the FULL path (all levels joined
+        // with " | "), so a single pass over each provided string covers every level.
+        foreach (var cat in categories)
+            if (IsJunkCategory(cat)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Deep verification of a listing using its own single-item details (category path +
+    /// item specifics). Catches junk that survives the title filter because the seller
+    /// listed it under Graphics/Video Cards with a card-like title - a laptop-only part
+    /// still says "Compatible Product: Laptop" in its own specifics, and parts listed
+    /// in cooling/laptop/motherboard categories expose themselves by category path.
+    /// NOTE: "Cooling Component Included" is deliberately NOT checked - live data shows
+    /// real cards and heatsink kits share the value "Fan with Heatsink", so it can never
+    /// separate them (v1.1.0-beta rejected real cards on it).
+    /// Returns a reject reason, or null when the details look consistent with a card
+    /// (or are missing - a verification hiccup must never hide a real deal).
+    /// </summary>
+    public static string? VerifyItemDetails(string categoryPath, IReadOnlyDictionary<string, string> aspects)
+    {
+        if (IsJunkCategory(categoryPath))
+        {
+            var leaf = categoryPath.Split('|').Last().Trim();
+            return $"verified category: {leaf}";
+        }
+        foreach (var (name, value) in aspects)
+        {
+            var n = name.ToLowerInvariant();
+            var v = value.ToLowerInvariant();
+            if ((n.Contains("compatible product") || n.Contains("compatible gpu")) &&
+                (v.Contains("laptop") || v.Contains("notebook")))
+                return $"item specifics: laptop product ({value})";
+            if (n == "type" && !v.Contains("card") &&
+                (v.Contains("fan") || v.Contains("cooler") || v.Contains("heatsink") || v.Contains("water block")))
+                return $"item specifics: type = {value}";
+        }
+        return null;
+    }
+
+    // ---------------- accessory word guards ----------------
+
+    /// <summary>Words immediately before "backplate"/"bracket" that mean the card
+    /// INCLUDES the part ("w/ Backplate", "+ Half Backplate", "with Bracket").</summary>
+    private static readonly Regex PartWordGuardRx = new(
+        @"(?:with|w/|incl(?:udes?)?|has|featuring|plus|\+|&|half|rgb|argb|stock|original|and|comes)\s*$",
+        RxOpts);
+
+    /// <summary>True when the title mentions a part word (backplate...) without any
+    /// include-guard before it - i.e. the part is the product, not an accessory of the card.</summary>
+    private static bool HasUnguardedPartWord(string title, string partPattern)
+    {
+        var rx = new Regex(partPattern, RxOpts);
+        foreach (Match m in rx.Matches(title))
+        {
+            var start = Math.Max(0, m.Index - 16);
+            if (!PartWordGuardRx.IsMatch(title[start..m.Index])) return true;
+        }
+        return false;
+    }
 
     /// <summary>Words right before another model's name that make the mention harmless
     /// (upgrade/negation context - "upgraded from my 3070", "not a 3070").</summary>
@@ -247,7 +373,8 @@ public sealed class ListingFilter
         if (!string.IsNullOrEmpty(l.Currency) && !l.Currency.Equals("USD", StringComparison.OrdinalIgnoreCase))
             return $"currency {l.Currency}";
 
-        // 1. Title must actually refer to this exact model (not Ti/Super/VRAM siblings).
+        // 1. Title must actually refer to this exact model (not Ti/Super/VRAM siblings),
+        //    with GPU-context required for collision-prone tokens (Yamaha RX-570, PC2-6400 RAM...).
         if (!_catalog.TitleMatches(model, l.Title)) return "different model";
 
         // 2. Condition: eBay-side filter should have handled this, but sellers miscategorize.
@@ -255,23 +382,36 @@ public sealed class ListingFilter
         if (cond.Contains("parts") || cond.Contains("not working")) return $"condition: {l.Condition}";
         if (Regex.IsMatch(cond, @"(?<!like )\bnew\b")) return $"condition: {l.Condition}"; // not a Used listing
 
-        // 3. Generic junk / broken / accessory exclusions on the title.
+        // 3. eBay category gate: fans/heatsinks/laptop parts/receivers/LEGO live in their
+        //    own categories and can never be a working card. Unknown categories pass -
+        //    real cards do show up in odd places ("Other Components & Parts").
+        if (IsJunkCategoryPath(new[] { l.PrimaryCategory }))
+        {
+            var leaf = (l.PrimaryCategory ?? "").Split('|').FirstOrDefault()?.Trim() ?? "";
+            return $"listed under '{leaf}'";
+        }
+
+        // 4. Generic junk / broken / accessory exclusions on the title.
         foreach (var rx in _generic)
             if (rx.IsMatch(l.Title))
                 return "title filter (broken/parts/accessory)";
 
-        // 4. Whole PCs / system bundles - strong phrases, but matches inside a
+        // 5. Backplate sold as the product ("... TRIO GPU Backplate") vs included with
+        //    the card ("w/ Backplate", "+ Half Backplate") - the latter is a normal card.
+        if (HasUnguardedPartWord(l.Title, @"\bback\s?-?plates?\b")) return "backplate accessory";
+
+        // 6. Whole PCs / system bundles - strong phrases, but matches inside a
         //    "pulled from (my) PC" guard context are forgiven (real card listings).
         if (HasUnguardedPcMatch(l.Title)) return "whole PC / system bundle";
 
-        // 5. Cross-model title analysis: which GPU models does the title mention, in what order?
+        // 7. Cross-model title analysis: which GPU models does the title mention, in what order?
         var (rejectModel, flagModel) = AnalyzeModelMentions(model, l.Title);
         if (rejectModel != null) return rejectModel;
 
-        // 6. Multi-card lots.
+        // 8. Multi-card lots.
         if (l.CardCount > 1 && !Options.IncludeMultiCardLots) return $"{l.CardCount}x lot";
 
-        // 7. Sanity: price must be positive.
+        // 9. Sanity: price must be positive.
         if (l.Price <= 0) return "invalid price";
 
         // ---- Everything below only FLAGS (review queue), never rejects ----
@@ -301,10 +441,7 @@ public sealed class ListingFilter
             l.SellerFeedbackPct is double pct && pct < Options.MinSellerFeedbackPct)
             flags.Add($"seller feedback {pct:0.#}%");
 
-        // 14. eBay category that does not fit graphics cards.
-        if (IsJunkCategory(l.PrimaryCategory)) flags.Add($"listed under '{l.PrimaryCategory.Trim()}'");
-
-        // 15. Price sanity - flagged for review, never hidden (deals must stay visible).
+        // 14. Price sanity - flagged for review, never hidden (deals must stay visible).
         var floor = Options.MinTotalFloorUsd;
         var msrpFloor = Options.MsrpFloorFraction > 0 ? (decimal)(model.MsrpUsd * Options.MsrpFloorFraction) : 0m;
         if (msrpFloor > floor) floor = msrpFloor;
@@ -347,11 +484,27 @@ public sealed class ListingFilter
         return false;
     }
 
+    /// <summary>Variant tokens stripped from a model id to get its family
+    /// (gtx-1060-6gb and gtx-1060-3gb are both "gtx-1060").</summary>
+    private static readonly HashSet<string> VariantSuffixTokens = new(StringComparer.OrdinalIgnoreCase)
+    { "ti", "super", "xt", "xtx", "gre", "s", "2gb", "3gb", "4gb", "6gb", "8gb", "10gb", "12gb", "16gb", "pascal", "4g", "6g", "8g" };
+
+    private static string ModelFamily(GpuModel m)
+    {
+        var parts = m.Id.Split('-').ToList();
+        while (parts.Count > 1 && VariantSuffixTokens.Contains(parts[^1]))
+            parts.RemoveAt(parts.Count - 1);
+        return string.Join('-', parts);
+    }
+
     /// <summary>
     /// Cross-model analysis. Returns (rejectReason, flagModelName):
     ///  - reject when a DIFFERENT model is mentioned before ours without a negation/transition
     ///    word in front of it (the title then describes that other card, e.g. comparison spam),
-    ///    or when two models are joined like a bundle ("3080 + 3090").
+    ///    when two models are joined like a bundle ("3080 + 3090"), or when 2+ different other
+    ///    model FAMILIES are mentioned anywhere - that is a pick-list / keyword-spam listing
+    ///    ("RTX 3060 3070 3080 3090 Diagnosis ONLY", "Mac Pro ... 6600 6800") whose price
+    ///    can never be attributed to one model.
     ///  - flag when another model appears later in a neutral context.
     /// "Selling my 3080, upgraded from 3070" passes because "3070" follows a transition word.
     /// Mentions that physically overlap the target's match ("3080 Ti" mentions both the plain
@@ -360,9 +513,9 @@ public sealed class ListingFilter
     private (string? reject, string? flagModel) AnalyzeModelMentions(GpuModel target, string title)
     {
         _mentionMatchers ??= _catalog.Models
-            .Select(m => (m, rx: m.IncludeRegex?.FirstOrDefault()))
-            .Where(t => t.rx != null)
-            .Select(t => (t.m, (Regex)t.rx!))
+            .Select(m => (m, rxs: GpuCatalog.MentionMatchers(m)))
+            .Where(t => t.rxs.Length > 0)
+            .SelectMany(t => t.rxs.Select(rx => (t.m, rx)))
             .ToList();
 
         var mentions = new List<(int pos, int len, GpuModel model)>();
@@ -379,13 +532,30 @@ public sealed class ListingFilter
         var others = mentions.Where(t => t.model.Id != target.Id).OrderBy(t => t.pos).ToList();
         if (others.Count == 0) return (null, null);
 
-        string? flagModel = null;
-        foreach (var other in others)
+        // One mention per model: keep only each model's FIRST match, then drop
+        // mentions that physically overlap the target's ("3080 Ti" mentions the
+        // plain 3080 too - same reference, and part numbers like "AXRX 570" make
+        // sibling variants match the same spot).
+        var distinctOthers = new List<(int pos, int len, GpuModel model)>();
+        foreach (var g in others.GroupBy(o => o.model.Id).Select(gr => gr.OrderBy(o => o.pos).First()))
         {
-            // Physically overlapping mentions ("3080 Ti" = plain 3080 + Ti at the same spot) are one reference.
-            if (other.pos < first.pos + first.len + 2 && other.pos + other.len > first.pos - 2)
-                continue;
+            if (g.pos < first.pos + first.len + 2 && g.pos + g.len > first.pos - 2)
+                continue;                                   // overlaps the target's match
+            if (ModelFamily(g.model) == ModelFamily(target))
+                continue;                                   // sibling variant of the same card (RX 570 vs RX 570 8GB)
+            distinctOthers.Add(g);
+        }
 
+        // 2+ DIFFERENT model FAMILIES = pick-list / keyword spam ("3060 3070 3080 3090",
+        // "Mac Pro ... 6600 6800"). Sibling variants of one number ("GTX 1060 3GB")
+        // are one family and never count as spam.
+        var otherFamilies = distinctOthers.Select(o => ModelFamily(o.model)).Distinct().ToList();
+        if (otherFamilies.Count >= 2)
+            return ($"pick-list of {otherFamilies.Count + 1} models", null);
+
+        string? flagModel = null;
+        foreach (var other in distinctOthers)
+        {
             if (other.pos < first.pos)
             {
                 // Different model mentioned first. Allowed when a skip/compare transition precedes it
@@ -422,12 +592,5 @@ public sealed class ListingFilter
         var start = Math.Max(0, m.Index - 34);
         var before = title[start..m.Index];
         return Regex.IsMatch(before, @"\bfor\s+((?!sale\b|trade\b|cheap\b|free\b|shipping\b|auction\b|parts\b|repair\b)\w+[ ,-]*){0,3}$", RxOpts);
-    }
-
-    private static bool IsJunkCategory(string? category)
-    {
-        if (string.IsNullOrWhiteSpace(category)) return false;
-        var c = category.ToLowerInvariant();
-        return JunkCategoryMarkers.Any(k => c.Contains(k));
     }
 }

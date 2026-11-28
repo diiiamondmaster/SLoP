@@ -27,7 +27,9 @@ public class CatalogTests
             Assert.True(m.VramSpeedGbps > 0, $"{m.Id} missing VRAM speed");
             Assert.True(m.BandwidthGBs > 0, $"{m.Id} missing bandwidth");
             Assert.False(string.IsNullOrEmpty(m.SearchQuery));
-            Assert.NotEmpty(m.IncludePatterns);
+            Assert.True(m.IncludePatterns.Length + m.LooseIncludePatterns.Length > 0,
+                $"{m.Id} has neither strict nor loose include patterns");
+            Assert.True(m.MentionPatterns.Length > 0, $"{m.Id} has no mention patterns");
         }
         Assert.Equal(47, Catalog.Models.Count(m => m.Brand == "NVIDIA"));
         Assert.Equal(31, Catalog.Models.Count(m => m.Brand == "AMD"));

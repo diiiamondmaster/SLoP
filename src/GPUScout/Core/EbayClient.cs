@@ -204,6 +204,64 @@ public sealed class EbayClient : IDisposable
         return z.Length >= 3 ? z : "10001";
     }
 
+    // ---------------- Single item (deep verification) ----------------
+
+    /// <summary>Everything the deep-verification pass needs from a single item.</summary>
+    public sealed class ItemDetails
+    {
+        public string CategoryPath { get; init; } = "";
+        /// <summary>Item specifics as name/value pairs ("Cooling Component Type" -> "Fan").</summary>
+        public Dictionary<string, string> Aspects { get; init; } = new();
+        public string Brand { get; init; } = "";
+    }
+
+    /// <summary>
+    /// Fetches one item's category path and item specifics via GET /item/{itemId}.
+    /// Used to deep-verify the cheapest listings before they enter price statistics:
+    /// junk that survives the title filter (a fan listed under Graphics/Video Cards with a
+    /// card-like title) still shows "Cooling Component Type: Fan" in its own specifics.
+    /// Returns null when the call fails (ended item, rate limit) - never blocks a deal
+    /// on a verification hiccup.
+    /// </summary>
+    public async Task<ItemDetails?> GetItemAsync(string itemId, CancellationToken ct = default)
+    {
+        try
+        {
+            var token = await GetTokenAsync(ct);
+            var url = $"{_baseUrl}/buy/browse/v1/item/{Uri.EscapeDataString(itemId)}";
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            req.Headers.Add("X-EBAY-C-MARKETPLACE-ID", "EBAY_US");
+            Interlocked.Increment(ref ApiCallCount);
+            using var resp = await _http.SendAsync(req, ct);
+            var json = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode) return null;
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+
+            var path = GetStr(root, "categoryPath") ?? "";
+            var brand = GetStr(root, "brand") ?? "";
+
+            var aspects = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (root.TryGetProperty("localizedAspects", out var la) && la.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var a in la.EnumerateArray())
+                {
+                    if (a.ValueKind != JsonValueKind.Object) continue;
+                    var name = GetStr(a, "name");
+                    var value = GetStr(a, "value");
+                    if (name != null && value != null && !aspects.ContainsKey(name))
+                        aspects[name] = value;
+                }
+            }
+            return new ItemDetails { CategoryPath = path, Aspects = aspects, Brand = brand };
+        }
+        catch
+        {
+            return null;   // network hiccup / ended item - treat as "unverified", keep the listing
+        }
+    }
+
     // ---------------- Response parsing ----------------
 
     /// <summary>
@@ -296,12 +354,16 @@ public sealed class EbayClient : IDisposable
                 }
                 if (s.TryGetProperty("categories", out var cats) && cats.ValueKind == JsonValueKind.Array)
                 {
+                    // Full category path (leaf first): "Graphics/Video Cards | Computers/Tablets
+                    // & Networking | ..." - the filter engine checks every level.
+                    var names = new List<string>();
                     foreach (var cat in cats.EnumerateArray())
                     {
                         if (cat.ValueKind != JsonValueKind.Object) continue;
-                        category = GetStr(cat, "categoryName");
-                        if (category != null) break;
+                        var name = GetStr(cat, "categoryName");
+                        if (name != null) names.Add(name);
                     }
+                    category = names.Count > 0 ? string.Join(" | ", names) : null;
                 }
                 end = GetStr(s, "itemEndDate");
                 if (s.TryGetProperty("itemLocation", out var loc) && loc.ValueKind == JsonValueKind.Object)
