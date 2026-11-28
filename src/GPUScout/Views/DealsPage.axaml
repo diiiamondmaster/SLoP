@@ -68,7 +68,7 @@
         <DataGrid.Columns>
           <DataGridTextColumn Header="Model" Binding="{Binding ModelName}" Width="*" MinWidth="140"/>
           <DataGridTextColumn Header="Brand" Binding="{Binding Brand}" Width="86"/>
-          <DataGridTemplateColumn Header="Lowest total" SortMemberPath="LowestTotal" Width="138">
+          <DataGridTemplateColumn Header="Lowest total" SortMemberPath="LowestTotal" Width="150">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
                 <StackPanel Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
@@ -78,21 +78,21 @@
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="Avg-3" SortMemberPath="AvgLow3" Width="78">
+          <DataGridTemplateColumn Header="Avg-3" SortMemberPath="AvgLow3" Width="84">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
                 <TextBlock Text="{Binding AvgText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="$/1k pts" SortMemberPath="PerfValue" Width="90">
+          <DataGridTemplateColumn Header="$/1k pts" SortMemberPath="PerfValue" Width="96">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
                 <TextBlock Text="{Binding PerfText}" FontWeight="SemiBold" Foreground="{Binding PerfBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="TimeSpy" SortMemberPath="TimeSpy" Width="86">
+          <DataGridTemplateColumn Header="TimeSpy" SortMemberPath="TimeSpy" Width="96">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
                 <TextBlock Text="{Binding TimeSpyText}" VerticalAlignment="Center" Foreground="{StaticResource App.Mono}" TextTrimming="CharacterEllipsis" Margin="6,0,4,0"/>
@@ -113,7 +113,7 @@
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="7d" SortMemberPath="Change7d" Width="60">
+          <DataGridTemplateColumn Header="7d" SortMemberPath="Change7d" Width="64">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
                 <TextBlock Text="{Binding Change7dText}" Foreground="{Binding ChangeBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>

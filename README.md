@@ -61,11 +61,16 @@ FLAG (suspicious, shown in amber for review, never counted) or CLEAN (counted):
    is rejected; "selling my 3080, upgraded from a 3070" passes clean.
 4. Title junk filter (fully editable in Settings): broken, bricked, for parts/parts
    only, for repair, faulty, damaged, artifacts, no display, dead, overheating,
-   crashing, fan problems, bracket/backplate/box/heatsink/waterblock/riser/IO-shield/
-   cable/thermal-pad/keychain/mousepad sales, 3D-printed trinkets, dummy/replica cards,
-   digital codes and gift-card scams, repair services, laptop/MXM cards, mining-only
-   P10x/CMP cards, whole-PC and system-bundle listings ("pulled from my gaming PC"
-   passes), and problem-words unless negated ("no issues", "zero problems").
+   crashing, fan problems, **gutted boards ("no core", "no vram", "no pcb", "without
+   pcb board", "core and vram removed", "vram harvested", bare PCB, stripped)**,
+   bracket/backplate/box ("box only", "box for ...", "packaging only")/heatsink/
+   water-block/cooler-shroud/riser/IO-shield/cable/thermal-pad/keychain/mousepad
+   sales, 3D-printed trinkets, dummy/replica cards, digital codes and gift-card
+   scams, repair services, laptop/MXM cards, mining-only P10x/CMP cards, whole-PC
+   and system-bundle listings ("pulled from my gaming PC" passes), and problem-words
+   unless negated ("no issues", "zero problems"). A card WITH a water block installed
+   ("with water block", "EK Waterblocked") still passes - the block being the product
+   ("Corsair XG7 RTX 4090 GPU Water Block") is rejected.
 5. Multi-card lots ("2x RTX 3080") are excluded by default (toggle in Settings).
 6. Review-queue signals: untested, as-is, refurbished, accessory phrasing ("for RTX
    3080"), other models mentioned in comparison, sellers with < 10 feedback or < 90%,
@@ -81,10 +86,13 @@ See **[docs/FILTERING.md](docs/FILTERING.md)** for the complete list and rationa
 
 ### Price-to-performance
 
-Each model's 3DMark **Time Spy Graphics** score is baked into the app (stock desktop
-reference values, rounded to 100). The $/1k pts column divides the average-of-lowest-3
-price by the score - lower is better value. Sources and confidence notes for every
-score: **[docs/TIME_SPY.md](docs/TIME_SPY.md)**.
+Each model's 3DMark **Time Spy Graphics** score is baked into the app. Since v1.3.0
+these are **real measured values**: averages of 3DMark's global result database
+(single-GPU runs) for 56 cards, cross-checked consensus for everything newer - not
+estimates (v1.0-v1.2 carried estimated scores that were off by up to ~40%, e.g. the
+GTX 1060 6GB was listed 5,800 vs ~4,200 real). The $/1k pts column divides the
+average-of-lowest-3 price by the score - lower is better value. Sources and
+confidence notes for every score: **[docs/TIME_SPY.md](docs/TIME_SPY.md)**.
 
 ## Data, updates and privacy
 
