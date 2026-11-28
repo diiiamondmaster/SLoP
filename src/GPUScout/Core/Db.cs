@@ -58,7 +58,8 @@ public sealed class Db : IDisposable
               item_id TEXT PRIMARY KEY,
               ok INTEGER NOT NULL,
               reason TEXT NOT NULL DEFAULT '',
-              verified_at TEXT NOT NULL);
+              verified_at TEXT NOT NULL,
+              shipping_cost REAL);
             """;
         cmd.ExecuteNonQuery();
 
@@ -70,39 +71,53 @@ public sealed class Db : IDisposable
             m.ExecuteNonQuery();
         }
         catch (SqliteException) { /* column already exists */ }
+
+        // Migration for databases created before v1.2.0: the verification cache also
+        // remembers the item's authoritative shipping cost (from the single-item endpoint).
+        try
+        {
+            using var m = c.CreateCommand();
+            m.CommandText = "ALTER TABLE item_verifications ADD COLUMN shipping_cost REAL";
+            m.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
     }
 
     /// <summary>Cached deep-verification result for an item (null = not verified yet).
-    /// ok=false + reason explains why the item failed the single-item API check.</summary>
-    public (bool ok, string reason)? GetVerification(string itemId)
+    /// ok=false + reason explains why the item failed the single-item API check;
+    /// shipCost is the authoritative shipping cost captured from that call (null = eBay
+    /// exposes none), reused without another API call on later scans.</summary>
+    public (bool ok, string reason, double? shipCost)? GetVerification(string itemId)
     {
         lock (_lock)
         using (var c = Open())
         using (var cmd = c.CreateCommand())
         {
-            cmd.CommandText = "SELECT ok, reason FROM item_verifications WHERE item_id = $id";
+            cmd.CommandText = "SELECT ok, reason, shipping_cost FROM item_verifications WHERE item_id = $id";
             cmd.Parameters.AddWithValue("$id", itemId);
             using var r = cmd.ExecuteReader();
             if (!r.Read()) return null;
-            return (r.GetInt64(0) != 0, r.GetString(1));
+            double? ship = r.IsDBNull(2) ? null : r.GetDouble(2);
+            return (r.GetInt64(0) != 0, r.GetString(1), ship);
         }
     }
 
-    public void SaveVerification(string itemId, bool ok, string reason)
+    public void SaveVerification(string itemId, bool ok, string reason, double? shipCost = null)
     {
         lock (_lock)
         using (var c = Open())
         using (var cmd = c.CreateCommand())
         {
             cmd.CommandText = """
-                INSERT INTO item_verifications(item_id, ok, reason, verified_at)
-                VALUES($id, $ok, $reason, $ts)
-                ON CONFLICT(item_id) DO UPDATE SET ok=$ok, reason=$reason, verified_at=$ts
+                INSERT INTO item_verifications(item_id, ok, reason, verified_at, shipping_cost)
+                VALUES($id, $ok, $reason, $ts, $ship)
+                ON CONFLICT(item_id) DO UPDATE SET ok=$ok, reason=$reason, verified_at=$ts, shipping_cost=$ship
                 """;
             cmd.Parameters.AddWithValue("$id", itemId);
             cmd.Parameters.AddWithValue("$ok", ok ? 1 : 0);
             cmd.Parameters.AddWithValue("$reason", reason ?? "");
             cmd.Parameters.AddWithValue("$ts", DateTime.UtcNow.ToString("o"));
+            cmd.Parameters.AddWithValue("$ship", (object?)shipCost ?? DBNull.Value);
             cmd.ExecuteNonQuery();
         }
     }

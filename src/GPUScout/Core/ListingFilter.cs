@@ -449,6 +449,16 @@ public sealed class ListingFilter
         if (marketMedianUsd is > 0 && l.PerCardTotal < (decimal)(Options.SuspiciousMarketFraction * (double)marketMedianUsd))
             flags.Add($"${l.PerCardTotal:F0} = {(int)(100 * (double)l.PerCardTotal / (double)marketMedianUsd)}% of market median");
 
+        // 15. Shipping transparency: a listing whose shipping cost eBay's API does not
+        //     expose (calculated shipping, pickup-only, some flat-rate setups) must not
+        //     enter price statistics as if shipping were free - that silently understates
+        //     the total and skews the market average downward. It stays visible in the
+        //     review queue; the deep-verification pass patches the real cost from the
+        //     single-item endpoint when eBay exposes one there, which promotes the
+        //     listing back to clean.
+        if (l.Shipping is null)
+            flags.Add("shipping cost not exposed by eBay API - excluded from stats (click to check)");
+
         l.FlagReason = string.Join("; ", flags);
         return null;
     }

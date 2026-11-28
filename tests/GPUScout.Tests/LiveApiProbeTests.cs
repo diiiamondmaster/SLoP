@@ -83,10 +83,10 @@ public class LiveApiProbeTests
 
             _out.WriteLine("  --- CLEAN (enter statistics) ---");
             foreach (var l in clean.Take(5))
-                _out.WriteLine($"   {l.PerCardTotal,8:F2}  {Trunc(l.Title)}   [{l.PrimaryCategory}]");
+                _out.WriteLine($"   ${l.Price,8:F2} + ${(l.Shipping ?? 0m),6:F2} = {l.PerCardTotal,8:F2}  shipKnown={l.Shipping.HasValue}  {Trunc(l.Title)}   [{l.PrimaryCategory}]");
             _out.WriteLine("  --- FLAGGED (review queue) ---");
             foreach (var l in flagged.Take(3))
-                _out.WriteLine($"   {l.PerCardTotal,8:F2}  {Trunc(l.Title)}   ({Trunc(l.FlagReason)})");
+                _out.WriteLine($"   ${l.Price,8:F2} + ${(l.Shipping ?? 0m),6:F2} = {l.PerCardTotal,8:F2}  {Trunc(l.Title)}   ({Trunc(l.FlagReason)})");
 
             // Machine assertion: every clean listing is the right model, USD, positive.
             Assert.All(clean, l => Assert.True(catalog.TitleMatches(model, l.Title), $"wrong model: {l.Title}"));

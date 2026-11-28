@@ -213,6 +213,10 @@ public sealed class EbayClient : IDisposable
         /// <summary>Item specifics as name/value pairs ("Cooling Component Type" -> "Fan").</summary>
         public Dictionary<string, string> Aspects { get; init; } = new();
         public string Brand { get; init; } = "";
+        /// <summary>Cheapest shipping cost from the single-item response, or null when eBay
+        /// exposes none (calculated/pickup listings). The search endpoint omits shipping for
+        /// far more listings than this endpoint, so this is the authoritative value.</summary>
+        public decimal? ShippingCost { get; init; }
     }
 
     /// <summary>
@@ -242,6 +246,23 @@ public sealed class EbayClient : IDisposable
             var path = GetStr(root, "categoryPath") ?? "";
             var brand = GetStr(root, "brand") ?? "";
 
+            // Authoritative shipping: the search response omits shippingOptions for many
+            // listings (calculated shipping, some pickup/handling setups); the single-item
+            // endpoint still returns a cost for a good share of them.
+            decimal? shipping = null;
+            if (root.TryGetProperty("shippingOptions", out var shipOpts) && shipOpts.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var o in shipOpts.EnumerateArray())
+                {
+                    if (o.ValueKind != JsonValueKind.Object) continue;
+                    if (!o.TryGetProperty("shippingCost", out var sc) || sc.ValueKind != JsonValueKind.Object) continue;
+                    if (GetAmount(sc, "value") is { } cost)
+                    {
+                        shipping = shipping is null ? cost : Math.Min(shipping.Value, cost);
+                    }
+                }
+            }
+
             var aspects = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (root.TryGetProperty("localizedAspects", out var la) && la.ValueKind == JsonValueKind.Array)
             {
@@ -254,7 +275,7 @@ public sealed class EbayClient : IDisposable
                         aspects[name] = value;
                 }
             }
-            return new ItemDetails { CategoryPath = path, Aspects = aspects, Brand = brand };
+            return new ItemDetails { CategoryPath = path, Aspects = aspects, Brand = brand, ShippingCost = shipping };
         }
         catch
         {

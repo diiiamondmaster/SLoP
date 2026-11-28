@@ -27,6 +27,10 @@ public sealed class MockEbayServer : IDisposable
     /// <summary>Per-item deep-verification payload: itemId -> (categoryPath, aspects).
     /// Items not in the dictionary return default card-like details.</summary>
     public Dictionary<string, (string categoryPath, Dictionary<string, string> aspects)> ItemDetails { get; } = new();
+    /// <summary>Per-item shipping cost returned by the single-item endpoint (itemId -> cost).
+    /// Models the real API: the search endpoint omits shippingOptions for many listings
+    /// while GET /item still returns a cost for a good share of them.</summary>
+    public Dictionary<string, decimal> ItemShipping { get; } = new();
     /// <summary>How many times each itemId was fetched via the single-item endpoint.</summary>
     public ConcurrentDictionary<string, int> ItemCalls { get; } = new();
 
@@ -116,6 +120,9 @@ public sealed class MockEbayServer : IDisposable
                 ? d
                 : ("Computers/Tablets & Networking|Computer Components & Parts|Graphics/Video Cards",
                    new Dictionary<string, string> { ["Chipset/GPU Model"] = "NVIDIA GeForce RTX 3080" });
+            object? shippingOptions = ItemShipping.TryGetValue(id, out var shipCost)
+                ? new[] { new { shippingCost = new { value = shipCost.ToString("0.00"), currency = "USD" } } }
+                : null;
             var json = JsonSerializer.Serialize(new
             {
                 itemId = id,
@@ -123,6 +130,7 @@ public sealed class MockEbayServer : IDisposable
                 categoryPath,
                 brand = "NVIDIA",
                 localizedAspects = aspects.Select(kv => new { name = kv.Key, value = kv.Value }),
+                shippingOptions,
             });
             await WriteJson(ctx, json);
             return;
@@ -189,6 +197,18 @@ public sealed class MockEbayServer : IDisposable
                   categories = new object[] { new { categoryId = "27386", categoryName = "Graphics/Video Cards" } },
                   itemEndDate = "2026-12-23T00:00:00Z",
                   itemLocation = new { postalCode = "80202", country = "US" } },
+            // A real card whose shipping cost the SEARCH endpoint does not expose
+            // (calculated shipping): must land in the review queue, not in the stats,
+            // unless the single-item endpoint reveals the cost (see ItemShipping).
+            new { itemId = "777", title = "EVGA RTX 3080 FTW3 Ultra Gaming 10GB - tested working",
+                  itemWebUrl = "https://www.ebay.com/itm/777",
+                  price = new { value = "450.00", currency = "USD" },
+                  shippingOptions = Array.Empty<object>(),
+                  condition = "Used", conditionId = "3000",
+                  seller = new { username = "calcshipper", feedbackPercentage = "99.2%", feedbackScore = 812 },
+                  categories = new object[] { new { categoryId = "27386", categoryName = "Graphics/Video Cards" } },
+                  itemEndDate = "2026-12-24T00:00:00Z",
+                  itemLocation = new { postalCode = "94103", country = "US" } },
         };
         return JsonSerializer.Serialize(new { itemSummaries = items, total = items.Length });
     }
@@ -218,7 +238,7 @@ public class EbayClientTests
         using var client = new EbayClient("appid", "certid", server.BaseUrl);
         var results = await client.SearchAsync("RTX 3080", 40, "98109");
 
-        Assert.Equal(6, results.Count);
+        Assert.Equal(7, results.Count);
         Assert.NotNull(server.LastFilter);
         Assert.Contains("conditionIds:{3000|4000|5000|6000}", server.LastFilter);
         Assert.Contains("buyingOptions:{FIXED_PRICE}", server.LastFilter);
@@ -239,6 +259,9 @@ public class EbayClientTests
         Assert.Equal("Graphics/Video Cards", first.PrimaryCategory);
         var noShip = results.First(r => r.ItemId == "333");
         Assert.Null(noShip.Shipping);
+        var calcShip = results.First(r => r.ItemId == "777");   // calculated shipping: eBay search exposes no cost
+        Assert.Null(calcShip.Shipping);
+        Assert.True(calcShip.ShippingUnknown);
     }
 
     [Fact]
@@ -247,7 +270,7 @@ public class EbayClientTests
         using var server = new MockEbayServer { RejectFirstFilterWith400 = true };
         using var client = new EbayClient("appid", "certid", server.BaseUrl);
         var results = await client.SearchAsync("RTX 3080", 40, "10001");
-        Assert.Equal(6, results.Count);
+        Assert.Equal(7, results.Count);
         Assert.Equal(2, server.SearchCalls);
         Assert.Contains("conditionIds:{3000}", server.LastFilter);
     }
@@ -560,6 +583,46 @@ public class ScanPipelineTests
         Assert.Contains(flagged, f => f.ItemId == "7" && f.FlagReason.Contains("untested"));
         Assert.Contains(flagged, f => f.ItemId == "8" && f.FlagReason.Contains("scam floor"));
     }
+
+    [Fact]
+    public void Unknown_Shipping_Listing_Is_Flagged_Not_Counted()
+    {
+        // The exact skew this guards against: a $199 card whose shipping cost eBay's
+        // search API does not expose must not enter the stats as a $199 total.
+        var catalog = GpuCatalog.LoadDefault();
+        var filter = new ListingFilter(catalog, new FilterOptions());
+        var model = catalog.Find("rtx-3080-10gb")!;
+
+        var l = new ListingCandidate
+        {
+            ItemId = "9", Title = "MSI RTX 3080 Ventus 3X 10G OC tested working", Price = 199m,
+            Shipping = null, Currency = "USD", Condition = "Used",
+        };
+        l.CardCount = 1;
+
+        var reject = filter.Evaluate(model, l);
+        Assert.Null(reject);                                        // never hidden - real card
+        Assert.Contains("shipping", l.FlagReason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(199m, l.Total);                                // total still shows item price...
+        Assert.True(l.ShippingUnknown);                             // ...but the stats gate knows better
+    }
+
+    [Fact]
+    public void Known_Free_Shipping_Is_Clean_And_Counted()
+    {
+        var catalog = GpuCatalog.LoadDefault();
+        var filter = new ListingFilter(catalog, new FilterOptions());
+        var model = catalog.Find("rtx-3080-10gb")!;
+
+        var l = new ListingCandidate
+        {
+            ItemId = "10", Title = "MSI RTX 3080 Ventus 3X 10G OC tested working", Price = 199m,
+            Shipping = 0m, Currency = "USD", Condition = "Used",
+        };
+        var reject = filter.Evaluate(model, l);
+        Assert.Null(reject);
+        Assert.Equal("", l.FlagReason);                             // explicitly free shipping is clean
+    }
 }
 
 public class DemoSeederTests : IDisposable
@@ -708,7 +771,7 @@ public class DeepVerificationPipelineTests : IDisposable
         await scanner.RunScanAsync("test2", new[] { model }, new CancellationTokenSource());
         Assert.Equal(callsAfterFirst, server.ItemCalls["444"]);
         var cached = _db.GetVerification("444");
-        Assert.Equal((false, "verified category: Fans & Heatsinks"), cached);
+        Assert.Equal((false, "verified category: Fans & Heatsinks", -1.0), cached); // -1 = fetched, eBay exposes no shipping
     }
 
     [Fact]
@@ -727,6 +790,44 @@ public class DeepVerificationPipelineTests : IDisposable
         Assert.Equal("444", point.Low1ItemId);                      // cheapest clean item survives
         Assert.True(point.ListingsValid >= 3);
         Assert.True(_db.GetVerification("444") is { ok: true });
+
+        // Item 777 (search response exposes no shipping cost) stays out of the stats:
+        // its item price must never be recorded as if shipping were free.
+        var flagged777 = _db.LatestSnapshots("rtx-3080-10gb", 10).Single(s => s.ItemId == "777");
+        Assert.True(flagged777.IsFlagged);
+        Assert.Contains("shipping", flagged777.Flag, StringComparison.OrdinalIgnoreCase);
+        Assert.True(flagged777.Ship < 0);                            // -1 = unknown, not free
+    }
+
+    [Fact]
+    public async Task Unknown_Shipping_Is_Patched_From_GetItem_And_Promoted_To_Clean()
+    {
+        using var server = new MockEbayServer();
+        // The single-item endpoint DOES expose item 777's shipping: the deep-verification
+        // pass must patch the cost, re-evaluate the listing and promote it to clean with
+        // the real total ($450 + $12.50), and cache the cost for later scans.
+        server.ItemShipping["777"] = 12.50m;
+        var catalog = GpuCatalog.LoadDefault();
+        var model = catalog.Find("rtx-3080-10gb")!;
+        var scanner = new ScanService(catalog, _db, () => SettingsFor(server));
+
+        await scanner.RunScanAsync("test", new[] { model }, new CancellationTokenSource());
+
+        var snap = _db.LatestSnapshots("rtx-3080-10gb", 10).Single(s => s.ItemId == "777");
+        Assert.False(snap.IsFlagged);                                // promoted: shipping now known
+        Assert.Equal(12.50, snap.Ship, 2);
+        Assert.Equal(462.50, snap.Total, 2);
+        Assert.NotEqual(101, snap.Rank);                             // ranked among clean listings
+
+        // Cached: a second scan applies the cost without refetching the item.
+        var calls = server.ItemCalls["777"];
+        Assert.Equal(1, calls);
+        await scanner.RunScanAsync("test2", new[] { model }, new CancellationTokenSource());
+        Assert.Equal(calls, server.ItemCalls["777"]);
+        var snap2 = _db.LatestSnapshots("rtx-3080-10gb", 10).Single(s => s.ItemId == "777");
+        Assert.False(snap2.IsFlagged);
+        Assert.Equal(12.50, snap2.Ship, 2);
+        Assert.True(_db.GetVerification("777") is { ok: true, shipCost: 12.50 });
     }
 
     public void Dispose() => _db.Dispose();

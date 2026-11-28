@@ -189,49 +189,105 @@ public sealed class ScanService
         clean.Sort((a, b) => a.PerCardTotal.CompareTo(b.PerCardTotal));
         flagged.Sort((a, b) => a.PerCardTotal.CompareTo(b.PerCardTotal));
 
-        await DeepVerifyCheapestAsync(client, clean, flagged, ct);
+        await DeepVerifyCheapestAsync(client, filter, model, clean, flagged, ct);
         return (clean, flagged, rawCount);
     }
 
     /// <summary>
-    /// Third defense layer: the cheapest listings that would enter price statistics (and
-    /// the top review candidates) are verified against their own single-item details -
-    /// category path and eBay item specifics. A cooling part that slipped past the title
-    /// filter (card-like title, listed under Graphics/Video Cards) still exposes itself
-    /// here: its own specifics say "Cooling Component Type: Fan". Verified rejections
-    /// are cached in the database, so an item is only fetched once across scans.
-    /// A verification hiccup (ended item, network error, rate limit) NEVER hides a
-    /// listing - unverified items are kept as-is.
+    /// Third defense layer AND shipping authority. The cheapest listings that would enter
+    /// price statistics (plus the top review candidates) are verified against their own
+    /// single-item details - category path and eBay item specifics. A cooling part that
+    /// slipped past the title filter (card-like title, listed under Graphics/Video Cards)
+    /// still exposes itself here: its own specifics say "Cooling Component Type: Fan".
+    /// The same call yields the item's real shipping cost, which the search endpoint omits
+    /// for many listings: the listing is patched and re-evaluated, promoting it from the
+    /// review queue back to clean when the cost turns out to be known.
+    /// Verified verdicts and shipping costs are cached in the database, so an item is only
+    /// fetched once across scans. A verification hiccup (ended item, network error, rate
+    /// limit) NEVER hides a listing - unverified items are kept as-is.
     /// </summary>
-    private async Task DeepVerifyCheapestAsync(EbayClient client, List<ListingCandidate> clean, List<ListingCandidate> flagged, CancellationToken ct)
+    private async Task DeepVerifyCheapestAsync(EbayClient client, ListingFilter filter, GpuModel model,
+        List<ListingCandidate> clean, List<ListingCandidate> flagged, CancellationToken ct)
     {
+        var median = MarketMedian(model);
+        var toRemove = new List<ListingCandidate>();
+        var toPromote = new List<ListingCandidate>();
+
         // Verify the 5 cheapest clean (enough headroom to still have a low-3 if some fail)
-        // plus the 2 cheapest review candidates (keeps the review queue free of junk).
-        foreach (var l in clean.Take(5).Concat(flagged.Take(2)).ToList())
+        // plus the 5 cheapest review candidates (keeps the review queue free of junk and
+        // patches unknown shipping on the exact listings the user will look at first).
+        foreach (var l in clean.Take(5).Concat(flagged.Take(5)).ToList())
         {
             if (ct.IsCancellationRequested) break;
             if (string.IsNullOrEmpty(l.ItemId)) continue;
 
             string? reason;
+            // Ship cache semantics: >= 0 real cost, -1 = fetched but eBay exposes none,
+            // null = never fetched for shipping (includes pre-v1.2 cache rows).
+            double? shipInfo = null;
             var cached = _db.GetVerification(l.ItemId);
-            if (cached is { ok: true }) continue;                 // already verified as a real item
-            if (cached is { ok: false } bad) reason = bad.reason; // already proven junk
-            else
+            var needFetch = cached is null;
+            if (cached is { } v)
+            {
+                reason = v.ok ? null : v.reason;              // junk verdict already known
+                shipInfo = v.shipCost;
+                if (l.Shipping is null && v.shipCost is null)
+                    needFetch = true;                          // old cache row: refetch once to learn shipping
+            }
+            else reason = null;
+
+            if (needFetch)
             {
                 var details = await client.GetItemAsync(l.ItemId, ct);
-                if (details is null) continue;                     // unverifiable -> keep the listing
-                reason = ListingFilter.VerifyItemDetails(details.CategoryPath, details.Aspects);
-                _db.SaveVerification(l.ItemId, reason == null, reason ?? "");
+                if (details != null)
+                {
+                    reason = ListingFilter.VerifyItemDetails(details.CategoryPath, details.Aspects);
+                    shipInfo = details.ShippingCost is { } s ? (double)s : -1.0;
+                    _db.SaveVerification(l.ItemId, reason == null, reason ?? "", shipInfo);
+                }
+                // details == null: unverifiable (ended item, hiccup) - keep the listing as-is
+            }
+
+            // Authoritative shipping: patch when the search response lacked it.
+            if (l.Shipping is null && shipInfo is >= 0 and double ship)
+            {
+                l.Shipping = (decimal)ship;
+                // Re-run the whole verdict with the real total (scam floors, market-median
+                // suspicion and the unknown-shipping flag all depend on the total).
+                l.RejectReason = filter.Evaluate(model, l, median);
+                l.FlagReason = TruncFlags(l.FlagReason);
+                if (l.RejectReason == null && l.FlagReason.Length == 0)
+                {
+                    toPromote.Add(l);      // now a fully-known clean listing
+                    continue;
+                }
+                if (l.RejectReason != null)
+                {
+                    toRemove.Add(l);
+                    continue;
+                }
+                // still flagged (other reasons) - stays where it is with updated reason
             }
 
             if (reason != null)
             {
                 l.RejectReason = $"verified junk: {reason}";
-                clean.Remove(l);
-                flagged.Remove(l);
+                toRemove.Add(l);
                 Log.Info($"  deep-verified reject: {TruncTitle(l.Title)} ({reason})");
             }
         }
+
+        foreach (var l in toRemove)
+        {
+            clean.Remove(l);
+            flagged.Remove(l);
+        }
+        foreach (var l in toPromote)
+        {
+            if (flagged.Remove(l)) clean.Add(l);
+        }
+        clean.Sort((a, b) => a.PerCardTotal.CompareTo(b.PerCardTotal));
+        flagged.Sort((a, b) => a.PerCardTotal.CompareTo(b.PerCardTotal));
     }
 
     /// <summary>Median of the model's recent clean averages (30 days), or null without history.</summary>
@@ -296,7 +352,11 @@ public sealed class ScanService
     private static ListingSnapshotRow Row(ListingCandidate l, int rank, string flag) => new()
     {
         ModelId = "", Ts = default, Rank = rank, ItemId = l.ItemId, Title = l.Title,
-        Price = (double)l.Price, Ship = (double)(l.Shipping ?? 0m), Total = (double)l.Total,
+        Price = (double)l.Price,
+        // -1 marks "shipping unknown" (flagged rows only) so the UI can render it
+        // distinctly from genuinely free shipping.
+        Ship = l.Shipping is null ? -1 : (double)l.Shipping,
+        Total = l.Shipping is null ? (double)l.Price : (double)l.Total,
         Seller = l.Seller, Url = l.Url, Condition = l.Condition, EndTime = l.ItemEndDate,
         LotCount = l.CardCount, Flag = flag,
     };
