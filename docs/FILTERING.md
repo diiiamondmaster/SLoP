@@ -238,3 +238,50 @@ current filter over your stored price points and snapshots and deletes every row
 would now be rejected (heatsinks, receivers, printer boards, RAM that collided with
 model numbers...). Clean history is untouched; no manual reset is needed. A full reset
 remains available in **Settings -> Data -> Reset price history**.
+
+
+## RAM and drive listings (v1.4.0)
+
+The RAM Tracker (31 DDR speed series) and Drives Tracker (21 capacity buckets) run
+through their own filter built on the same three-verdict model, with every rule
+validated against live eBay search results (46 probe queries, ~2,700 raw listings).
+
+**RAM - a listing must state, unambiguously:**
+- The DDR generation (`DDR4`, `DDR3L`, `PC4-...`). LPDDR (soldered) and DDR2 are rejected.
+- One consistent speed: `DDR4-3200`, `3200MHz`, `6000MT/s`, `PC4-25600` (=3200),
+  `PC5-6000` all snap to the nearest standard speed; two conflicting speeds in one
+  title ("DDR5-6000" + "PC5-57600" = 7200) reject as ambiguous.
+- A parseable kit capacity: "16GB (2x8GB)" = 16GB total / 2 sticks; a bare "2x8GB"
+  = 16GB / 2 sticks; "4GB (4x1GB)" = 4GB / 4 sticks. Kit sizes outside 1/2/4 sticks
+  ("Lot of 3") are rejected; 4-stick kits can be disabled in Settings.
+- Registered ECC sticks only match the REG ECC series; "Non-ECC" wording stays
+  consumer; ECC unbuffered is excluded from both (rare, ambiguous).
+
+**RAM - always rejected:** GPUs caught by DDR queries (Quadro 6000 "DDR5"), motherboards
+("DDR4 4000" boards, N4000 laptops), whole systems and thin clients, box-only listings,
+heat spreaders, "select 1-2" pick lists, and prices outside the per-family $/GB sanity
+bounds (DDR4 $0.15-12/GB, DDR5 $0.50-25/GB...).
+
+**Drives - a listing must match the bucket:**
+- Exactly one capacity within ~7% of the bucket (480/500/512GB all file as "512GB");
+  multi-capacity pick lists ("128 256 512GB 1TB") and ranges ("80GB to 2TB", "up to
+  2TB") are rejected.
+- The right interface: HDDs must say HDD/hard drive; 2.5" SATA SSDs must say SSD and
+  SATA/2.5"; M.2 SATA must say M.2 + SATA; NVMe buckets need NVMe/PCIe tokens. SAS,
+  SCSI, U.2, Apple blade SSDs (MacBook/655-xxxx/SSPOLARIS), SSHDs and storage-array
+  pulls are always rejected.
+- PCIe generation: an explicit token ("Gen4", "PCIe 5.0", "4.0 x4") or a known model
+  (980 PRO = Gen4, P3 Plus = Gen3, T700 = Gen5...); conflicting tokens reject; an
+  unmarked unknown model defaults to Gen3 (the cheap used pool is overwhelmingly
+  Gen3 OEM pulls).
+
+**Drives - always rejected:** box-only, trays/caddies, PCBs/controller boards,
+enclosures/adapters/cables, external/portable/USB drives, "Windows 11 Pro installed"
+drives, multi-packs ("3x 1TB SSD"), and prices outside the bucket's $/GB bounds.
+
+**Both:** the cheapest listings are deep-verified against their own item page
+(category check with a parts-specific junk list + authoritative shipping cost), and
+unknown-shipping, untested, as-is, new-seller and below-median listings land in the
+review queue - visible, never counted. RAM charts record the average $/GB of the
+lowest 3 clean listings per speed series; drive charts record the average total price
+of the lowest 3 per bucket.

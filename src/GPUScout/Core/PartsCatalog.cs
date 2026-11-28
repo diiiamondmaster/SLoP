@@ -1,0 +1,226 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace GPUScout.Core;
+
+public enum PartKind { Ram, Drive }
+
+/// <summary>One tracked non-GPU market series, e.g. "DDR4-3200" or "SATA HDD 2TB".
+/// RAM series are (type x speed); drive series are (category x capacity bucket).</summary>
+public sealed class PartSeries
+{
+    public string Id { get; init; } = "";            // "ram-ddr4-3200", "drv-nvme4-1tb"
+    public PartKind Kind { get; init; }
+    /// <summary>Type id: "ddr3", "ddr3-ecc", "ddr4", "ddr4-ecc", "ddr5",
+    /// "hdd", "sata-ssd", "nvme3", "nvme4", "nvme5", "m2-sata".</summary>
+    public string TypeId { get; init; } = "";
+    public string TypeName { get; init; } = "";      // "DDR4", "DDR3 REG ECC", "NVMe Gen4", "SATA HDD"
+    public int SpeedMt { get; init; }                // RAM only
+    public int CapacityGb { get; init; }             // drives only (bucket size, GB)
+    public string CapacityLabel { get; init; } = ""; // "1TB"
+    public string Name { get; init; } = "";          // "DDR4-3200", "SATA HDD 2TB"
+    public string SearchQuery { get; init; } = "";
+    /// <summary>eBay-side item-price floor for the search (skips the junk price band).</summary>
+    public int SearchFloorUsd { get; init; }
+
+    public bool IsRam => Kind == PartKind.Ram;
+}
+
+/// <summary>A RAM family with its tracked speeds, reference speed for the value
+/// weighting, and $/GB sanity bounds used as the scam floor.</summary>
+public sealed class RamTypeDef
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public bool RegisteredEcc { get; init; }
+    public int[] Speeds { get; init; } = Array.Empty<int>();
+    /// <summary>Reference speed for the weighted $/GB value (slowest mainstream speed of the family).</summary>
+    public int BaseSpeedMt { get; init; }
+    /// <summary>Weight of the speed difference: DDR3 2.5%, DDR4 5%, DDR5 7.5%.</summary>
+    public double SpeedWeight { get; init; }
+    public double MinPerGb { get; init; }
+    public double MaxPerGb { get; init; }
+    /// <summary>eBay-side item-price floor: skips the $1-3 filler listings that
+    /// flood the cheapest pages without hiding realistically cheap kits.</summary>
+    public int SearchFloorUsd { get; init; }
+    public string QueryFor(int speed) => RegisteredEcc
+        ? (Id == "ddr3-ecc" ? $"DDR3 {speed} ECC registered" : $"DDR4 {speed} ECC RDIMM")
+        : $"DDR{Id[^1]} {speed}";
+}
+
+/// <summary>A drive family (interface + generation) with tracked capacity buckets.</summary>
+public sealed class DriveTypeDef
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";          // "SATA HDD", "SATA SSD 2.5\"", ...
+    public int[] CapacitiesGb { get; init; } = Array.Empty<int>();
+    public string[] CapacityLabels { get; init; } = Array.Empty<string>();
+    /// <summary>Per-bucket eBay-side item-price floor (same order as capacities):
+    /// skips box-only/tray/wrong-capacity listings that flood the cheapest pages.</summary>
+    public int[] SearchFloorsUsd { get; init; } = Array.Empty<int>();
+    public double MinPerGb { get; init; }
+    public double MaxPerGb { get; init; }
+    public string QueryFor(string capLabel) => Id switch
+    {
+        "hdd" => $"{capLabel} SATA hard drive",
+        "sata-ssd" => $"{capLabel} SATA SSD",
+        "nvme3" => $"{capLabel} NVMe SSD",
+        "nvme4" => $"{capLabel} NVMe Gen4",
+        "nvme5" => $"{capLabel} NVMe Gen5",
+        "m2-sata" => $"{capLabel} M.2 SATA SSD",
+        _ => capLabel,
+    };
+}
+
+/// <summary>Baked-in catalog of tracked RAM and drive series.</summary>
+public static class PartsCatalog
+{
+    public static readonly RamTypeDef[] RamTypes =
+    {
+        new() { Id = "ddr3", Name = "DDR3", Speeds = new[] { 1066, 1333, 1600, 1866, 2133 },
+                BaseSpeedMt = 1333, SpeedWeight = 0.025, MinPerGb = 0.10, MaxPerGb = 10.0, SearchFloorUsd = 3 },
+        new() { Id = "ddr3-ecc", Name = "DDR3 REG ECC", RegisteredEcc = true, Speeds = new[] { 1066, 1333, 1600, 1866 },
+                BaseSpeedMt = 1333, SpeedWeight = 0.025, MinPerGb = 0.05, MaxPerGb = 10.0, SearchFloorUsd = 3 },
+        new() { Id = "ddr4", Name = "DDR4", Speeds = new[] { 2133, 2400, 2666, 2933, 3000, 3200, 3600, 4000 },
+                BaseSpeedMt = 2133, SpeedWeight = 0.05, MinPerGb = 0.15, MaxPerGb = 12.0, SearchFloorUsd = 4 },
+        new() { Id = "ddr4-ecc", Name = "DDR4 REG ECC", RegisteredEcc = true, Speeds = new[] { 2133, 2400, 2666, 2933, 3200 },
+                BaseSpeedMt = 2133, SpeedWeight = 0.05, MinPerGb = 0.10, MaxPerGb = 12.0, SearchFloorUsd = 6 },
+        new() { Id = "ddr5", Name = "DDR5", Speeds = new[] { 4800, 5200, 5600, 6000, 6400, 6800, 7200, 7600, 8000 },
+                BaseSpeedMt = 4800, SpeedWeight = 0.075, MinPerGb = 0.50, MaxPerGb = 25.0, SearchFloorUsd = 10 },
+    };
+
+    public static readonly DriveTypeDef[] DriveTypes =
+    {
+        new() { Id = "hdd", Name = "SATA HDD", CapacitiesGb = new[] { 500, 1000, 2000, 3000, 4000, 6000 },
+                CapacityLabels = new[] { "500GB", "1TB", "2TB", "3TB", "4TB", "6TB" },
+                SearchFloorsUsd = new[] { 5, 8, 14, 20, 28, 40 },
+                MinPerGb = 0.003, MaxPerGb = 0.08 },
+        new() { Id = "sata-ssd", Name = "SATA SSD 2.5\"", CapacitiesGb = new[] { 512, 1000, 2000 },
+                CapacityLabels = new[] { "512GB", "1TB", "2TB" },
+                SearchFloorsUsd = new[] { 13, 26, 50 },
+                MinPerGb = 0.015, MaxPerGb = 0.35 },
+        new() { Id = "nvme3", Name = "NVMe Gen3", CapacitiesGb = new[] { 512, 1000, 2000 },
+                CapacityLabels = new[] { "512GB", "1TB", "2TB" },
+                SearchFloorsUsd = new[] { 12, 22, 42 },
+                MinPerGb = 0.015, MaxPerGb = 0.35 },
+        new() { Id = "nvme4", Name = "NVMe Gen4", CapacitiesGb = new[] { 512, 1000, 2000 },
+                CapacityLabels = new[] { "512GB", "1TB", "2TB" },
+                SearchFloorsUsd = new[] { 20, 38, 72 },
+                MinPerGb = 0.02, MaxPerGb = 0.40 },
+        new() { Id = "nvme5", Name = "NVMe Gen5", CapacitiesGb = new[] { 512, 1000, 2000 },
+                CapacityLabels = new[] { "512GB", "1TB", "2TB" },
+                SearchFloorsUsd = new[] { 40, 65, 130 },
+                MinPerGb = 0.03, MaxPerGb = 0.60 },
+        new() { Id = "m2-sata", Name = "M.2 SATA", CapacitiesGb = new[] { 512, 1000, 2000 },
+                CapacityLabels = new[] { "512GB", "1TB", "2TB" },
+                SearchFloorsUsd = new[] { 13, 28, 55 },
+                MinPerGb = 0.02, MaxPerGb = 0.40 },
+    };
+
+    public static readonly IReadOnlyList<PartSeries> All = Build();
+
+    public static IEnumerable<PartSeries> RamSeries => All.Where(s => s.Kind == PartKind.Ram);
+    public static IEnumerable<PartSeries> DriveSeries => All.Where(s => s.Kind == PartKind.Drive);
+
+    public static PartSeries? Find(string id) => All.FirstOrDefault(s => s.Id == id);
+
+    public static RamTypeDef? RamType(string typeId) => RamTypes.FirstOrDefault(t => t.Id == typeId);
+    public static DriveTypeDef? DriveType(string typeId) => DriveTypes.FirstOrDefault(t => t.Id == typeId);
+
+    private static List<PartSeries> Build()
+    {
+        var list = new List<PartSeries>();
+        foreach (var t in RamTypes)
+            foreach (var s in t.Speeds)
+                list.Add(new PartSeries
+                {
+                    Id = $"ram-{t.Id}-{s}",
+                    Kind = PartKind.Ram,
+                    TypeId = t.Id,
+                    TypeName = t.Name,
+                    SpeedMt = s,
+                    Name = $"{t.Name} {s}",
+                    SearchQuery = t.QueryFor(s),
+                    SearchFloorUsd = t.SearchFloorUsd,
+                });
+        foreach (var t in DriveTypes)
+            for (int i = 0; i < t.CapacitiesGb.Length; i++)
+                list.Add(new PartSeries
+                {
+                    Id = $"drv-{t.Id}-{t.CapacityLabels[i].ToLowerInvariant()}",
+                    Kind = PartKind.Drive,
+                    TypeId = t.Id,
+                    TypeName = t.Name,
+                    CapacityGb = t.CapacitiesGb[i],
+                    CapacityLabel = t.CapacityLabels[i],
+                    Name = $"{t.Name} {t.CapacityLabels[i]}",
+                    SearchQuery = t.QueryFor(t.CapacityLabels[i]),
+                    SearchFloorUsd = t.SearchFloorsUsd.Length == t.CapacitiesGb.Length ? t.SearchFloorsUsd[i] : 4,
+                });
+        return list;
+    }
+
+    /// <summary>Capacity bucket match with ~7% tolerance, so 480/500/512GB all land
+    /// in the "512GB" bucket and 960/1000/1024GB in "1TB".</summary>
+    public static bool CapacityMatches(int bucketGb, double parsedGb) =>
+        parsedGb >= bucketGb * 0.93 && parsedGb <= bucketGb * 1.07;
+
+    /// <summary>Weighted $/GB value for RAM: raw $/GB divided by the family's speed
+    /// bonus (2.5%/5%/7.5% of the relative speed difference vs the family's base
+    /// speed). Lower is better; capacity per dollar stays the dominant factor.</summary>
+    public static double AdjustedPerGb(RamTypeDef type, int speedMt, double perGb)
+    {
+        var diff = (double)(speedMt - type.BaseSpeedMt) / type.BaseSpeedMt;
+        var bonus = 1.0 + type.SpeedWeight * diff;
+        return bonus > 0.05 ? perGb / bonus : perGb;
+    }
+}
+
+/// <summary>Known consumer SSD models whose PCIe generation is baked in, for titles
+/// that name the model but never say "Gen4"/"PCIe 5.0". Only models whose generation
+/// is public, fixed knowledge are listed. Everything NVMe without a gen token and
+/// without a known model defaults to Gen3 (the cheap used pool is overwhelmingly
+/// Gen3 OEM pulls). Explicit gen tokens in the title always win.</summary>
+public static class DriveGenModels
+{
+    public static readonly (Regex rx, int gen)[] Table =
+    {
+        // ---- PCIe 5.0 ----
+        (Rx(@"\bt700\b|\bt705\b"), 5),
+        (Rx(@"9100\s*pro"), 5),
+        (Rx(@"\bmp700\b"), 5),
+        (Rx(@"\bsn8100\b"), 5),
+        (Rx(@"legend\s*970"), 5),
+        (Rx(@"rocket\s*5\b"), 5),
+        // ---- PCIe 4.0 ----
+        (Rx(@"sn850x?|sn770|sn580|sn810|sn5000"), 4),
+        (Rx(@"980\s*pro|990\s*(pro|evo)"), 4),
+        (Rx(@"pm9a1|pm9b1"), 4),
+        (Rx(@"p5\s*plus|t500|p310"), 4),
+        (Rx(@"kc3000|fury\s*renegade"), 4),
+        (Rx(@"\bnv2\b|\bnv3\b|snv2s"), 4),
+        (Rx(@"mp600|mp44\b|mp44q"), 4),
+        (Rx(@"firecuda\s*5[234]"), 4),
+        (Rx(@"rocket\s*4\b"), 4),
+        (Rx(@"nm790"), 4),
+        (Rx(@"gammix\s*s70|s70\s*pro"), 4),
+        // ---- PCIe 3.0 ----
+        (Rx(@"950\s*pro|96[05]\b|97[05]\b"), 3),
+        (Rx(@"980\b(?! pro)"), 3),
+        (Rx(@"pm981a?|pm991"), 3),
+        (Rx(@"sn550|sn570|sn730|sn520|sn500|sn350"), 3),
+        (Rx(@"\bp1\b|\bp2\b|\bp3\b(?! plus)|p3\s*plus"), 3),
+        (Rx(@"\bp5\b(?! plus)"), 3),
+        (Rx(@"660p|760p|670p"), 3),
+        (Rx(@"a2000|sx8200"), 3),
+        (Rx(@"mp32\b|mp33\b|mp34\b"), 3),
+        (Rx(@"\bbg3\b|\bbg4\b"), 3),
+        (Rx(@"rc500"), 3),
+        (Rx(@"xg[3456]\b"), 3),
+        (Rx(@"ex9[02]0"), 3),
+    };
+
+    private static Regex Rx(string p) => new(p, RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+}
