@@ -71,6 +71,11 @@ FLAG (suspicious, shown in amber for review, never counted) or CLEAN (counted):
    3080"), other models mentioned in comparison, sellers with < 10 feedback or < 90%,
    odd eBay categories, prices below the scam floor, and prices below 40% of the
    model's rolling 30-day market median - all visible in amber, none counted.
+7. Shipping transparency: every price is a landed total (item + shipping to your zip).
+   Listings whose shipping cost eBay's API does not expose (calculated shipping,
+   some pickup setups) are shown as `$price + ?ship` in the review queue instead of
+   being counted as free - the real cost is fetched from the item's own API page and
+   the listing is promoted back to clean when it turns out to be known.
 
 See **[docs/FILTERING.md](docs/FILTERING.md)** for the complete list and rationale.
 

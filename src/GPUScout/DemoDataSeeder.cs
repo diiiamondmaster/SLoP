@@ -80,6 +80,17 @@ public static class DemoDataSeeder
                 Seller = "new_seller_2026", Url = "https://www.ebay.com/", Condition = "Used",
                 Flag = "untested; sold as-is; seller has 0 feedback; price well below market median",
             });
+            // A listing whose shipping cost eBay's API does not expose (calculated/pickup):
+            // cheap item price, but the total is untrustworthy - stays in the review queue.
+            rows.Add(new Core.ListingSnapshotRow
+            {
+                ModelId = m.Id, Ts = DateTime.UtcNow, Rank = 102, ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
+                Title = $"[demo] {m.Brand} {m.Name} - working pull, calculated shipping",
+                Price = Math.Round(basePrice * 0.62, 2), Ship = -1,
+                Total = Math.Round(basePrice * 0.62, 2),
+                Seller = DemoSeller(), Url = "https://www.ebay.com/", Condition = "Used",
+                Flag = "shipping cost not exposed by eBay API - excluded from stats (click to check)",
+            });
             db.InsertSnapshots(0, m.Id, DateTime.UtcNow, rows);
         }
         Core.Log.Info($"Demo mode: seeded {catalog.Models.Count} models x {days + 1} days of price history.");
@@ -156,6 +167,18 @@ public static class DemoDataSeeder
                 Seller = "new_seller_2026", Url = "https://www.ebay.com/", Condition = "Used",
                 Flag = "untested; sold as-is; seller has 0 feedback; price well below market median",
             });
+            if (Rnd.NextDouble() < 0.45)
+            {
+                rows.Add(new Core.ListingSnapshotRow
+                {
+                    ModelId = m.Id, Ts = now, Rank = 102, ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
+                    Title = DemoTitle(m) + " - calculated shipping",
+                    Price = Math.Round(basePrice * 0.55, 2), Ship = -1,
+                    Total = Math.Round(basePrice * 0.55, 2),
+                    Seller = DemoSeller(), Url = "https://www.ebay.com/", Condition = "Used",
+                    Flag = "shipping cost not exposed by eBay API - excluded from stats (click to check)",
+                });
+            }
             db.InsertSnapshots(runId, m.Id, now, rows);
             ok++;
         }

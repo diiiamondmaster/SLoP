@@ -159,13 +159,20 @@ Not rejected, but excluded from statistics and shown in amber with the reason:
   - below 40% of the model's **30-day market median** (built from clean listings
     only) - "too good to be true" territory. A $330 3080 with a $420 median passes
     clean; a $140 one gets flagged for review.
+- **Shipping cost not exposed by the API**: many listings (calculated shipping, some
+  pickup/handling setups) return **no shipping cost at all** from eBay's search
+  endpoint. Treating those as "free" silently understates their totals and drags the
+  recorded market price down, so they are flagged for review instead of counted.
+  The deep-verification pass fetches their real cost from the single-item endpoint
+  whenever eBay exposes one there, which promotes them back to clean. See
+  *Shipping transparency* below.
 
 The market median needs at least 3 clean price points from the last 30 days; without
 history only the static floor applies.
 
 ## Gate 7 - deep verification (single-item API check)
 
-The cheapest 5 clean and 2 flagged candidates per model are verified against their own
+The cheapest 5 clean and 5 flagged candidates per model are verified against their own
 single-item API response (`GET /item/{id}`) before anything is recorded:
 
 - **Category path**: the item's own category placement. A card-like title listed under
@@ -173,15 +180,37 @@ single-item API response (`GET /item/{id}`) before anything is recorded:
   convincing the title - rejected as `verified category: <leaf>`.
 - **Item specifics**: "Compatible Product: Laptop" (never a desktop card) or
   "Type: Fan/Cooler/Heatsink/Water Block" (a part, not a card).
+- **Shipping cost**: the same response carries the item's real shipping options, which
+  the search endpoint omits for many listings (see *Shipping transparency*).
 
-Verification results are **cached per item** in the database, so an item is fetched once
-across scans (~5 extra API calls per model on first scan, near zero afterwards). A
-failed lookup (ended item, network hiccup, rate limit) **never** rejects a listing - an
-unverifiable item is kept exactly as the title filter judged it.
+Verification results and shipping costs are **cached per item** in the database, so an
+item is fetched once across scans (~5-10 extra API calls per model on first scan, near
+zero afterwards). A failed lookup (ended item, network hiccup, rate limit) **never**
+rejects a listing - an unverifiable item is kept exactly as the title filter judged it.
 
 One deliberate non-signal: real cards and heatsink kits share the item specific
 "Cooling Component Included: Fan with Heatsink", so it is never used - rejecting on it
 would throw away perfectly good cards.
+
+## Shipping transparency (v1.2)
+
+Every price in the app is a **landed total**: item price + shipping to your zip code.
+For that to mean anything, the shipping cost must actually be known:
+
+1. The search endpoint returns a cost for ~90% of listings (free or flat-rate). Those
+   totals are exact.
+2. For the rest the app asks the single-item endpoint, which exposes a cost for a good
+   share of them; the listing is patched and re-evaluated with the real total.
+3. Listings whose shipping cost eBay's API does not expose **anywhere** are shown in
+   the review queue as `$price + ?ship` with the reason "shipping cost not exposed by
+   eBay API" - visible and clickable, but never mixed into the averages. Assuming
+   they ship free would skew every model's recorded price downward; assuming a fixed
+   fee would fabricate data. Click through and check the listing yourself - if the
+   shipping turns out to be free or cheap, it may well be the best deal on the page.
+
+Recorded averages therefore come from listings with a known shipping cost. On some
+models that reads slightly higher than before v1.2 - that is the skew being removed,
+not prices rising.
 
 ## What gets recorded
 

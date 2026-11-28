@@ -21,3 +21,6 @@ Thumbs.db
 GITHUB-REPO-INSTRUCTIONS.md
 *.token
 *.key
+
+# Avalonia build task caches
+.avalonia-build-tasks/
