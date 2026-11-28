@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using GPUScout.Core;
 using Xunit;
@@ -40,7 +41,11 @@ public class CatalogTests
     {
         double Ts(string id) => Catalog.Find(id)!.TimeSpyGraphics;
         Assert.True(Ts("gtx-1060-6gb") < Ts("gtx-1070") && Ts("gtx-1070") < Ts("gtx-1080") && Ts("gtx-1080") < Ts("gtx-1080-ti"));
-        Assert.True(Ts("rtx-2060") < Ts("rtx-2070") && Ts("rtx-2070") < Ts("rtx-2080") && Ts("rtx-2080") < Ts("rtx-2080-ti") && Ts("rtx-2080-ti") < Ts("titan-rtx"));
+        Assert.True(Ts("rtx-2060") < Ts("rtx-2070") && Ts("rtx-2070") < Ts("rtx-2080") && Ts("rtx-2080") < Ts("rtx-2080-ti"));
+        // Titan RTX is the same chip class as the 2080 Ti: with real-world user averages
+        // (v1.3 data basis) the 2080 Ti average sits slightly ABOVE the Titan RTX because
+        // 2080 Ti owners overclock heavily - they must be within ~6% of each other.
+        Assert.True(Math.Abs(Ts("titan-rtx") - Ts("rtx-2080-ti")) / Ts("rtx-2080-ti") < 0.06, "Titan RTX vs 2080 Ti out of family");
         Assert.True(Ts("rtx-3060-12gb") < Ts("rtx-3070") && Ts("rtx-3070") < Ts("rtx-3080-10gb") && Ts("rtx-3080-10gb") < Ts("rtx-3090"));
         Assert.True(Ts("rtx-4060") < Ts("rtx-4070") && Ts("rtx-4070") < Ts("rtx-4070-ti") && Ts("rtx-4070-ti") < Ts("rtx-4080") && Ts("rtx-4080") < Ts("rtx-4090"));
         Assert.True(Ts("rx-580-8gb") < Ts("rx-590"));
