@@ -70,20 +70,26 @@ public sealed class ListingFilter
         @"fans? (not working|dead|broken|missing|issues?|problems?|fail|wobble|wobbles|noisy|noise)|no fans?\b|fan fail",
         @"bios (mod|flashed|modded)|modded bios|flashed bios|vbios mod",
         @"reball|reflow|\bbaked\b",
-        @"\bcore only\b|bare (die|core)|\bpcb only\b|board only|no (vram|memory|gpu core)|\bstripped\b|no gpu and no|not included",
+        // --- Gutted / no core / no VRAM (dead card sold as PCB or cooler) ---
+        // Real-world phrasings from live eBay data: "No PCB NO CORE NO VRAM",
+        // "(No Core & VRAM)", "(No Core VRAM)", "No GPU/VRAM", "without PCB board",
+        // "*No PCB*", "Core and VRAM removed", "vram harvested".
+        @"\bcore only\b|bare (die|core|pcb)|\bpcb only\b|board only|no (vram|memory|gpu core|core|gpu|chip|die|pcb|board|memory chips?|vram chips?)\b|without (vram|memory|core|gpu|chip|die|pcb|board)|\bstripped\b|no gpu and no|not included",
+        @"(core|vram|gpu|chip|die|memory)[\s/&+,-]{0,14}(vram|memory|core|chip|die)?[\s/&+,-]{0,14}(removed|missing|taken|harvested)",
+        @"missing (the )?(core|vram|gpu|chip|die|memory|ic\b)|\bharvested\b|\bgutted\b|\bskeleton\b",
         // --- Cooling parts / fans sold as the product (NOT cards described as dual-fan) ---
         @"\bheatsinks?\b|\bheat\s?-?sinks?\b|\bheat\s?pipes?\b|\bradiators?\b(?!\s*(for|cover))",
-        @"\bcooling\b|\bcoolers?\s+(for|kit)\b|cooling\s+fan",
+        @"\bcooling\b|\bcoolers?\s+(for|kit)\b|cooling\s+fan|\bcooler shroud\s+(for|kit|cover)\b|cooler (cover|plate) for",
         @"(cooling|card|gpu|graphic|graphics|vga|video|case)\s+fans?\b|fans?\s+for\b|^fans?\b|(?<!dual )(?<!single )(?<!triple )(?<!twin )fan\s*$|\bfans?\s+(kit|set|pair|only|assembly)\b|replacement fans?|fans? replacement",
         @"\bfan\s+and\s+heatsink\b|\bheatsink\s*(\+|and|&)?\s*fan\b|\bheatsink\s*\+?\s*pcb\b",
         @"shroud only|fan shroud|fan kit|blower fan|\bturbine fan\b|shell only",
         // --- Not the actual card: parts / accessories ---
         @"bracket only|copper backplate|replacement backplate|back ?plate (tag|rear|cover)|brackets?\s*(and|&|\+|,)\s*(back ?plates?|shrouds?)|back ?plates?\s*(and|&|\+|,)\s*brackets?",
         @"vga\s+(holder|stand|bracket)|\bcase for\b|case holder",
-        @"box only|empty box|no card\b|card not included|gpu not included|graphics card not included|no gpu\b|no dgpu\b|solo caja|shipping box|retail (box|packaging).*no (gpu|card)",
+        @"box only|empty box|no card\b|card not included|gpu not included|graphics card not included|no gpu\b|no dgpu\b|solo caja|shipping box|retail (box|packaging).*no (gpu|card)|\bbox for\b|packaging only|box / packaging",
         @"i/?o\s*(shield|plate)|\bio shield\b|\bio plate\b",
         @"case badge|driver (cd|disk|dvd)|drivers?\s*(?:&|and)?\s*(?:utilities\s*)?(?:cd|disc|disk|dvd)|manual only|\bsticker\b|key ?chain|key ?ring|keycap|lanyard|mouse ?-?pad|desk ?mat|poster|art print|canvas|t-?shirt|\bmug\b|phone case|\bdecal\b|\bskins?\b|stands? for|trading cards?",
-        @"ek[- ]?(vector|quantum|fe)\b|heatkiller|eisblock|alphacool|bykski|\bbarrow\b|water\s?-?blocks?\s+(for|only)|distro plate",
+        @"ek[- ]?(vector|quantum|fe)\b|heatkiller|eisblock|alphacool|bykski|\bbarrow\b|water\s?-?blocks?\s+(for|only|kit)|distro plate|\bgpu\s+water\s?-?blocks?\b",
         @"\briser\b|extension cable|adapter cable|power cable|cable for|\bcables?\s+for\b|y-?splitter|molex|pcie\s?-?cable|power adapter|\bcharger\b|ac adapter|power supply|12vhpwr|8-?pin (cable|adapter|extension)|6-?pin (cable|adapter|extension)|screw set|screws for|thermal pads?|thermal paste|pad set|\bbaffle\b|iron strip|programming cable",
         @"\b\d{1,2}(\.\d+)?\s*v\b|\b\d{2,4}\s*w\b|\b\d+\.\d+\s*a\b|\bmm\s+pin\b|\bpin\s+\d+(\.\d)?\s*mm\b",   // 19.5V / 330W / 9.23A / 7.4mm pin (chargers)
         @"anti[- ]?sag|support (bracket|stand)|gpu (stand|mount|holder)|vertical mount|gpu bracket|replacement (shroud|cover)|holder bracket|bracket for|graphics card holder",
@@ -137,6 +143,145 @@ public sealed class ListingFilter
         @"\bdummy\b|\breplica\b|\bfake\b|paperweight|display (model|unit)|store display",
         @"\blaptop\b|\bnotebook\b|\bmxm\b|\bmobile\b|gaming (laptop|notebook)",
         @"p10[246]",
+        @"(?<!no )(?<!zero )(?<!without )\bissues?\b",
+        @"(?<!no )(?<!zero )(?<!without )\bproblems?\b",
+    };
+
+    /// <summary>Bumped every time <see cref="DefaultExclusions"/> changes, so a saved
+    /// settings list written by an older build can be upgraded underneath the user's own
+    /// custom entries (see AppSettings.UpgradeSavedExclusions).
+    /// 0 = v1.0.x (no stamp existed), 1 = v1.1/v1.2, 2 = this build.</summary>
+    public const int DefaultsVersion = 2;
+
+    /// <summary>Union of every pattern that has EVER been part of the default exclusion
+    /// list (v1.0.1, v1.1, v1.2). A saved list entry found in here is a default (possibly
+    /// from an old build), not a user customization - the migration below may replace it
+    /// with the current defaults. Entries NOT in here are the user's own and are kept.</summary>
+    public static readonly HashSet<string> KnownDefaultPatterns = new(StringComparer.Ordinal)
+    {
+        // v1.0.1 legacy defaults
+        @"broken|bricked",
+        @"\buntested\b",
+        @"\bas[- ]is\b",
+        @"\bfor parts\b|\bparts only\b|for spares?|spares? or repair|spare parts|for repair|needs? repair|\brepairable\b|repair kit",
+        @"not working|non[- ]?working|doesn'?t work|does not work|won'?t (power|post|boot|turn on)|no power[- ]?on|fails? to (boot|post)|no post",
+        @"faulty|defective|\bdefects?\b|\bsalvage\b|\bscrap\b",
+        @"damaged\b(?!\s*(box|packaging|carton))",
+        @"\bcracked\b|\bbent\b",
+        @"(?<!no )artefacts?|(?<!no )artifacts?|artifacting",
+        @"no display (out|output|signal)|no signal|no video (out|output|signal)",
+        @"\bdead\b|\bdied\b",
+        @"overheat|over heat|runs? hot|thermal (issue|throttl)|shut(s|ting)? ?(itself )?down|randomly (shut|restart)|\bbsod\b|driver (crash|timeout)|\bcrash(es|ing)?\b",
+        @"fans? (not working|dead|broken|missing|issues?|problems?|fail)|no fans?\b|fan fail",
+        @"missing (fan|heatsink)",
+        @"bios (mod|flashed|modded)|modded bios|flashed bios|vbios mod",
+        @"reball|reflow|\bbaked\b",
+        @"bracket only|backplate only|box only|empty box|no card|card not included|gpu not included|graphics card not included",
+        @"shroud only|cooler only|heatsink only|fans? only|fan assembly|fan shroud|replacement fan|fan kit|replacement fans",
+        @"i/?o\s*(shield|plate)|\bio shield\b|\bio plate\b",
+        @"case badge|driver (cd|disk|dvd)|manual only|\bsticker\b|key ?chain|key ?ring|lanyard",
+        @"water ?-?block",
+        @"\briser\b",
+        @"3d printed",
+        @"\bdummy\b|\breplica\b|\bfake\b|paperweight|display (model|unit)|store display",
+        @"\blaptop\b|\bnotebook\b|\bmxm\b|\bmobile\b|gaming (laptop|notebook)",
+        @"p10[246]",
+        @"(?<!no )(?<!zero )(?<!without )\bissues?\b",
+        @"(?<!no )(?<!zero )(?<!without )\bproblems?\b",
+    };
+
+    static ListingFilter()
+    {
+        // v1.1 and v1.2 default lists are also "known defaults" - capture them at startup
+        // before any build replaces them (kept verbatim so old settings round-trip cleanly).
+        foreach (var p in V11Defaults) KnownDefaultPatterns.Add(p);
+        foreach (var p in V12Defaults) KnownDefaultPatterns.Add(p);
+        foreach (var p in DefaultExclusions) KnownDefaultPatterns.Add(p);
+    }
+
+    /// <summary>The v1.1.0 default exclusion list (before the v1.2 hardening).</summary>
+    public static readonly string[] V11Defaults = new[]
+    {
+        @"broken|bricked",
+        @"\bfor parts\b|\bparts only\b|for spares?|spares? or repair|spare parts|for repair|needs? repair|\brepairable\b|repair kit",
+        @"not working|non[- ]?working|doesn'?t work|does not work|won'?t (power|post|boot|turn on)|no power[- ]?on|fails? to (boot|post)|no post",
+        @"faulty|defective|\bdefects?\b|\bsalvage\b|\bscrap\b",
+        @"damaged\b(?!\s*(box|packaging|carton))",
+        @"\bcracked\b|\bbent\b",
+        @"(?<!no )artefacts?|(?<!no )artifacts?|artifacting",
+        @"no display (out|output|signal)|no signal|no video (out|output|signal)",
+        @"\bdead\b|\bdied\b",
+        @"overheat|over heat|thermal (issue|throttl)|shut(s|ting)? ?(itself )?down|randomly (shut|restart)|\bbsod\b|driver (crash|timeout)|\bcrash(es|ing)?\b",
+        @"fans? (not working|dead|broken|missing|issues?|problems?|fail)|no fans?\b|fan fail",
+        @"missing (fan|fans|heatsink)",
+        @"bios (mod|flashed|modded)|modded bios|flashed bios|vbios mod",
+        @"reball|reflow|\bbaked\b",
+        @"\bcore only\b|bare (die|core)|\bpcb only\b|board only|no (vram|memory|gpu core)|\bstripped\b",
+        @"bracket only|backplate (for|only)|copper backplate|replacement backplate|bracket[ &+]{0,3}(and|with|plus)[ &+]{0,3}backplate|backplate[ &+]{0,3}(and|with|plus)[ &+]{0,3}bracket",
+        @"box only|empty box|no card\b|card not included|gpu not included|graphics card not included|no gpu\b|no dgpu\b",
+        @"shroud only|cooler only|heatsink (for|only)|fans? only|fan assembly|fan shroud|replacement fans?|fans? replacement|fan kit",
+        @"i/?o\s*(shield|plate)|\bio shield\b|\bio plate\b",
+        @"case badge|driver (cd|disk|dvd)|manual only|\bsticker\b|key ?chain|key ?ring|keycap|lanyard|mouse ?-?pad|desk ?mat|poster|art print|canvas|t-?shirt|\bmug\b|phone case|\bdecal\b|\bskins?\b|stands? for",
+        @"water ?-?block (for|only)|for [a-z0-9' -]{0,24}water ?-?block",
+        @"\briser\b|extension cable|adapter cable|power cable|power adapter|12vhpwr|8-?pin (cable|adapter|extension)|6-?pin (cable|adapter|extension)|screw set|screws for|thermal pads?|thermal paste|pad set",
+        @"anti[- ]?sag|support (bracket|stand)|gpu (stand|mount)|vertical mount|gpu bracket|replacement (shroud|cover)",
+        @"3d printed",
+        @"\bdummy\b|\breplica\b|\bfake\b|paperweight|display (model|unit)|store display|test (card|er)\b",
+        @"\bdigital\b|e-?delivery|instant delivery|activation code|code only|voucher|coupon|gift card|promo code|\bnft\b|crypto ?currency|mining contract|cloud mining",
+        @"repair(ing)? service|reballing service|reflow service|we repair|gpu repair\b",
+        @"\blaptop\b|\bnotebook\b|\bmxm\b|\bmobile\b|gaming (laptop|notebook)",
+        @"p10[246]",
+        @"\bcmp\b|\b(30|40|50|90)hx\b|cmp ?170",
+        @"(?<!no )(?<!zero )(?<!without )\bissues?\b",
+        @"(?<!no )(?<!zero )(?<!without )\bproblems?\b",
+    };
+
+    /// <summary>The v1.2.x default exclusion list (before this build's gutted-card rules).</summary>
+    public static readonly string[] V12Defaults = new[]
+    {
+        @"broken|bricked",
+        @"\bfor parts\b|\bparts only\b|for spares?|spares? or repair|spare parts|for repair|needs? repair|\brepairable\b|repair kit",
+        @"not working|non[- ]?working|doesn'?t work|does not work|won'?t (power|post|boot|turn on)|no power[- ]?on|fails? to (boot|post)|no post",
+        @"faulty|defective|\bdefects?\b|\bsalvage\b|\bscrap\b",
+        @"damaged\b(?!\s*(box|packaging|carton))",
+        @"\bcracked\b|\bbent\b",
+        @"(?<!no )artefacts?|(?<!no )artifacts?|artifacting",
+        @"no display (out|output|signal)|no signal|no video (out|output|signal)",
+        @"\bdead\b|\bdied\b",
+        @"overheat|over heat|thermal (issue|throttl)|shut(s|ting)? ?(itself )?down|randomly (shut|restart)|\bbsod\b|driver (crash|timeout)|\bcrash(es|ing)?\b",
+        @"fans? (not working|dead|broken|missing|issues?|problems?|fail|wobble|wobbles|noisy|noise)|no fans?\b|fan fail",
+        @"bios (mod|flashed|modded)|modded bios|flashed bios|vbios mod",
+        @"reball|reflow|\bbaked\b",
+        @"\bcore only\b|bare (die|core)|\bpcb only\b|board only|no (vram|memory|gpu core)|\bstripped\b|no gpu and no|not included",
+        @"\bheatsinks?\b|\bheat\s?-?sinks?\b|\bheat\s?pipes?\b|\bradiators?\b(?!\s*(for|cover))",
+        @"\bcooling\b|\bcoolers?\s+(for|kit)\b|cooling\s+fan",
+        @"(cooling|card|gpu|graphic|graphics|vga|video|case)\s+fans?\b|fans?\s+for\b|^fans?\b|(?<!dual )(?<!single )(?<!triple )(?<!twin )fan\s*$|\bfans?\s+(kit|set|pair|only|assembly)\b|replacement fans?|fans? replacement",
+        @"\bfan\s+and\s+heatsink\b|\bheatsink\s*(\+|and|&)?\s*fan\b|\bheatsink\s*\+?\s*pcb\b",
+        @"shroud only|fan shroud|fan kit|blower fan|\bturbine fan\b|shell only",
+        @"bracket only|copper backplate|replacement backplate|back ?plate (tag|rear|cover)|brackets?\s*(and|&|\+|,)\s*(back ?plates?|shrouds?)|back ?plates?\s*(and|&|\+|,)\s*brackets?",
+        @"vga\s+(holder|stand|bracket)|\bcase for\b|case holder",
+        @"box only|empty box|no card\b|card not included|gpu not included|graphics card not included|no gpu\b|no dgpu\b|solo caja|shipping box|retail (box|packaging).*no (gpu|card)",
+        @"i/?o\s*(shield|plate)|\bio shield\b|\bio plate\b",
+        @"case badge|driver (cd|disk|dvd)|drivers?\s*(?:&|and)?\s*(?:utilities\s*)?(?:cd|disc|disk|dvd)|manual only|\bsticker\b|key ?chain|key ?ring|keycap|lanyard|mouse ?-?pad|desk ?mat|poster|art print|canvas|t-?shirt|\bmug\b|phone case|\bdecal\b|\bskins?\b|stands? for|trading cards?",
+        @"ek[- ]?(vector|quantum|fe)\b|heatkiller|eisblock|alphacool|bykski|\bbarrow\b|water\s?-?blocks?\s+(for|only)|distro plate",
+        @"\briser\b|extension cable|adapter cable|power cable|cable for|\bcables?\s+for\b|y-?splitter|molex|pcie\s?-?cable|power adapter|\bcharger\b|ac adapter|power supply|12vhpwr|8-?pin (cable|adapter|extension)|6-?pin (cable|adapter|extension)|screw set|screws for|thermal pads?|thermal paste|pad set|\bbaffle\b|iron strip|programming cable",
+        @"\b\d{1,2}(\.\d+)?\s*v\b|\b\d{2,4}\s*w\b|\b\d+\.\d+\s*a\b|\bmm\s+pin\b|\bpin\s+\d+(\.\d)?\s*mm\b",
+        @"anti[- ]?sag|support (bracket|stand)|gpu (stand|mount|holder)|vertical mount|gpu bracket|replacement (shroud|cover)|holder bracket|bracket for|graphics card holder",
+        @"\bnvlink\b|sli bridge|bridge for|\begpu\b|dock station|\bdocking\b|\benclosure\b|breakaway puck|thunderbolt",
+        @"3d printed|\bdummy\b|\breplica\b|\bfake\b|paperweight|display (model|unit)|store display|test (card|er)\b|diagnosis|no item|service only|repair service",
+        @"\blaptop\b|\bnotebook\b|\bmxm|\bmobile\b|gaming (laptop|notebook)|max-?q|graphics module|gpu module|gpu board|\bbga\b|\bchipset\b|gpu chip|die only|\bn1[678][ep]-\w|\bgn\d{2}\b|\bms-1\d{3}\b|\btu10[246]\b|\bga10[24]\b|\bclevo\b|\b(?:gtx|rtx|rx)[\s-]*\d{3,4}\s?m\b|\bmotherboards?\b",
+        @"area.?51m|alienware (m1[57]|x1[57])|\bblade 1[4567]\b|\blegion\b|\by540\b|\by7000\b|\bgs66\b|\bgl6[35]\b|\bge76\b|zephyrus|vivobook|\baspire\b|inspiron|\bvostro\b|\blatitude\b|\bprecision 7[57]\d\b|zbook|elitebook|probook|\bzbook\b|conceptd|\bvictus\b|\bkatana\b|\braider ge\b|\bgs66\b|cyborg 15|tuf gaming f1[57]|\bxps\b|\brazer\b|palmrest|touchpad|bottom base|base cover|top cover|lcd\b|screens?\s+(only|assembly|replacement|panel|for)|touch screens?|\bpanel\b|\bwebcam\b|hd cam|camera cable|speakers?\b|usb ports?|io circuit|io board|\bbattery\b",
+        @"all[- ]?in[- ]?one(?!\s*(liquid|water|cool|hybrid))|\baio\b(?!\s*(liquid|water|cooler|hybrid))|pavilion (gaming )?(laptop|15|17|aio)",
+        @"\bcmp\b|\b(30|40|50|90)hx\b|cmp ?170|\binstinct\b",
+        @"\bp10[246]\b",
+        @"\bryzen\b|\bxeon\b|\bcpu\b|\bi[3579][\s-]*\d{3,5}[a-z]{0,2}\b",
+        @"\bxbox\b|playstation|trade for|will trade|trade only|for trade\b|up for trade",
+        @"be ?suitable|\bsuitable for\b|besuitable",
+        @"\bagp\b|\bddr[123]\b|\bsdram\b|\bpparts\b",
+        @"\blego\b|gundam|g-?shock|\bwatch\b|diecast|hot wheels|maisto|scale model|\bnissan\b|\btundra\b",
+        @"\bdigital\b|e-?delivery|instant delivery|activation code|code only|voucher|coupon|gift card|promo code|\bnft\b|crypto ?currency|mining contract|cloud mining",
+        @"repair(ing)? service|reballing service|reflow service|we repair|gpu repair\b",
+        @"\bmining\s+(rig|farm)\b",
         @"(?<!no )(?<!zero )(?<!without )\bissues?\b",
         @"(?<!no )(?<!zero )(?<!without )\bproblems?\b",
     };
@@ -400,6 +545,12 @@ public sealed class ListingFilter
         //    the card ("w/ Backplate", "+ Half Backplate") - the latter is a normal card.
         if (HasUnguardedPartWord(l.Title, @"\bback\s?-?plates?\b")) return "backplate accessory";
 
+        // 5b. Water block sold as the product ("Corsair XG7 RTX 4090 GPU Water Block",
+        //     "Optimus RTX4090 TUF/STRIX water block") vs a card with a block installed
+        //     ("RTX 3090 with water block", "... Waterblock (card included)",
+        //     "Titan X Pascal EK Waterblocked" - the one-word form never matches here).
+        if (HasUnguardedWaterBlock(l.Title)) return "waterblock accessory";
+
         // 6. Whole PCs / system bundles - strong phrases, but matches inside a
         //    "pulled from (my) PC" guard context are forgiven (real card listings).
         if (HasUnguardedPcMatch(l.Title)) return "whole PC / system bundle";
@@ -474,6 +625,30 @@ public sealed class ListingFilter
                 var start = Math.Max(0, m.Index - 48);
                 if (!PcGuardBeforeRx.IsMatch(title[start..m.Index])) return true;
             }
+        return false;
+    }
+
+    /// <summary>"... water block (installed|included|on card)" - words right after the
+    /// match that mean the card comes WITH the block.</summary>
+    private static readonly Regex WaterBlockPostGuardRx = new(
+        @"^\s*[\(,;:-]*(installed|included|pre[- ]?installed|fitted|on (the )?card|card included)",
+        RxOpts);
+
+    private static readonly Regex WaterBlockRx = new(@"\bwater[\s-]?blocks?\b", RxOpts);
+
+    /// <summary>Two-word "water block" without an include-guard before or after it is
+    /// the product itself (a block for the card), not a card described as watercooled.</summary>
+    private static bool HasUnguardedWaterBlock(string title)
+    {
+        foreach (Match m in WaterBlockRx.Matches(title))
+        {
+            var start = Math.Max(0, m.Index - 16);
+            if (PartWordGuardRx.IsMatch(title[start..m.Index])) continue;
+            var after = title[(m.Index + m.Length)..];
+            var tail = after.Length > 34 ? after[..34] : after;
+            if (WaterBlockPostGuardRx.IsMatch(tail)) continue;
+            return true;
+        }
         return false;
     }
 

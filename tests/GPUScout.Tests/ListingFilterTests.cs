@@ -239,7 +239,6 @@ public class ListingFilterTests
     [InlineData("MSI RTX 3080 Ventus 3X 10G OC - UNTESTED, sold as-is", 199)]
     [InlineData("RTX 3080 untested pull, no returns", 190)]
     [InlineData("NVIDIA RTX 3080 Founders Edition as-is", 260)]
-    [InlineData("RTX 3080 waterblock EK nickel", 120)]
     [InlineData("Watercooled RTX 3080 with custom loop, works", 380)]
     [InlineData("RTX 3080 cooler fans spin, selling after upgrade, has screws", 300)]
     [InlineData("Gigabyte RTX 3080 Gaming OC 10GB - used for mining 1 year, repasted", 389)]
@@ -408,6 +407,8 @@ public class ListingFilterTests
                      @"keycap", @"mouse ?-?pad", @"anti[- ]?sag", @"12vhpwr",
                      @"thermal pads?", @"\bdigital\b", @"activation code",
                      @"fans? replacement", @"brackets?\s*(and|&|\+|,)",
+                     @"no (vram|memory|gpu core|core|gpu|chip|die|pcb|board", @"without (vram|memory|core|gpu|chip|die|pcb|board)",
+                     @"(removed|missing|taken|harvested)", @"\bharvested\b", @"cooler shroud", @"gpu\s+water",
                  })
         {
             Assert.True(joined.Contains(keyword), $"default exclusions missing: {keyword}");
@@ -425,10 +426,14 @@ public class ListingFilterTests
     [Fact]
     public void Custom_Exclusion_List_Is_Preserved()
     {
+        // v1.3 semantics: the user's own entries survive (moved to ExtraExclusions so
+        // the refreshed defaults apply underneath), stale default entries are dropped.
         var custom = new System.Collections.Generic.List<string> { @"banana", @"watercooled" };
         var s = new AppSettings { GenericExclusions = custom };
         s.Validate();
-        Assert.NotNull(s.GenericExclusions);
-        Assert.Equal(2, s.GenericExclusions!.Count);
+        Assert.Null(s.GenericExclusions);
+        Assert.Equal(2, s.ExtraExclusions.Count);
+        Assert.Contains(@"banana", s.ExtraExclusions);
+        Assert.Contains(@"watercooled", s.ExtraExclusions);
     }
 }

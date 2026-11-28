@@ -90,16 +90,29 @@ A match rejects the listing. The built-in list covers:
   crash/timeout, crashes, fan not working/dead/broken/missing/fail, no fans, missing
   fan/heatsink, modded/flashed BIOS, reball, reflow, baked, core only, PCB only,
   board only, stripped.
+- **Gutted boards (v1.3)** - dead cards sold as PCB or cooler, the exact phrasings
+  found in live listings: **"No Core No VRAM"**, "(No Core & VRAM)", "(No Core
+  VRAM)", "No GPU/VRAM", "no pcb", "No PCB*", "without PCB board", "no board",
+  "no gpu", "no chip", "no die", "no memory/vram chips", "bare PCB", "core and
+  vram removed", "GPU core missing", "vram harvested", "gutted", "skeleton".
+  These used to slip through when the seller avoided the words "for parts" and
+  "heatsink" - a $500 "RTX 4090 ... no core no vram" listing reached a real user's
+  Deal List in v1.2.
 - **Not the actual product - accessories**: bracket only, backplate for/only/copper/
-  replacement, bracket-and-backplate combos, box only, empty box, no card, card not
-  included, GPU not included, shroud only, cooler only, heatsink for/only, fans only,
-  fan assembly, fan shroud, replacement fans, fan replacement, fan kit, IO
-  shield/plate, case badge, driver CD, manual only, sticker, keychain, keycap,
-  lanyard, mouse pad, desk mat, poster, art print, t-shirt, mug, phone case, decal,
-  skin, stand, water block (accessory phrasing), riser, extension/adapter/power cable,
-  12VHPWR, 6/8-pin cable or adapter, screws set, thermal pads/paste, anti-sag
-  bracket, GPU stand/mount, vertical mount, replacement shroud/cover, 3D printed,
-  dummy, replica, fake, paperweight, display model/unit, test card.
+  replacement (in either word order - "Backplate Replacement for RTX 4090"),
+  bracket-and-backplate combos, box only, empty box, "Box for <card>", "BOX /
+  PACKAGING ONLY", packaging only, no card, card not included, GPU not included,
+  no GPU, shroud only, cooler only, "cooler shroud for", heatsink for/only,
+  water-block products ("GPU Water Block", "water block (Read)", "Water Block" as
+  the product noun - but a card WITH a block passes: "with water block installed",
+  "Waterblock (card included)", "EK Waterblocked"), fans only, fan assembly, fan
+  shroud, replacement fans, fan replacement, fan kit, IO shield/plate, case badge,
+  driver CD, manual only, sticker, keychain, keycap, lanyard, mouse pad, desk mat,
+  poster, art print, t-shirt, mug, phone case, decal, skin, stand, riser,
+  extension/adapter/power cable, 12VHPWR, 6/8-pin cable or adapter, screws set,
+  thermal pads/paste, anti-sag bracket, GPU stand/mount, vertical mount, replacement
+  shroud/cover, 3D printed, dummy, replica, fake, paperweight, display model/unit,
+  test card.
 - **Digital & service scams**: digital code, e-delivery, instant delivery, activation
   code, code only, voucher, coupon, gift card, promo code, NFT, cryptocurrency,
   mining contract, cloud mining, repair/reballing/reflow service, "we repair".
