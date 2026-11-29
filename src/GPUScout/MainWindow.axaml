@@ -85,18 +85,30 @@
               </Button>
 
               <TextBlock Classes="navlabel" Text="MEMORY"/>
-              <Button x:Name="NavRam" Classes="nav">
+              <Button x:Name="NavRamList" Classes="nav">
                 <StackPanel Orientation="Horizontal" Spacing="11">
                   <Path Classes="ticon" Data="{StaticResource Icon.Ram}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="RAM tracker"/>
+                  <TextBlock Text="RAM list"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="NavRamHistory" Classes="nav">
+                <StackPanel Orientation="Horizontal" Spacing="11">
+                  <Path Classes="ticon" Data="{StaticResource Icon.History}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                  <TextBlock Text="RAM history"/>
                 </StackPanel>
               </Button>
 
               <TextBlock Classes="navlabel" Text="STORAGE"/>
-              <Button x:Name="NavDrives" Classes="nav">
+              <Button x:Name="NavDrivesList" Classes="nav">
                 <StackPanel Orientation="Horizontal" Spacing="11">
                   <Path Classes="ticon" Data="{StaticResource Icon.Drive}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="Drives tracker"/>
+                  <TextBlock Text="Drive list"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="NavDrivesHistory" Classes="nav">
+                <StackPanel Orientation="Horizontal" Spacing="11">
+                  <Path Classes="ticon" Data="{StaticResource Icon.History}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                  <TextBlock Text="Drive history"/>
                 </StackPanel>
               </Button>
 
@@ -145,8 +157,10 @@
       <Grid Grid.Column="1" Margin="16,14,16,10">
         <v:DealsPage x:Name="DealsPage"/>
         <v:PriceHistoryPage x:Name="HistoryPage" IsVisible="False"/>
-        <v:PartsPage x:Name="RamPage" IsVisible="False"/>
-        <v:PartsPage x:Name="DrivesPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="RamListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="RamHistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="DrivesListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="DrivesHistoryPage" IsVisible="False"/>
         <v:ScanPage x:Name="ScanPage" IsVisible="False"/>
         <v:SettingsPage x:Name="SettingsPage" IsVisible="False"/>
       </Grid>

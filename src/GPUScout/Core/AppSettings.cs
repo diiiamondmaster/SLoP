@@ -53,6 +53,9 @@ public sealed class AppSettings
 
     /// <summary>Models selected on the Price History page.</summary>
     public List<string> ChartModels { get; set; } = new();
+    /// <summary>Series selected on the RAM / Drive price history pages (v1.6).</summary>
+    public List<string> ChartRamSeries { get; set; } = new();
+    public List<string> ChartDriveSeries { get; set; } = new();
 
     public bool DemoData { get; set; } = false;
 

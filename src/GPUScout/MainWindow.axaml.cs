@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -15,6 +16,12 @@ public partial class MainWindow : Window
     private bool _forceClose;
     private readonly System.Timers.Timer _statusTimer = new(15000);
 
+    // Lazy page refresh (v1.6 freeze fix): after a scan finishes, only the page the
+    // user is looking at rebuilds immediately; the others rebuild the moment they
+    // are opened. Refreshing all six pages back-to-back on the UI thread is what
+    // made the app lock up "when trying to look at things" after every scan.
+    private readonly HashSet<Control> _dirtyPages = new();
+
     public MainWindow()
     {
         InitializeComponent();
@@ -25,14 +32,18 @@ public partial class MainWindow : Window
         var icon = App.LoadIcon();
         if (icon != null) Icon = icon;
 
-        RamPage.Init(Core.PartKind.Ram);
-        DrivesPage.Init(Core.PartKind.Drive);
+        RamListPage.Init(Core.PartKind.Ram);
+        RamHistoryPage.Init(Core.PartKind.Ram);
+        DrivesListPage.Init(Core.PartKind.Drive);
+        DrivesHistoryPage.Init(Core.PartKind.Drive);
 
         // ---- navigation ----
-        NavDeals.Click += (_, _) => { DealsPage.RefreshData(); ShowPage(DealsPage, NavDeals); };
-        NavHistory.Click += (_, _) => { HistoryPage.RefreshData(); ShowPage(HistoryPage, NavHistory); };
-        NavRam.Click += (_, _) => { RamPage.RefreshData(); ShowPage(RamPage, NavRam); };
-        NavDrives.Click += (_, _) => { DrivesPage.RefreshData(); ShowPage(DrivesPage, NavDrives); };
+        NavDeals.Click += (_, _) => ShowPage(DealsPage, NavDeals);
+        NavHistory.Click += (_, _) => ShowPage(HistoryPage, NavHistory);
+        NavRamList.Click += (_, _) => ShowPage(RamListPage, NavRamList);
+        NavRamHistory.Click += (_, _) => ShowPage(RamHistoryPage, NavRamHistory);
+        NavDrivesList.Click += (_, _) => ShowPage(DrivesListPage, NavDrivesList);
+        NavDrivesHistory.Click += (_, _) => ShowPage(DrivesHistoryPage, NavDrivesHistory);
         NavScan.Click += (_, _) => ShowPage(ScanPage, NavScan);
         NavSettings.Click += (_, _) => ShowPage(SettingsPage, NavSettings);
 
@@ -59,10 +70,9 @@ public partial class MainWindow : Window
             ScanProgressBar.IsVisible = false;
             StatusText.Text = AppServices.DemoMode ? "Demo scan complete" : "Scan complete";
             StatusDot.Fill = new SolidColorBrush(Color.Parse("#FF4ADE80"));
-            DealsPage.RefreshData();
-            HistoryPage.RefreshData();
-            RamPage.RefreshData();
-            DrivesPage.RefreshData();
+            // mark everything stale, then refresh only what is on screen
+            foreach (var page in AllDataPages()) _dirtyPages.Add(page);
+            RefreshIfShown(_activePage);
             ScanPage.RefreshState();
             UpdateRailStatus();
             UpdateFooter();
@@ -73,7 +83,9 @@ public partial class MainWindow : Window
         _statusTimer.Start();
         UpdateRailStatus();
         UpdateFooter();
-        DealsPage.RefreshData();
+        // every data page starts stale: the first ShowPage(DealsPage) below refreshes
+        // the deal list, and any other page loads the first time it is opened.
+        foreach (var page in AllDataPages()) _dirtyPages.Add(page);
         ShowPage(DealsPage, NavDeals);
 
         if (StartupOptions.ScreenshotDir != null)
@@ -98,13 +110,14 @@ public partial class MainWindow : Window
             StatusText.Text = "A scan is already running";
     }
 
+    private Control[] AllDataPages() => new Control[]
+    { DealsPage, HistoryPage, RamListPage, RamHistoryPage, DrivesListPage, DrivesHistoryPage };
+
     /// <summary>Refreshes every page's data (used after destructive actions like a history reset).</summary>
     public void RefreshPages()
     {
-        DealsPage.RefreshData();
-        HistoryPage.RefreshData();
-        RamPage.RefreshData();
-        DrivesPage.RefreshData();
+        foreach (var page in AllDataPages()) _dirtyPages.Add(page);
+        RefreshIfShown(_activePage);
         ScanPage.RefreshState();
         UpdateRailStatus();
         UpdateFooter();
@@ -116,12 +129,26 @@ public partial class MainWindow : Window
     private Button? _activeNav;
     private Control? _activePage;
 
+    private void RefreshIfShown(Control? page)
+    {
+        if (page == null) return;
+        if (!_dirtyPages.Remove(page)) return;
+        if (ReferenceEquals(page, DealsPage)) DealsPage.RefreshData();
+        else if (ReferenceEquals(page, HistoryPage)) HistoryPage.RefreshData();
+        else if (ReferenceEquals(page, RamListPage)) RamListPage.RefreshData();
+        else if (ReferenceEquals(page, RamHistoryPage)) RamHistoryPage.RefreshData();
+        else if (ReferenceEquals(page, DrivesListPage)) DrivesListPage.RefreshData();
+        else if (ReferenceEquals(page, DrivesHistoryPage)) DrivesHistoryPage.RefreshData();
+    }
+
     private void ShowPage(Control page, Button nav)
     {
         DealsPage.IsVisible = page == DealsPage;
         HistoryPage.IsVisible = page == HistoryPage;
-        RamPage.IsVisible = page == RamPage;
-        DrivesPage.IsVisible = page == DrivesPage;
+        RamListPage.IsVisible = page == RamListPage;
+        RamHistoryPage.IsVisible = page == RamHistoryPage;
+        DrivesListPage.IsVisible = page == DrivesListPage;
+        DrivesHistoryPage.IsVisible = page == DrivesHistoryPage;
         ScanPage.IsVisible = page == ScanPage;
         SettingsPage.IsVisible = page == SettingsPage;
 
@@ -132,11 +159,16 @@ public partial class MainWindow : Window
 
         if (ReferenceEquals(page, DealsPage)) PageTitle.Text = "GPU deal list";
         else if (ReferenceEquals(page, HistoryPage)) PageTitle.Text = "GPU price history";
-        else if (ReferenceEquals(page, RamPage)) PageTitle.Text = "RAM price tracker";
-        else if (ReferenceEquals(page, DrivesPage)) PageTitle.Text = "Drive price tracker";
+        else if (ReferenceEquals(page, RamListPage)) PageTitle.Text = "RAM list";
+        else if (ReferenceEquals(page, RamHistoryPage)) PageTitle.Text = "RAM price history";
+        else if (ReferenceEquals(page, DrivesListPage)) PageTitle.Text = "Drive list";
+        else if (ReferenceEquals(page, DrivesHistoryPage)) PageTitle.Text = "Drive price history";
         else if (ReferenceEquals(page, ScanPage)) PageTitle.Text = "Scan & activity";
         else if (ReferenceEquals(page, SettingsPage)) PageTitle.Text = "Settings";
         UpdatePageSubtitle();
+
+        // pull fresh data only if this page went stale (see _dirtyPages)
+        RefreshIfShown(page);
     }
 
     private void UpdatePageSubtitle()
@@ -145,10 +177,14 @@ public partial class MainWindow : Window
             PageSubtitle.Text = DealsPage.SummaryText();
         else if (ReferenceEquals(_activePage, HistoryPage))
             PageSubtitle.Text = "Average of the 3 lowest clean listings per model, shipping included";
-        else if (ReferenceEquals(_activePage, RamPage))
-            PageSubtitle.Text = RamPage.SummaryText();
-        else if (ReferenceEquals(_activePage, DrivesPage))
-            PageSubtitle.Text = DrivesPage.SummaryText();
+        else if (ReferenceEquals(_activePage, RamListPage))
+            PageSubtitle.Text = RamListPage.SummaryText();
+        else if (ReferenceEquals(_activePage, RamHistoryPage))
+            PageSubtitle.Text = "Average price of the 3 best clean kits per speed series, shipping included";
+        else if (ReferenceEquals(_activePage, DrivesListPage))
+            PageSubtitle.Text = DrivesListPage.SummaryText();
+        else if (ReferenceEquals(_activePage, DrivesHistoryPage))
+            PageSubtitle.Text = "Average of the 3 lowest clean listings per capacity bucket, shipping included";
         else if (ReferenceEquals(_activePage, ScanPage))
             PageSubtitle.Text = "Manual runs, the automatic schedule and the activity log";
         else if (ReferenceEquals(_activePage, SettingsPage))
@@ -249,27 +285,29 @@ public partial class MainWindow : Window
             DealsPage.SelectFirstRow();
             await Dwell("02-gpu-deals-details");
 
-            HistoryPage.RefreshData();
             ShowPage(HistoryPage, NavHistory);
-            await System.Threading.Tasks.Task.Delay(900);
             await Dwell("03-gpu-history");
 
-            RamPage.RefreshData();
-            ShowPage(RamPage, NavRam);
-            await Dwell("04-ram");
+            ShowPage(RamListPage, NavRamList);
+            await Dwell("04-ram-list");
 
-            RamPage.SelectFirstRow();
-            await Dwell("05-ram-details");
+            RamListPage.SelectFirstRow();
+            await Dwell("05-ram-list-details");
 
-            DrivesPage.RefreshData();
-            ShowPage(DrivesPage, NavDrives);
-            await Dwell("06-drives");
+            ShowPage(RamHistoryPage, NavRamHistory);
+            await Dwell("06-ram-history");
+
+            ShowPage(DrivesListPage, NavDrivesList);
+            await Dwell("07-drives-list");
+
+            ShowPage(DrivesHistoryPage, NavDrivesHistory);
+            await Dwell("08-drives-history");
 
             ShowPage(ScanPage, NavScan);
-            await Dwell("07-scan");
+            await Dwell("09-scan");
 
             ShowPage(SettingsPage, NavSettings);
-            await Dwell("08-settings");
+            await Dwell("10-settings");
 
             await System.IO.File.WriteAllTextAsync(marker, "done");
         }

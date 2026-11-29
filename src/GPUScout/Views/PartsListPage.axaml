@@ -1,13 +1,12 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:v="using:GPUScout.Views"
-             x:Class="GPUScout.Views.PartsPage">
-  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,3,Auto">
+             x:Class="GPUScout.Views.PartsListPage">
+  <Grid RowDefinitions="Auto,Auto,*,3,Auto">
 
     <!-- ===== toolbar ===== -->
     <Border Grid.Row="0" Classes="card tool" Margin="0,0,0,10">
       <WrapPanel>
-        <Grid Width="250" Margin="0,0,12,6">
+        <Grid Width="260" Margin="0,0,12,6">
           <TextBox x:Name="SearchBox" Watermark="Search series, brand, listing..." Padding="32,7,8,7"/>
           <Path Classes="ticon" Data="{StaticResource Icon.Search}" Stroke="{StaticResource App.Faint}"
                 Width="15" Height="15" Margin="10,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
@@ -35,7 +34,7 @@
             <ComboBoxItem Content="128 GB+"/>
           </ComboBox>
         </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+        <StackPanel x:Name="PerTbPanel" Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
           <TextBlock Text="Max $/TB" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
           <TextBox x:Name="MaxPerTb" Width="76" Watermark="any"/>
         </StackPanel>
@@ -53,55 +52,12 @@
       <Border Classes="stat">
         <TextBlock x:Name="BestValueText" Text="" FontSize="12" Foreground="{StaticResource App.Dim}"/>
       </Border>
+      <TextBlock x:Name="SortHint" Text="Lowest price first - click a column header to re-sort"
+                 FontSize="11.5" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" Margin="4,0,0,0"/>
     </StackPanel>
 
-    <!-- ===== chart ===== -->
-    <Border Grid.Row="2" Classes="card" Padding="14,10" Margin="0,0,0,10">
-      <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12" Margin="2,0,2,8">
-          <TextBlock x:Name="ChartTitle" Text="Price history" Classes="h2" VerticalAlignment="Center"/>
-        </StackPanel>
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" Margin="2,0,2,8">
-          <Border Classes="seggroup">
-            <StackPanel Orientation="Horizontal">
-              <ToggleButton x:Name="Range7" Classes="seg" Content="7d"/>
-              <ToggleButton x:Name="Range30" Classes="seg" Content="30d" IsChecked="True"/>
-              <ToggleButton x:Name="Range90" Classes="seg" Content="90d"/>
-              <ToggleButton x:Name="RangeAll" Classes="seg" Content="All"/>
-            </StackPanel>
-          </Border>
-          <Button x:Name="BtnResetZoom" Classes="ghost small" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <Path Classes="ticon" Data="{StaticResource Icon.Zoom}" Stroke="{StaticResource App.Dim}" Width="13" Height="13"/>
-              <TextBlock Text="Reset zoom"/>
-            </StackPanel>
-          </Button>
-        </StackPanel>
-        <v:PriceChart x:Name="Chart" Grid.Row="2" Height="148"/>
-        <Border Grid.Row="3" Classes="hsep" Margin="0,8,0,6"/>
-        <ItemsControl x:Name="Legend" Grid.Row="4">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <WrapPanel/>
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <Button Background="Transparent" BorderThickness="0" Padding="8,4" Margin="0,0,6,3" CornerRadius="7"
-                      Click="OnLegendClick" ToolTip.Tip="Click to show / hide this series">
-                <StackPanel Orientation="Horizontal" Spacing="7">
-                  <Border Width="10" Height="10" CornerRadius="3" Background="{Binding Brush}"/>
-                  <TextBlock Text="{Binding Label}" FontSize="11.5" Foreground="{Binding TextBrush}"/>
-                </StackPanel>
-              </Button>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </Grid>
-    </Border>
-
-    <!-- ===== series grid ===== -->
-    <Border Grid.Row="3" Classes="card" Padding="4,2" ClipToBounds="True">
+    <!-- ===== mega list ===== -->
+    <Border Grid.Row="2" Classes="card" Padding="4,2" ClipToBounds="True">
       <DataGrid x:Name="Grid" IsReadOnly="True" CanUserResizeColumns="True"
                 SelectionMode="Single" RowHeight="34"
                 GridLinesVisibility="None" AutoGenerateColumns="False"
@@ -133,22 +89,11 @@
           </DataGridTemplateColumn>
           <DataGridTemplateColumn SortMemberPath="PerTb" Width="76">
             <DataGridTemplateColumn.Header>
-              <TextBlock Text="$/TB" ToolTip.Tip="Price per terabyte of the best listing (item + shipping)"/>
+              <TextBlock Text="$/TB" ToolTip.Tip="Best listing's price per terabyte, item + shipping"/>
             </DataGridTemplateColumn.Header>
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
                 <TextBlock Text="{Binding PerTbText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
-              </DataTemplate>
-            </DataGridTemplateColumn.CellTemplate>
-          </DataGridTemplateColumn>
-          <DataGridTemplateColumn SortMemberPath="AdjPerTb" Width="88">
-            <DataGridTemplateColumn.Header>
-              <TextBlock Text="Adj $/TB" ToolTip.Tip="Speed-weighted $/TB - faster kits get a small bonus (DDR3 +2.5%, DDR4 +5%, DDR5 +7.5% per relative step over the base speed)"/>
-            </DataGridTemplateColumn.Header>
-            <DataGridTemplateColumn.CellTemplate>
-              <DataTemplate>
-                <TextBlock Text="{Binding AdjPerTbText}" VerticalAlignment="Center" HorizontalAlignment="Right"
-                           Classes="mono" Foreground="{StaticResource App.Good}"/>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
@@ -160,16 +105,6 @@
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
                 <TextBlock Text="{Binding CapText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
-              </DataTemplate>
-            </DataGridTemplateColumn.CellTemplate>
-          </DataGridTemplateColumn>
-          <DataGridTemplateColumn SortMemberPath="AvgLow3" Width="88">
-            <DataGridTemplateColumn.Header>
-              <TextBlock Text="Trend avg" ToolTip.Tip="Average of the 3 lowest clean listings (RAM: $/TB, drives: $ total)"/>
-            </DataGridTemplateColumn.Header>
-            <DataGridTemplateColumn.CellTemplate>
-              <DataTemplate>
-                <TextBlock Text="{Binding AvgText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
@@ -206,13 +141,17 @@
       </DataGrid>
     </Border>
 
-    <GridSplitter Grid.Row="4" ResizeDirection="Auto" Background="Transparent"/>
+    <GridSplitter Grid.Row="3" ResizeDirection="Auto" Background="Transparent"/>
 
-    <!-- ===== details drawer ===== -->
-    <Border Grid.Row="6" x:Name="DetailsPane" Classes="card" Padding="16,12" MinHeight="120" MaxHeight="260">
-      <Grid ColumnDefinitions="300,16,*">
-        <StackPanel Grid.Column="0" Spacing="6" VerticalAlignment="Top">
-          <TextBlock x:Name="DetailsName" Text="Select a series" Classes="h2" TextTrimming="CharacterEllipsis"/>
+    <!-- ===== details drawer: the listings behind the best price ===== -->
+    <Border Grid.Row="4" x:Name="DetailsPane" Classes="card" Padding="16,12" MinHeight="120" MaxHeight="280">
+      <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="300,16,*">
+        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="6" VerticalAlignment="Top">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock x:Name="DetailsName" Text="Select a series" Classes="h2" TextTrimming="CharacterEllipsis"/>
+            <ToggleButton x:Name="BtnToggleDetails" Classes="seg" Content="Hide" FontSize="11" Padding="9,3"
+                          VerticalAlignment="Center" ToolTip.Tip="Collapse the listings panel for a taller list"/>
+          </StackPanel>
           <TextBlock x:Name="DetailsSpecs" Text="Click a row to see its cheapest clean listings."
                      TextWrapping="Wrap" Foreground="{StaticResource App.Dim}" FontSize="12"/>
           <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
@@ -221,13 +160,13 @@
           <ToggleButton x:Name="ChkShowFlagged" Content="Show flagged listings (needs review)" IsChecked="True"
                         Margin="0,4,0,0" FontSize="12" Foreground="{StaticResource App.Warn}"/>
         </StackPanel>
-        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="0" Grid.Column="2" x:Name="ListingsScroll" VerticalScrollBarVisibility="Auto">
           <ItemsControl x:Name="ListingsList">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <Border Background="#FF12141A" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
                         CornerRadius="8" Padding="12,7" Margin="0,0,0,6">
-                  <Grid ColumnDefinitions="34,*,200,74" MinHeight="34">
+                  <Grid ColumnDefinitions="34,*,210,74" MinHeight="34">
                     <TextBlock Grid.Column="0" Text="{Binding RankText}" Foreground="{Binding RankBrush}" FontWeight="Bold"
                                VerticalAlignment="Center" FontSize="12.5"/>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">

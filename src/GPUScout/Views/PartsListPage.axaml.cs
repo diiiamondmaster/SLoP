@@ -2,16 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using GPUScout.Core;
 
 namespace GPUScout.Views;
 
-/// <summary>One row per tracked series (RAM speed / drive bucket) in the searchable list:
-/// the LOWEST clean listing, like the GPU Deal List, plus the avg-low-3 for the chart.</summary>
+/// <summary>One row per tracked series (RAM speed / drive bucket) in the mega list.
+/// Shows the LOWEST clean listing only - the best-of-3 average lives on the price
+/// history pages (v1.6: it no longer gets a column here).</summary>
 public sealed class PartsRow
 {
     public required PartSeries Series { get; init; }
@@ -20,33 +21,18 @@ public sealed class PartsRow
     public required ListingSnapshotRow? Low1 { get; init; }
 
     public string Name => Series.Name;
-    public string TypeCaption => Series.IsRam ? Series.TypeName : Series.TypeName;
+    public string TypeCaption => Series.TypeName;
     public bool IsRam => Series.Kind == PartKind.Ram;
     public double BestTotal => Point?.Low1Total ?? double.MaxValue;
     public string BestTotalText => Point == null ? "-" : $"${Point.Low1Total:F2}";
     public string ShipInlineText => Point == null ? "" : (Point.Low1Ship <= 0 ? "+free " : $"+${Point.Low1Ship:F2} ");
 
-    /// <summary>Best listing's $/GB (internal), converted to $/TB for display.</summary>
-    public double PerTb => (Point?.Low1PerGb ?? Low1?.PerGb ?? double.MaxValue) is { } v && v < double.MaxValue
+    /// <summary>Drives only: best listing's $/TB. RAM rows never surface this (v1.6).</summary>
+    public double PerTb => !IsRam && (Point?.Low1PerGb ?? Low1?.PerGb) is { } v
         ? Core.PartsCatalog.PerTb(v) : double.MaxValue;
     public string PerTbText => PerTb is double.MaxValue ? "-" : $"${PerTb:N0}";
 
-    /// <summary>Speed-weighted $/TB (RAM only; drives return the raw $/TB).</summary>
-    public double AdjPerTb
-    {
-        get
-        {
-            if (PerTb is double.MaxValue) return double.MaxValue;
-            if (!IsRam) return PerTb;
-            var t = Core.PartsCatalog.RamType(Series.TypeId);
-            if (t == null) return PerTb;
-            var adjPerGb = Core.PartsCatalog.AdjustedPerGb(t, Series.SpeedMt, PerTb / 1000.0);
-            return Core.PartsCatalog.PerTb(adjPerGb);
-        }
-    }
-    public string AdjPerTbText => AdjPerTb is double.MaxValue ? "-" : $"${AdjPerTb:N0}";
-
-    /// <summary>RAM: total kit capacity of the best listing (GB); drives: actual capacity.</summary>
+    /// <summary>RAM: total kit capacity of the best listing (GB); drives: bucket capacity.</summary>
     public double KitGb => Low1?.CapacityGb ?? (IsRam ? 0 : Series.CapacityGb);
     public string SticksText => !IsRam ? "-" : Low1?.Sticks is { } s ? (s == 1 ? "1" : $"{s}x") : "-";
     public string CapText => Low1?.CapacityGb is { } gb && gb > 0
@@ -55,12 +41,8 @@ public sealed class PartsRow
 
     private static string FormatCap(double gb) => gb >= 1000 ? $"{gb / 1000.0:0.#} TB" : $"{gb:0} GB";
 
-    /// <summary>Trend average, shown in the same unit as the chart ($/TB for RAM, $ for drives).</summary>
-    public double AvgLow3 => Point?.AvgLow3 ?? double.MaxValue;
-    public string AvgText => Point == null
-        ? "-"
-        : IsRam ? $"${Core.PartsCatalog.PerTb(Point.AvgLow3):N0}" : $"${Point.AvgLow3:F2}";
-
+    /// <summary>Trend change of the last 7 days, as a percentage of the best-of-3
+    /// average (unit-agnostic: $/GB for RAM, $ for drives).</summary>
     public double Change7d => Point != null && WeekAgo != null && WeekAgo.AvgLow3 > 0
         ? (Point.AvgLow3 / WeekAgo.AvgLow3 - 1) * 100 : double.NaN;
     public string Change7dText => double.IsNaN(Change7d) ? "-" : $"{Change7d:+0.0;-0.0}%";
@@ -95,29 +77,30 @@ public sealed class PartListingDisplay
     private static readonly IBrush DimBrushValue = new SolidColorBrush(Color.Parse("#FF70747F"));
 }
 
-/// <summary>RAM tracker and Drives tracker page: one control, configured per kind.
-/// Chart = average of lowest 3 clean listings per series (RAM: $/TB, drives: $),
-/// grid = the lowest clean listing per series, details = that series' cheapest listings.</summary>
-public partial class PartsPage : UserControl
+/// <summary>RAM list / Drive list: the clean filterable mega list for one part kind.
+/// Chart duties moved to <see cref="PartsHistoryPage"/> (v1.6) - this page is only
+/// the searchable grid plus the listings drawer behind each best price.</summary>
+public partial class PartsListPage : UserControl
 {
     private PartKind _kind = PartKind.Ram;
     private bool _ready;
     private List<PartsRow> _all = new();
     private List<PartsRow> _visible = new();
     private PartsRow? _selected;
-    private readonly Dictionary<string, ChartSeries> _chartSeries = new();
-    private readonly List<LegendItem> _legend = new();
-    private readonly Dictionary<string, IBrush> _palette = new();
-    private int _days = 30;
+    private int _refreshGen;
 
-    public PartsPage()
+    private readonly Avalonia.Threading.DispatcherTimer _searchDebounce =
+        new() { Interval = TimeSpan.FromMilliseconds(240), IsEnabled = false };
+
+    public PartsListPage()
     {
         InitializeComponent();
         ComboType.SelectionChanged += (_, _) => { RebuildSubFilter(); Rebuild(); };
         ComboSub.SelectionChanged += (_, _) => Rebuild();
         ComboKitCap.SelectionChanged += (_, _) => Rebuild();
-        SearchBox.TextChanged += (_, _) => Rebuild();
-        MaxPerTb.TextChanged += (_, _) => Rebuild();
+        MaxPerTb.TextChanged += (_, _) => { _searchDebounce.Start(); };
+        _searchDebounce.Tick += (_, _) => { _searchDebounce.Stop(); Rebuild(); };
+        SearchBox.TextChanged += (_, _) => { _searchDebounce.Start(); };
         Chk4Stick.IsCheckedChanged += (_, _) =>
         {
             AppServices.Settings.RamInclude4StickKits = Chk4Stick.IsChecked == true;
@@ -127,28 +110,15 @@ public partial class PartsPage : UserControl
         {
             if (_selected != null) RebuildListings(_selected.Series.Id);
         };
-        BtnResetZoom.Click += (_, _) => Chart.ResetView();
         BtnOpenLowest.Click += (_, _) => OpenSelected();
         Grid.SelectionChanged += OnSelectionChanged;
-
-        void Range(ToggleButton b, int days)
+        BtnToggleDetails.IsCheckedChanged += (_, _) =>
         {
-            b.IsCheckedChanged += (_, _) =>
-            {
-                if (b.IsChecked != true) return;
-                foreach (var other in new[] { Range7, Range30, Range90, RangeAll })
-                    if (!ReferenceEquals(other, b)) other.IsChecked = false;
-                _days = days;
-                ReloadChart();
-            };
-        }
-        Range(Range7, 7);
-        Range(Range30, 30);
-        Range(Range90, 90);
-        Range(RangeAll, 3650);
-
-        foreach (var c in PriceChart.Palette)
-            _palette[c] = new SolidColorBrush(Color.Parse(c));
+            var hidden = BtnToggleDetails.IsChecked == true;
+            ListingsScroll.IsVisible = !hidden;
+            ChkShowFlagged.IsVisible = !hidden;
+            BtnToggleDetails.Content = hidden ? "Show" : "Hide";
+        };
     }
 
     /// <summary>Configures the page for RAM or drives; call once before showing.</summary>
@@ -160,12 +130,11 @@ public partial class PartsPage : UserControl
         SubLabel.Text = ram ? "Speed" : "Capacity";
         Chk4Stick.IsVisible = ram;
         KitCapPanel.IsVisible = ram;
-        Column("Adj $/TB").IsVisible = ram;
+        PerTbPanel.IsVisible = !ram;
+        Column("$/TB").IsVisible = !ram;
         Column("Sticks").IsVisible = ram;
+        Column("Kit size").IsVisible = ram;
         SearchBox.Watermark = ram ? "Search DDR4, 3200, Samsung..." : "Search NVMe, 1TB, Samsung...";
-        ChartTitle.Text = ram
-            ? "Trend price ($/TB)"
-            : "Trend price ($ total)";
 
         ComboType.Items.Clear();
         foreach (var t in ram ? Core.PartsCatalog.RamTypes.Cast<object>() : Core.PartsCatalog.DriveTypes.Cast<object>())
@@ -205,25 +174,40 @@ public partial class PartsPage : UserControl
         ComboSub.SelectedIndex = 0;
     }
 
-    private IEnumerable<PartSeries> SeriesOfKind => _kind == PartKind.Ram ? Core.PartsCatalog.RamSeries : Core.PartsCatalog.DriveSeries;
+    private IEnumerable<PartSeries> SeriesOfKind =>
+        _kind == PartKind.Ram ? Core.PartsCatalog.RamSeries : Core.PartsCatalog.DriveSeries;
 
+    /// <summary>Loads rows OFF the UI thread (v1.6 freeze fix: this used to open a
+    /// SQLite connection per series on the UI thread - 31+ round trips per refresh,
+    /// repeated for every keystroke). One batched snapshot query, one latest-points
+    /// query, one week-ago query, then a single marshal back to the UI.</summary>
     public void RefreshData()
     {
         if (!_ready) return;
-        var seriesIds = SeriesOfKind.Select(s => s.Id).ToList();
-        var points = AppServices.Database.LatestPoints();
-        var byId = points.Where(p => seriesIds.Contains(p.ModelId)).ToDictionary(p => p.ModelId, p => p);
-        var weekAgo = AppServices.Database.PointsAtOrBefore(seriesIds, DateTime.UtcNow.AddDays(-7));
-        _all = SeriesOfKind
-            .Select(s => new PartsRow
+        var ids = SeriesOfKind.Select(s => s.Id).ToList();
+        var gen = ++_refreshGen;
+        _ = LoadAsync();
+        async Task LoadAsync()
+        {
+            var rows = await Task.Run(() =>
             {
-                Series = s,
-                Point = byId.TryGetValue(s.Id, out var p) ? p : null,
-                WeekAgo = weekAgo.TryGetValue(s.Id, out var w) ? w : null,
-                Low1 = AppServices.Database.LatestSnapshots(s.Id, 1).FirstOrDefault(),
-            })
-            .ToList();
-        Rebuild();
+                var byId = AppServices.Database.LatestPoints()
+                    .Where(p => ids.Contains(p.ModelId))
+                    .ToDictionary(p => p.ModelId, p => p);
+                var weekAgo = AppServices.Database.PointsAtOrBefore(ids, DateTime.UtcNow.AddDays(-7));
+                var lowSnaps = AppServices.Database.LatestSnapshotsBatch(ids, 1);
+                return SeriesOfKind.Select(s => new PartsRow
+                {
+                    Series = s,
+                    Point = byId.TryGetValue(s.Id, out var p) ? p : null,
+                    WeekAgo = weekAgo.TryGetValue(s.Id, out var w) ? w : null,
+                    Low1 = lowSnaps.TryGetValue(s.Id, out var list) ? list.FirstOrDefault() : null,
+                }).ToList();
+            }).ConfigureAwait(true);
+            if (gen != _refreshGen) return;
+            _all = rows;
+            Rebuild();
+        }
     }
 
     /// <summary>One-line summary for the window subtitle.</summary>
@@ -231,8 +215,7 @@ public partial class PartsPage : UserControl
     {
         var withData = _all.Count(r => r.Point != null);
         var kindName = _kind == PartKind.Ram ? "RAM series" : "drive buckets";
-        return $"{_all.Count} {kindName} tracked | {withData} with data | value in $/TB" +
-               (_kind == PartKind.Ram ? ", speed-weighted" : "");
+        return $"{_all.Count} {kindName} tracked | {withData} with a live listing";
     }
 
     private bool SeriesMatches(PartsRow r)
@@ -259,12 +242,14 @@ public partial class PartsPage : UserControl
             var minGb = ComboKitCap.SelectedIndex switch { 1 => 8, 2 => 16, 3 => 32, 4 => 64, 5 => 128, _ => 0 };
             if (r.Low1?.CapacityGb is not { } gb || gb < minGb) return false;
         }
-        // max $/TB filter on the value metric (RAM: speed-weighted, drives: raw)
-        var text = (MaxPerTb.Text ?? "").Trim().TrimStart('$');
-        if (text.Length > 0 && double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var maxTb))
+        // drives only: max $/TB filter (RAM is not rated per TB - v1.6)
+        if (_kind == PartKind.Drive)
         {
-            var v = r.IsRam ? r.AdjPerTb : r.PerTb;
-            if (v > maxTb) return false;
+            var text = (MaxPerTb.Text ?? "").Trim().TrimStart('$');
+            if (text.Length > 0 && double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var maxTb))
+            {
+                if (r.PerTb > maxTb) return false;
+            }
         }
         return true;
     }
@@ -273,13 +258,9 @@ public partial class PartsPage : UserControl
     {
         if (!_ready) return;
         var list = _all.Where(SeriesMatches).ToList();
-        // Best value first: RAM by speed-weighted $/TB, drives by raw $/TB; unpriced rows last.
-        list.Sort((a, b) =>
-        {
-            var av = a.IsRam ? a.AdjPerTb : a.PerTb;
-            var bv = b.IsRam ? b.AdjPerTb : b.PerTb;
-            return av.CompareTo(bv);
-        });
+        // Lowest price first (v1.6): the list shows the lowest clean listing, so that
+        // is also its default order; unpriced rows sink to the bottom.
+        list.Sort((a, b) => a.BestTotal.CompareTo(b.BestTotal));
         _visible = list;
         Grid.ItemsSource = list;
         UpdateSummary();
@@ -288,65 +269,17 @@ public partial class PartsPage : UserControl
             var again = list.FirstOrDefault(r => r.Series.Id == _selected.Series.Id);
             if (again != null) Grid.SelectedItem = again;
         }
-        ReloadChart();
     }
 
     private void UpdateSummary()
     {
         CountText.Text = $"{_visible.Count} of {_all.Count} series";
-        var priced = _visible.Where(r => r.PerTb < double.MaxValue).ToList();
-        var best = priced.OrderBy(r => r.IsRam ? r.AdjPerTb : r.PerTb).FirstOrDefault();
+        var best = _visible.Where(r => r.Point != null).OrderBy(r => r.BestTotal).FirstOrDefault();
         BestValueText.Text = best == null
             ? "no live listings match"
-            : $"best value: {best.Series.Name} - {(best.IsRam ? $"${best.AdjPerTb:N0}/TB (adj)" : $"${best.PerTb:N0}/TB")}";
-    }
-
-    private void ReloadChart()
-    {
-        _chartSeries.Clear();
-        _legend.Clear();
-        var since = DateTime.UtcNow.AddDays(-_days);
-        var visible = _visible.Select(r => r.Series.Id).ToList();
-        if (visible.Count > 0)
-        {
-            var history = AppServices.Database.History(visible, since);
-            foreach (var id in visible)
-            {
-                var s = SeriesOfKind.FirstOrDefault(x => x.Id == id);
-                if (s == null) continue;
-                var pts = history.Where(p => p.ModelId == id).OrderBy(p => p.Ts).ToList();
-                if (pts.Count == 0) continue;
-                var brush = _palette[PriceChart.Palette[_chartSeries.Count % PriceChart.Palette.Length]];
-                var cs = new ChartSeries { Name = s.Name, Brush = brush };
-                // RAM history is stored as $/GB - chart shows $/TB (x1000). Drives: $ total.
-                foreach (var p in pts)
-                    cs.Points.Add((p.Ts.ToLocalTime(), _kind == PartKind.Ram ? Core.PartsCatalog.PerTb(p.AvgLow3) : p.AvgLow3));
-                _chartSeries[id] = cs;
-                _legend.Add(new LegendItem
-                {
-                    Label = _kind == PartKind.Ram
-                        ? $"{s.Name}  \u00B7  ${cs.Latest:N0}/TB"
-                        : $"{s.Name}  \u00B7  ${cs.Latest:F2}",
-                    Brush = brush,
-                    TextBrush = new SolidColorBrush(Color.Parse("#FFC9CCD6")),
-                    ModelId = id,
-                });
-            }
-        }
-        Chart.SetSeries(_chartSeries.Values);
-        Legend.ItemsSource = _legend;
-    }
-
-    private void OnLegendClick(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Button { DataContext: LegendItem li } && _chartSeries.TryGetValue(li.ModelId, out var s))
-        {
-            s.Visible = !s.Visible;
-            li.TextBrush = new SolidColorBrush(s.Visible ? Color.Parse("#FFC9CCD6") : Color.Parse("#FF4A4E58"));
-            Chart.SeriesChanged();
-            Legend.ItemsSource = null;
-            Legend.ItemsSource = _legend;
-        }
+            : _kind == PartKind.Ram
+                ? $"cheapest: {best.Series.Name} - ${best.BestTotal:F2}"
+                : $"best value: {best.Series.Name} - ${best.PerTb:N0}/TB";
     }
 
     private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -366,32 +299,25 @@ public partial class PartsPage : UserControl
         var point = row.Point;
         DetailsSpecs.Text = point == null
             ? "No clean listing in the last scan - check flagged entries."
-            : _kind == PartKind.Ram
-                ? $"Best: {TruncTitle(point.Low1Title, 80)} | trend avg ${Core.PartsCatalog.PerTb(point.AvgLow3):N0}/TB | {point.ListingsValid} clean listings"
-                : $"Best: {TruncTitle(point.Low1Title, 80)} | trend avg ${point.AvgLow3:F2} | {point.ListingsValid} clean listings";
+            : $"Best: {TruncTitle(point.Low1Title, 80)} | {point.ListingsValid} clean listings";
         BtnOpenLowest.IsEnabled = point != null;
         RebuildListings(s.Id);
     }
 
     private static string TruncTitle(string t, int max) => t.Length <= max ? t : t[..(max - 1)] + "...";
 
-    private List<ListingSnapshotRow> _currentListings = new();
-
     private void RebuildListings(string seriesId)
     {
         var snaps = AppServices.Database.LatestSnapshots(seriesId, 10);
         bool showFlagged = ChkShowFlagged.IsChecked == true;
-        _currentListings = snaps;
         ListingsList.ItemsSource = snaps
             .Where(s => showFlagged || !s.IsFlagged)
             .Select(s =>
             {
                 var cap = s.CapacityGb is { } gb ? (gb >= 1000 ? $"{gb / 1000.0:0.#}TB" : $"{gb:0}GB") : "";
                 var sticks = s.Sticks is { } n && n > 1 ? $" {n}x sticks" : (s.Sticks == 1 ? " 1 stick" : "");
-                var perTb = s.PerGb is { } v
-                    ? (s.AdjPerGb is { } a && Math.Abs(a - v) > 0.0005
-                        ? $"${Core.PartsCatalog.PerTb(v):N0}/TB (adj ${Core.PartsCatalog.PerTb(a):N0}/TB)"
-                        : $"${Core.PartsCatalog.PerTb(v):N0}/TB")
+                var perTb = _kind == PartKind.Drive && s.PerGb is { } v
+                    ? $"${Core.PartsCatalog.PerTb(v):N0}/TB"
                     : "";
                 return new PartListingDisplay
                 {
