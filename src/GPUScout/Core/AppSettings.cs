@@ -36,7 +36,7 @@ public sealed class AppSettings
     public bool ScanOnStartIfStale { get; set; } = true;
     public int StaleHours { get; set; } = 4;
 
-    /// <summary>Scan categories: GPUs (78 models), RAM (31 speed series), drives (21 capacity buckets).</summary>
+    /// <summary>Scan categories: GPUs (78 models), RAM (31 speed series), drives (25 capacity buckets).</summary>
     public bool ScanGpus { get; set; } = true;
     public bool ScanRam { get; set; } = true;
     public bool ScanDrives { get; set; } = true;

@@ -97,25 +97,27 @@ public static class PartsCatalog
                 CapacityLabels = new[] { "500GB", "1TB", "2TB", "3TB", "4TB", "6TB" },
                 SearchFloorsUsd = new[] { 5, 8, 14, 20, 28, 40 },
                 MinPerGb = 0.003, MaxPerGb = 0.08 },
-        new() { Id = "sata-ssd", Name = "SATA SSD 2.5\"", CapacitiesGb = new[] { 512, 1000, 2000 },
-                CapacityLabels = new[] { "512GB", "1TB", "2TB" },
-                SearchFloorsUsd = new[] { 13, 26, 50 },
+        new() { Id = "sata-ssd", Name = "SATA SSD 2.5\"", CapacitiesGb = new[] { 256, 512, 1000, 2000 },
+                CapacityLabels = new[] { "256GB", "512GB", "1TB", "2TB" },
+                SearchFloorsUsd = new[] { 8, 13, 26, 50 },
                 MinPerGb = 0.015, MaxPerGb = 0.35 },
-        new() { Id = "nvme3", Name = "NVMe Gen3", CapacitiesGb = new[] { 512, 1000, 2000 },
-                CapacityLabels = new[] { "512GB", "1TB", "2TB" },
-                SearchFloorsUsd = new[] { 12, 22, 42 },
+        new() { Id = "nvme3", Name = "NVMe Gen3", CapacitiesGb = new[] { 256, 512, 1000, 2000 },
+                CapacityLabels = new[] { "256GB", "512GB", "1TB", "2TB" },
+                SearchFloorsUsd = new[] { 7, 12, 22, 42 },
                 MinPerGb = 0.015, MaxPerGb = 0.35 },
-        new() { Id = "nvme4", Name = "NVMe Gen4", CapacitiesGb = new[] { 512, 1000, 2000 },
-                CapacityLabels = new[] { "512GB", "1TB", "2TB" },
-                SearchFloorsUsd = new[] { 20, 38, 72 },
+        new() { Id = "nvme4", Name = "NVMe Gen4", CapacitiesGb = new[] { 256, 512, 1000, 2000 },
+                CapacityLabels = new[] { "256GB", "512GB", "1TB", "2TB" },
+                SearchFloorsUsd = new[] { 13, 20, 38, 72 },
                 MinPerGb = 0.02, MaxPerGb = 0.40 },
+        // Gen5: no 256GB product exists on the market (smallest are 512GB), so the
+        // family starts at 512GB on purpose - an always-empty 256GB bucket is noise.
         new() { Id = "nvme5", Name = "NVMe Gen5", CapacitiesGb = new[] { 512, 1000, 2000 },
                 CapacityLabels = new[] { "512GB", "1TB", "2TB" },
                 SearchFloorsUsd = new[] { 40, 65, 130 },
                 MinPerGb = 0.03, MaxPerGb = 0.60 },
-        new() { Id = "m2-sata", Name = "M.2 SATA", CapacitiesGb = new[] { 512, 1000, 2000 },
-                CapacityLabels = new[] { "512GB", "1TB", "2TB" },
-                SearchFloorsUsd = new[] { 13, 28, 55 },
+        new() { Id = "m2-sata", Name = "M.2 SATA", CapacitiesGb = new[] { 256, 512, 1000, 2000 },
+                CapacityLabels = new[] { "256GB", "512GB", "1TB", "2TB" },
+                SearchFloorsUsd = new[] { 8, 13, 28, 55 },
                 MinPerGb = 0.02, MaxPerGb = 0.40 },
     };
 
@@ -169,13 +171,18 @@ public static class PartsCatalog
 
     /// <summary>Weighted $/GB value for RAM: raw $/GB divided by the family's speed
     /// bonus (2.5%/5%/7.5% of the relative speed difference vs the family's base
-    /// speed). Lower is better; capacity per dollar stays the dominant factor.</summary>
+    /// speed). Lower is better; capacity per dollar stays the dominant factor.
+    /// Internally everything stays $/GB (DB compatibility); the UI shows $/TB via
+    /// <see cref="PerTb"/> (1 TB = 1000 GB, the storage-marketing convention).</summary>
     public static double AdjustedPerGb(RamTypeDef type, int speedMt, double perGb)
     {
         var diff = (double)(speedMt - type.BaseSpeedMt) / type.BaseSpeedMt;
         var bonus = 1.0 + type.SpeedWeight * diff;
         return bonus > 0.05 ? perGb / bonus : perGb;
     }
+
+    /// <summary>Display conversion from the internal $/GB to $/TB.</summary>
+    public static double PerTb(double perGb) => perGb * 1000.0;
 }
 
 /// <summary>Known consumer SSD models whose PCIe generation is baked in, for titles

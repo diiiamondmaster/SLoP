@@ -114,11 +114,11 @@ public static class DemoDataSeeder
     {
         ("hdd", "500GB") => 11, ("hdd", "1TB") => 16, ("hdd", "2TB") => 24,
         ("hdd", "3TB") => 33, ("hdd", "4TB") => 42, ("hdd", "6TB") => 62,
-        ("sata-ssd", "512GB") => 27, ("sata-ssd", "1TB") => 47, ("sata-ssd", "2TB") => 86,
-        ("nvme3", "512GB") => 26, ("nvme3", "1TB") => 43, ("nvme3", "2TB") => 80,
-        ("nvme4", "512GB") => 37, ("nvme4", "1TB") => 57, ("nvme4", "2TB") => 103,
+        ("sata-ssd", "256GB") => 17, ("sata-ssd", "512GB") => 27, ("sata-ssd", "1TB") => 47, ("sata-ssd", "2TB") => 86,
+        ("nvme3", "256GB") => 16, ("nvme3", "512GB") => 26, ("nvme3", "1TB") => 43, ("nvme3", "2TB") => 80,
+        ("nvme4", "256GB") => 24, ("nvme4", "512GB") => 37, ("nvme4", "1TB") => 57, ("nvme4", "2TB") => 103,
         ("nvme5", "512GB") => 74, ("nvme5", "1TB") => 109, ("nvme5", "2TB") => 193,
-        ("m2-sata", "512GB") => 29, ("m2-sata", "1TB") => 54, ("m2-sata", "2TB") => 98,
+        ("m2-sata", "256GB") => 18, ("m2-sata", "512GB") => 29, ("m2-sata", "1TB") => 54, ("m2-sata", "2TB") => 98,
         _ => 40,
     };
 

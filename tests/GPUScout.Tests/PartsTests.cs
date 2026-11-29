@@ -20,10 +20,33 @@ public class PartsCatalogTests
     {
         // DDR3 5 + DDR3 ECC 4 + DDR4 8 + DDR4 ECC 5 + DDR5 9 = 31 RAM series
         Assert.Equal(31, PartsCatalog.RamSeries.Count());
-        // HDD 6 + SATA SSD 3 + Gen3 3 + Gen4 3 + Gen5 3 + M.2 SATA 3 = 21 drive series
-        Assert.Equal(21, PartsCatalog.DriveSeries.Count());
-        Assert.Equal(52, PartsCatalog.All.Count);
+        // HDD 6 + SATA SSD 4 + Gen3 4 + Gen4 4 + Gen5 3 + M.2 SATA 4 = 25 drive series
+        // (256GB tiers everywhere except Gen5 - no 256GB Gen5 product exists).
+        Assert.Equal(25, PartsCatalog.DriveSeries.Count());
+        Assert.Equal(56, PartsCatalog.All.Count);
         Assert.Equal(PartsCatalog.All.Count, PartsCatalog.All.Select(s => s.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public void Ssd_Families_Track_The_256Gb_Tier()
+    {
+        Assert.Equal("256GB SATA SSD", PartsCatalog.Find("drv-sata-ssd-256gb")!.SearchQuery);
+        Assert.Equal("256GB NVMe SSD", PartsCatalog.Find("drv-nvme3-256gb")!.SearchQuery);
+        Assert.Equal("256GB NVMe Gen4", PartsCatalog.Find("drv-nvme4-256gb")!.SearchQuery);
+        Assert.Equal("256GB M.2 SATA SSD", PartsCatalog.Find("drv-m2-sata-256gb")!.SearchQuery);
+        Assert.Null(PartsCatalog.Find("drv-nvme5-256gb"));   // no such product tier
+        // 240 and 256GB drives both land in the 256GB bucket.
+        Assert.True(PartsCatalog.CapacityMatches(256, 240));
+        Assert.True(PartsCatalog.CapacityMatches(256, 256));
+        Assert.False(PartsCatalog.CapacityMatches(256, 512));
+    }
+
+    [Fact]
+    public void PerTb_Converts_For_Display()
+    {
+        // $1.85/GB -> $1,850/TB (1 TB = 1000 GB storage convention).
+        Assert.Equal(1850, PartsCatalog.PerTb(1.85), 0);
+        Assert.Equal(55, PartsCatalog.PerTb(0.055), 0);
     }
 
     [Fact]
