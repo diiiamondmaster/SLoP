@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -21,40 +22,36 @@ public sealed class DealsRow
     public double LowestTotal => Point?.Low1Total ?? double.MaxValue;
     public double AvgLow3 => Point?.AvgLow3 ?? double.MaxValue;
     public string LowestText => Point == null ? "-" : $"${Point.Low1Total:F2}";
-    public string ShipInlineText => Point == null ? "" : (Point.Low1Ship <= 0 ? "  +free" : $"  +${Point.Low1Ship:F2}");
-    public string PriceText => Point == null ? "-" : $"${Point.Low1Price:F2}";
-    public string ShipText => Point == null ? "-" : (Point.Low1Ship <= 0 ? "Free" : $"${Point.Low1Ship:F2}");
+    public string ShipInlineText => Point == null ? "" : (Point.Low1Ship <= 0 ? "+free " : $"+${Point.Low1Ship:F2} ");
     public string AvgText => Point == null ? "-" : $"${Point.AvgLow3:F2}";
     public double PerfValue => Point == null || Model.TimeSpyGraphics == 0 || Point.AvgLow3 <= 0 ? double.MinValue : Model.TimeSpyGraphics / Point.AvgLow3;
-    public string PerfText => Point == null ? "-" : $"{PerfValue:F1} pts/$";
+    public string PerfText => Point == null ? "-" : $"{PerfValue:F1}";
     public IBrush PerfBrush { get; set; } = Brushes.Transparent;
-    public IBrush LowestBrush => Point == null ? DimBrushValue : AppGoodBrushValue;
+    public IBrush LowestBrush => Point == null ? DimBrushValue : GoodBrushValue;
     public int TimeSpy => Model.TimeSpyGraphics;
     public string TimeSpyText => Model.TimeSpyGraphics.ToString("N0", CultureInfo.InvariantCulture);
     public double VramGb => Model.VramGb;
     public string VramText => $"{Model.VramGb} GB {Model.VramType}";
     public double VramSpeed => Model.VramSpeedGbps;
-    public string SpeedText => $"{Model.VramSpeedGbps:0.##} Gbps";
     public double Bandwidth => Model.BandwidthGBs;
-    public string BwText => $"{Model.BandwidthGBs:0} GB/s";
     public double Tdp => Model.TdpW;
     public string TdpText => $"{Model.TdpW} W";
     public double Change7d => (Point != null && WeekAgo != null && WeekAgo.AvgLow3 > 0)
         ? (Point.AvgLow3 / WeekAgo.AvgLow3 - 1) * 100 : double.NaN;
     public string Change7dText => double.IsNaN(Change7d) ? "-" : $"{Change7d:+0.0;-0.0}%";
-    public IBrush ChangeBrush => double.IsNaN(Change7d) ? DimBrushValue : (Change7d <= 0 ? AppGoodBrushValue : AppBadBrushValue);
+    public IBrush ChangeBrush => double.IsNaN(Change7d) ? DimBrushValue : (Change7d <= 0 ? GoodBrushValue : BadBrushValue);
     public int Listings => Point?.ListingsValid ?? 0;
     public string ListingsText => Point == null ? "0" : Point.ListingsValid.ToString();
     public double AgeHours => Point == null ? 99999 : (DateTime.UtcNow - Point.Ts).TotalHours;
     public string LastScanText => Point == null ? "never" : MainWindow.TimeAgo(Point.Ts);
-    public IBrush AgeBrush => Point == null || AgeHours > 26 ? AppWarnBrushValue : DimBrushValue;
+    public IBrush AgeBrush => Point == null || AgeHours > 26 ? WarnBrushValue : DimBrushValue;
 
     public string Url => Point?.Low1Url ?? "";
 
-    private static readonly IBrush DimBrushValue = new SolidColorBrush(Color.Parse("#FF9A9AA6"));
-    private static readonly IBrush AppGoodBrushValue = new SolidColorBrush(Color.Parse("#FF3DDC84"));
-    private static readonly IBrush AppBadBrushValue = new SolidColorBrush(Color.Parse("#FFFF5C5C"));
-    private static readonly IBrush AppWarnBrushValue = new SolidColorBrush(Color.Parse("#FFFFB454"));
+    private static readonly IBrush DimBrushValue = new SolidColorBrush(Color.Parse("#FFA3A7B3"));
+    private static readonly IBrush GoodBrushValue = new SolidColorBrush(Color.Parse("#FF4ADE80"));
+    private static readonly IBrush BadBrushValue = new SolidColorBrush(Color.Parse("#FFF87171"));
+    private static readonly IBrush WarnBrushValue = new SolidColorBrush(Color.Parse("#FFFBBF24"));
 }
 
 public sealed class ListingDisplay
@@ -64,44 +61,76 @@ public sealed class ListingDisplay
     public string PriceText { get; set; } = "";
     public string Url { get; set; } = "";
     public bool IsFlagged { get; set; }
-    public string FlagText => IsFlagged ? "\u26A0 review: " + Flag : "";
+    public string FlagText => IsFlagged ? "Review: " + Flag : "";
     public string Flag { get; set; } = "";
     public string FeedbackText { get; set; } = "";
     public IBrush RankBrush => IsFlagged ? FlagBrushValue : WarnBrushValue;
-    private static readonly IBrush FlagBrushValue = new SolidColorBrush(Color.Parse("#FFFFB454"));
-    private static readonly IBrush WarnBrushValue = new SolidColorBrush(Color.Parse("#FF9A9AA6"));
+    private static readonly IBrush FlagBrushValue = new SolidColorBrush(Color.Parse("#FFFBBF24"));
+    private static readonly IBrush WarnBrushValue = new SolidColorBrush(Color.Parse("#FF70747F"));
 }
 
 public partial class DealsPage : UserControl
 {
     private List<DealsRow> _all = new();
+    private List<DealsRow> _visible = new();
     private DealsRow? _selected;
 
     public DealsPage()
     {
         InitializeComponent();
         Grid.SelectionChanged += OnSelectionChanged;
-        FilterReset.Click += (_, _) =>
+
+        // brand segmented control (mutually exclusive)
+        void Brand(ToggleButton b, string? name)
         {
-            FilterBrand.SelectedIndex = 0;
-            FilterSearch.Text = "";
-            FilterVramMin.Text = FilterVramMax.Text = "";
-            FilterSpeedMin.Text = FilterBwMin.Text = "";
-            FilterTsMin.Text = FilterTsMax.Text = "";
-            FilterTdpMax.Text = FilterPriceMax.Text = FilterPerfMin.Text = "";
-            FilterInStock.IsChecked = false;
-            Rebuild();
-        };
-        FilterBrand.SelectionChanged += (_, _) => Rebuild();
+            b.IsCheckedChanged += (_, _) =>
+            {
+                if (b.IsChecked == true)
+                {
+                    foreach (var other in new[] { SegBrandAll, SegBrandNvidia, SegBrandAmd })
+                        if (!ReferenceEquals(other, b)) other.IsChecked = false;
+                    _brand = name;
+                    Rebuild();
+                }
+                else if (_brand == name && name != null)
+                {
+                    // unchecking the active brand falls back to All
+                    SegBrandAll.IsChecked = true;
+                }
+            };
+        }
+        Brand(SegBrandAll, null);
+        Brand(SegBrandNvidia, "NVIDIA");
+        Brand(SegBrandAmd, "AMD");
+
+        FilterVram.SelectionChanged += (_, _) => Rebuild();
+        FilterTs.SelectionChanged += (_, _) => Rebuild();
         FilterSearch.TextChanged += (_, _) => Rebuild();
         foreach (var name in new[] { nameof(FilterVramMin), nameof(FilterVramMax), nameof(FilterSpeedMin),
-                                     nameof(FilterBwMin), nameof(FilterTsMin), nameof(FilterTsMax),
+                                     nameof(FilterBwMin), nameof(FilterTsMax),
                                      nameof(FilterTdpMax), nameof(FilterPriceMax), nameof(FilterPerfMin) })
         {
             var tb = this.GetControl<TextBox>(name);
             tb.TextChanged += (_, _) => Rebuild();
         }
         FilterInStock.IsCheckedChanged += (_, _) => Rebuild();
+        FilterMore.Click += (_, _) =>
+        {
+            MorePanel.IsVisible = !MorePanel.IsVisible;
+            FilterMore.Classes.Set("active", MorePanel.IsVisible);
+        };
+        FilterReset.Click += (_, _) =>
+        {
+            SegBrandAll.IsChecked = true;
+            FilterSearch.Text = "";
+            FilterVram.SelectedIndex = 0;
+            FilterTs.SelectedIndex = 0;
+            FilterVramMin.Text = FilterVramMax.Text = "";
+            FilterSpeedMin.Text = FilterBwMin.Text = "";
+            FilterTsMax.Text = FilterTdpMax.Text = FilterPriceMax.Text = FilterPerfMin.Text = "";
+            FilterInStock.IsChecked = false;
+            Rebuild();
+        };
         ChkShowFlagged.IsCheckedChanged += (_, _) =>
         {
             if (_selected != null) RebuildListings(_selected.Model.Id);
@@ -118,6 +147,15 @@ public partial class DealsPage : UserControl
             if (!AppServices.Scanner.RunIfIdle("manual (single model)", new[] { _selected.Model }))
                 Log.Info("A scan is already running; single-model refresh skipped.");
         };
+    }
+
+    private string? _brand;
+
+    /// <summary>One-line market summary for the window subtitle.</summary>
+    public string SummaryText()
+    {
+        var withListing = _all.Count(r => r.Point != null);
+        return $"{_all.Count} models tracked | {withListing} with a live clean listing | sorted by score/$";
     }
 
     private void OpenSelected()
@@ -154,25 +192,37 @@ public partial class DealsPage : UserControl
         return double.TryParse(t, NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : null;
     }
 
+    private static int ComboVal(ComboBox cb) => cb.SelectedIndex switch
+    {
+        1 => 8, 2 => 12, 3 => 16, 4 => 24, _ => 0,
+    };
+
+    private static int ComboTs(ComboBox cb) => cb.SelectedIndex switch
+    {
+        1 => 8000, 2 => 12000, 3 => 16000, 4 => 20000, _ => 0,
+    };
+
     private void Rebuild()
     {
-        var brand = (FilterBrand.SelectedItem as ComboBoxItem)?.Content?.ToString();
         var search = (FilterSearch.Text ?? "").Trim().ToLowerInvariant();
+        var vramMinCombo = ComboVal(FilterVram);
+        var tsMinCombo = ComboTs(FilterTs);
         var vramMin = ParseNum(FilterVramMin); var vramMax = ParseNum(FilterVramMax);
         var speedMin = ParseNum(FilterSpeedMin); var bwMin = ParseNum(FilterBwMin);
-        var tsMin = ParseNum(FilterTsMin); var tsMax = ParseNum(FilterTsMax);
+        var tsMax = ParseNum(FilterTsMax);
         var tdpMax = ParseNum(FilterTdpMax); var priceMax = ParseNum(FilterPriceMax);
         var perfMin = ParseNum(FilterPerfMin);
         bool inStock = FilterInStock.IsChecked == true;
 
         IEnumerable<DealsRow> rows = _all;
-        if (brand is "NVIDIA" or "AMD") rows = rows.Where(r => r.Model.Brand == brand);
+        if (_brand is "NVIDIA" or "AMD") rows = rows.Where(r => r.Model.Brand == _brand);
         if (search.Length > 0) rows = rows.Where(r => r.ModelName.ToLowerInvariant().Contains(search));
+        if (vramMinCombo > 0) rows = rows.Where(r => r.Model.VramGb >= vramMinCombo);
+        if (tsMinCombo > 0) rows = rows.Where(r => r.Model.TimeSpyGraphics >= tsMinCombo);
         if (vramMin is { } vmin) rows = rows.Where(r => r.Model.VramGb >= vmin);
         if (vramMax is { } vmax) rows = rows.Where(r => r.Model.VramGb <= vmax);
         if (speedMin is { } smin) rows = rows.Where(r => r.Model.VramSpeedGbps >= smin);
         if (bwMin is { } bmin) rows = rows.Where(r => r.Model.BandwidthGBs >= bmin);
-        if (tsMin is { } tmin) rows = rows.Where(r => r.Model.TimeSpyGraphics >= tmin);
         if (tsMax is { } tmax) rows = rows.Where(r => r.Model.TimeSpyGraphics <= tmax);
         if (tdpMax is { } wmax) rows = rows.Where(r => r.Model.TdpW <= wmax);
         if (priceMax is { } pmax) rows = rows.Where(r => r.Point != null && r.Point.Low1Total <= pmax);
@@ -197,7 +247,10 @@ public partial class DealsPage : UserControl
             }
         }
 
+        _visible = list;
         Grid.ItemsSource = list;
+        UpdateSummary();
+
         if (_selected != null)
         {
             var again = list.FirstOrDefault(r => ReferenceEquals(r.Model, _selected.Model));
@@ -205,10 +258,19 @@ public partial class DealsPage : UserControl
         }
     }
 
-    private static readonly IBrush GoodBrush = new SolidColorBrush(Color.Parse("#FF3DDC84"));
-    private static readonly IBrush WarnBrush = new SolidColorBrush(Color.Parse("#FFFFB454"));
-    private static readonly IBrush TextBrush = new SolidColorBrush(Color.Parse("#FFE9E9EE"));
-    private static readonly IBrush DimTextBrush = new SolidColorBrush(Color.Parse("#FF9A9AA6"));
+    private void UpdateSummary()
+    {
+        CountText.Text = $"{_visible.Count} of {_all.Count} models";
+        var best = _visible.Where(r => r.Point != null).OrderByDescending(r => r.PerfValue).FirstOrDefault();
+        BestValueText.Text = best == null
+            ? "no live listings match"
+            : $"best value: {best.ModelName} - {best.PerfValue:F1} pts/$";
+    }
+
+    private static readonly IBrush GoodBrush = new SolidColorBrush(Color.Parse("#FF4ADE80"));
+    private static readonly IBrush WarnBrush = new SolidColorBrush(Color.Parse("#FFFBBF24"));
+    private static readonly IBrush TextBrush = new SolidColorBrush(Color.Parse("#FFEDEEF2"));
+    private static readonly IBrush DimTextBrush = new SolidColorBrush(Color.Parse("#FFA3A7B3"));
 
     private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
@@ -232,10 +294,6 @@ public partial class DealsPage : UserControl
         BtnCopyLink.IsEnabled = hasListing;
         BtnRefreshModel.IsEnabled = true;
         RebuildListings(m.Id);
-        var flaggedCount = _currentListings.Count(s => s.IsFlagged);
-        DetailsHint.Text = hasListing
-            ? (flaggedCount > 0 ? $"{flaggedCount} flagged listing(s) - shown in amber, excluded from averages." : "Double-click a row to open the lowest listing.")
-            : "No clean used listing in the last scan - check flagged entries.";
     }
 
     private List<ListingSnapshotRow> _currentListings = new();

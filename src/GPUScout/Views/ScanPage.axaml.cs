@@ -46,12 +46,32 @@ public partial class ScanPage : UserControl
     public void RefreshState()
     {
         var running = AppServices.Scanner.IsRunning;
-        ScanStateText.Text = running ? "Running..." : "Idle";
+        ScanStateText.Text = running ? "Running" : "Idle";
+        ScanStateText.Foreground = running
+            ? Avalonia.Media.Brush.Parse("#FFFBBF24")
+            : Avalonia.Media.Brush.Parse("#FFA3A7B3");
         BtnRun.IsEnabled = !running;
         BtnCancel.IsEnabled = running;
         ScanProgress.IsVisible = running;
         TimesInput.Text = string.Join(", ", AppServices.Settings.ScanTimes);
+        HighlightActivePreset();
         UpdateNextScan();
+    }
+
+    /// <summary>Highlights the preset pill that matches the saved schedule, so the
+    /// current schedule is visible at a glance instead of guessing.</summary>
+    private void HighlightActivePreset()
+    {
+        var current = string.Join(",", AppServices.Settings.ScanTimes);
+        (Avalonia.Controls.Button b, string key)[] presets =
+        {
+            (BtnEvery3h, string.Join(",", Every3h())),
+            (BtnEvery2hDay, string.Join(",", Every2hDay())),
+            (BtnFourDaily, string.Join(",", FourDaily())),
+            (BtnHourly, string.Join(",", Hourly())),
+        };
+        foreach (var (b, key) in presets)
+            b.Classes.Set("active", current == key);
     }
 
     private void UpdateNextScan()
@@ -65,7 +85,7 @@ public partial class ScanPage : UserControl
         {
             var inHowLong = next.Value - DateTime.Now;
             var inTxt = inHowLong.TotalDays >= 1 ? $"{(int)inHowLong.TotalDays}d {inHowLong.Hours}h" : $"{inHowLong.Hours}h {inHowLong.Minutes:00}m";
-            NextScanText.Text = $"Next scheduled scan: {next.Value:ddd, d MMM HH:mm}  (in {inTxt})";
+            NextScanText.Text = $"Next: {next.Value:ddd, d MMM HH:mm}  (in {inTxt})";
         }
     }
 
@@ -88,6 +108,7 @@ public partial class ScanPage : UserControl
         TimesValidation.Text = invalid.Count > 0 ? $"Ignored invalid entries: {string.Join(", ", invalid)}" : "";
         AppServices.Settings.ScanTimes = parsed;
         AppServices.Settings.Save();
+        HighlightActivePreset();
         UpdateNextScan();
         Log.Info($"Scan schedule updated: {string.Join(", ", parsed)}");
     }

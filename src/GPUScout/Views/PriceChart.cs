@@ -21,10 +21,12 @@ public sealed class ChartSeries
 /// <summary>Custom multi-series time/price line chart with zoom, pan and hover tooltip.</summary>
 public sealed class PriceChart : Control
 {
+    // Hand-ordered for maximum adjacent-pair contrast: blue -> orange -> green -> pink
+    // cycles through hue and lightness so up to 12 lines stay tellable apart.
     public static readonly string[] Palette =
     {
-        "#4F9CF9", "#3DDC84", "#FFB454", "#FF5C7A", "#B48CFF", "#42D4C8",
-        "#FF8F4F", "#7EC8FF", "#E05CFF", "#9ADF5A", "#FF5CF0", "#C9D14F",
+        "#5B9DFF", "#FF8A4C", "#4ADE80", "#F472B6", "#FBBF24", "#A78BFA",
+        "#38BDF8", "#2DD4BF", "#FB7185", "#A3E635", "#C084FC", "#F97316",
     };
 
     private static readonly Typeface ChartFont = new(
@@ -41,7 +43,7 @@ public sealed class PriceChart : Control
     private Point _dragStart;
     private DateTime _dragXMin, _dragXMax;
 
-    private const double ML = 68, MR = 18, MT = 16, MB = 36;
+    private const double ML = 68, MR = 18, MT = 24, MB = 36;
 
     public PriceChart()
     {
@@ -162,7 +164,7 @@ public sealed class PriceChart : Control
         var w = Bounds.Width;
         var h = Bounds.Height;
         if (double.IsNaN(w) || w < 40 || h < 40) return;
-        ctx.DrawRectangle(new SolidColorBrush(Color.Parse("#FF1A1A21")), null, new Rect(0, 0, w, h));
+        ctx.DrawRectangle(new SolidColorBrush(Color.Parse("#FF14161C")), null, new Rect(0, 0, w, h));
 
         var plot = Plot;
         var visible = _series.Where(s => s.Visible && s.Points.Count > 0).ToList();
@@ -190,9 +192,9 @@ public sealed class PriceChart : Control
         double Y(double v) => plot.Bottom - (v - yMin) / (yMax - yMin) * plot.Height;
 
         // horizontal grid + Y labels
-        var gridPen = new Pen(new SolidColorBrush(Color.Parse("#FF3A3A46")), 1);
-        var axisBrush = new SolidColorBrush(Color.Parse("#FF9A9AA6"));
-        var yFmt = yStep < 0.99 ? "0.00" : "N0";   // $/GB series need cents
+        var gridPen = new Pen(new SolidColorBrush(Color.Parse("#FF262A34")), 1);
+        var axisBrush = new SolidColorBrush(Color.Parse("#FF8B8F9C"));
+        var yFmt = yStep < 0.99 ? "0.00" : "N0";   // cents only for sub-$1 series
         for (var v = yMin; v <= yMax + yStep * 0.01; v += yStep)
         {
             var y = Y(v);
@@ -218,7 +220,7 @@ public sealed class PriceChart : Control
         }
 
         // axes
-        var axisPen = new Pen(new SolidColorBrush(Color.Parse("#FF3A3A46")), 1);
+        var axisPen = new Pen(new SolidColorBrush(Color.Parse("#FF333743")), 1);
         ctx.DrawLine(axisPen, new Point(plot.X, plot.Top), new Point(plot.X, plot.Bottom));
         ctx.DrawLine(axisPen, new Point(plot.X, plot.Bottom), new Point(plot.Right, plot.Bottom));
 
@@ -240,18 +242,46 @@ public sealed class PriceChart : Control
                     g.EndFigure(false);
                 }
                 ctx.DrawGeometry(null, new Pen(s.Brush, 2, null, PenLineCap.Round, PenLineJoin.Round), geo);
+            }
 
-                // end dot + value tag
-                var last = s.Points[^1];
-                var lp = new Point(Math.Min(DateToX(last.Time), plot.Right - 4), Y(last.Value));
-                ctx.DrawEllipse(s.Brush, null, lp, 3.5, 3.5);
+            // end dots + decluttered value tags: every series gets a dot, but a tag
+            // only when vertically clear of the previous tag, so labels never collide.
+            if (visible.Count <= 6)
+            {
+                var tagged = visible
+                    .Select(s => (s, pt: new Point(Math.Min(DateToX(s.Points[^1].Time), plot.Right - 4), Y(s.Points[^1].Value))))
+                    .OrderBy(t => t.pt.Y)
+                    .ToList();
+                double lastTagY = double.MinValue;
+                int tagCount = 0;
+                foreach (var (s, lp) in tagged)
+                {
+                    ctx.DrawEllipse(s.Brush, null, lp, 3.5, 3.5);
+                    if (tagCount >= 5) continue;                                   // too many tags already
+                    if (lp.Y - lastTagY < 17) continue;   // too close to the previous tag - dot only
+                    lastTagY = lp.Y;
+                    tagCount++;
+                    var tag = $"${s.Points[^1].Value:N0}";
+                    var tagW = Measure(ctx, tag, 10.5);
+                    var tx = lp.X + 8;
+                    if (tx + tagW > plot.Right) tx = lp.X - 8 - tagW;
+                    DrawText(ctx, tag, new Point(tx, lp.Y - 7), 10.5, s.Brush, bold: true);
+                }
+            }
+            else
+            {
+                foreach (var s in visible)
+                {
+                    var lp = new Point(Math.Min(DateToX(s.Points[^1].Time), plot.Right - 4), Y(s.Points[^1].Value));
+                    ctx.DrawEllipse(s.Brush, null, lp, 3.5, 3.5);
+                }
             }
         }
 
         // hover crosshair + tooltip
         if (_hover is { } hv && plot.Contains(hv))
         {
-            var hoverPen = new Pen(new SolidColorBrush(Color.Parse("#FF5A5A68")), 1) { DashStyle = DashStyle.Dash };
+            var hoverPen = new Pen(new SolidColorBrush(Color.Parse("#FF4A4E58")), 1) { DashStyle = DashStyle.Dash };
             ctx.DrawLine(hoverPen, new Point(hv.X, plot.Top), new Point(hv.X, plot.Bottom));
             var ht = XToDate(hv.X);
             var rows = new List<(string name, string val, IBrush brush)>();
@@ -271,8 +301,8 @@ public sealed class PriceChart : Control
         }
 
         // hint (kept fully inside the top margin so it never crosses the first gridline)
-        DrawText(ctx, "scroll = zoom   drag = pan   double-click = reset", new Point(plot.Right, 8), 10.5,
-            new SolidColorBrush(Color.Parse("#FF7A7A88")), alignRight: true);
+        DrawText(ctx, "scroll = zoom    drag = pan    double-click = reset", new Point(plot.Right, 9), 10,
+            new SolidColorBrush(Color.Parse("#FF7A7F8E")), alignRight: true);
     }
 
     private static void DrawTooltip(DrawingContext ctx, Point hv, Rect plot, List<(string name, string val, IBrush brush)> rows)
@@ -295,7 +325,7 @@ public sealed class PriceChart : Control
         if (x < plot.X) x = plot.X + 2;
         var y = Math.Clamp(hv.Y - height / 2, plot.Top + 2, plot.Bottom - height - 2);
         var rect = new Rect(x, y, width, height);
-        ctx.DrawRectangle(new SolidColorBrush(Color.Parse("#F0222230")), new Pen(new SolidColorBrush(Color.Parse("#FF3A3A46"))), rect, 6);
+        ctx.DrawRectangle(new SolidColorBrush(Color.Parse("#F2171922")), new Pen(new SolidColorBrush(Color.Parse("#FF333743"))), rect, 6);
         double ty = y + 8;
         foreach (var (name, val, brush) in rows)
         {
@@ -306,8 +336,8 @@ public sealed class PriceChart : Control
             else
             {
                 ctx.DrawRectangle(brush, null, new Rect(x + 10, ty + 4, 8, 8), 2);
-                DrawText(ctx, name, new Point(x + 24, ty), 11.5, new SolidColorBrush(Color.Parse("#FFE9E9EE")));
-                DrawText(ctx, val, new Point(x + width - 10, ty), 11.5, new SolidColorBrush(Color.Parse("#FFE9E9EE")), alignRight: true);
+                DrawText(ctx, name, new Point(x + 24, ty), 11.5, new SolidColorBrush(Color.Parse("#FFEDEEF2")));
+                DrawText(ctx, val, new Point(x + width - 10, ty), 11.5, new SolidColorBrush(Color.Parse("#FFEDEEF2")), alignRight: true);
             }
             ty += 17;
         }

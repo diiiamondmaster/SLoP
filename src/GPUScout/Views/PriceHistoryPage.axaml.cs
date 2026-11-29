@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.Media;
 using GPUScout.Core;
 
@@ -30,27 +32,53 @@ public partial class PriceHistoryPage : UserControl
     private readonly Dictionary<string, ChartSeries> _series = new();
     private readonly List<LegendItem> _legend = new();
     private readonly Dictionary<string, IBrush> _palette = new();
+    private readonly Dictionary<string, CheckBox> _modelChecks = new();
 
     public PriceHistoryPage()
     {
         InitializeComponent();
-        RangeBox.SelectionChanged += (_, _) => ReloadChart();
+        void Range(ToggleButton b, int days)
+        {
+            b.IsCheckedChanged += (_, _) =>
+            {
+                if (b.IsChecked != true) return;
+                foreach (var other in new[] { Range7, Range30, Range90, RangeAll })
+                    if (!ReferenceEquals(other, b)) other.IsChecked = false;
+                _days = days;
+                ReloadChart();
+            };
+        }
+        Range(Range7, 7);
+        Range(Range30, 30);
+        Range(Range90, 90);
+        Range(RangeAll, 3650);
+
         ModelSearch.TextChanged += (_, _) => RebuildModelList();
         BtnResetZoom.Click += (_, _) => Chart.ResetView();
         PresetAll30.Click += (_, _) => Preset("GeForce RTX 30");
         PresetAll40.Click += (_, _) => Preset("GeForce RTX 40");
         PresetRx6000.Click += (_, _) => Preset("Radeon RX 6000");
         PresetRx7000.Click += (_, _) => Preset("Radeon RX 7000");
-        PresetClear.Click += (_, _) => Preset(null);
+        BtnSelectAll.Click += (_, _) =>
+        {
+            foreach (var m in VisibleModels()) m.Checked = true;
+            RefreshCheckStates();
+            SaveSelection();
+            ReloadChart();
+        };
+        BtnClearAll.Click += (_, _) => Preset(null);
         foreach (var c in PriceChart.Palette)
             _palette[c] = new SolidColorBrush(Color.Parse(c));
     }
+
+    private int _days = 30;
 
     private void Preset(string? series)
     {
         foreach (var m in _models)
             m.Checked = series != null && m.Series == series;
-        RebuildModelList();
+        RefreshCheckStates();
+        SaveSelection();
         ReloadChart();
     }
 
@@ -73,19 +101,41 @@ public partial class PriceHistoryPage : UserControl
     private static string[] DefaultSelection() => new[]
     { "rtx-3060-12gb", "rtx-3080-10gb", "rx-6700-xt", "rx-6800-xt", "rtx-4070", "rx-7900-xtx" };
 
-    private void RebuildModelList()
+    private IEnumerable<ModelCheckItem> VisibleModels()
     {
         var search = (ModelSearch.Text ?? "").Trim().ToLowerInvariant();
+        return _models.Where(m => search.Length == 0 || m.Name.ToLowerInvariant().Contains(search));
+    }
+
+    /// <summary>Rebuilds the picker with one caption per series family, so 78 models
+    /// stay scannable instead of a wall of identical checkboxes.</summary>
+    private void RebuildModelList()
+    {
         ModelList.Children.Clear();
-        foreach (var m in _models)
+        _modelChecks.Clear();
+        string? lastSeries = null;
+        foreach (var m in VisibleModels())
         {
-            if (search.Length > 0 && !m.Name.ToLowerInvariant().Contains(search)) continue;
+            if (m.Series != lastSeries)
+            {
+                lastSeries = m.Series;
+                ModelList.Children.Add(new Border { Height = 10 });
+                ModelList.Children.Add(new TextBlock
+                {
+                    Text = m.Series,
+                    FontSize = 11,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = new SolidColorBrush(Color.Parse("#FF70747F")),
+                    Margin = new Avalonia.Thickness(6, 0, 0, 3),
+                });
+            }
             var cb = new CheckBox
             {
                 Content = m.Name,
                 IsChecked = m.Checked,
-                FontSize = 12,
-                Margin = new Avalonia.Thickness(2, 1),
+                FontSize = 12.5,
+                Margin = new Avalonia.Thickness(8, 1),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
             };
             var model = m;
             cb.IsCheckedChanged += (_, _) =>
@@ -94,14 +144,30 @@ public partial class PriceHistoryPage : UserControl
                 SaveSelection();
                 ReloadChart();
             };
+            _modelChecks[m.Id] = cb;
             ModelList.Children.Add(cb);
         }
+        UpdateSelectedCount();
+    }
+
+    private void RefreshCheckStates()
+    {
+        foreach (var (id, cb) in _modelChecks)
+            cb.IsChecked = _models.First(m => m.Id == id).Checked;
+        UpdateSelectedCount();
+    }
+
+    private void UpdateSelectedCount()
+    {
+        var n = _models.Count(m => m.Checked);
+        SelectedCount.Text = $"{n}/{_models.Count} selected";
     }
 
     private void SaveSelection()
     {
         AppServices.Settings.ChartModels = _models.Where(m => m.Checked).Select(m => m.Id).ToList();
         AppServices.Settings.Save();
+        UpdateSelectedCount();
     }
 
     private void ReloadChart()
@@ -109,11 +175,7 @@ public partial class PriceHistoryPage : UserControl
         _series.Clear();
         _legend.Clear();
         var checkedModels = _models.Where(m => m.Checked).Select(m => m.Id).ToList();
-        var days = (RangeBox.SelectedIndex switch
-        {
-            0 => 7, 2 => 90, 3 => 3650, _ => 30,
-        });
-        var since = DateTime.UtcNow.AddDays(-days);
+        var since = DateTime.UtcNow.AddDays(-_days);
         if (checkedModels.Count > 0)
         {
             var history = AppServices.Database.History(checkedModels, since);
@@ -132,13 +194,16 @@ public partial class PriceHistoryPage : UserControl
                 {
                     Label = $"{model.Name}  \u00B7  ${s.Latest:F2}",
                     Brush = brush,
-                    TextBrush = new SolidColorBrush(Color.Parse("#FFC9C9D2")),
+                    TextBrush = new SolidColorBrush(Color.Parse("#FFC9CCD6")),
                     ModelId = id,
                 });
             }
         }
         Chart.SetSeries(_series.Values);
         Legend.ItemsSource = _legend;
+        ChartInfoText.Text = _series.Count == 0
+            ? "Nothing plotted - pick models on the left"
+            : $"{_series.Count} model{(_series.Count == 1 ? "" : "s")} plotted";
     }
 
     private void OnLegendClick(object? sender, RoutedEventArgs e)
@@ -146,7 +211,7 @@ public partial class PriceHistoryPage : UserControl
         if (sender is Button { DataContext: LegendItem li } && _series.TryGetValue(li.ModelId, out var s))
         {
             s.Visible = !s.Visible;
-            li.TextBrush = new SolidColorBrush(s.Visible ? Color.Parse("#FFC9C9D2") : Color.Parse("#FF5B5B66"));
+            li.TextBrush = new SolidColorBrush(s.Visible ? Color.Parse("#FFC9CCD6") : Color.Parse("#FF4A4E58"));
             Chart.SeriesChanged();
             Legend.ItemsSource = null;
             Legend.ItemsSource = _legend;

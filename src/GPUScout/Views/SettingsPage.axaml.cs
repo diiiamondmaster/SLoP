@@ -45,7 +45,6 @@ public partial class SettingsPage : UserControl
         BtnRepo.Click += (_, _) => MainWindow.OpenUrl($"https://github.com/{UpdaterService.RepoOwner}/{UpdaterService.RepoName}");
         BtnReleases.Click += (_, _) => MainWindow.OpenUrl(UpdaterService.ReleasesUrl);
         BtnUpdateNow.Click += (_, _) => new UpdateDialog().ShowDialog(App.MainWindowInstance!);
-        ModelsList.AttachedToVisualTree += (_, _) => { };
     }
 
     public void LoadValues()
@@ -62,6 +61,9 @@ public partial class SettingsPage : UserControl
         ChkScanRam.IsChecked = s.ScanRam;
         ChkScanDrives.IsChecked = s.ScanDrives;
         Chk4Stick.IsChecked = s.RamInclude4StickKits;
+        ChkScanGpus.Content = $"GPUs ({AppServices.Catalog.Models.Count} models)";
+        ChkScanRam.Content = $"RAM ({Core.PartsCatalog.RamSeries.Count()} series)";
+        ChkScanDrives.Content = $"Drives ({Core.PartsCatalog.DriveSeries.Count()} buckets)";
         FloorInput.Text = s.MinTotalFloorUsd.ToString("0");
         MsrpPctInput.Text = (s.MsrpFloorFraction * 100).ToString("0");
         ChkStartWithWindows.IsChecked = s.StartWithWindows;
@@ -73,10 +75,11 @@ public partial class SettingsPage : UserControl
         var exclusions = s.GenericExclusions ?? ListingFilter.DefaultExclusions.ToList();
         ExclusionsBox.Text = string.Join(Environment.NewLine, exclusions);
         _models = AppServices.Catalog.Models.Select(m => new ModelToggle { Id = m.Id, Name = m.Name, Checked = !s.DisabledModels.Contains(m.Id) }).ToList();
+        ModelsIntro.Text = $"Disabled models are skipped during scans (saves API quota). {AppServices.Catalog.Models.Count} models ship with the app: NVIDIA GT 1000 to RTX 4090, AMD RX 570 to RX 7900 XTX.";
         RebuildModelList();
         UpdateModelsCount();
         var v = UpdaterService.CurrentVersion;
-        AboutText.Text = $"GPUScout v{v.Major}.{v.Minor}.{v.Build} - eBay GPU deal hunter with long-term price tracking. " +
+        AboutText.Text = $"GPUScout v{v.Major}.{v.Minor}.{v.Build} - eBay deal hunter for GPUs, RAM and drives with long-term price tracking. " +
                          $"Data: {AppServices.Database.Path}\nMIT licensed. GPU specs and Time Spy scores are baked in; see docs/TIME_SPY.md for sources.";
         LoadDataStats();
     }
@@ -143,6 +146,8 @@ public partial class SettingsPage : UserControl
         s.Save();
         Log.Info("Scanning options saved.");
         LoadValues();
+        ScanSavedNote.Text = $"Saved {DateTime.Now:HH:mm}";
+        DispatcherTimer.RunOnce(() => { if (ScanSavedNote is not null) ScanSavedNote.Text = ""; }, TimeSpan.FromSeconds(4));
     }
 
     private void SaveWindows()
@@ -155,6 +160,8 @@ public partial class SettingsPage : UserControl
         if (AutoStart.IsSupported)
             AutoStart.SetEnabled(s.StartWithWindows, s.StartMode);
         Log.Info($"Windows integration saved: startWithWindows={s.StartWithWindows}, mode={s.StartMode}.");
+        WindowsSavedNote.Text = $"Saved {DateTime.Now:HH:mm}";
+        DispatcherTimer.RunOnce(() => { if (WindowsSavedNote is not null) WindowsSavedNote.Text = ""; }, TimeSpan.FromSeconds(4));
     }
 
     private void ValidateFilters()
@@ -171,8 +178,8 @@ public partial class SettingsPage : UserControl
             ? $"{lines.Count} patterns - all valid."
             : $"{bad.Count} INVALID pattern(s): {string.Join(" | ", bad.Take(5))}";
         FiltersValidation.Foreground = bad.Count == 0
-            ? new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FF3DDC84"))
-            : new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FFFF5C5C"));
+            ? new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FF4ADE80"))
+            : new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FFF87171"));
     }
 
     private void RestoreFilters()

@@ -2,128 +2,209 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:core="using:GPUScout.Core"
              x:Class="GPUScout.Views.DealsPage">
-  <Grid RowDefinitions="Auto,*,Auto,3,Auto">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,3,Auto">
 
-    <!-- ===== Filters ===== -->
-    <Border Grid.Row="0" Classes="card" Padding="12,10" Margin="0,0,0,10">
-      <StackPanel Orientation="Vertical" Spacing="8">
+    <!-- ===== toolbar ===== -->
+    <Border Grid.Row="0" Classes="card tool" Margin="0,0,0,10">
+      <StackPanel Orientation="Vertical" Spacing="9">
+
         <WrapPanel>
-          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,14,0">
-            <TextBlock Text="Brand" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
-            <ComboBox x:Name="FilterBrand" MinWidth="100" SelectedIndex="0">
-              <ComboBoxItem Content="All"/>
-              <ComboBoxItem Content="NVIDIA"/>
-              <ComboBoxItem Content="AMD"/>
+          <!-- search -->
+          <Grid Width="270" Margin="0,0,12,6">
+            <TextBox x:Name="FilterSearch" Watermark="Search 3080, 6800, titan..." Padding="32,7,8,7"/>
+            <Path Classes="ticon" Data="{StaticResource Icon.Search}" Stroke="{StaticResource App.Faint}"
+                  Width="15" Height="15" Margin="10,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  IsHitTestVisible="False"/>
+          </Grid>
+
+          <!-- brand segmented -->
+          <Border Classes="seggroup" Margin="0,0,12,6" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal">
+              <ToggleButton x:Name="SegBrandAll" Classes="seg" Content="All brands" IsChecked="True"/>
+              <ToggleButton x:Name="SegBrandNvidia" Classes="seg" Content="NVIDIA"/>
+              <ToggleButton x:Name="SegBrandAmd" Classes="seg" Content="AMD"/>
+            </StackPanel>
+          </Border>
+
+          <!-- quick filters -->
+          <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+            <TextBlock Text="VRAM" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+            <ComboBox x:Name="FilterVram" MinWidth="92" SelectedIndex="0">
+              <ComboBoxItem Content="any"/>
+              <ComboBoxItem Content="8 GB+"/>
+              <ComboBoxItem Content="12 GB+"/>
+              <ComboBoxItem Content="16 GB+"/>
+              <ComboBoxItem Content="24 GB+"/>
             </ComboBox>
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,14,0">
-            <TextBlock Text="Search" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
-            <TextBox x:Name="FilterSearch" MinWidth="150" Watermark="e.g. 3080, rx 6800"/>
+          <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+            <TextBlock Text="Time Spy" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+            <ComboBox x:Name="FilterTs" MinWidth="96" SelectedIndex="0">
+              <ComboBoxItem Content="any"/>
+              <ComboBoxItem Content="8,000+"/>
+              <ComboBoxItem Content="12,000+"/>
+              <ComboBoxItem Content="16,000+"/>
+              <ComboBoxItem Content="20,000+"/>
+            </ComboBox>
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,14,0">
-            <TextBlock Text="VRAM" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
-            <TextBox x:Name="FilterVramMin" Width="46" Watermark="min"/>
-            <TextBlock Text="-" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}"/>
-            <TextBox x:Name="FilterVramMax" Width="46" Watermark="max"/>
-            <TextBlock Text="GB" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
+          <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+            <TextBlock Text="Max $" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+            <TextBox x:Name="FilterPriceMax" Width="72" Watermark="any"/>
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,14,0">
-            <TextBlock Text="VRAM speed &#8805;" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
-            <TextBox x:Name="FilterSpeedMin" Width="46" Watermark="Gbps"/>
+          <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+            <TextBlock Text="Score/$" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+            <TextBox x:Name="FilterPerfMin" Width="60" Watermark="pts"/>
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,14,0">
-            <TextBlock Text="Bandwidth &#8805;" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
-            <TextBox x:Name="FilterBwMin" Width="52" Watermark="GB/s"/>
-          </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,14,0">
-            <TextBlock Text="Time Spy" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
-            <TextBox x:Name="FilterTsMin" Width="58" Watermark="min"/>
-            <TextBlock Text="-" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}"/>
-            <TextBox x:Name="FilterTsMax" Width="58" Watermark="max"/>
-          </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,14,0">
-            <TextBlock Text="TDP &#8804;" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
-            <TextBox x:Name="FilterTdpMax" Width="52" Watermark="W"/>
-          </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,14,0">
-            <TextBlock Text="Max $" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
-            <TextBox x:Name="FilterPriceMax" Width="60" Watermark="total"/>
-          </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,14,0">
-            <TextBlock Text="Min score/$" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
-            <TextBox x:Name="FilterPerfMin" Width="54" Watermark="pts/$"/>
-          </StackPanel>
-          <CheckBox x:Name="FilterInStock" Content="Has live listing" VerticalAlignment="Center" Margin="0,0,14,0"/>
-          <Button x:Name="FilterReset" Content="Reset" Classes="small"/>
+
+          <ToggleButton x:Name="FilterInStock" Classes="seg" Content="Has live listing" Margin="0,0,8,6" VerticalAlignment="Center"/>
+          <Button x:Name="FilterMore" Classes="pill" Content="More filters" Margin="0,0,8,6" VerticalAlignment="Center"/>
+          <Button x:Name="FilterReset" Classes="ghost small" Content="Reset" Margin="0,0,0,6" VerticalAlignment="Center"/>
         </WrapPanel>
+
+        <!-- more filters (collapsed until asked) -->
+        <Border x:Name="MorePanel" IsVisible="False" Background="#FF12141A" BorderBrush="{StaticResource App.BorderSoft}"
+                BorderThickness="1" CornerRadius="8" Padding="12,9">
+          <WrapPanel>
+            <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,16,6" VerticalAlignment="Center">
+              <TextBlock Text="VRAM range" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <TextBox x:Name="FilterVramMin" Width="46" Watermark="min"/>
+              <TextBlock Text="-" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
+              <TextBox x:Name="FilterVramMax" Width="46" Watermark="max"/>
+              <TextBlock Text="GB" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,16,6" VerticalAlignment="Center">
+              <TextBlock Text="VRAM speed" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <TextBox x:Name="FilterSpeedMin" Width="56" Watermark="Gbps min"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,16,6" VerticalAlignment="Center">
+              <TextBlock Text="Bandwidth" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <TextBox x:Name="FilterBwMin" Width="64" Watermark="GB/s min"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,16,6" VerticalAlignment="Center">
+              <TextBlock Text="TDP max" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <TextBox x:Name="FilterTdpMax" Width="56" Watermark="W"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,0,6" VerticalAlignment="Center">
+              <TextBlock Text="Time Spy max" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <TextBox x:Name="FilterTsMax" Width="64" Watermark="pts"/>
+            </StackPanel>
+          </WrapPanel>
+        </Border>
       </StackPanel>
     </Border>
 
-    <!-- ===== Deal grid ===== -->
-    <Border Grid.Row="1" Classes="card" Padding="2" ClipToBounds="True">
+    <!-- ===== summary strip ===== -->
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="2,0,0,10">
+      <Border Classes="stat">
+        <TextBlock x:Name="CountText" Text="78 models" FontSize="12" Foreground="{StaticResource App.Dim}"/>
+      </Border>
+      <Border Classes="stat">
+        <TextBlock x:Name="BestValueText" Text="" FontSize="12" Foreground="{StaticResource App.Dim}"/>
+      </Border>
+      <TextBlock x:Name="SortHint" Text="Sorted by score/$ - click a column header to re-sort"
+                 FontSize="11.5" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+    </StackPanel>
+
+    <!-- ===== deal grid ===== -->
+    <Border Grid.Row="2" Classes="card" Padding="4,2" ClipToBounds="True">
       <DataGrid x:Name="Grid" IsReadOnly="True" CanUserResizeColumns="True"
-                SelectionMode="Single" RowHeight="30"
+                SelectionMode="Single" RowHeight="34"
                 GridLinesVisibility="None" AutoGenerateColumns="False"
                 DoubleTapped="OnGridDoubleTapped">
         <DataGrid.Columns>
-          <DataGridTextColumn Header="Model" Binding="{Binding ModelName}" Width="*" MinWidth="140"/>
-          <DataGridTextColumn Header="Brand" Binding="{Binding Brand}" Width="86"/>
-          <DataGridTemplateColumn Header="Lowest total" SortMemberPath="LowestTotal" Width="150">
+          <DataGridTemplateColumn Header="Model" SortMemberPath="ModelName" Width="*" MinWidth="170">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
-                <StackPanel Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding LowestText}" FontWeight="SemiBold" Foreground="{Binding LowestBrush}" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock Text="{Binding ShipInlineText}" Foreground="{StaticResource App.Dim}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding ModelName}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTextColumn Header="Brand" Binding="{Binding Brand}" Width="78"/>
+          <DataGridTemplateColumn Header="Best deal" SortMemberPath="LowestTotal" Width="132">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <StackPanel Orientation="Horizontal" Spacing="0" VerticalAlignment="Center" HorizontalAlignment="Right">
+                  <TextBlock Text="{Binding ShipInlineText}" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+                  <TextBlock Text="{Binding LowestText}" FontWeight="SemiBold" Foreground="{Binding LowestBrush}"
+                             Classes="mono" VerticalAlignment="Center"/>
                 </StackPanel>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="Avg-3" SortMemberPath="AvgLow3" Width="84">
+          <DataGridTemplateColumn SortMemberPath="AvgLow3" Width="88">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Trend avg" ToolTip.Tip="Average of the 3 lowest clean listings - the basis of charts and 7-day changes"/>
+            </DataGridTemplateColumn.Header>
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
-                <TextBlock Text="{Binding AvgText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding AvgText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="Score/$" SortMemberPath="PerfValue" Width="100">
+          <DataGridTemplateColumn SortMemberPath="PerfValue" Width="84">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Score/$" ToolTip.Tip="Time Spy graphics score per dollar of trend avg. Higher = more performance per dollar."/>
+            </DataGridTemplateColumn.Header>
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
-                <TextBlock Text="{Binding PerfText}" FontWeight="SemiBold" Foreground="{Binding PerfBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding PerfText}" FontWeight="SemiBold" Foreground="{Binding PerfBrush}"
+                           VerticalAlignment="Center" HorizontalAlignment="Right"/>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="TimeSpy" SortMemberPath="TimeSpy" Width="96">
+          <DataGridTemplateColumn SortMemberPath="TimeSpy" Width="80">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Time Spy" ToolTip.Tip="3DMark Time Spy graphics score"/>
+            </DataGridTemplateColumn.Header>
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
-                <TextBlock Text="{Binding TimeSpyText}" VerticalAlignment="Center" Foreground="{StaticResource App.Mono}" TextTrimming="CharacterEllipsis" Margin="6,0,4,0"/>
+                <TextBlock Text="{Binding TimeSpyText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="VRAM" SortMemberPath="VramGb" Width="120">
+          <DataGridTemplateColumn Header="VRAM" SortMemberPath="VramGb" Width="112">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
-                <TextBlock Text="{Binding VramText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding VramText}" VerticalAlignment="Center"/>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="TDP" SortMemberPath="Tdp" Width="68">
+          <DataGridTemplateColumn SortMemberPath="Tdp" Width="56">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="TDP" ToolTip.Tip="Board power (watts)"/>
+            </DataGridTemplateColumn.Header>
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
-                <TextBlock Text="{Binding TdpText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding TdpText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="7d" SortMemberPath="Change7d" Width="64">
+          <DataGridTemplateColumn SortMemberPath="Change7d" Width="60">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="7d" ToolTip.Tip="Change of the trend average over the last 7 days"/>
+            </DataGridTemplateColumn.Header>
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
-                <TextBlock Text="{Binding Change7dText}" Foreground="{Binding ChangeBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding Change7dText}" Foreground="{Binding ChangeBrush}" VerticalAlignment="Center"
+                           HorizontalAlignment="Right" Classes="mono"/>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn Header="Last" SortMemberPath="AgeHours" Width="74">
+          <DataGridTemplateColumn SortMemberPath="Listings" Width="74">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Listings" ToolTip.Tip="Clean used listings found in the last scan"/>
+            </DataGridTemplateColumn.Header>
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
-                <TextBlock Text="{Binding LastScanText}" VerticalAlignment="Center" Foreground="{Binding AgeBrush}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding ListingsText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="Last seen" SortMemberPath="AgeHours" Width="84">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding LastScanText}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                           Foreground="{Binding AgeBrush}"/>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
@@ -131,46 +212,54 @@
       </DataGrid>
     </Border>
 
-    <GridSplitter Grid.Row="2" ResizeDirection="Auto" Background="Transparent"/>
+    <GridSplitter Grid.Row="3" ResizeDirection="Auto" Background="Transparent"/>
 
-    <!-- ===== Details pane ===== -->
-    <Border Grid.Row="4" x:Name="DetailsPane" Classes="card" Padding="14" MinHeight="120" MaxHeight="280">
-      <Grid ColumnDefinitions="300,*,Auto" Margin="0,0,0,0">
+    <!-- ===== details drawer ===== -->
+    <Border Grid.Row="5" x:Name="DetailsPane" Classes="card" Padding="16,12" MinHeight="130" MaxHeight="300">
+      <Grid ColumnDefinitions="300,16,*">
+        <!-- model card -->
         <StackPanel Grid.Column="0" Spacing="6" VerticalAlignment="Top">
           <TextBlock x:Name="DetailsName" Text="Select a GPU" Classes="h2" TextTrimming="CharacterEllipsis"/>
-          <TextBlock x:Name="DetailsSpecs" Text="Pick a row to see its lowest-priced used listings." TextWrapping="Wrap" Foreground="{StaticResource App.Dim}" FontSize="12"/>
+          <TextBlock x:Name="DetailsSpecs" Text="Click any row to see its cheapest used listings, shipping included."
+                     TextWrapping="Wrap" Foreground="{StaticResource App.Dim}" FontSize="12"/>
           <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
-            <Button x:Name="BtnOpenLowest" Content="Open lowest on eBay" Classes="accent small" IsEnabled="False"/>
+            <Button x:Name="BtnOpenLowest" Content="Open best on eBay" Classes="accent small" IsEnabled="False"/>
             <Button x:Name="BtnCopyLink" Content="Copy link" Classes="small" IsEnabled="False"/>
-            <Button x:Name="BtnRefreshModel" Content="Refresh model" Classes="small" IsEnabled="False"/>
+            <Button x:Name="BtnRefreshModel" Content="Rescan model" Classes="small" IsEnabled="False"
+                    ToolTip.Tip="Re-scan just this model right now"/>
           </StackPanel>
-          <CheckBox x:Name="ChkShowFlagged" Content="Show flagged (needs review)" IsChecked="True"
-                    Margin="0,6,0,0" FontSize="12" Foreground="{StaticResource App.Warn}"/>
+          <ToggleButton x:Name="ChkShowFlagged" Content="Show flagged listings (needs review)" IsChecked="True"
+                        Margin="0,4,0,0" FontSize="12" Foreground="{StaticResource App.Warn}"/>
         </StackPanel>
-        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="14,0,0,0">
+
+        <!-- listings -->
+        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
           <ItemsControl x:Name="ListingsList">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Grid ColumnDefinitions="26,*,210,64" Margin="0,3" MinHeight="30">
-                  <TextBlock Grid.Column="0" Text="{Binding RankText}" Foreground="{Binding RankBrush}" FontWeight="Bold" VerticalAlignment="Center" FontSize="12"/>
-                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
-                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="12.5"/>
-                    <TextBlock Text="{Binding FlagText}" IsVisible="{Binding IsFlagged}" TextTrimming="CharacterEllipsis"
-                               FontSize="11" Foreground="{StaticResource App.Warn}"/>
-                  </StackPanel>
-                  <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding PriceText}" FontSize="12.5" Foreground="{StaticResource App.Mono}"
-                               TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="{Binding FeedbackText}" FontSize="10.5" Foreground="{StaticResource App.Dim}" TextTrimming="CharacterEllipsis"/>
-                  </StackPanel>
-                  <Button Grid.Column="3" Content="Open" Classes="small" Click="OnOpenListing" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                </Grid>
+                <Border Background="#FF12141A" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
+                        CornerRadius="8" Padding="12,7" Margin="0,0,0,6">
+                  <Grid ColumnDefinitions="34,*,190,74" MinHeight="34">
+                    <TextBlock Grid.Column="0" Text="{Binding RankText}" Foreground="{Binding RankBrush}" FontWeight="Bold"
+                               VerticalAlignment="Center" FontSize="12.5"/>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                      <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="12.5"/>
+                      <TextBlock Text="{Binding FlagText}" IsVisible="{Binding IsFlagged}" TextWrapping="Wrap"
+                                 FontSize="11" Foreground="{StaticResource App.Warn}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding PriceText}" FontSize="12.5" Classes="mono" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding FeedbackText}" FontSize="10.5" Foreground="{StaticResource App.Faint}"
+                                 TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <Button Grid.Column="3" Content="Open" Classes="small" Click="OnOpenListing"
+                            HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                  </Grid>
+                </Border>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </ScrollViewer>
-        <TextBlock Grid.Column="2" x:Name="DetailsHint" Text="" Foreground="#FF6C6C78" FontSize="11" VerticalAlignment="Bottom"
-                   HorizontalAlignment="Right" Margin="10,0,0,0" MaxWidth="180" TextWrapping="Wrap"/>
       </Grid>
     </Border>
   </Grid>

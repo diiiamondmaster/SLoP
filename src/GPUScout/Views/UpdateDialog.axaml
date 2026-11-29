@@ -4,19 +4,20 @@
         Title="GPUScout Update"
         Width="560" MinHeight="340" MaxHeight="560" SizeToContent="Height"
         WindowStartupLocation="CenterOwner"
+        FontFamily="avares://Avalonia.Fonts.Inter/Assets#Inter"
         Background="{StaticResource App.Bg}" CanResize="False">
-  <StackPanel Margin="20" Spacing="12">
+  <StackPanel Margin="22" Spacing="12">
     <TextBlock x:Name="TitleText" Text="Checking for updates..." Classes="h1"/>
     <TextBlock x:Name="StatusText" Text="" Foreground="{StaticResource App.Dim}" FontSize="12.5" TextWrapping="Wrap"/>
-    <Border x:Name="NotesBorder" Classes="card" Padding="10" MaxHeight="200" IsVisible="False" Background="#FF1D1D26">
+    <Border x:Name="NotesBorder" Classes="card" Padding="12" MaxHeight="200" IsVisible="False">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <TextBlock x:Name="NotesText" Text="" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource App.Mono}"/>
+        <TextBlock x:Name="NotesText" Text="" FontSize="12" TextWrapping="Wrap" Classes="mono"/>
       </ScrollViewer>
     </Border>
-    <ProgressBar x:Name="DownloadProgress" MinHeight="12" IsVisible="False"/>
+    <ProgressBar x:Name="DownloadProgress" MinHeight="8" IsVisible="False"/>
     <TextBlock x:Name="ProgressText" Text="" FontSize="12" Foreground="{StaticResource App.Dim}"/>
     <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,6,0,0">
-      <Button x:Name="BtnClose" Content="Close" Classes="small"/>
+      <Button x:Name="BtnClose" Content="Close" Classes="small" MinWidth="70"/>
       <Button x:Name="BtnDownload" Content="Download update" Classes="accent small" IsVisible="False"/>
       <Button x:Name="BtnInstall" Content="Install &amp; restart" Classes="accent small" IsVisible="False"/>
     </StackPanel>

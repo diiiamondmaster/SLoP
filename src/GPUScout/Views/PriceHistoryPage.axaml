@@ -2,42 +2,72 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:v="using:GPUScout.Views"
              x:Class="GPUScout.Views.PriceHistoryPage">
-  <Grid ColumnDefinitions="250,*">
+  <Grid ColumnDefinitions="264,*" >
 
-    <!-- ===== Model picker ===== -->
-    <Border Grid.Column="0" Classes="card" Margin="0,0,10,0" Padding="12">
+    <!-- ===== model picker ===== -->
+    <Border Grid.Column="0" Classes="card" Margin="0,0,12,0" Padding="12">
       <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
-        <TextBlock Grid.Row="0" Text="Models" Classes="h2" Margin="2,0,0,8"/>
-        <TextBox Grid.Row="1" x:Name="ModelSearch" Watermark="Filter models..." Margin="0,0,0,8"/>
-        <WrapPanel Grid.Row="2" Margin="0,0,0,8">
-          <Button x:Name="PresetAll30" Content="30-series" Classes="small" Margin="0,0,6,4"/>
-          <Button x:Name="PresetAll40" Content="40-series" Classes="small" Margin="0,0,6,4"/>
-          <Button x:Name="PresetRx6000" Content="RX 6000" Classes="small" Margin="0,0,6,4"/>
-          <Button x:Name="PresetRx7000" Content="RX 7000" Classes="small" Margin="0,0,6,4"/>
-          <Button x:Name="PresetClear" Content="Clear" Classes="small" Margin="0,0,0,4"/>
+        <TextBlock Grid.Row="0" Text="Models" Classes="h2" Margin="4,0,0,10"/>
+        <Grid Grid.Row="1" Margin="0,0,0,10">
+          <TextBox x:Name="ModelSearch" Watermark="Filter models..." Padding="30,7,8,7"/>
+          <Path Classes="ticon" Data="{StaticResource Icon.Search}" Stroke="{StaticResource App.Faint}"
+                Width="14" Height="14" Margin="9,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                IsHitTestVisible="False"/>
+        </Grid>
+        <WrapPanel Grid.Row="2" Margin="0,0,0,10">
+          <Button x:Name="PresetAll30" Content="30-series" Classes="pill" Margin="0,0,6,4"/>
+          <Button x:Name="PresetAll40" Content="40-series" Classes="pill" Margin="0,0,6,4"/>
+          <Button x:Name="PresetRx6000" Content="RX 6000" Classes="pill" Margin="0,0,6,4"/>
+          <Button x:Name="PresetRx7000" Content="RX 7000" Classes="pill" Margin="0,0,0,4"/>
         </WrapPanel>
-        <TextBlock Grid.Row="3" Text="Range" Foreground="{StaticResource App.Dim}" FontSize="12" Margin="2,2,0,4"/>
-        <ComboBox Grid.Row="4" x:Name="RangeBox" SelectedIndex="1" Margin="0,0,0,8">
-          <ComboBoxItem Content="7 days"/>
-          <ComboBoxItem Content="30 days"/>
-          <ComboBoxItem Content="90 days"/>
-          <ComboBoxItem Content="All time"/>
-        </ComboBox>
+        <Border Grid.Row="3" Background="#FF12141A" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
+                CornerRadius="7" Padding="10,6" Margin="0,0,0,10">
+          <StackPanel Orientation="Vertical" Spacing="5">
+            <TextBlock x:Name="SelectedCount" Text="0 selected" FontSize="11.5"
+                       Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+              <Button x:Name="BtnSelectAll" Classes="ghost small" Content="All shown"/>
+              <Button x:Name="BtnClearAll" Classes="ghost small" Content="Clear"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <TextBlock Grid.Row="4" Text="SERIES" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource App.Faint}"
+                   Margin="6,0,0,4"/>
         <ScrollViewer Grid.Row="5" VerticalScrollBarVisibility="Auto">
-          <StackPanel x:Name="ModelList" Spacing="1"/>
+          <StackPanel x:Name="ModelList"/>
         </ScrollViewer>
       </Grid>
     </Border>
 
-    <!-- ===== Chart ===== -->
-    <Border Grid.Column="1" Classes="card" Padding="10">
-      <Grid RowDefinitions="Auto,*,Auto">
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="4,2,4,8">
-          <TextBlock Text="Average of lowest 3 used listings (price + shipping)" Classes="h2" VerticalAlignment="Center"/>
-          <Button x:Name="BtnResetZoom" Content="Reset zoom" Classes="small" VerticalAlignment="Center"/>
+    <!-- ===== chart ===== -->
+    <Border Grid.Column="1" Classes="card" Padding="14">
+      <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12" Margin="2,0,2,10">
+          <TextBlock Text="Trend price" Classes="h2" VerticalAlignment="Center"/>
+          <TextBlock Text="average of the 3 lowest clean listings, item + shipping" FontSize="11.5"
+                     Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
         </StackPanel>
-        <v:PriceChart x:Name="Chart" Grid.Row="1"/>
-        <ItemsControl x:Name="Legend" Grid.Row="2" Margin="2,8,2,2">
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" Margin="2,0,2,10">
+          <Border Classes="seggroup">
+            <StackPanel Orientation="Horizontal">
+              <ToggleButton x:Name="Range7" Classes="seg" Content="7d"/>
+              <ToggleButton x:Name="Range30" Classes="seg" Content="30d" IsChecked="True"/>
+              <ToggleButton x:Name="Range90" Classes="seg" Content="90d"/>
+              <ToggleButton x:Name="RangeAll" Classes="seg" Content="All"/>
+            </StackPanel>
+          </Border>
+          <Button x:Name="BtnResetZoom" Classes="ghost small" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Path Classes="ticon" Data="{StaticResource Icon.Zoom}" Stroke="{StaticResource App.Dim}" Width="13" Height="13"/>
+              <TextBlock Text="Reset zoom"/>
+            </StackPanel>
+          </Button>
+          <TextBlock x:Name="ChartInfoText" Text="" FontSize="11.5" Foreground="{StaticResource App.Faint}"
+                     VerticalAlignment="Center" Margin="4,0,0,0"/>
+        </StackPanel>
+        <v:PriceChart x:Name="Chart" Grid.Row="2"/>
+        <Border Grid.Row="3" Classes="hsep" Margin="0,10,0,8"/>
+        <ItemsControl x:Name="Legend" Grid.Row="4">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
               <WrapPanel/>
@@ -45,9 +75,10 @@
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <Button Background="Transparent" BorderThickness="0" Padding="6,3" Margin="0,0,4,2" Click="OnLegendClick">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Border Width="10" Height="10" CornerRadius="2" Background="{Binding Brush}"/>
+              <Button Background="Transparent" BorderThickness="0" Padding="8,4" Margin="0,0,6,4" CornerRadius="7"
+                      Click="OnLegendClick" ToolTip.Tip="Click to show / hide this series">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <Border Width="10" Height="10" CornerRadius="3" Background="{Binding Brush}"/>
                   <TextBlock Text="{Binding Label}" FontSize="11.5" Foreground="{Binding TextBrush}"/>
                 </StackPanel>
               </Button>
