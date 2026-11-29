@@ -3,26 +3,68 @@
              x:Class="GPUScout.App"
              RequestedThemeVariant="Dark">
   <Application.Resources>
-    <SolidColorBrush x:Key="App.Bg" Color="#FF16161C"/>
-    <SolidColorBrush x:Key="App.Panel" Color="#FF1D1D24"/>
-    <SolidColorBrush x:Key="App.Card" Color="#FF232330"/>
-    <SolidColorBrush x:Key="App.CardAlt" Color="#FF1A1A21"/>
-    <SolidColorBrush x:Key="App.Border" Color="#FF34343F"/>
-    <SolidColorBrush x:Key="App.Text" Color="#FFE9E9EE"/>
-    <SolidColorBrush x:Key="App.Dim" Color="#FF9A9AA6"/>
-    <SolidColorBrush x:Key="App.Accent" Color="#FF4F9CF9"/>
-    <SolidColorBrush x:Key="App.Good" Color="#FF3DDC84"/>
-    <SolidColorBrush x:Key="App.Bad" Color="#FFFF5C5C"/>
-    <SolidColorBrush x:Key="App.Warn" Color="#FFFFB454"/>
-    <SolidColorBrush x:Key="App.Mono" Color="#FFD7D7E0"/>
+
+    <!-- ============ palette ============ -->
+    <Color x:Key="Col.Accent">#5B9DFF</Color>
+    <SolidColorBrush x:Key="App.Bg" Color="#FF0D0E12"/>
+    <SolidColorBrush x:Key="App.Panel" Color="#FF121318"/>
+    <SolidColorBrush x:Key="App.Card" Color="#FF171920"/>
+    <SolidColorBrush x:Key="App.CardHover" Color="#FF1E212A"/>
+    <SolidColorBrush x:Key="App.Input" Color="#FF101116"/>
+    <SolidColorBrush x:Key="App.Border" Color="#FF262A34"/>
+    <SolidColorBrush x:Key="App.BorderSoft" Color="#FF20232C"/>
+    <SolidColorBrush x:Key="App.Text" Color="#FFEDEEF2"/>
+    <SolidColorBrush x:Key="App.Dim" Color="#FFA3A7B3"/>
+    <SolidColorBrush x:Key="App.Faint" Color="#FF70747F"/>
+    <SolidColorBrush x:Key="App.Accent" Color="#FF5B9DFF"/>
+    <SolidColorBrush x:Key="App.AccentDeep" Color="#FF2E5A9E"/>
+    <SolidColorBrush x:Key="App.AccentSoft" Color="#FF1C2B45"/>
+    <SolidColorBrush x:Key="App.AccentText" Color="#FF0B1220"/>
+    <SolidColorBrush x:Key="App.Good" Color="#FF4ADE80"/>
+    <SolidColorBrush x:Key="App.Bad" Color="#FFF87171"/>
+    <SolidColorBrush x:Key="App.Warn" Color="#FFFBBF24"/>
+    <SolidColorBrush x:Key="App.Mono" Color="#FFD9DCE4"/>
+    <SolidColorBrush x:Key="App.Selected" Color="#FF1F2B49"/>
+    <SolidColorBrush x:Key="App.RowHover" Color="#FF1C1F28"/>
+
+    <!-- ============ icon geometry (24x24 stroke grid) ============ -->
+    <StreamGeometry x:Key="Icon.Deals">M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01</StreamGeometry>
+    <StreamGeometry x:Key="Icon.History">M3 3v18h18M7 14l4-5 3 3.5L19 6</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Ram">M3 8V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v2M3 8h18M3 8v10a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8M7 11h10v4H7zM7 2v3M12 2v3M17 2v3M7 19v3M12 19v3M17 19v3</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Drive">M3 12h18M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7 15.5h.01</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Cpu">M6 6h12v12H6zM10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Psu">M13 2 3 14h7l-1 8 11-13h-7l1-7z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Scan">M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Settings">M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Search">M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0zM16 16l5 5</StreamGeometry>
+    <StreamGeometry x:Key="Icon.External">M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Folder">M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Alert">M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Close">M18 6 6 18M6 6l12 12</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Copy">M9 9h11a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Download">M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Clock">M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Check">M20 6 9 17l-5-5</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Play">M6 4l14 8-14 8z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Trash">M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Db">M12 8c4.97 0 9-1.34 9-3s-4.03-3-9-3-9 1.34-9 3 4.03 3 9 3zM21 12c0 1.66-4 3-9 3s-9-1.34-9-3M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Key">M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Filter">M22 3H2l8 9.46V19l4 2v-8.54z</StreamGeometry>
+    <StreamGeometry x:Key="Icon.Zoom">M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3</StreamGeometry>
+
+    <!-- The Fluent DataGrid header template reserves this much room next to every
+         header label for the (usually invisible) sort arrow. 32px default starves
+         narrow columns; 12px is the arrow's actual width. -->
+    <x:Double x:Key="DataGridSortIconMinWidth">12</x:Double>
     <x:Double x:Key="App.H1">20</x:Double>
-    <x:Double x:Key="App.H2">15</x:Double>
+    <x:Double x:Key="App.H2">15.5</x:Double>
   </Application.Resources>
 
   <Application.Styles>
     <FluentTheme/>
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>
 
+    <!-- ============ typography ============ -->
     <Style Selector="TextBlock.h1">
       <Setter Property="FontSize" Value="{StaticResource App.H1}"/>
       <Setter Property="FontWeight" Value="Bold"/>
@@ -36,78 +78,335 @@
     <Style Selector="TextBlock.dim">
       <Setter Property="Foreground" Value="{StaticResource App.Dim}"/>
     </Style>
+    <Style Selector="TextBlock.faint">
+      <Setter Property="Foreground" Value="{StaticResource App.Faint}"/>
+    </Style>
     <Style Selector="TextBlock.mono">
       <Setter Property="FontFamily" Value="Consolas, Menlo, DejaVu Sans Mono"/>
       <Setter Property="Foreground" Value="{StaticResource App.Mono}"/>
     </Style>
-
-    <Style Selector="Border.card">
-      <Setter Property="Background" Value="{StaticResource App.Card}"/>
-      <Setter Property="BorderBrush" Value="{StaticResource App.Border}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="10"/>
-      <Setter Property="Padding" Value="14"/>
+    <Style Selector="TextBlock.caption">
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Faint}"/>
     </Style>
-
     <Style Selector="TextBox.mono">
       <Setter Property="FontFamily" Value="Consolas, Menlo, DejaVu Sans Mono"/>
     </Style>
 
-    <!-- DataGrid look -->
+    <!-- ============ icon paths ============ -->
+    <Style Selector="Path.ticon">
+      <Setter Property="Stretch" Value="Uniform"/>
+      <Setter Property="StrokeThickness" Value="1.7"/>
+    </Style>
+
+    <!-- ============ surfaces ============ -->
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{StaticResource App.Card}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource App.BorderSoft}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Padding" Value="16"/>
+    </Style>
+    <Style Selector="Border.card.tool">
+      <Setter Property="Padding" Value="12,10"/>
+    </Style>
+
+    <!-- ============ buttons ============ -->
+    <Style Selector="Button">
+      <Setter Property="Background" Value="#FF20232C"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Text}"/>
+      <Setter Property="BorderBrush" Value="#FF303542"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Padding" Value="13,7"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.10"/>
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.10"/>
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button:pointerover">
+      <Setter Property="Background" Value="#FF272B36"/>
+      <Setter Property="BorderBrush" Value="#FF3C4250"/>
+    </Style>
+    <Style Selector="Button:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#FF1B1E26"/>
+    </Style>
+    <Style Selector="Button:disabled">
+      <Setter Property="Opacity" Value="0.45"/>
+    </Style>
+
+    <Style Selector="Button.accent">
+      <Setter Property="Background" Value="{StaticResource App.Accent}"/>
+      <Setter Property="Foreground" Value="{StaticResource App.AccentText}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.accent:pointerover">
+      <Setter Property="Background" Value="#FF78ADFF"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+
+    <Style Selector="Button.ghost">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Dim}"/>
+    </Style>
+    <Style Selector="Button.ghost:pointerover">
+      <Setter Property="Background" Value="{StaticResource App.CardHover}"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Text}"/>
+    </Style>
+
+    <Style Selector="Button.danger">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="#66F87171"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Bad}"/>
+    </Style>
+    <Style Selector="Button.danger:pointerover">
+      <Setter Property="Background" Value="#FF2A1A1E"/>
+      <Setter Property="BorderBrush" Value="{StaticResource App.Bad}"/>
+    </Style>
+
+    <Style Selector="Button.small">
+      <Setter Property="Padding" Value="9,4.5"/>
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="Button.big">
+      <Setter Property="Padding" Value="18,9"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="CornerRadius" Value="8"/>
+    </Style>
+
+    <!-- icon-only button -->
+    <Style Selector="Button.icon">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="7"/>
+      <Setter Property="CornerRadius" Value="7"/>
+    </Style>
+    <Style Selector="Button.icon:pointerover">
+      <Setter Property="Background" Value="{StaticResource App.CardHover}"/>
+    </Style>
+
+    <!-- pill (chips, presets) -->
+    <Style Selector="Button.pill">
+      <Setter Property="Background" Value="#FF171A22"/>
+      <Setter Property="BorderBrush" Value="{StaticResource App.Border}"/>
+      <Setter Property="CornerRadius" Value="999"/>
+      <Setter Property="Padding" Value="12,5.5"/>
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Dim}"/>
+    </Style>
+    <Style Selector="Button.pill:pointerover">
+      <Setter Property="Background" Value="#FF1F232E"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Text}"/>
+    </Style>
+    <Style Selector="Button.pill.active">
+      <Setter Property="Background" Value="{StaticResource App.AccentSoft}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource App.AccentDeep}"/>
+      <Setter Property="Foreground" Value="#FFD6E4FF"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <!-- ============ inputs ============ -->
+    <Style Selector="TextBox">
+      <Setter Property="Background" Value="{StaticResource App.Input}"/>
+      <Setter Property="BorderBrush" Value="#FF2C303B"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="MinHeight" Value="32"/>
+      <Setter Property="Padding" Value="9,6"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Text}"/>
+      <Setter Property="CaretBrush" Value="{StaticResource App.Accent}"/>
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.10"/>
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="TextBox:focus">
+      <Setter Property="BorderBrush" Value="{StaticResource App.Accent}"/>
+      <Setter Property="Background" Value="#FF12141B"/>
+    </Style>
+    <Style Selector="TextBox:disabled">
+      <Setter Property="Opacity" Value="0.5"/>
+    </Style>
+
+    <Style Selector="ComboBox">
+      <Setter Property="Background" Value="#FF171A22"/>
+      <Setter Property="BorderBrush" Value="{StaticResource App.Border}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="MinHeight" Value="32"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Text}"/>
+      <Setter Property="Padding" Value="10,6,6,6"/>
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.10"/>
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="ComboBox:focus">
+      <Setter Property="BorderBrush" Value="{StaticResource App.Accent}"/>
+    </Style>
+
+    <Style Selector="ProgressBar">
+      <Setter Property="Foreground" Value="{StaticResource App.Accent}"/>
+      <Setter Property="MinHeight" Value="6"/>
+      <Setter Property="CornerRadius" Value="3"/>
+      <Setter Property="Background" Value="#FF232630"/>
+    </Style>
+
+    <!-- ============ checkbox ============ -->
+    <Style Selector="CheckBox">
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Text}"/>
+    </Style>
+
+    <!-- ============ toggle switch look-alike segmented buttons ============ -->
+    <Style Selector="ToggleButton.seg">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Dim}"/>
+      <Setter Property="Padding" Value="12,5.5"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.10"/>
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="ToggleButton.seg:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#FF1D212B"/>
+    </Style>
+    <Style Selector="ToggleButton.seg:checked">
+      <Setter Property="Background" Value="#FF272B36"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Text}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Border.seggroup">
+      <Setter Property="Background" Value="#FF14161C"/>
+      <Setter Property="BorderBrush" Value="{StaticResource App.BorderSoft}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="3"/>
+    </Style>
+
+    <!-- ============ DataGrid ============ -->
     <Style Selector="DataGrid">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="RowBackground" Value="Transparent"/>
-      <Setter Property="BorderBrush" Value="{StaticResource App.Border}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="Foreground" Value="{StaticResource App.Text}"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="12.5"/>
       <Setter Property="GridLinesVisibility" Value="None"/>
     </Style>
     <Style Selector="DataGridColumnHeader">
-      <Setter Property="Background" Value="#202028"/>
+      <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{StaticResource App.Dim}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Padding" Value="6,6"/>
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="Padding" Value="8,7"/>
+      <Setter Property="SeparatorBrush" Value="Transparent"/>
+      <Setter Property="MinHeight" Value="34"/>
       <Style Selector="^:pointerover /template/ Grid#PART_HeaderGripper">
         <Setter Property="Background" Value="{StaticResource App.Accent}"/>
       </Style>
     </Style>
     <Style Selector="DataGridCell">
-      <Setter Property="Padding" Value="4,4"/>
+      <Setter Property="Padding" Value="8,0"/>
       <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="DataGridRow">
+      <Setter Property="MinHeight" Value="34"/>
+    </Style>
+    <Style Selector="DataGridRow:pointerover /template/ Border#BackgroundRectangle">
+      <Setter Property="Background" Value="{StaticResource App.RowHover}"/>
+    </Style>
+    <Style Selector="DataGridRow:selected /template/ Border#BackgroundRectangle">
+      <Setter Property="Background" Value="{StaticResource App.Selected}"/>
     </Style>
     <Style Selector="DataGrid:focused /template/ DataGridRow">
-      <Setter Property="Background" Value="#2A3550"/>
-    </Style>
-    <Style Selector="DataGridRow:selected">
-      <Setter Property="Background" Value="#2A3550"/>
+      <Setter Property="Background" Value="Transparent"/>
     </Style>
 
-    <!-- Nav buttons -->
+    <!-- ============ navigation rail ============ -->
     <Style Selector="Button.nav">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{StaticResource App.Dim}"/>
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
-      <Setter Property="Padding" Value="14,10"/>
-      <Setter Property="FontSize" Value="13.5"/>
+      <Setter Property="Padding" Value="12,0"/>
+      <Setter Property="Height" Value="38"/>
+      <Setter Property="FontSize" Value="13"/>
       <Setter Property="CornerRadius" Value="8"/>
-      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="BorderThickness" Value="2,0,0,0"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.10"/>
+        </Transitions>
+      </Setter>
     </Style>
     <Style Selector="Button.nav:pointerover">
-      <Setter Property="Background" Value="#23232E"/>
+      <Setter Property="Background" Value="#FF1A1D25"/>
       <Setter Property="Foreground" Value="{StaticResource App.Text}"/>
     </Style>
     <Style Selector="Button.nav.active">
-      <Setter Property="Background" Value="#243046"/>
-      <Setter Property="Foreground" Value="#DCE9FB"/>
+      <Setter Property="Background" Value="{StaticResource App.AccentSoft}"/>
+      <Setter Property="Foreground" Value="#FFD6E4FF"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="BorderBrush" Value="{StaticResource App.Accent}"/>
+    </Style>
+    <Style Selector="Button.nav.soon">
+      <Setter Property="Foreground" Value="#FF555963"/>
+    </Style>
+    <Style Selector="TextBlock.navlabel">
+      <Setter Property="FontSize" Value="10.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Faint}"/>
+      <Setter Property="Margin" Value="14,16,0,6"/>
     </Style>
 
-    <Style Selector="Button.small">
-      <Setter Property="Padding" Value="10,5"/>
-      <Setter Property="FontSize" Value="12"/>
+    <!-- ============ misc ============ -->
+    <Style Selector="ScrollBar Thumb">
+      <Setter Property="Background" Value="#FF2E3340"/>
+      <Setter Property="CornerRadius" Value="4"/>
+      <Setter Property="MinHeight" Value="30"/>
+      <Setter Property="MinWidth" Value="8"/>
+    </Style>
+    <Style Selector="ScrollBar Thumb:pointerover">
+      <Setter Property="Background" Value="#FF454B5A"/>
+    </Style>
+
+    <Style Selector="ToolTip">
+      <Setter Property="Background" Value="#FF20232C"/>
+      <Setter Property="BorderBrush" Value="{StaticResource App.Border}"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="FontSize" Value="11.5"/>
+    </Style>
+
+    <!-- separator -->
+    <Style Selector="Border.hsep">
+      <Setter Property="Height" Value="1"/>
+      <Setter Property="Background" Value="{StaticResource App.BorderSoft}"/>
+      <Setter Property="Margin" Value="0,2"/>
+    </Style>
+
+    <!-- stat chip on summary strips -->
+    <Style Selector="Border.stat">
+      <Setter Property="Background" Value="#FF14161C"/>
+      <Setter Property="BorderBrush" Value="{StaticResource App.BorderSoft}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Padding" Value="10,4"/>
     </Style>
   </Application.Styles>
 </Application>

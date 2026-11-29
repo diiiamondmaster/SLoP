@@ -30,6 +30,10 @@ public static class AppServices
             Core.ScanService.DemoPartsScanOverride = series => DemoDataSeeder.SimulatePartsScan(Database, series.ToList());
             DemoDataSeeder.SeedHistoryIfNeeded(Database, Catalog);
         }
+        Core.Log.Info($"GPUScout v{Core.UpdaterService.CurrentVersion} started ({(demoMode ? "demo mode" : "live mode")}).");
+        var stats = Database.Stats();
+        Core.Log.Info($"Database: {stats.points:N0} price points across {stats.runs:N0} scans.");
+
         Scanner = new Core.ScanService(Catalog, Database, () => Settings);
         Schedule = new Core.Scheduler(() => Settings, trigger =>
         {
