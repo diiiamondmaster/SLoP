@@ -17,7 +17,20 @@ public static class Log
     public static void Info(string msg) => Write("INFO ", msg);
     public static void Warn(string msg) => Write("WARN ", msg);
     public static void Error(string msg) => Write("ERROR", msg);
-    public static void Error(string msg, Exception ex) => Write("ERROR", $"{msg}: {ex.Message}");
+    public static void Error(string msg, Exception ex) => Write("ERROR", $"{msg}: {ex.Message}\n{Describe(ex)}");
+
+    /// <summary>Full exception chain with stack traces - crash reports need the frames,
+    /// the message alone never identifies the faulting line.</summary>
+    private static string Describe(Exception ex)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (var e = ex; e != null; e = e.InnerException)
+        {
+            sb.AppendLine($"  {e.GetType().Name}: {e.Message}");
+            if (!string.IsNullOrEmpty(e.StackTrace)) sb.AppendLine(e.StackTrace.TrimEnd());
+        }
+        return sb.ToString().TrimEnd();
+    }
 
     private static void Write(string level, string msg)
     {

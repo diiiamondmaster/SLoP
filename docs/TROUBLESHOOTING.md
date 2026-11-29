@@ -45,6 +45,23 @@ folder is not writable (e.g. `Program Files`). Download the latest zip from the
 [Releases](https://github.com/diiiamondmaster/gpuscout/releases) page and extract to a
 writable folder. Your data in `%APPDATA%\GPUScout` is never affected.
 
+Since **v1.6.0** the updater checks folder writability *before* downloading and writes
+every step of the swap to `%APPDATA%\GPUScout\logs\update.log` - if an update ever
+half-applies again, that file says exactly which step failed (wait / robocopy /
+restart). It also force-kills a stuck GPUScout process after 90 s, retries the file
+copy once in Windows backup mode, and refreshes the shell icon cache so the new
+executable icon actually replaces the old one (a stale icon cache is why an update can
+*work* while the icon still looks old).
+
+## The app froze while I clicked around / after a scan
+v1.5 and earlier did all database work on the UI thread, one query per row, for every
+page at once - on a big database that was seconds of unresponsiveness after every scan
+and while typing in search boxes. v1.6 loads all list/chart data on background threads
+in batched queries, refreshes only the page you are looking at, and debounces search
+boxes. If you still see a freeze or a crash, the full stack trace is in
+`%APPDATA%\GPUScout\logs\gpuscout-YYYYMMDD.log` (every unhandled exception is logged
+since v1.6) - please attach it to an issue.
+
 ## Where is my data?
 `%APPDATA%\GPUScout` (Win+R, paste that). `gpuscout.db` is the database,
 `settings.json` your configuration, `logs/` the scan logs, `backups/` automatic

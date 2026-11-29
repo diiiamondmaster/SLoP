@@ -46,6 +46,17 @@ internal static class Program
 
         try
         {
+            // Crash forensics (v1.6): an unhandled exception anywhere - UI thread,
+            // background task, finalizer thread - is written to the daily log file
+            // BEFORE the process dies, so "it just crashes" reports come with a stack.
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+                GPUScout.Core.Log.Error("UNHANDLED crash (CLR is terminating: " + e.IsTerminating + ")",
+                    e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject?.ToString() ?? "?"));
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) =>
+            {
+                GPUScout.Core.Log.Error("Unobserved task exception", e.Exception);
+                e.SetObserved();
+            };
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         finally

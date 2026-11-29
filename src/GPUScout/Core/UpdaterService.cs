@@ -137,8 +137,14 @@ public sealed class UpdaterService
         return null;
     }
 
-    /// <summary>Applies the downloaded package: backs up the database, swaps the app folder, restarts.</summary>
-    public static void Install(string pkgDir)
+    /// <summary>Applies the downloaded package: backs up the database, swaps the app folder, restarts.
+    /// v1.6 hardening after an update failed on one test machine: the app folder is
+    /// checked for writability BEFORE anything is downloaded, the package exe is
+    /// version-checked against the running one, and the apply script now logs every
+    /// step to logs\update.log, force-kills a stuck GPUScout process, retries the
+    /// copy in backup mode and refreshes the Windows icon cache (stale icons were
+    /// the "icon didn't change" symptom).</summary>
+    public static void Install(string pkgDir, Version expectedVersion)
     {
         var appDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var exePath = Path.Combine(appDir, "GPUScout.exe");
@@ -148,6 +154,8 @@ public sealed class UpdaterService
             throw new InvalidOperationException(
                 "Automatic update only works for the packaged Windows build (GPUScout.exe). Please update manually from the Releases page.");
         }
+        EnsureAppDirWritable(appDir);
+        VerifyPackage(pkgDir, expectedVersion);
 
         // Safety backup of the market-data database.
         try
@@ -163,24 +171,8 @@ public sealed class UpdaterService
         catch (Exception ex) { Log.Warn($"Database backup before update failed: {ex.Message}"); }
 
         var script = Path.Combine(UpdatesDir, "apply_update.cmd");
-        var lines = new[]
-        {
-            "@echo off",
-            "setlocal",
-            $"set \"APPDIR={appDir}\"",
-            $"set \"PKGDIR={pkgDir}\"",
-            ":waitloop",
-            "tasklist /FI \"IMAGENAME eq GPUScout.exe\" 2>NUL | find /I \"GPUScout.exe\" >NUL",
-            "if %ERRORLEVEL%==0 (",
-            "  timeout /t 1 /nobreak >NUL",
-            "  goto waitloop",
-            ")",
-            "robocopy \"%PKGDIR%\" \"%APPDIR%\" /MIR /R:3 /W:2 /NFL /NDL /NJH /NJS /NP >NUL",
-            "if exist \"%APPDIR%\\GPUScout.exe\" start \"\" \"%APPDIR%\\GPUScout.exe\"",
-            "del \"%~f0\"",
-        };
-        File.WriteAllText(script, string.Join("\r\n", lines) + "\r\n");
-        Log.Info($"Applying update from {pkgDir}...");
+        File.WriteAllText(script, BuildApplyScript(appDir, pkgDir, expectedVersion));
+        Log.Info($"Applying update to v{expectedVersion} from {pkgDir} (progress: %APPDATA%\\GPUScout\\logs\\update.log)...");
 
         var psi = new System.Diagnostics.ProcessStartInfo
         {
@@ -192,5 +184,133 @@ public sealed class UpdaterService
         };
         System.Diagnostics.Process.Start(psi);
         Environment.Exit(0);
+    }
+
+    /// <summary>Update API kept for compatibility with older callers.</summary>
+    [Obsolete("Use Install(pkgDir, expectedVersion).")]
+    public static void Install(string pkgDir) => Install(pkgDir, CurrentVersion);
+
+    /// <summary>The #1 reason an update "fails to push" on a machine: the app folder is
+    /// not writable (Program Files without admin, policy-locked folder, OneDrive sync
+    /// lock). Fails fast with a human explanation instead of a half-copied app.</summary>
+    private static void EnsureAppDirWritable(string appDir)
+    {
+        try
+        {
+            var probe = Path.Combine(appDir, $".update-probe-{Environment.TickCount}");
+            File.WriteAllText(probe, "w");
+            File.Delete(probe);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException(
+                $"Cannot update in place: this copy of GPUScout is in a folder Windows will not let the app rewrite ({appDir}). " +
+                $"Move the GPUScout folder somewhere writable (e.g. C:\\Users\\Public\\GPUScout or the Desktop) and update from there, " +
+                $"or download the new version manually from {ReleasesUrl}. ({ex.Message})");
+        }
+    }
+
+    /// <summary>Pre-flight for the update dialog: null when an in-place update can be
+    /// applied, otherwise a human-readable explanation why not (checked before the
+    /// download starts, so nothing is wasted on a machine that can't install).</summary>
+    public static string? UpdateBlocker()
+    {
+        if (!OperatingSystem.IsWindows())
+            return "Automatic install is Windows-only. Download the zip from the Releases page instead.";
+        var appDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (!File.Exists(Path.Combine(appDir, "GPUScout.exe")))
+            return "Automatic update only works for the packaged Windows build (GPUScout.exe). Please update manually from the Releases page.";
+        try
+        {
+            EnsureAppDirWritable(appDir);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    /// <summary>Refuses to install a package whose exe is not newer than the running
+    /// build (a truncated or mislabeled download, or a stale cached package).</summary>
+    private static void VerifyPackage(string pkgDir, Version expected)
+    {
+        var exe = FindExe(pkgDir);
+        if (exe == null)
+            throw new InvalidOperationException("The downloaded package does not contain GPUScout.exe.");
+        try
+        {
+            var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion;
+            if (Version.TryParse(v, out var pv) && pv < expected)
+                throw new InvalidOperationException(
+                    $"The downloaded package reports v{pv}, expected v{expected} - the download is stale or corrupt. Try again.");
+        }
+        catch (InvalidOperationException) { throw; }
+        catch (Exception ex)
+        {
+            Log.Warn($"Could not read package version: {ex.Message}");
+        }
+    }
+
+    private static string BuildApplyScript(string appDir, string pkgDir, Version version)
+    {
+        // Notes on the weird bits:
+        //  - deliberately FLAT: no parenthesized if-blocks, so %ERRORLEVEL% / %TRIES%
+        //    expand at execution time (inside a block they expand at parse time and
+        //    the wait counter would never tick - the update would hang forever).
+        //  - ping-based delay instead of `timeout`: `timeout` fails with "Input
+        //    redirection is not supported" when stdin is redirected, which happens on
+        //    some machines when cmd is started hidden from a GUI process.
+        //  - the log goes next to the app's normal logs so one support bundle has both.
+        //  - robocopy exit codes 0-7 are success flavors; >=8 is a real failure and
+        //    gets one backup-mode (/B) retry, which survives ACL/AV weirdness.
+        //  - ie4uinit refreshes the shell icon cache so the NEW exe icon actually
+        //    shows (Windows happily keeps showing the old one otherwise).
+        var log = Path.Combine(AppSettings.SettingsDir, "logs", "update.log");
+        string L(string text) => $"echo %DATE% %TIME% {text} >>\"{log}\"";
+        return string.Join("\r\n", new[]
+        {
+            "@echo off",
+            "setlocal EnableExtensions",
+            $"set \"APPDIR={appDir}\"",
+            $"set \"PKGDIR={pkgDir}\"",
+            "if not exist \"%APPDATA%\\GPUScout\\logs\" mkdir \"%APPDATA%\\GPUScout\\logs\"",
+            L($"update to v{version}: begin (pkg={pkgDir})"),
+            "set /a TRIES=0",
+            ":waitloop",
+            "tasklist /FI \"IMAGENAME eq GPUScout.exe\" 2>NUL | find /I \"GPUScout.exe\" >NUL",
+            "if %ERRORLEVEL%==0 goto stillrunning",
+            "goto copy",
+            ":stillrunning",
+            "set /a TRIES+=1",
+            "if %TRIES% GEQ 90 goto forcekill",
+            "ping -n 2 -w 1000 127.0.0.1 >NUL",
+            "goto waitloop",
+            ":forcekill",
+            L("app still running after 90s - force killing"),
+            "taskkill /F /IM GPUScout.exe >NUL 2>&1",
+            ":copy",
+            L("app exited - copying files"),
+            "robocopy \"%PKGDIR%\" \"%APPDIR%\" /MIR /R:5 /W:2 /MT:8 /NFL /NDL /NJH /NJS /NP >NUL",
+            "if %ERRORLEVEL% GEQ 8 goto retrybackup",
+            "goto check",
+            ":retrybackup",
+            L("robocopy failed - retrying once in backup mode"),
+            "robocopy \"%PKGDIR%\" \"%APPDIR%\" /MIR /B /R:5 /W:2 /NFL /NDL /NJH /NJS /NP >NUL",
+            ":check",
+            "if not exist \"%APPDIR%\\GPUScout.exe\" goto fail",
+            L("copy finished - refreshing icon cache"),
+            "ie4uinit.exe -show >NUL 2>&1",
+            "ie4uinit.exe -ClearIconCache >NUL 2>&1",
+            L("restarting app"),
+            "start \"\" \"%APPDIR%\\GPUScout.exe\"",
+            L($"update to v{version}: done"),
+            "del \"%~f0\"",
+            "exit /b 0",
+            ":fail",
+            L("CRITICAL: GPUScout.exe missing after copy - update failed, folder may be damaged"),
+            "del \"%~f0\"",
+            "exit /b 1",
+        }) + "\r\n";
     }
 }

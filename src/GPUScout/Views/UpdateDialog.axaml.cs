@@ -41,8 +41,20 @@ public partial class UpdateDialog : Window
             }
             _update = info;
             TitleText.Text = $"Update available: v{info.Version.Major}.{info.Version.Minor}.{info.Version.Build}";
+            // Pre-flight BEFORE the 45 MB download: refuse early when the app folder
+            // cannot be rewritten (Program Files etc.) - that is what made updates
+            // silently half-apply on one test machine.
+            var blocker = UpdaterService.UpdateBlocker();
+            if (blocker != null)
+            {
+                StatusText.Text = blocker;
+                BtnDownload.IsEnabled = false;
+                NotesText.Text = info.Notes;
+                NotesBorder.IsVisible = !string.IsNullOrEmpty(info.Notes);
+                return;
+            }
             StatusText.Text = info.HasAsset
-                ? "Your settings, database and logs live in %APPDATA%\\GPUScout and are never touched by updates. A backup of the database is made automatically before installing."
+                ? "Your settings, database and logs live in %APPDATA%\\GPUScout and are never touched by updates. A backup of the database is made automatically before installing.\nUpdate progress is written to %APPDATA%\\GPUScout\\logs\\update.log."
                 : "This release has no downloadable package. Get it from the Releases page manually.";
             NotesText.Text = info.Notes;
             NotesBorder.IsVisible = !string.IsNullOrEmpty(info.Notes);
@@ -87,7 +99,7 @@ public partial class UpdateDialog : Window
 
     private void Install()
     {
-        if (_pkgDir == null) return;
+        if (_pkgDir == null || _update == null) return;
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
             StatusText.Text = "Automatic install is Windows-only (this is a Linux/macOS test run).";
@@ -95,7 +107,7 @@ public partial class UpdateDialog : Window
         }
         try
         {
-            UpdaterService.Install(_pkgDir);
+            UpdaterService.Install(_pkgDir, _update.Version);
         }
         catch (Exception ex)
         {
