@@ -40,21 +40,25 @@ your real data).
 
 - **Deal List** - one row per GPU model (78 models: NVIDIA GT 1030 through RTX 4090,
   AMD RX 570 through RX 7900 XTX). Sorted by **Time Spy points per dollar** by
-  default so the best value floats to the top. Click a row to see the current
-  lowest-priced used listings, then open the cheapest one on eBay with one click.
+  default so the best value floats to the top. Search by name, filter by brand, VRAM,
+  Time Spy, max price and minimum score/$ (plus a "more filters" row for VRAM
+  speed / bandwidth / TDP), then click a row to see the current lowest-priced used
+  listings and open the cheapest one on eBay with one click.
 - **RAM Tracker** - 31 series across DDR3, DDR3 Registered ECC, DDR4, DDR4 Registered
-  ECC and DDR5, each split by speed (1066 through 8000 MT/s). The mega list shows the
-  best listing per series ranked by **$/GB** (single sticks, 2-stick kits and 4-stick
-  kits - the 4-stick ones can be turned off), and the value is speed-weighted: 2.5%
-  of the speed difference for DDR3, 5% for DDR4 and 7.5% for DDR5, so a faster kit
-  needs slightly fewer dollars per GB to win. Charts track the average-of-lowest-3
-  $/GB per speed series.
-- **Drives Tracker** - 21 buckets: SATA HDDs (500GB through 6TB), 2.5" SATA SSDs,
-  M.2 SATA, and NVMe Gen3 / Gen4 / Gen5 (512GB, 1TB, 2TB each). Generation is
-  detected from explicit "Gen4/PCIe 5.0" tokens plus a built-in table of known SSD
-  models (a bare "SN850X" files under Gen4, an unmarked OEM pull defaults to Gen3).
-  Rankings are $/GB within each capacity bucket; charts track the average-of-lowest-3
-  total price.
+  ECC and DDR5, each split by speed (1066 through 8000 MT/s). The searchable,
+  filterable list shows the best listing per series ranked by **$/TB** (search by
+  series, brand or listing text; filter by type, speed, minimum kit size and max
+  $/TB; single sticks, 2-stick kits and 4-stick kits - the 4-stick ones can be turned
+  off). The value is speed-weighted: 2.5% of the speed difference for DDR3, 5% for
+  DDR4 and 7.5% for DDR5, so a faster kit needs slightly fewer dollars per TB to win.
+  Charts track the average-of-lowest-3 $/TB per speed series.
+- **Drives Tracker** - 25 buckets: SATA HDDs (500GB through 6TB), and 2.5" SATA SSDs,
+  M.2 SATA, NVMe Gen3 / Gen4 (each 256GB / 512GB / 1TB / 2TB) plus NVMe Gen5 (512GB+,
+  the smallest Gen5 drives made). Generation is detected from explicit "Gen4/PCIe 5.0"
+  tokens plus a built-in table of known SSD models (a bare "SN850X" files under Gen4,
+  an unmarked OEM pull defaults to Gen3). The list is searchable and filterable
+  (category, capacity, max $/TB); rankings are $/TB within each capacity bucket;
+  charts track the average-of-lowest-3 total price.
 - **Price History** - pick any models and chart the average-of-lowest-3 price over time.
   Zoom with the mouse wheel, pan by dragging, hover for exact values, double-click to
   reset. Presets for whole GPU generations.
@@ -149,8 +153,10 @@ every score: **[docs/TIME_SPY.md](docs/TIME_SPY.md)**.
   new package, backs up your database, swaps the app folder and restarts - your data,
   schedule and keys survive intact.
 - GPU specs and Time Spy scores are embedded in the app - no telemetry, no accounts.
-- CPU deal hunting is planned for a future release; the RAM and drive trackers
-  shipped in v1.4.0.
+- CPU and PSU trackers are planned next - the navigation already reserves their
+  sections. The RAM and drive trackers shipped in v1.4.0; the full UI redesign,
+  searchable parts lists, the 256GB SSD tier and the switch to $/TB shipped in
+  v1.5.0.
 
 ## Building from source
 
@@ -158,7 +164,7 @@ Requires the .NET 8 SDK.
 
 ```
 dotnet build src/GPUScout/GPUScout.csproj -c Release          # build
-dotnet test tests/GPUScout.Tests/GPUScout.Tests.csproj        # run the 1,463 test cases
+dotnet test tests/GPUScout.Tests/GPUScout.Tests.csproj        # run the 1,465 test cases
 dotnet publish src/GPUScout/GPUScout.csproj -c Release -r win-x64 --self-contained -o publish/win-x64
 ```
 
@@ -168,5 +174,5 @@ into `src/GPUScout/Core/Data/gpu_catalog.json`; the app icon by `scripts/make_ic
 
 MIT licensed - see [LICENSE](LICENSE). eBay API usage is subject to eBay's Developer
 Program terms; you use your own API keys and your own API quota (a full scan of all
-130 series - 78 GPUs + 31 RAM + 21 drives - uses roughly 150-350 calls against the
+134 series - 78 GPUs + 31 RAM + 25 drives - uses roughly 150-350 calls against the
 free 5,000/day allocation; turn off categories you don't care about in Settings).

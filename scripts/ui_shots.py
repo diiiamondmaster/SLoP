@@ -7,7 +7,7 @@ import os, subprocess, sys, time, signal, glob
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/shots"
 APP = sys.argv[2] if len(sys.argv) > 2 else os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "src", "GPUScout", "bin", "Debug", "net8.0", "GPUScout"))
+    os.path.join("/home/z/my-project/gpuscout", "src", "GPUScout", "bin", "Debug", "net8.0", "GPUScout.dll"))
 
 W, H = 1400, 900
 DISPLAY = ":77"
@@ -21,10 +21,10 @@ xvfb = subprocess.Popen(["Xvfb", DISPLAY, "-screen", "0", f"{W}x{H}x24"],
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1.2)
 
-env = dict(os.environ, DISPLAY=DISPLAY, DOTNET_ROOT="/home/z/.dotnet")
-env["PATH"] = "/home/z/.dotnet:" + env.get("PATH", "")
+env = dict(os.environ, DISPLAY=DISPLAY, DOTNET_ROOT="/tmp/my-project/.dotnet")
+env["PATH"] = "/tmp/my-project/.dotnet:" + env.get("PATH", "")
 if APP.endswith(".dll"):
-    app = subprocess.Popen(["/home/z/.dotnet/dotnet", APP, "--demo", "--shots", OUT],
+    app = subprocess.Popen(["/tmp/my-project/.dotnet/dotnet", APP, "--demo", "--shots", OUT],
                            env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 else:
     app = subprocess.Popen([APP, "--demo", "--shots", OUT],

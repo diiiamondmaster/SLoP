@@ -282,6 +282,7 @@ drives, multi-packs ("3x 1TB SSD"), and prices outside the bucket's $/GB bounds.
 **Both:** the cheapest listings are deep-verified against their own item page
 (category check with a parts-specific junk list + authoritative shipping cost), and
 unknown-shipping, untested, as-is, new-seller and below-median listings land in the
-review queue - visible, never counted. RAM charts record the average $/GB of the
+review queue - visible, never counted. RAM charts record the average $/TB of the
 lowest 3 clean listings per speed series; drive charts record the average total price
-of the lowest 3 per bucket.
+of the lowest 3 per bucket. (Since v1.5.0 the UI shows $/TB everywhere; the sanity
+bounds above remain expressed per GB internally, 1 TB = 1000 GB.)
