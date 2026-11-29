@@ -9,9 +9,13 @@ no .NET install, no prerequisites.
 
 ![Deal List](docs/screenshots/deal-list.png)
 
-![RAM Tracker](docs/screenshots/ram-tracker.png)
+![RAM List](docs/screenshots/ram-list.png)
 
-![Drives Tracker](docs/screenshots/drives-tracker.png)
+![RAM Price History](docs/screenshots/ram-history.png)
+
+![Drive List](docs/screenshots/drives-list.png)
+
+![Drive Price History](docs/screenshots/drives-history.png)
 
 GPUScout scans eBay for the lowest-priced **working used** GPUs, tracks market prices
 over time, and ranks every card by price-to-performance using baked-in 3DMark Time Spy
@@ -38,30 +42,35 @@ your real data).
 
 ## What it does
 
-- **Deal List** - one row per GPU model (78 models: NVIDIA GT 1030 through RTX 4090,
+Every category gets **two pages**: a clean, filterable mega list of the lowest prices,
+and a separate full-screen price-history chart. The list always shows the **lowest
+clean listing** (item + shipping); the best-of-3 average is chart-only and never gets
+a column.
+
+- **GPU Deal List** - one row per GPU model (78 models: NVIDIA GT 1030 through RTX 4090,
   AMD RX 570 through RX 7900 XTX). Sorted by **Time Spy points per dollar** by
   default so the best value floats to the top. Search by name, filter by brand, VRAM,
   Time Spy, max price and minimum score/$ (plus a "more filters" row for VRAM
   speed / bandwidth / TDP), then click a row to see the current lowest-priced used
   listings and open the cheapest one on eBay with one click.
-- **RAM Tracker** - 31 series across DDR3, DDR3 Registered ECC, DDR4, DDR4 Registered
+- **RAM List** - 31 series across DDR3, DDR3 Registered ECC, DDR4, DDR4 Registered
   ECC and DDR5, each split by speed (1066 through 8000 MT/s). The searchable,
-  filterable list shows the best listing per series ranked by **$/TB** (search by
-  series, brand or listing text; filter by type, speed, minimum kit size and max
-  $/TB; single sticks, 2-stick kits and 4-stick kits - the 4-stick ones can be turned
-  off). The value is speed-weighted: 2.5% of the speed difference for DDR3, 5% for
-  DDR4 and 7.5% for DDR5, so a faster kit needs slightly fewer dollars per TB to win.
-  Charts track the average-of-lowest-3 $/TB per speed series.
-- **Drives Tracker** - 25 buckets: SATA HDDs (500GB through 6TB), and 2.5" SATA SSDs,
+  filterable list shows the cheapest clean listing per series in plain dollars
+  (search by series, brand or listing text; filter by type, speed and minimum kit
+  size; single sticks, 2-stick kits and 4-stick kits - the 4-stick ones can be turned
+  off). Click a row for the runner-up listings behind the best price.
+- **Drive List** - 25 buckets: SATA HDDs (500GB through 6TB), and 2.5" SATA SSDs,
   M.2 SATA, NVMe Gen3 / Gen4 (each 256GB / 512GB / 1TB / 2TB) plus NVMe Gen5 (512GB+,
-  the smallest Gen5 drives made). Generation is detected from explicit "Gen4/PCIe 5.0"
-  tokens plus a built-in table of known SSD models (a bare "SN850X" files under Gen4,
-  an unmarked OEM pull defaults to Gen3). The list is searchable and filterable
-  (category, capacity, max $/TB); rankings are $/TB within each capacity bucket;
-  charts track the average-of-lowest-3 total price.
-- **Price History** - pick any models and chart the average-of-lowest-3 price over time.
-  Zoom with the mouse wheel, pan by dragging, hover for exact values, double-click to
-  reset. Presets for whole GPU generations.
+  the smallest Gen5 drives made). Ranked by **$/TB** within each capacity bucket
+  (the one place $/TB is used - RAM is priced in plain dollars). Generation is
+  detected from explicit "Gen4/PCIe 5.0" tokens plus a built-in table of known SSD
+  models (a bare "SN850X" files under Gen4, an unmarked OEM pull defaults to Gen3).
+  Filter by category, capacity and max $/TB.
+- **Price History pages** - one per category (GPU / RAM / drives): pick any series on
+  the left, see the best-of-3 average price in dollars over time on a chart that gets
+  the whole page. Zoom with the mouse wheel, pan by dragging, hover for exact values,
+  double-click to reset. Presets for whole GPU generations / RAM families / drive
+  categories.
 - **Scan & Schedule** - run scans manually or on a configurable schedule (any list of
   daily times). A full log shows exactly what was found and what was filtered out.
 - **Settings** - eBay keys, zip code, scan times, which categories to scan (GPUs /
@@ -151,12 +160,16 @@ every score: **[docs/TIME_SPY.md](docs/TIME_SPY.md)**.
   **never touched by app updates**.
 - **Check for Updates** (top-right) queries this repository's Releases, downloads the
   new package, backs up your database, swaps the app folder and restarts - your data,
-  schedule and keys survive intact.
+  schedule and keys survive intact. Since v1.6 the updater checks the app folder is
+  writable *before* downloading, logs every step of the swap to
+  `%APPDATA%\GPUScout\logs\update.log`, force-kills a stuck process, retries the copy
+  in backup mode and refreshes the Windows icon cache.
 - GPU specs and Time Spy scores are embedded in the app - no telemetry, no accounts.
 - CPU and PSU trackers are planned next - the navigation already reserves their
-  sections. The RAM and drive trackers shipped in v1.4.0; the full UI redesign,
-  searchable parts lists, the 256GB SSD tier and the switch to $/TB shipped in
-  v1.5.0.
+  sections. The RAM and drive trackers shipped in v1.4.0; v1.5.0 redesigned the UI;
+  v1.6.0 split every category into list + chart pages, moved RAM to plain-dollar
+  pricing ($/TB stays drive-only), removed the best-of-3 column from the lists, made
+  all data loading off-thread (no more UI freezes) and hardened the updater.
 
 ## Building from source
 
@@ -164,7 +177,7 @@ Requires the .NET 8 SDK.
 
 ```
 dotnet build src/GPUScout/GPUScout.csproj -c Release          # build
-dotnet test tests/GPUScout.Tests/GPUScout.Tests.csproj        # run the 1,465 test cases
+dotnet test tests/GPUScout.Tests/GPUScout.Tests.csproj        # run the 1,468 test cases
 dotnet publish src/GPUScout/GPUScout.csproj -c Release -r win-x64 --self-contained -o publish/win-x64
 ```
 
