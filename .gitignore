@@ -25,3 +25,4 @@ GITHUB-REPO-INSTRUCTIONS.md
 # Avalonia build task caches
 .avalonia-build-tasks/
 TestResults/
+GPUScout-v*.zip
