@@ -55,7 +55,7 @@
         <Grid RowDefinitions="Auto,*,Auto">
           <StackPanel Grid.Row="0" Margin="14,14,14,4">
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <Image Width="26" Height="26" Source="avares://GPUScout/Assets/app.png" VerticalAlignment="Center"/>
+              <Image Width="26" Height="26" Source="avares://GPUScout/Assets/nav-icon.png" VerticalAlignment="Center"/>
               <StackPanel Orientation="Vertical" VerticalAlignment="Center">
                 <TextBlock Text="GPUScout" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource App.Text}"/>
                 <TextBlock x:Name="VersionText" Text="v1.0.0" FontSize="10.5" Foreground="{StaticResource App.Faint}" Margin="0,1,0,0"/>
