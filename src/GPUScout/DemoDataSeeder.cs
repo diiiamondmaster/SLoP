@@ -236,6 +236,9 @@ public static class DemoDataSeeder
                         Low1Title = useSnapshots ? low1.Title : (isRam ? DemoRamTitle(s, capGb, sticks) : DemoDriveTitle(s)),
                         Low1Url = "https://www.ebay.com/", Low1Seller = DemoSeller(), Low1Condition = "Used",
                         Low1PerGb = isRam ? Math.Round(val, 3) : null,
+                        AvgLow3Total = !isRam ? null : Math.Round(useSnapshots
+                            ? rows.Average(r => r.Total)
+                            : val * capGb * 1.05, 2),
                         ListingsFound = 10 + Rnd.Next(30), ListingsValid = 4 + Rnd.Next(6),
                     });
                 }
@@ -273,6 +276,7 @@ public static class DemoDataSeeder
                 Low1Url = "https://www.ebay.com/", Low1Seller = DemoSeller(), Low1Condition = "Used",
                 ListingsFound = 40, ListingsValid = count,
                 Low1PerGb = Math.Round(low1 / capGb, 3),
+                AvgLow3Total = isRam ? Math.Round(top.Average(), 2) : null,
             });
             ok++;
         }

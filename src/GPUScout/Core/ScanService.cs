@@ -496,11 +496,14 @@ public sealed class ScanService
 
         // RAM charts track $/GB (capacities vary inside a speed series); drive charts
         // track total price (capacity is fixed inside a bucket). Both average the
-        // lowest 3 clean listings, exactly like the GPU pipeline.
+        // lowest 3 clean listings, exactly like the GPU pipeline. Since v1.6 RAM rows
+        // also carry that average in plain dollars (avg_low3_total) so the price
+        // history chart can plot it without the $/TB unit the lists no longer use.
         var top = clean.Take(3).ToList();
         var avgLow3 = series.Kind == PartKind.Ram
             ? top.Average(p => p.PerGb)
             : top.Average(p => (double)p.Total);
+        var avgLow3Total = series.Kind == PartKind.Ram ? (double?)top.Average(p => p.Total) : null;
         var low1 = top[0];
         _db.InsertPricePoint(runId, new PricePoint
         {
@@ -520,6 +523,7 @@ public sealed class ScanService
             ListingsFound = rawCount,
             ListingsValid = clean.Count,
             Low1PerGb = low1.PerGb,
+            AvgLow3Total = avgLow3Total,
         });
         Log.Info($"  {series.Name}: avg(lowest {top.Count}) {(series.Kind == PartKind.Ram ? $"${avgLow3:F3}/GB" : $"${avgLow3:F2}")} | lowest {BestText(low1)}" +
                  (flagged.Count > 0 ? $" | {flagged.Count} flagged" : "") +

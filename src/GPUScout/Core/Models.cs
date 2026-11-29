@@ -101,6 +101,18 @@ public sealed class PricePoint
     public int ListingsValid { get; set; }
     /// <summary>$/GB of the lowest listing (RAM / drive series only; null for GPUs).</summary>
     public double? Low1PerGb { get; set; }
+    /// <summary>Average total price ($) of the 3 best clean listings (RAM series only;
+    /// null for GPUs and drives, whose AvgLow3 is already a $ total).</summary>
+    public double? AvgLow3Total { get; set; }
+
+    /// <summary>RAM series ids all start with "ram-" (see PartsCatalog).</summary>
+    public bool IsRamSeries => ModelId.StartsWith("ram-", StringComparison.Ordinal);
+
+    /// <summary>The chartable $ value of the point: the trend average in dollars.
+    /// GPUs and drives store it in AvgLow3 directly; RAM stores a per-GB average in
+    /// AvgLow3 and (since v1.6) the dollar average here. Falls back to the lowest
+    /// listing's total for RAM rows recorded before v1.6.</summary>
+    public double TrendUsd => IsRamSeries ? (AvgLow3Total ?? Low1Total) : AvgLow3;
 }
 
 /// <summary>One of the top-N listings snapshotted for a model at scan time.</summary>

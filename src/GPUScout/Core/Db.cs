@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Microsoft.Data.Sqlite;
 
 namespace GPUScout.Core;
@@ -99,6 +100,9 @@ public sealed class Db : IDisposable
             "ALTER TABLE listing_snapshots ADD COLUMN per_gb REAL",
             "ALTER TABLE listing_snapshots ADD COLUMN adj_per_gb REAL",
             "ALTER TABLE price_points ADD COLUMN low1_per_gb REAL",
+            // v1.6: RAM series also record the average total price of the 3 best
+            // clean listings in dollars (avg_low3 stays $/GB for compatibility).
+            "ALTER TABLE price_points ADD COLUMN avg_low3_total REAL",
         })
         {
             try
@@ -303,9 +307,10 @@ public sealed class Db : IDisposable
             cmd.CommandText = """
                 INSERT INTO price_points(run_id, model_id, ts, avg_low3,
                   low1_price, low1_ship, low1_total, low1_item_id, low1_title, low1_url,
-                  low1_seller, low1_condition, low1_end, low1_lot, listings_found, listings_valid, low1_per_gb)
+                  low1_seller, low1_condition, low1_end, low1_lot, listings_found, listings_valid, low1_per_gb,
+                  avg_low3_total)
                 VALUES(@run, @mid, @ts, @avg,
-                  @p1, @s1, @t1, @i1, @ti, @u1, @se, @co, @en, @lot, @lf, @lv, @lpgb);
+                  @p1, @s1, @t1, @i1, @ti, @u1, @se, @co, @en, @lot, @lf, @lv, @lpgb, @avg3t);
                 """;
             FillPoint(cmd, runId, p);
             cmd.ExecuteNonQuery();
@@ -331,6 +336,7 @@ public sealed class Db : IDisposable
         cmd.Parameters.AddWithValue("@lf", p.ListingsFound);
         cmd.Parameters.AddWithValue("@lv", p.ListingsValid);
         cmd.Parameters.AddWithValue("@lpgb", (object?)p.Low1PerGb ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@avg3t", (object?)p.AvgLow3Total ?? DBNull.Value);
     }
 
     public void InsertSnapshots(long runId, string modelId, DateTime ts, IEnumerable<ListingSnapshotRow> rows)
@@ -398,6 +404,7 @@ public sealed class Db : IDisposable
             ListingsFound = r.GetInt32(r.GetOrdinal("listings_found")),
             ListingsValid = r.GetInt32(r.GetOrdinal("listings_valid")),
             Low1PerGb = GetNullableDouble(r, "low1_per_gb"),
+            AvgLow3Total = HasColumn(r, "avg_low3_total") ? GetNullableDouble(r, "avg_low3_total") : null,
         };
     }
 
@@ -500,48 +507,68 @@ public sealed class Db : IDisposable
 
     /// <summary>Most recent snapshot rows for a model (top listings for the details pane).</summary>
     public List<ListingSnapshotRow> LatestSnapshots(string modelId, int max)
+        => LatestSnapshotsBatch(new[] { modelId }, max).TryGetValue(modelId, out var l) ? l : new List<ListingSnapshotRow>();
+
+    /// <summary>Latest snapshot rows for a batch of models in ONE query (v1.6 performance
+    /// fix: the parts lists used to open a connection per series - 56 round trips per
+    /// refresh, all on the UI thread). Returns the rows of each model's most recent
+    /// scan, up to <paramref name="max"/> per model, keyed by model id.</summary>
+    public Dictionary<string, List<ListingSnapshotRow>> LatestSnapshotsBatch(
+        IEnumerable<string> modelIds, int max)
     {
+        var result = new Dictionary<string, List<ListingSnapshotRow>>();
+        var ids = modelIds.ToList();
+        if (ids.Count == 0) return result;
+        var idList = string.Join(",", ids.Select(s => $"'{s.Replace("'", "''")}'"));
         lock (_lock)
         using (var c = Open())
         using (var cmd = c.CreateCommand())
         {
-            cmd.CommandText = """
-                SELECT * FROM listing_snapshots l
-                WHERE model_id = @mid AND ts = (SELECT MAX(ts) FROM listing_snapshots WHERE model_id = @mid)
-                ORDER BY rank LIMIT @max
+            cmd.CommandText = $"""
+                SELECT l.* FROM listing_snapshots l
+                JOIN (SELECT model_id, MAX(ts) AS mts FROM listing_snapshots
+                      WHERE model_id IN ({idList}) GROUP BY model_id) t
+                  ON l.model_id = t.model_id AND l.ts = t.mts
+                ORDER BY l.model_id, l.rank
                 """;
-            cmd.Parameters.AddWithValue("@mid", modelId);
-            cmd.Parameters.AddWithValue("@max", max);
-            var list = new List<ListingSnapshotRow>();
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
-                list.Add(new ListingSnapshotRow
-                {
-                    Id = r.GetInt64(r.GetOrdinal("id")),
-                    ModelId = modelId,
-                    Ts = DateTime.Parse(r.GetString(r.GetOrdinal("ts")), null, System.Globalization.DateTimeStyles.RoundtripKind),
-                    Rank = r.GetInt32(r.GetOrdinal("rank")),
-                    ItemId = GetS(r, "item_id"),
-                    Title = GetS(r, "title"),
-                    Price = GetD(r, "price"),
-                    Ship = GetD(r, "ship"),
-                    Total = GetD(r, "total"),
-                    Seller = GetS(r, "seller"),
-                    Url = GetS(r, "url"),
-                    Condition = GetS(r, "condition"),
-                    EndTime = GetS(r, "end_time"),
-                    LotCount = r.GetInt32(r.GetOrdinal("lot_count")),
-                    Flag = HasColumn(r, "flag") ? GetS(r, "flag") : "",
-                    CapacityGb = HasColumn(r, "capacity_gb") ? GetNullableDouble(r, "capacity_gb") : null,
-                    Sticks = HasColumn(r, "sticks") ? GetNullableInt(r, "sticks") : null,
-                    SpeedMt = HasColumn(r, "speed_mt") ? GetNullableInt(r, "speed_mt") : null,
-                    PerGb = HasColumn(r, "per_gb") ? GetNullableDouble(r, "per_gb") : null,
-                    AdjPerGb = HasColumn(r, "adj_per_gb") ? GetNullableDouble(r, "adj_per_gb") : null,
-                });
+                var mid = r.GetString(r.GetOrdinal("model_id"));
+                if (!result.TryGetValue(mid, out var list))
+                    result[mid] = list = new List<ListingSnapshotRow>();
+                if (list.Count >= max) continue;
+                list.Add(ReadSnapshot(r, mid));
             }
-            return list;
         }
+        return result;
+    }
+
+    private static ListingSnapshotRow ReadSnapshot(SqliteDataReader r, string modelId)
+    {
+        return new ListingSnapshotRow
+        {
+            Id = r.GetInt64(r.GetOrdinal("id")),
+            ModelId = modelId,
+            Ts = DateTime.Parse(r.GetString(r.GetOrdinal("ts")), null, System.Globalization.DateTimeStyles.RoundtripKind),
+            Rank = r.GetInt32(r.GetOrdinal("rank")),
+            ItemId = GetS(r, "item_id"),
+            Title = GetS(r, "title"),
+            Price = GetD(r, "price"),
+            Ship = GetD(r, "ship"),
+            Total = GetD(r, "total"),
+            Seller = GetS(r, "seller"),
+            Url = GetS(r, "url"),
+            Condition = GetS(r, "condition"),
+            EndTime = GetS(r, "end_time"),
+            LotCount = r.GetInt32(r.GetOrdinal("lot_count")),
+            Flag = HasColumn(r, "flag") ? GetS(r, "flag") : "",
+            CapacityGb = HasColumn(r, "capacity_gb") ? GetNullableDouble(r, "capacity_gb") : null,
+            Sticks = HasColumn(r, "sticks") ? GetNullableInt(r, "sticks") : null,
+            SpeedMt = HasColumn(r, "speed_mt") ? GetNullableInt(r, "speed_mt") : null,
+            PerGb = HasColumn(r, "per_gb") ? GetNullableDouble(r, "per_gb") : null,
+            AdjPerGb = HasColumn(r, "adj_per_gb") ? GetNullableDouble(r, "adj_per_gb") : null,
+        };
     }
 
     public DateTime? LastSuccessfulScanUtc()

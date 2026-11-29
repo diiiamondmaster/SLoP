@@ -784,3 +784,79 @@ public class PartPipelineTests : IDisposable
         Assert.DoesNotContain(_db.LatestPoints(), p => p.ModelId.StartsWith("ram-"));
     }
 }
+
+// ============================ v1.6: dollar trend + batch reads ============================
+
+public class DbV16Tests : IDisposable
+{
+    private readonly string _dbPath;
+    private readonly Db _db;
+
+    public DbV16Tests()
+    {
+        _dbPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"gpuscout-db16-{Guid.NewGuid():N}.db");
+        _db = new Db(_dbPath);
+    }
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        try { System.IO.File.Delete(_dbPath); } catch { }
+    }
+
+    private static PricePoint Point(string modelId, double avg, double? perGb, double? avg3Total, double low1Total = 10) => new()
+    {
+        RunId = 1, ModelId = modelId, Ts = DateTime.UtcNow, AvgLow3 = avg,
+        Low1Total = low1Total, Low1PerGb = perGb, AvgLow3Total = avg3Total,
+    };
+
+    [Fact]
+    public void TrendUsd_Uses_Dollar_Average_For_Ram_And_AvgLow3_For_Others()
+    {
+        // RAM row from v1.6+ with the dollar average: wins over everything else.
+        Assert.Equal(45, Point("ram-ddr4-3200", avg: 2.0, perGb: 2.0, avg3Total: 45).TrendUsd);
+        // RAM row recorded before v1.6 (no avg_low3_total): falls back to the best
+        // listing's total so old history still plots in dollars.
+        Assert.Equal(39.99, Point("ram-ddr5-6000", avg: 3.1, perGb: 3.1, avg3Total: null, low1Total: 39.99).TrendUsd);
+        // Drive row: avg_low3 IS the dollar average already (capacity is fixed per bucket).
+        Assert.Equal(64.5, Point("drv-nvme4-1tb", avg: 64.5, perGb: 0.064, avg3Total: null).TrendUsd);
+        // GPU row: same.
+        Assert.Equal(210, Point("rtx-3080-10gb", avg: 210, perGb: null, avg3Total: null).TrendUsd);
+    }
+
+    [Fact]
+    public void Ram_Points_Persist_The_Dollar_Average()
+    {
+        _db.InsertPricePoint(1, Point("ram-ddr4-3200", avg: 1.9, perGb: 1.9, avg3Total: 42.5));
+        var loaded = _db.LatestPoints().Single(p => p.ModelId == "ram-ddr4-3200");
+        Assert.Equal(1.9, loaded.AvgLow3, 3);
+        Assert.Equal(42.5, loaded.AvgLow3Total!.Value, 3);
+    }
+
+    [Fact]
+    public void LatestSnapshotsBatch_Returns_Latest_Run_For_Each_Model_In_One_Query()
+    {
+        var t1 = DateTime.UtcNow.AddDays(-2);
+        var t2 = DateTime.UtcNow;
+        _db.InsertSnapshots(1, "ram-ddr4-3200", t1, new[] { Snap("a", 1, "old") });
+        _db.InsertSnapshots(2, "ram-ddr4-3200", t2, new[] { Snap("b", 1, "new1"), Snap("c", 2, "new2") });
+        _db.InsertSnapshots(3, "drv-nvme4-1tb", t2, new[] { Snap("d", 1, "drv1") });
+
+        var all = _db.LatestSnapshotsBatch(new[] { "ram-ddr4-3200", "drv-nvme4-1tb", "ram-ddr5-6000" }, 10);
+        Assert.Equal(2, all.Count);                       // series without history has no entry
+        Assert.Equal(2, all["ram-ddr4-3200"].Count);      // only rows of the LATEST run
+        Assert.Equal("new1", all["ram-ddr4-3200"][0].Title);
+        Assert.Equal(1, all["ram-ddr4-3200"][0].Rank);
+        Assert.Equal("drv1", all["drv-nvme4-1tb"][0].Title);
+
+        var capped = _db.LatestSnapshotsBatch(new[] { "ram-ddr4-3200" }, 1);
+        Assert.Single(capped["ram-ddr4-3200"]);
+        Assert.Equal("new1", capped["ram-ddr4-3200"][0].Title);
+    }
+
+    private static ListingSnapshotRow Snap(string itemId, int rank, string title) => new()
+    {
+        ItemId = itemId, Rank = rank, Title = title, Price = 10, Ship = 0, Total = 10,
+        Url = "https://x", Flag = "",
+    };
+}
