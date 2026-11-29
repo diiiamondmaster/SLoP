@@ -183,6 +183,9 @@ public sealed class PriceChart : Control
             // proportional padding: an absolute pad would dwarf sub-$1 series ($/GB)
             var pad = Math.Max((yMax - yMin) * 0.15, Math.Abs(yMax) * 0.02);
             yMin -= pad; yMax += pad;
+            // prices never go below zero - don't draw a "-$20" gridline just because
+            // the 15% pad dipped below it on cheap series
+            if (yMin < 0 && vals.Min() >= 0) yMin = 0;
         }
         var yStep = NiceStep((yMax - yMin) / 5);
         yMin = Math.Floor(yMin / yStep) * yStep;

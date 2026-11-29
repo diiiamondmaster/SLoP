@@ -20,10 +20,8 @@ public sealed class DealsRow
     public string ModelName => Model.Name;
     public string Brand => Model.Brand;
     public double LowestTotal => Point?.Low1Total ?? double.MaxValue;
-    public double AvgLow3 => Point?.AvgLow3 ?? double.MaxValue;
     public string LowestText => Point == null ? "-" : $"${Point.Low1Total:F2}";
     public string ShipInlineText => Point == null ? "" : (Point.Low1Ship <= 0 ? "+free " : $"+${Point.Low1Ship:F2} ");
-    public string AvgText => Point == null ? "-" : $"${Point.AvgLow3:F2}";
     public double PerfValue => Point == null || Model.TimeSpyGraphics == 0 || Point.AvgLow3 <= 0 ? double.MinValue : Model.TimeSpyGraphics / Point.AvgLow3;
     public string PerfText => Point == null ? "-" : $"{PerfValue:F1}";
     public IBrush PerfBrush { get; set; } = Brushes.Transparent;
@@ -74,11 +72,19 @@ public partial class DealsPage : UserControl
     private List<DealsRow> _all = new();
     private List<DealsRow> _visible = new();
     private DealsRow? _selected;
+    private int _refreshGen;
+
+    /// <summary>Text filters rebuild 240 ms after the last keystroke (v1.6 freeze fix:
+    /// every keystroke used to re-filter, re-sort, recolor and rebind the grid - and
+    /// reload every chart series - instantly, which stalled the UI while typing).</summary>
+    private readonly Avalonia.Threading.DispatcherTimer _searchDebounce =
+        new() { Interval = TimeSpan.FromMilliseconds(240), IsEnabled = false };
 
     public DealsPage()
     {
         InitializeComponent();
         Grid.SelectionChanged += OnSelectionChanged;
+        _searchDebounce.Tick += (_, _) => { _searchDebounce.Stop(); Rebuild(); };
 
         // brand segmented control (mutually exclusive)
         void Brand(ToggleButton b, string? name)
@@ -105,13 +111,13 @@ public partial class DealsPage : UserControl
 
         FilterVram.SelectionChanged += (_, _) => Rebuild();
         FilterTs.SelectionChanged += (_, _) => Rebuild();
-        FilterSearch.TextChanged += (_, _) => Rebuild();
+        FilterSearch.TextChanged += (_, _) => _searchDebounce.Start();
         foreach (var name in new[] { nameof(FilterVramMin), nameof(FilterVramMax), nameof(FilterSpeedMin),
                                      nameof(FilterBwMin), nameof(FilterTsMax),
                                      nameof(FilterTdpMax), nameof(FilterPriceMax), nameof(FilterPerfMin) })
         {
             var tb = this.GetControl<TextBox>(name);
-            tb.TextChanged += (_, _) => Rebuild();
+            tb.TextChanged += (_, _) => _searchDebounce.Start();
         }
         FilterInStock.IsCheckedChanged += (_, _) => Rebuild();
         FilterMore.Click += (_, _) =>
@@ -169,20 +175,34 @@ public partial class DealsPage : UserControl
             MainWindow.OpenUrl(ld.Url);
     }
 
+    /// <summary>Loads rows OFF the UI thread (v1.6 freeze fix); the two queries are
+    /// batched for all 78 models and only the result marshals back to the UI.</summary>
     public void RefreshData()
     {
-        var points = AppServices.Database.LatestPoints();
-        var byModel = points.ToDictionary(p => p.ModelId, p => p);
-        var weekAgo = AppServices.Database.PointsAtOrBefore(AppServices.Catalog.Models.Select(m => m.Id), DateTime.UtcNow.AddDays(-7));
-        _all = AppServices.Catalog.Models
-            .Select(m => new DealsRow
+        var ids = AppServices.Catalog.Models.Select(m => m.Id).ToList();
+        var gen = ++_refreshGen;
+        _ = LoadAsync();
+        async System.Threading.Tasks.Task LoadAsync()
+        {
+            var rows = await System.Threading.Tasks.Task.Run(() =>
             {
-                Model = m,
-                Point = byModel.TryGetValue(m.Id, out var p) ? p : null,
-                WeekAgo = weekAgo.TryGetValue(m.Id, out var w) ? w : null,
-            })
-            .ToList();
-        Rebuild();
+                var byModel = AppServices.Database.LatestPoints()
+                    .Where(p => ids.Contains(p.ModelId))
+                    .ToDictionary(p => p.ModelId, p => p);
+                var weekAgo = AppServices.Database.PointsAtOrBefore(ids, DateTime.UtcNow.AddDays(-7));
+                return AppServices.Catalog.Models
+                    .Select(m => new DealsRow
+                    {
+                        Model = m,
+                        Point = byModel.TryGetValue(m.Id, out var p) ? p : null,
+                        WeekAgo = weekAgo.TryGetValue(m.Id, out var w) ? w : null,
+                    })
+                    .ToList();
+            }).ConfigureAwait(true);
+            if (gen != _refreshGen) return;
+            _all = rows;
+            Rebuild();
+        }
     }
 
     private static double? ParseNum(TextBox tb)

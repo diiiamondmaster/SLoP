@@ -33,6 +33,7 @@ public partial class PriceHistoryPage : UserControl
     private readonly List<LegendItem> _legend = new();
     private readonly Dictionary<string, IBrush> _palette = new();
     private readonly Dictionary<string, CheckBox> _modelChecks = new();
+    private int _reloadGen;
 
     public PriceHistoryPage()
     {
@@ -170,15 +171,21 @@ public partial class PriceHistoryPage : UserControl
         UpdateSelectedCount();
     }
 
+    /// <summary>History query runs OFF the UI thread (v1.6 freeze fix); the newest
+    /// request wins, stale results are dropped.</summary>
     private void ReloadChart()
     {
-        _series.Clear();
-        _legend.Clear();
+        var gen = ++_reloadGen;
         var checkedModels = _models.Where(m => m.Checked).Select(m => m.Id).ToList();
         var since = DateTime.UtcNow.AddDays(-_days);
-        if (checkedModels.Count > 0)
+        _ = LoadAsync();
+        async System.Threading.Tasks.Task LoadAsync()
         {
-            var history = AppServices.Database.History(checkedModels, since);
+            var history = await System.Threading.Tasks.Task.Run(
+                () => AppServices.Database.History(checkedModels, since)).ConfigureAwait(true);
+            if (gen != _reloadGen) return;
+            _series.Clear();
+            _legend.Clear();
             foreach (var id in checkedModels)
             {
                 var model = AppServices.Catalog.Find(id);
@@ -198,12 +205,12 @@ public partial class PriceHistoryPage : UserControl
                     ModelId = id,
                 });
             }
+            Chart.SetSeries(_series.Values);
+            Legend.ItemsSource = _legend;
+            ChartInfoText.Text = _series.Count == 0
+                ? "Nothing plotted - pick models on the left"
+                : $"{_series.Count} model{(_series.Count == 1 ? "" : "s")} plotted";
         }
-        Chart.SetSeries(_series.Values);
-        Legend.ItemsSource = _legend;
-        ChartInfoText.Text = _series.Count == 0
-            ? "Nothing plotted - pick models on the left"
-            : $"{_series.Count} model{(_series.Count == 1 ? "" : "s")} plotted";
     }
 
     private void OnLegendClick(object? sender, RoutedEventArgs e)

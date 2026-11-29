@@ -131,16 +131,6 @@
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn SortMemberPath="AvgLow3" Width="88">
-            <DataGridTemplateColumn.Header>
-              <TextBlock Text="Trend avg" ToolTip.Tip="Average of the 3 lowest clean listings - the basis of charts and 7-day changes"/>
-            </DataGridTemplateColumn.Header>
-            <DataGridTemplateColumn.CellTemplate>
-              <DataTemplate>
-                <TextBlock Text="{Binding AvgText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
-              </DataTemplate>
-            </DataGridTemplateColumn.CellTemplate>
-          </DataGridTemplateColumn>
           <DataGridTemplateColumn SortMemberPath="PerfValue" Width="84">
             <DataGridTemplateColumn.Header>
               <TextBlock Text="Score/$" ToolTip.Tip="Time Spy graphics score per dollar of trend avg. Higher = more performance per dollar."/>
