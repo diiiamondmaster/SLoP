@@ -14,8 +14,8 @@
         </Grid>
 
         <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
-          <TextBlock x:Name="TypeLabel" Text="Type" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
-          <ComboBox x:Name="ComboType" MinWidth="130" SelectedIndex="0"/>
+          <TextBlock x:Name="TypeLabel" Text="RAM type" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+          <ComboBox x:Name="ComboType" MinWidth="140" SelectedIndex="0"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
           <TextBlock x:Name="SubLabel" Text="Speed" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
@@ -23,23 +23,23 @@
             <ComboBoxItem Content="All"/>
           </ComboBox>
         </StackPanel>
-        <StackPanel x:Name="KitCapPanel" Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
-          <TextBlock Text="Kit size" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
-          <ComboBox x:Name="ComboKitCap" MinWidth="92" SelectedIndex="0">
+        <!-- RAM: how many slots the buyer has to fill - the best listing is recomputed
+             against it (a 2-slot buyer never sees 4-stick kits as their best deal). -->
+        <StackPanel x:Name="SticksPanel" Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+          <TextBlock Text="Max sticks" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
+                     ToolTip.Tip="Best listing is recomputed against this - pick how many RAM slots you are filling"/>
+          <ComboBox x:Name="ComboMaxSticks" MinWidth="72" SelectedIndex="0">
             <ComboBoxItem Content="any"/>
-            <ComboBoxItem Content="8 GB+"/>
-            <ComboBoxItem Content="16 GB+"/>
-            <ComboBoxItem Content="32 GB+"/>
-            <ComboBoxItem Content="64 GB+"/>
-            <ComboBoxItem Content="128 GB+"/>
+            <ComboBoxItem Content="1"/>
+            <ComboBoxItem Content="2"/>
+            <ComboBoxItem Content="4"/>
+            <ComboBoxItem Content="8"/>
           </ComboBox>
         </StackPanel>
         <StackPanel x:Name="PerTbPanel" Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
           <TextBlock Text="Max $/TB" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
           <TextBox x:Name="MaxPerTb" Width="76" Watermark="any"/>
         </StackPanel>
-        <ToggleButton x:Name="Chk4Stick" Content="Include 4-stick kits" Classes="seg" Margin="0,0,8,6" VerticalAlignment="Center"
-                      ToolTip.Tip="When off, 4-stick kits are skipped - single sticks and 2-stick kits still count"/>
         <Button x:Name="FilterReset" Classes="ghost small" Content="Reset" Margin="0,0,0,6" VerticalAlignment="Center"/>
       </WrapPanel>
     </Border>
@@ -76,7 +76,7 @@
           </DataGridTemplateColumn>
           <DataGridTemplateColumn SortMemberPath="BestTotal" Width="142">
             <DataGridTemplateColumn.Header>
-              <TextBlock Text="Best deal" ToolTip.Tip="Lowest clean listing, item price + shipping"/>
+              <TextBlock Text="Best deal" ToolTip.Tip="Lowest clean live listing, item price + shipping"/>
             </DataGridTemplateColumn.Header>
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
@@ -87,6 +87,19 @@
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
+          <!-- RAM wants: price, then total capacity, then sticks, then speed. -->
+          <DataGridTemplateColumn SortMemberPath="KitGb" Width="90">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Capacity" ToolTip.Tip="Total capacity of the best listing"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding CapText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTextColumn Header="Sticks" Binding="{Binding SticksText}" Width="64"/>
+          <DataGridTextColumn Header="Speed" Binding="{Binding SpeedText}" Width="70"/>
           <DataGridTemplateColumn SortMemberPath="PerTb" Width="76">
             <DataGridTemplateColumn.Header>
               <TextBlock Text="$/TB" ToolTip.Tip="Best listing's price per terabyte, item + shipping"/>
@@ -94,17 +107,6 @@
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
                 <TextBlock Text="{Binding PerTbText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
-              </DataTemplate>
-            </DataGridTemplateColumn.CellTemplate>
-          </DataGridTemplateColumn>
-          <DataGridTextColumn Header="Sticks" Binding="{Binding SticksText}" Width="70"/>
-          <DataGridTemplateColumn SortMemberPath="KitGb" Width="84">
-            <DataGridTemplateColumn.Header>
-              <TextBlock Text="Kit size" ToolTip.Tip="Total capacity of the best listing"/>
-            </DataGridTemplateColumn.Header>
-            <DataGridTemplateColumn.CellTemplate>
-              <DataTemplate>
-                <TextBlock Text="{Binding CapText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
@@ -159,6 +161,8 @@
           </StackPanel>
           <ToggleButton x:Name="ChkShowFlagged" Content="Show flagged listings (needs review)" IsChecked="True"
                         Margin="0,4,0,0" FontSize="12" Foreground="{StaticResource App.Warn}"/>
+          <TextBlock Text="Only live listings are shown - ended items are hidden until the next scan."
+                     FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap" MaxWidth="280"/>
         </StackPanel>
         <ScrollViewer Grid.Row="0" Grid.Column="2" x:Name="ListingsScroll" VerticalScrollBarVisibility="Auto">
           <ItemsControl x:Name="ListingsList">

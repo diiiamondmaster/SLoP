@@ -40,8 +40,8 @@ public sealed class AppSettings
     public bool ScanGpus { get; set; } = true;
     public bool ScanRam { get; set; } = true;
     public bool ScanDrives { get; set; } = true;
-    /// <summary>When false, 4-stick RAM kits are skipped (single sticks and 2-stick kits stay).</summary>
-    public bool RamInclude4StickKits { get; set; } = true;
+    // (v1.7: RamInclude4StickKits was removed - max-sticks is now a per-view filter
+    // on the RAM list page, so every kit size stays in the scan and the database.)
 
     /// <summary>null = built-in defaults, otherwise the full replacement list.</summary>
     public List<string>? GenericExclusions { get; set; }
@@ -75,7 +75,7 @@ public sealed class AppSettings
     public int ExclusionsDefaultsVersion { get; set; } = 0;
 
     public static List<string> DefaultScanTimes() => new()
-    { "00:00", "03:00", "06:00", "09:00", "12:00", "15:00", "18:00", "21:00" };
+    { "00:00", "04:00", "08:00", "12:00", "16:00", "20:00" };
 
     // ---------------- persistence ----------------
 

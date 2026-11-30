@@ -1,0 +1,131 @@
+# GPUScout v1.7 - v2.0 roadmap
+
+This roadmap covers the four releases that take GPUScout from v1.6 (GPU + RAM + drives)
+to a full five-category tracker. Every rule in it was validated against the **live eBay
+Browse API** (real searches, real listings, real seller accounts) before it was coded -
+probe scripts live in `scripts/probe_v17*.py`.
+
+## What the live probes established (design constraints)
+
+| Question | Answer (measured, not assumed) |
+| --- | --- |
+| How do multi-variation ("drop-down") listings surface? | The search response exposes NO group info at all. `getItem` returns `primaryItemGroup` with `itemGroupId` + `itemGroupType: SELLER_DEFINED_VARIATIONS`. |
+| Can each drop-down selection be priced? | Yes: `get_items_by_item_group?item_group_id=<gid>` returns every variant with its own itemId, its own price, its own shipping and a `?var=` URL that links straight to that selection. |
+| How are variants labeled? | Per-variant aspects: `SIZE` ("256GB") for drives, `model` ("i7-2600K") for CPU pick-lists. |
+| What is the cheapest variant problem? | The search price of a variation listing is the *lowest* variant's price (often an "adapter only" or lowest-capacity variant), so attributing it to the biggest capacity in the title - as the old parser did - produces nonsense $/GB. Variants must be expanded instead. |
+| Shipping coverage | ~90-94% of search results expose `shippingOptions.shippingCost`. The single-item endpoint recovers a few more. The rest genuinely expose nothing (pickup etc.). |
+| Laptop GPUs | Slip through when the title never says "laptop" (e.g. "ASUS ROG Strix Scar 15 RTX 3080 Ti"). Mobile cards also carry VRAM counts that differ from desktop (3080 Ti laptop = 16GB vs desktop 12GB) - a strong generic signal. |
+| Canadian / French listings | Localized conditions ("D'occasion" = Used) and category paths must be judged by `conditionId` (3000/4000/5000/6000), never by string matching on "used". |
+| Server junk contamination | Bare "650W PSU" searches are ~60% Cisco/Delta server PSUs; brand allow-list + ATX form-factor checks are required. CPU searches are flooded with cooler-only and pick-list listings. |
+
+## v1.7.0 - Quality pass: GPU, RAM overhaul, drive fixes
+
+### GPU (Deal list)
+
+- **Zero laptop GPUs**: new title exclusions for laptop product lines (ROG Strix Scar /
+  Zephyrus, Razer Blade, Alienware x15/m15/m17, Omen, Legion, Predator/Helios, Katana,
+  Nitro, MSI GE/GS/GT, Dell G15...), plus a generic **VRAM-mismatch rejection**: if the
+  title states a VRAM count different from the model's actual VRAM, the listing is a
+  different (usually mobile) card. Common misspellings of "repairable" added.
+- **Seller rules loosened** (eBay buyer protection makes 1-2-sale personal sellers fine):
+  the "new seller" flag is GONE - a seller with 1 sale is as clean as one with 10,000.
+  Only the positive-feedback **percentage** is judged, and the bar moves 90% -> 50%.
+- **Backplate**: "no / missing / without backplate" is now an include-guard - a card
+  missing its backplate is still a card, not an accessory listing.
+- **Condition**: judged by `conditionId` (3000/4000/5000/6000 = used tier) so localized
+  conditions like "D'occasion" (CA) count as Used; French junk words ("pour pieces",
+  "brise", "neuf") rejected; "condition: ..." flag removed for used-tier ids.
+- **Time Spy filter**: the preset combo is replaced by a numeric **min** box (plus the
+  existing max) so any threshold can be typed.
+- **Live listings only**: the listing drawer hides anything whose `itemEndDate` has
+  passed; the Best deal column prefers the cheapest live clean listing.
+- **Shipping**: deeper verification (top 5 clean + 5 flagged per model, up from 5/5 for
+  GPUs and 3/2 for parts) and the buyer-location context header is now also sent on
+  single-item calls.
+
+### RAM (full rework - the headline complaint)
+
+- **Capacity is the series, speed is behind it.** Old series were speed-based
+  (DDR4-3200 mixing $9 sticks with $90 kits). New series are capacity-based:
+  `DDR4 8/16/32/64/128GB`, `DDR5 16/24/32/48/64/96GB`, `DDR3 4/8/16GB` -
+  14 desktop series, all in plain dollars.
+- **Laptop RAM gets its own section**: `Laptop DDR4 (SO-DIMM) 4/8/16/32GB` and
+  `Laptop DDR5 (SO-DIMM) 8/16/32/48/64GB`. SO-DIMM / 204-260-262-pin / laptop /
+  notebook / chromebook / macbook markers route a listing to the laptop section;
+  desktop DDR4/DDR5 series now contain exactly zero laptop DIMMs.
+- **ECC categories removed** (DDR3/DDR4 REG ECC series are gone). Any ECC / registered /
+  RDIMM / server wording is rejected outright - the used market for those is server
+  pulls and was polluting the consumer buckets.
+- **Drop-down listings handled properly**: a multi-variation listing found among the
+  cheapest candidates is expanded through `get_items_by_item_group`; every selection
+  becomes its own tracked item with its own price and a direct `?var=` link to that
+  exact selection. The old behavior (lowest variant price attributed to the highest
+  title capacity) is gone.
+- **Single sticks from bigger kits fixed**: "1x16GB", "single stick 4GB" and
+  "(from 32GB kit)" phrasings now parse to the sticks actually being sold; the
+  provenance phrase is stripped before capacity parsing, so a 16GB stick from a 32GB
+  kit is counted as 16GB / 1 stick.
+- **Max-slots filter**: the "Include 4-stick kits" toggle becomes a **Max sticks**
+  selector (Any / 1 / 2 / 4 / 8). Each row's best listing is recomputed against it -
+  2-slot buyers see only 1-2 stick kits.
+- **Columns, in the order asked for**: price, then total capacity, then number of
+  sticks, then speed.
+- **Deeper search**: up to 3 pages per series with an 8-clean early stop (was 2 pages /
+  3-clean), and 12 clean snapshots stored per series so the slot/speed filters always
+  have data to work with.
+
+### Drives
+
+- **Same drop-down expansion** as RAM (multi-capacity titles are no longer silently
+  dropped - they expand into per-variant items when they're competitive).
+- **SATA HDDs**: if RPM is stated it must be >= 7200 (7.2K ok, 5400/5900rpm rejected);
+  if a SATA speed is stated it must be SATA III / 6Gbps (3Gbps / 1.5Gbps rejected).
+  Unstated specs pass - plenty of sellers never write them.
+
+## v1.8.0 - PSU tracker
+
+- Series = common wattage: 400 / 450 / 500 / 550 / 600 / 650 / 750 / 850 / 1000 / 1200 W.
+- Name-brand allow-list (Corsair, EVGA, Seasonic, be quiet!, Thermaltake, Cooler
+  Master, SilverStone, FSP, XFX, NZXT, Antec, Phanteks, Fractal Design, Lian Li,
+  Super Flower, Enermax, ASUS/ROG, Gigabyte/AORUS, MSI, ARCTIC, Rosewill).
+- Rejects: server/switch PSUs (Cisco/Delta/Juniper), TFX/Flex/proprietary OEM units,
+  cables/modular-cable products, modular PSUs sold without cables, untested/for-parts,
+  "pulled working" wording stays clean.
+- List page + full-page price history chart, best-of-3 trend like every other chart.
+
+## v1.9.0 - CPU tracker
+
+- Sockets: LGA 1155, 1150, 1200, 1700, 1851, 2011 (X79), 2011-3 (X99), 3647 (Xeon
+  Scalable), AM4, AM5, sTR4 (X399).
+- Catalog capped for API budget: old sockets (1155/1150) limited to the ~8 models that
+  still matter; the full range tracked on LGA1700/AM4/AM5/X99.
+- **PassMark scores baked into the catalog** (multi-core + single-core), sourced from
+  cpubenchmark.net's measured CPU list. Anything under 1000 multi-core is not searched
+  at all. Engineering samples / QS chips rejected.
+- Multi-model "you pick" listings expand through the same variation machinery; each
+  variant is matched by its `model` aspect and gets its own price.
+- Two price-to-performance metrics (multi-core and single-core score per dollar),
+  per-socket filtering, sortable by either metric.
+- Charts keyed per CPU model, best-of-3 trend.
+
+## v2.0.0 - Motherboard tracker
+
+- One series per socket (same 11 sockets as CPUs), own tab, own list page + chart.
+- Form factors: ATX and mATX tracked today; the filter architecture leaves room for
+  ITX/EATX.
+- Working boards only, with an I/O shield: "no / missing I/O shield" rejected at title
+  level, and the item-specifics check (I/O Shield: Not Included) rejects at the
+  deep-verification level. Untested/as-is/bent-pins rejected.
+- Proprietary OEM boards (Dell/HP/Lenovo SFF/AIO/laptop boards) rejected; consumer
+  chipsets (Z690, B550, X99...) pin each listing to its socket.
+- At least 5 live listings collected per scan (10 clean snapshots stored), 3 saved for
+  the graph trend; the snapshot table carries socket/form-factor/chipset columns so a
+  full spec database can be layered on later without a schema break.
+
+## API budget
+
+A full sweep (all categories, v2.0): ~235 series queries x ~1.4 pages + ~150 deep
+verifications + ~20 variation expansions ~= **500 calls**. At the default 3-hour
+schedule (8/day) that is ~4,000 calls/day against the 5,000/day default Browse quota -
+and every category can be disabled in Settings. Default schedule for fresh installs
+moves to every 4 hours to keep more headroom.

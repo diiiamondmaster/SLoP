@@ -73,15 +73,6 @@
 
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
-              <TextBlock Text="RAM: include 4-stick kits" FontSize="12.5"/>
-              <TextBlock Text="when off, 4-stick kits are skipped entirely - singles and 2-stick kits still count" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
-            </StackPanel>
-            <CheckBox Grid.Column="1" x:Name="Chk4Stick" VerticalAlignment="Center"/>
-          </Grid>
-          <Border Classes="hsep"/>
-
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Grid.Column="0" VerticalAlignment="Center">
               <TextBlock Text="Include multi-card lots" FontSize="12.5"/>
               <TextBlock Text="2x RTX 3080 counts at its per-card price" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
             </StackPanel>

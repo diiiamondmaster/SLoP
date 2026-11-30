@@ -98,7 +98,11 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "altVramGb": [
+    2,
+    4
+   ]
   },
   {
    "defaultEnabled": true,

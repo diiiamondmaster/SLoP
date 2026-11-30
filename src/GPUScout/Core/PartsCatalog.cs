@@ -7,20 +7,24 @@ namespace GPUScout.Core;
 
 public enum PartKind { Ram, Drive }
 
-/// <summary>One tracked non-GPU market series, e.g. "DDR4-3200" or "SATA HDD 2TB".
-/// RAM series are (type x speed); drive series are (category x capacity bucket).</summary>
+/// <summary>One tracked non-GPU market series, e.g. "DDR4 32GB" or "SATA HDD 2TB".
+/// RAM series are (type x capacity) - capacity is the headline feature and speed
+/// lives behind it as a sub-filter (v1.7 rework; the old speed-based series mixed
+/// $9 sticks with $90 kits and made rows unreadable); drive series are
+/// (category x capacity bucket).</summary>
 public sealed class PartSeries
 {
-    public string Id { get; init; } = "";            // "ram-ddr4-3200", "drv-nvme4-1tb"
+    public string Id { get; init; } = "";            // "ram-ddr4-32gb", "drv-nvme4-1tb"
     public PartKind Kind { get; init; }
-    /// <summary>Type id: "ddr3", "ddr3-ecc", "ddr4", "ddr4-ecc", "ddr5",
+    /// <summary>Type id: "ddr3", "ddr4", "ddr5", "ddr4-sodimm", "ddr5-sodimm",
     /// "hdd", "sata-ssd", "nvme3", "nvme4", "nvme5", "m2-sata".</summary>
     public string TypeId { get; init; } = "";
-    public string TypeName { get; init; } = "";      // "DDR4", "DDR3 REG ECC", "NVMe Gen4", "SATA HDD"
-    public int SpeedMt { get; init; }                // RAM only
-    public int CapacityGb { get; init; }             // drives only (bucket size, GB)
-    public string CapacityLabel { get; init; } = ""; // "1TB"
-    public string Name { get; init; } = "";          // "DDR4-3200", "SATA HDD 2TB"
+    public string TypeName { get; init; } = "";      // "DDR4", "Laptop DDR4 (SO-DIMM)", "NVMe Gen4", "SATA HDD"
+    /// <summary>RAM only: the series capacity bucket in GB (sticks: 8/16/32...).</summary>
+    public int CapacityGb { get; init; }             // RAM: total kit capacity; drives: bucket size
+    /// <summary>RAM only: total capacity label ("32GB").</summary>
+    public string CapacityLabel { get; init; } = ""; // RAM: "32GB"; drives: "1TB"
+    public string Name { get; init; } = "";          // "DDR4 32GB", "Laptop DDR5 16GB", "SATA HDD 2TB"
     public string SearchQuery { get; init; } = "";
     /// <summary>eBay-side item-price floor for the search (skips the junk price band).</summary>
     public int SearchFloorUsd { get; init; }
@@ -28,13 +32,18 @@ public sealed class PartSeries
     public bool IsRam => Kind == PartKind.Ram;
 }
 
-/// <summary>A RAM family with its tracked speeds, reference speed for the value
-/// weighting, and $/GB sanity bounds used as the scam floor.</summary>
+/// <summary>A RAM family with its tracked capacity buckets (the series dimension),
+/// speed list (the sub-filter dimension) and $/GB sanity bounds used as the scam floor.</summary>
 public sealed class RamTypeDef
 {
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
-    public bool RegisteredEcc { get; init; }
+    /// <summary>Laptop (SO-DIMM) section - RAM routing only, not a separate pipeline.</summary>
+    public bool LaptopDimm { get; init; }
+    /// <summary>Total kit capacity buckets tracked for this family, GB.</summary>
+    public int[] CapacitiesGb { get; init; } = Array.Empty<int>();
+    public int[] SearchFloorsUsd { get; init; } = Array.Empty<int>();
+    /// <summary>Speeds offered as the sub-filter (behind the capacity headline).</summary>
     public int[] Speeds { get; init; } = Array.Empty<int>();
     /// <summary>Reference speed for the weighted $/GB value (slowest mainstream speed of the family).</summary>
     public int BaseSpeedMt { get; init; }
@@ -42,12 +51,14 @@ public sealed class RamTypeDef
     public double SpeedWeight { get; init; }
     public double MinPerGb { get; init; }
     public double MaxPerGb { get; init; }
-    /// <summary>eBay-side item-price floor: skips the $1-3 filler listings that
-    /// flood the cheapest pages without hiding realistically cheap kits.</summary>
-    public int SearchFloorUsd { get; init; }
-    public string QueryFor(int speed) => RegisteredEcc
-        ? (Id == "ddr3-ecc" ? $"DDR3 {speed} ECC registered" : $"DDR4 {speed} ECC RDIMM")
-        : $"DDR{Id[^1]} {speed}";
+    /// <summary>The DDR generation digit of a type id ("ddr4-sodimm" -> 4).
+    /// Live-test fix: the old Id[^1] produced "DDRm" for laptop families and their
+    /// searches came back empty.</summary>
+    private static int GenOf(string typeId) =>
+        typeId.Contains("ddr5") ? 5 : typeId.Contains("ddr4") ? 4 : 3;
+
+    public string QueryFor(int capacityGb) =>
+        LaptopDimm ? $"{capacityGb}GB DDR{GenOf(Id)} SODIMM" : $"{capacityGb}GB DDR{GenOf(Id)} RAM";
 }
 
 /// <summary>A drive family (interface + generation) with tracked capacity buckets.</summary>
@@ -74,21 +85,36 @@ public sealed class DriveTypeDef
     };
 }
 
-/// <summary>Baked-in catalog of tracked RAM and drive series.</summary>
+/// <summary>Baked-in catalog of tracked RAM and drive series.
+/// v1.7 rework: RAM series are capacity-based ("DDR4 32GB"), laptop SO-DIMMs got
+/// their own families, and the ECC families were removed entirely (registered
+/// server pulls were polluting the consumer buckets - any ECC/RDIMM wording is
+/// now rejected outright by the filter).</summary>
 public static class PartsCatalog
 {
     public static readonly RamTypeDef[] RamTypes =
     {
-        new() { Id = "ddr3", Name = "DDR3", Speeds = new[] { 1066, 1333, 1600, 1866, 2133 },
-                BaseSpeedMt = 1333, SpeedWeight = 0.025, MinPerGb = 0.10, MaxPerGb = 10.0, SearchFloorUsd = 3 },
-        new() { Id = "ddr3-ecc", Name = "DDR3 REG ECC", RegisteredEcc = true, Speeds = new[] { 1066, 1333, 1600, 1866 },
-                BaseSpeedMt = 1333, SpeedWeight = 0.025, MinPerGb = 0.05, MaxPerGb = 10.0, SearchFloorUsd = 3 },
-        new() { Id = "ddr4", Name = "DDR4", Speeds = new[] { 2133, 2400, 2666, 2933, 3000, 3200, 3600, 4000 },
-                BaseSpeedMt = 2133, SpeedWeight = 0.05, MinPerGb = 0.15, MaxPerGb = 12.0, SearchFloorUsd = 4 },
-        new() { Id = "ddr4-ecc", Name = "DDR4 REG ECC", RegisteredEcc = true, Speeds = new[] { 2133, 2400, 2666, 2933, 3200 },
-                BaseSpeedMt = 2133, SpeedWeight = 0.05, MinPerGb = 0.10, MaxPerGb = 12.0, SearchFloorUsd = 6 },
-        new() { Id = "ddr5", Name = "DDR5", Speeds = new[] { 4800, 5200, 5600, 6000, 6400, 6800, 7200, 7600, 8000 },
-                BaseSpeedMt = 4800, SpeedWeight = 0.075, MinPerGb = 0.50, MaxPerGb = 25.0, SearchFloorUsd = 10 },
+        new() { Id = "ddr3", Name = "DDR3", CapacitiesGb = new[] { 4, 8, 16 },
+                SearchFloorsUsd = new[] { 3, 5, 10 },
+                Speeds = new[] { 1066, 1333, 1600, 1866, 2133 },
+                BaseSpeedMt = 1333, SpeedWeight = 0.025, MinPerGb = 0.15, MaxPerGb = 10.0 },
+        new() { Id = "ddr4", Name = "DDR4", CapacitiesGb = new[] { 8, 16, 32, 64, 128 },
+                SearchFloorsUsd = new[] { 5, 9, 16, 30, 60 },
+                Speeds = new[] { 2133, 2400, 2666, 2933, 3000, 3200, 3600, 4000 },
+                BaseSpeedMt = 2133, SpeedWeight = 0.05, MinPerGb = 0.20, MaxPerGb = 12.0 },
+        new() { Id = "ddr5", Name = "DDR5", CapacitiesGb = new[] { 16, 24, 32, 48, 64, 96 },
+                SearchFloorsUsd = new[] { 18, 26, 30, 48, 60, 90 },
+                Speeds = new[] { 4800, 5200, 5600, 6000, 6400, 6800, 7200, 7600, 8000 },
+                BaseSpeedMt = 4800, SpeedWeight = 0.075, MinPerGb = 0.50, MaxPerGb = 25.0 },
+        // Laptop sections: SO-DIMMs only, routed by form-factor markers in the title.
+        new() { Id = "ddr4-sodimm", Name = "Laptop DDR4", LaptopDimm = true, CapacitiesGb = new[] { 4, 8, 16, 32 },
+                SearchFloorsUsd = new[] { 4, 6, 10, 22 },
+                Speeds = new[] { 2133, 2400, 2666, 2933, 3200 },
+                BaseSpeedMt = 2133, SpeedWeight = 0.05, MinPerGb = 0.30, MaxPerGb = 15.0 },
+        new() { Id = "ddr5-sodimm", Name = "Laptop DDR5", LaptopDimm = true, CapacitiesGb = new[] { 8, 16, 32, 48, 64 },
+                SearchFloorsUsd = new[] { 14, 20, 34, 52, 70 },
+                Speeds = new[] { 4800, 5200, 5600, 6000, 6400 },
+                BaseSpeedMt = 4800, SpeedWeight = 0.075, MinPerGb = 0.60, MaxPerGb = 25.0 },
     };
 
     public static readonly DriveTypeDef[] DriveTypes =
@@ -135,17 +161,18 @@ public static class PartsCatalog
     {
         var list = new List<PartSeries>();
         foreach (var t in RamTypes)
-            foreach (var s in t.Speeds)
+            for (int i = 0; i < t.CapacitiesGb.Length; i++)
                 list.Add(new PartSeries
                 {
-                    Id = $"ram-{t.Id}-{s}",
+                    Id = $"ram-{t.Id}-{t.CapacitiesGb[i]}gb",
                     Kind = PartKind.Ram,
                     TypeId = t.Id,
                     TypeName = t.Name,
-                    SpeedMt = s,
-                    Name = $"{t.Name} {s}",
-                    SearchQuery = t.QueryFor(s),
-                    SearchFloorUsd = t.SearchFloorUsd,
+                    CapacityGb = t.CapacitiesGb[i],
+                    CapacityLabel = $"{t.CapacitiesGb[i]}GB",
+                    Name = $"{t.Name} {t.CapacitiesGb[i]}GB",
+                    SearchQuery = t.QueryFor(t.CapacitiesGb[i]),
+                    SearchFloorUsd = t.SearchFloorsUsd.Length == t.CapacitiesGb.Length ? t.SearchFloorsUsd[i] : 4,
                 });
         foreach (var t in DriveTypes)
             for (int i = 0; i < t.CapacitiesGb.Length; i++)
@@ -164,7 +191,12 @@ public static class PartsCatalog
         return list;
     }
 
-    /// <summary>Capacity bucket match with ~7% tolerance, so 480/500/512GB all land
+    /// <summary>RAM capacity bucket match with ~7% tolerance, so 8/16/32GB kit totals
+    /// land in exactly one bucket and odd sizes (12GB) simply never match one.</summary>
+    public static bool RamCapacityMatches(int bucketGb, double parsedGb) =>
+        parsedGb >= bucketGb * 0.97 && parsedGb <= bucketGb * 1.03;
+
+    /// <summary>Drive capacity bucket match with ~7% tolerance, so 480/500/512GB all land
     /// in the "512GB" bucket and 960/1000/1024GB in "1TB".</summary>
     public static bool CapacityMatches(int bucketGb, double parsedGb) =>
         parsedGb >= bucketGb * 0.93 && parsedGb <= bucketGb * 1.07;

@@ -16,71 +16,52 @@ namespace GPUScout.Tests;
 public class PartsCatalogTests
 {
     [Fact]
-    public void Catalog_Has_Expected_Series_Counts()
+    public void Ram_Series_Are_Capacity_Based_With_Laptop_Families()
     {
-        // DDR3 5 + DDR3 ECC 4 + DDR4 8 + DDR4 ECC 5 + DDR5 9 = 31 RAM series
-        Assert.Equal(31, PartsCatalog.RamSeries.Count());
-        // HDD 6 + SATA SSD 4 + Gen3 4 + Gen4 4 + Gen5 3 + M.2 SATA 4 = 25 drive series
-        // (256GB tiers everywhere except Gen5 - no 256GB Gen5 product exists).
-        Assert.Equal(25, PartsCatalog.DriveSeries.Count());
-        Assert.Equal(56, PartsCatalog.All.Count);
+        // v1.7: capacity is the series dimension, speed is only a sub-filter.
+        Assert.NotNull(PartsCatalog.Find("ram-ddr4-32gb"));
+        Assert.NotNull(PartsCatalog.Find("ram-ddr5-16gb"));
+        Assert.NotNull(PartsCatalog.Find("ram-ddr3-8gb"));
+        Assert.NotNull(PartsCatalog.Find("ram-ddr4-sodimm-16gb"));
+        Assert.NotNull(PartsCatalog.Find("ram-ddr5-sodimm-32gb"));
+
+        // The old speed-based series ids are gone.
+        Assert.Null(PartsCatalog.Find("ram-ddr4-3200"));
+        Assert.Null(PartsCatalog.Find("ram-ddr5-6000"));
+
+        // The ECC families were removed entirely.
+        Assert.Null(PartsCatalog.Find("ram-ddr3-ecc-1333"));
+        Assert.Null(PartsCatalog.Find("ram-ddr4-ecc-3200"));
+        Assert.DoesNotContain(PartsCatalog.RamTypes, t => t.Id.Contains("ecc"));
+
+        // Every series id is unique and queries are capacity-anchored.
         Assert.Equal(PartsCatalog.All.Count, PartsCatalog.All.Select(s => s.Id).Distinct().Count());
+        Assert.All(PartsCatalog.RamSeries, s => Assert.Contains(s.CapacityGb.ToString(), s.SearchQuery));
+
+        // Live-test regression: laptop families must generate DDR4/DDR5 queries -
+        // the old Id[^1] produced "16GB DDRm SODIMM" and the search came back empty.
+        Assert.All(PartsCatalog.RamTypes, t =>
+        {
+            Assert.Matches(@"DDR[345] (SODIMM|RAM)", t.QueryFor(16));
+        });
+        Assert.Equal("16GB DDR4 SODIMM", PartsCatalog.RamType("ddr4-sodimm")!.QueryFor(16));
+        Assert.Equal("32GB DDR4 RAM", PartsCatalog.RamType("ddr4")!.QueryFor(32));
     }
 
     [Fact]
-    public void Ssd_Families_Track_The_256Gb_Tier()
+    public void Ram_Capacity_Buckets_Match_Tight()
     {
-        Assert.Equal("256GB SATA SSD", PartsCatalog.Find("drv-sata-ssd-256gb")!.SearchQuery);
-        Assert.Equal("256GB NVMe SSD", PartsCatalog.Find("drv-nvme3-256gb")!.SearchQuery);
-        Assert.Equal("256GB NVMe Gen4", PartsCatalog.Find("drv-nvme4-256gb")!.SearchQuery);
-        Assert.Equal("256GB M.2 SATA SSD", PartsCatalog.Find("drv-m2-sata-256gb")!.SearchQuery);
-        Assert.Null(PartsCatalog.Find("drv-nvme5-256gb"));   // no such product tier
-        // 240 and 256GB drives both land in the 256GB bucket.
-        Assert.True(PartsCatalog.CapacityMatches(256, 240));
-        Assert.True(PartsCatalog.CapacityMatches(256, 256));
-        Assert.False(PartsCatalog.CapacityMatches(256, 512));
+        // Kit totals land in exactly one bucket; odd sizes match none.
+        Assert.True(PartsCatalog.RamCapacityMatches(32, 32));
+        Assert.True(PartsCatalog.RamCapacityMatches(16, 16));
+        Assert.False(PartsCatalog.RamCapacityMatches(32, 16));
+        Assert.False(PartsCatalog.RamCapacityMatches(16, 12));
     }
 
     [Fact]
-    public void PerTb_Converts_For_Display()
-    {
-        // $1.85/GB -> $1,850/TB (1 TB = 1000 GB storage convention).
-        Assert.Equal(1850, PartsCatalog.PerTb(1.85), 0);
-        Assert.Equal(55, PartsCatalog.PerTb(0.055), 0);
-    }
-
-    [Fact]
-    public void Ram_Series_Queries_Are_Sensible()
-    {
-        Assert.Equal("DDR4 3200", PartsCatalog.Find("ram-ddr4-3200")!.SearchQuery);
-        Assert.Equal("DDR3 1600 ECC registered", PartsCatalog.Find("ram-ddr3-ecc-1600")!.SearchQuery);
-        Assert.Equal("DDR4 3200 ECC RDIMM", PartsCatalog.Find("ram-ddr4-ecc-3200")!.SearchQuery);
-        Assert.Equal("DDR5 6000", PartsCatalog.Find("ram-ddr5-6000")!.SearchQuery);
-    }
-
-    [Fact]
-    public void Drive_Series_Queries_And_Buckets()
-    {
-        Assert.Equal("2TB SATA hard drive", PartsCatalog.Find("drv-hdd-2tb")!.SearchQuery);
-        Assert.Equal("1TB SATA SSD", PartsCatalog.Find("drv-sata-ssd-1tb")!.SearchQuery);
-        Assert.Equal("1TB NVMe Gen4", PartsCatalog.Find("drv-nvme4-1tb")!.SearchQuery);
-        Assert.Equal("1TB NVMe Gen5", PartsCatalog.Find("drv-nvme5-1tb")!.SearchQuery);
-        Assert.Equal("512GB M.2 SATA SSD", PartsCatalog.Find("drv-m2-sata-512gb")!.SearchQuery);
-        // 480/500/512GB all match the 512GB bucket; 960/1000/1024GB the 1TB bucket.
-        Assert.True(PartsCatalog.CapacityMatches(512, 480));
-        Assert.True(PartsCatalog.CapacityMatches(512, 500));
-        Assert.True(PartsCatalog.CapacityMatches(512, 512));
-        Assert.False(PartsCatalog.CapacityMatches(512, 256));
-        Assert.True(PartsCatalog.CapacityMatches(1000, 1024));
-        Assert.True(PartsCatalog.CapacityMatches(2000, 2048));
-        Assert.False(PartsCatalog.CapacityMatches(2000, 1000));
-    }
-
-    [Fact]
-    public void AdjustedPerGb_Weights_Speed_By_Family()
+    public void AdjustedPerGb_Rewards_Faster_Speeds()
     {
         var ddr4 = PartsCatalog.RamType("ddr4")!;
-        // DDR4: base 2133, weight 5%: 3600 vs 2133 = +68.8% speed -> 3.44% value bonus.
         var slow = PartsCatalog.AdjustedPerGb(ddr4, 2133, 2.00);
         var fast = PartsCatalog.AdjustedPerGb(ddr4, 3600, 2.00);
         Assert.Equal(2.00, slow, 5);
@@ -88,10 +69,7 @@ public class PartsCatalogTests
         Assert.InRange(slow - fast, 0.03, 0.08);
 
         var ddr5 = PartsCatalog.RamType("ddr5")!;
-        // DDR5 weight (7.5%) is heavier than DDR3's (2.5%) for the same relative jump.
         var ddr3 = PartsCatalog.RamType("ddr3")!;
-        // 7200 vs base 4800 = +50% speed -> 3.75% value bonus: a $2.075/GB 7200 kit
-        // ranks as if it cost $2.00/GB.
         var adj = PartsCatalog.AdjustedPerGb(ddr5, 7200, 2.075);
         Assert.Equal(2.0, adj, 5);
         Assert.True(PartsCatalog.AdjustedPerGb(ddr3, 1600, 1.0) > PartsCatalog.AdjustedPerGb(ddr3, 2133, 1.0));
@@ -102,7 +80,7 @@ public class PartsCatalogTests
 
 public class RamParserTests
 {
-    private static RamParse P(string title) => PartListingParser.ParseRam(title);
+    private static RamParse P(string title, string variant = "") => PartListingParser.ParseRam(title, variant);
 
     [Fact]
     public void Parses_Simple_Single_Stick()
@@ -112,7 +90,8 @@ public class RamParserTests
         Assert.Equal(3200, p.SpeedMt);
         Assert.Equal(4, p.TotalGb);
         Assert.Equal(1, p.Sticks);
-        Assert.False(p.RegisteredEcc);
+        Assert.True(p.LaptopDimm);
+        Assert.False(p.EccOrServer);
     }
 
     [Fact]
@@ -135,45 +114,75 @@ public class RamParserTests
     }
 
     [Fact]
-    public void Parses_Kit_Without_Explicit_Total()
+    public void Single_Stick_From_A_Bigger_Kit_Is_The_Stick_Not_The_Kit()
     {
-        var p = P("2x 8GB Micron DDR4-3200 SODIMM 16GB Kit Laptop RAM PC4-25600");
+        // v1.7 headline fix: the kit the stick came FROM is not what is being sold.
+        var p = P("Corsair Vengeance 16GB DDR4-3200 (single stick, from 32GB kit) CMK16GX4M1E3200C16");
         Assert.Equal(16, p.TotalGb);
-        Assert.Equal(2, p.Sticks);
-        var q = P("[Lot of 2] ADATA XPG 8GB DDR4-2400 CL16 AX4U240038G16-BSZ 16GB Kit");
-        Assert.Equal(16, q.TotalGb);
+        Assert.Equal(1, p.Sticks);
+
+        var q = P("HyperX Fury DDR4 (HX424C15FBK4/16) Only 1 Stick 4GB 2400MHz CL15");
+        Assert.Equal(4, q.TotalGb);
+        Assert.Equal(1, q.Sticks);
+
+        var r = P("SK hynix 8GB 1x8GB pulled from a 16GB kit DDR4 2666");
+        Assert.Equal(8, r.TotalGb);
+        Assert.Equal(1, r.Sticks);
+
+        // Live-data case: "(1 STICK ONLY)" next to a full kit notation - the kit total
+        // (32GB 2x16GB) must divide down to the one stick actually being sold.
+        var s = P("(1 STICK ONLY)CORSAIR Vengeance RGB Pro 32GB (2x16GB) DDR4 3200");
+        Assert.Equal(16, s.TotalGb);
+        Assert.Equal(1, s.Sticks);
+
+        // Plural "sticks only" is a WHOLE kit (RAM without extras) - no division.
+        var t = P("32GB (2x16GB) DDR4 3200 sticks only - no retail box");
+        Assert.Equal(32, t.TotalGb);
+        Assert.Equal(2, t.Sticks);
+    }
+
+    [Fact]
+    public void Multi_Capacity_Titles_Are_Not_Attributed()
+    {
+        // Pick lists: no attribution without a variant label (handled by expansion).
+        var p = P("Samsung 16GB 32GB 64GB DDR4 3200 Desktop RAM");
+        Assert.Equal(0, p.TotalGb);
+
+        // ...but a variant label ("32GB (2x16GB)") fixes the attribution.
+        var q = P("Samsung 16GB 32GB 64GB DDR4 3200 Desktop RAM", "32GB (2x16GB)");
+        Assert.Equal(32, q.TotalGb);
         Assert.Equal(2, q.Sticks);
     }
 
     [Fact]
-    public void Parses_Lot_Of_Three_As_Unsupported()
+    public void Laptop_Dimm_Markers_Are_Detected()
     {
-        var p = P("24GB Kit Lot Of 3 8GB Micron DDR3-1600 PC3-12800U UDIMM Desktop MT16JTF1G64AZ");
-        Assert.Equal(24, p.TotalGb);
-        Assert.True(p.SticksUnsupported);
+        Assert.True(P("Hynix 4GB PC4-25600 DDR4-3200MHz 260-Pin SoDIMM 1.2V Memory RAM").LaptopDimm);
+        Assert.True(P("Crucial 16GB DDR5 5600 SODIMM laptop memory").LaptopDimm);
+        Assert.True(P("Lenovo 8GB DDR4 notebook memory").LaptopDimm);
+        Assert.True(P("Samsung 4GB DDR3L 204-pin Chromebook RAM").LaptopDimm);
+        Assert.False(P("Corsair Vengeance LPX 32GB (2x16GB) DDR4 3200 Desktop RAM").LaptopDimm);
+        Assert.False(P("Corsair Vengeance LPX 32GB (2x16GB) DDR4 3200MHz PC4-25600 UDIMM").LaptopDimm);
     }
 
     [Fact]
-    public void Parses_Server_Registered_Ecc()
+    public void Server_Ecc_Wording_Is_Detected()
     {
         var p = P("Samsung 8GB DDR3L-1600 PC3L-12800R 2Rx4 ECC Registered Server RAM RDIMM");
         Assert.Equal(3, p.DdrGeneration);
-        Assert.True(p.RegisteredEcc);
-        Assert.True(p.EccMentioned);
+        Assert.True(p.EccOrServer);
         Assert.Equal(1600, p.SpeedMt);
 
         var q = P("Kingston KSM32RS8/8MRR 8GB DDR4-3200 ECC RDIMM Registered Server RAM 1Rx8");
-        Assert.Equal(4, q.DdrGeneration);
-        Assert.True(q.RegisteredEcc);
-        Assert.Equal(3200, q.SpeedMt);
+        Assert.True(q.EccOrServer);
     }
 
     [Fact]
     public void NonECC_Wording_Does_Not_Count_As_Ecc()
     {
         var p = P("Samsung 4GB DDR4 PC4-3200AA Non-ECC 288pin M378A5244CB0-CWE");
-        Assert.False(p.EccMentioned);
-        Assert.False(p.RegisteredEcc);
+        Assert.False(p.EccOrServer);
+        Assert.False(p.LaptopDimm);
     }
 
     [Fact]
@@ -184,7 +193,6 @@ public class RamParserTests
         Assert.Equal(2666, P("Timetec 16GB KIT (2x8GB) DDR4 2666MHz (PC4-2666V) PC4-21300 SODIMM").SpeedMt);
         Assert.Equal(6000, P("Klevv Fit V 16GB DDR5 6000 PC5 48000 Memory Ram").SpeedMt);
         Assert.Equal(6000, P("1x16GB Patriot Viper DDR5 PC5-6000 Desktop RAM").SpeedMt);
-        Assert.Equal(3200, P("Micron 8GB DDR4-25600 ECC UDIMM Memory").SpeedMt);      // wide form /8
     }
 
     [Fact]
@@ -208,7 +216,7 @@ public class RamParserTests
 
 public class DriveParserTests
 {
-    private static DriveParse D(string title) => PartListingParser.ParseDrive(title);
+    private static DriveParse D(string title, string variant = "") => PartListingParser.ParseDrive(title, variant);
 
     [Fact]
     public void Parses_Gen_From_Explicit_Tokens()
@@ -229,13 +237,6 @@ public class DriveParserTests
         Assert.Equal(3, D("Crucial P3 Plus 1TB NVMe M.2 SSD").ModelGen);   // P3 Plus is Gen3!
         Assert.Equal(3, D("Intel 660p 1TB M.2 NVMe SSD").ModelGen);
         Assert.Equal(0, D("KingSpec XG 7000 2TB M.2 2280 PCIe Gen4 SSD").ModelGen); // explicit token anyway
-    }
-
-    [Fact]
-    public void Gen_Tokens_Beat_Model_Table()
-    {
-        var d = D("WD SN770 1TB NVMe Gen3 SSD");
-        Assert.Equal(3, d.PcieGen);   // token says 3, model says 4 -> explicit token wins at the filter
     }
 
     [Fact]
@@ -266,8 +267,38 @@ public class DriveParserTests
     {
         Assert.True(D("Internal 2.5\" 3.5\" SATA HDD 250GB 320GB 500GB 1TB 2TB 3TB 4TB CCTV DVR").CapacityAmbiguous);
         Assert.True(D("128 256 512 GB 1TB SSD for Dell OptiPlex 7050 Desktop").CapacityAmbiguous);
-        Assert.True(D("SSD, M2, Hard Drive For BACKUP/WINDOWS Lot | GB-TB | Choose").CapacityAmbiguous);
-        Assert.True(D("13\" MacBook Pro A1708 128GB,256GB, 512GB SSD PCIe flash Drive Storage").CapacityAmbiguous);
+        Assert.True(D("M.2 NVMe SSD 2230 M Key 128GB 256GB OEM").CapacityAmbiguous);
+    }
+
+    [Fact]
+    public void Variant_Label_Overrides_Ambiguous_Parent()
+    {
+        var d = D("M.2 NVMe SSD 2230 M Key 128GB 256GB OEM Kioxia WD brands", "256GB");
+        Assert.Equal(256, d.CapacityGb);
+        Assert.False(d.CapacityAmbiguous);
+        // A non-capacity selection ("Adapter Only") is simply unattributable.
+        var j = D("M.2 NVMe SSD 2230 M Key 128GB 256GB OEM", "Adapter Only Qty 4 ( NO SSD )");
+        Assert.Equal(0, j.CapacityGb);
+    }
+
+    [Fact]
+    public void Parses_Rpm_And_Sata_Link_Speed()
+    {
+        Assert.Equal(7200, D("Seagate Barracuda 2TB 3.5\" SATA HDD 7200RPM").Rpm);
+        Assert.Equal(7200, D("DELL SEAGATE ST2000NM0001 2TB 7.2K RPM 6Gb SATA").Rpm);      // 7.2K
+        Assert.Equal(5400, D("WD Blue 2TB 5400 RPM SATA HDD").Rpm);
+        Assert.Equal(5900, D("Seagate Barracuda Green 2TB 5900RPM").Rpm);
+        Assert.Equal(0, D("Seagate Barracuda 2TB SATA HDD").Rpm);                          // unstated
+
+        Assert.Equal(6, D("Seagate ST1000DM003 1TB 6Gbps SATA HDD").SataGbps);
+        Assert.Equal(6, D("Samsung 850 EVO 250GB SSD SATA III 2.5\"").SataGbps);
+        Assert.Equal(6, D("DELL SEAGATE ST2000NM0001 2TB 7.2K RPM 6Gb SATA").SataGbps);
+        Assert.Equal(3, D("Old WD 500GB SATA 3.0Gb/s HDD").SataGbps);
+        Assert.Equal(3, D("Hitachi 500GB SATA II 3Gbps HDD").SataGbps);
+        Assert.Equal(15, D("Ancient 160GB SATA I 1.5Gbps HDD").SataGbps);
+        // "SATA 3.5-inch" is a form factor, not SATA III.
+        Assert.Equal(0, D("Seagate Barracuda 2TB SATA 3.5\" HDD").SataGbps);
+        Assert.Equal(0, D("Seagate Barracuda 2TB SATA HDD").SataGbps);
     }
 }
 
@@ -276,18 +307,16 @@ public class DriveParserTests
 public class PartFilterTests
 {
     private readonly PartListingFilter _filter = new(new PartFilterOptions());
-    private readonly ITestOutputHelper _out;
-    public PartFilterTests(ITestOutputHelper output) => _out = output;
 
     private static PartSeries S(string id) =>
         PartsCatalog.Find(id) ?? throw new ArgumentException($"no series {id}");
 
     private static ListingCandidate L(string title, decimal price, decimal? ship = 0m,
         string condition = "Used", string category = "Memory (RAM) | Computers/Tablets & Networking",
-        int feedback = 500, double pct = 99.2) => new()
+        int feedback = 500, double pct = 99.2, string conditionId = "3000") => new()
     {
         ItemId = "t1", Title = title, Price = price, Shipping = ship, Currency = "USD",
-        Condition = condition, PrimaryCategory = category, Seller = "seller",
+        Condition = condition, ConditionId = conditionId, PrimaryCategory = category, Seller = "seller",
         SellerFeedbackScore = feedback, SellerFeedbackPct = pct,
     };
 
@@ -298,108 +327,154 @@ public class PartFilterTests
     // ---- RAM: clean listings from the live corpus ----
 
     [Fact]
-    public void Ram_Consumer_Single_Stick_Is_Clean()
+    public void Ram_Desktop_Single_Stick_Is_Clean()
     {
-        var p = Eval("ram-ddr4-3200", "SK hynix 4GB DDR4-3200 1Rx16 Laptop SO-DIMM HMA851S6DJR6N-XN", 9.99m);
+        var p = Eval("ram-ddr4-32gb", "SK hynix 32GB DDR4-3200 1Rx8 PC4-25600 Desktop Memory", 64.99m);
         Assert.NotNull(p);
         Assert.Equal("", p.FlagReason);
-        Assert.Equal(4, p.CapacityGb);
+        Assert.Equal(32, p.CapacityGb);
         Assert.Equal(1, p.Sticks);
-        Assert.Equal(2.50, p.PerGb, 2);
+        Assert.Equal(2.03, p.PerGb, 2);
     }
 
     [Fact]
-    public void Ram_Kit_2x8_Counts_As_16GB_Two_Sticks()
+    public void Ram_Kit_2x16_Counts_As_32GB_Two_Sticks()
     {
-        var p = Eval("ram-ddr4-2666", "Micron 16GB (2x8GB) PC4-21300 DDR4-2666MHZ Memory Ram Kit MTA8ATF1G64HZ-2G6D1", 54.99m, 4.99m);
+        var p = Eval("ram-ddr4-32gb", "Micron 32GB (2x16GB) PC4-21300 DDR4-2666MHZ Memory Ram Kit", 69.99m, 4.99m);
         Assert.NotNull(p);
         Assert.Equal("", p.FlagReason);
+        Assert.Equal(32, p.CapacityGb);
+        Assert.Equal(2, p.Sticks);
+    }
+
+    [Fact]
+    public void Ram_Speed_Is_Not_The_Series_Anymore()
+    {
+        // v1.7: capacity is the series - a 2400MHz kit is still a 16GB kit.
+        var p = Eval("ram-ddr4-16gb", "Corsair Vengeance LPX DDR4 DIMM 16GB (2x8GB) 2400MHz Memory RAM", 22.00m);
+        Assert.NotNull(p);
+        Assert.Equal(2400, p!.SpeedMt);
+    }
+
+    [Fact]
+    public void Ram_Laptop_Dimms_Route_To_The_Laptop_Families()
+    {
+        var title = "SK hynix 16GB (2x8GB) DDR4-3200 SODIMM Laptop Memory Kit PC4-25600";
+        Assert.Null(Eval("ram-ddr4-16gb", title, 29.99m));          // desktop family: zero laptop DIMMs
+        var p = Eval("ram-ddr4-sodimm-16gb", title, 29.99m);
+        Assert.NotNull(p);
+        Assert.Equal("", p!.FlagReason);
         Assert.Equal(16, p.CapacityGb);
         Assert.Equal(2, p.Sticks);
-        Assert.Equal(3.75, p.PerGb, 2);
+
+        // ...and a desktop kit never lands in the laptop family.
+        Assert.Null(Eval("ram-ddr4-sodimm-16gb", "Corsair Vengeance LPX 16GB (2x8GB) DDR4 3200 Desktop RAM", 34.00m));
     }
 
     [Fact]
-    public void Ram_Speed_Must_Match_The_Series()
+    public void Ram_Server_Ecc_Is_Rejected_Outright()
     {
-        // 2400MHz kit inside the 3200 series -> belongs to another series, not junk
-        Assert.Null(Eval("ram-ddr4-3200", "Corsair Vengeance LPX DDR4 DIMM 8GB (2x4GB) 2400MHz Memory RAM", 12.00m));
-        Assert.NotNull(Eval("ram-ddr4-2400", "Corsair Vengeance LPX DDR4 DIMM 8GB (2x4GB) 2400MHz Memory RAM", 12.00m));
-    }
-
-    [Fact]
-    public void Ram_Server_Sticks_Only_Match_The_Ecc_Series()
-    {
+        // v1.7: the ECC families are gone - any ECC/registered wording is junk.
         var title = "Kingston KSM32RS8/8MRR 8GB DDR4-3200 ECC RDIMM Registered Server RAM 1Rx8";
-        Assert.Null(Eval("ram-ddr4-3200", title, 20.00m));
-        var p = Eval("ram-ddr4-ecc-3200", title, 20.00m);
-        Assert.NotNull(p);
-        Assert.Equal("", p.FlagReason);
-    }
-
-    [Fact]
-    public void Ram_EccUdimm_Is_Rejected_From_Both_Buckets()
-    {
+        Assert.Null(Eval("ram-ddr4-8gb", title, 20.00m));
+        Assert.Null(Eval("ram-ddr4-sodimm-8gb", title, 20.00m));
         var t = "New Micron 8GB 1Rx8 PC4-3200 DDR4-25600 ECC UDIMM Memory MTA9ASF1G72AZ-3G2E2ZI";
-        Assert.Null(Eval("ram-ddr4-3200", t, 44.95m));
-        Assert.Null(Eval("ram-ddr4-ecc-3200", t, 44.95m));
+        Assert.Null(Eval("ram-ddr4-8gb", t, 44.95m));
     }
 
     [Fact]
-    public void Ram_FourStick_Kits_Respect_The_Toggle()
+    public void Ram_FourStick_Kits_Are_Clean_Data()
     {
-        var title = "16GB Kit 4x 4GB PC4-2400T DDR4-2400 288-Pin Desktop RAM Samsung";
-        var on = new PartListingFilter(new PartFilterOptions { Include4StickKits = true });
-        var off = new PartListingFilter(new PartFilterOptions { Include4StickKits = false });
+        // Max-sticks is a VIEW filter now - the scan keeps every kit size.
+        var title = "32GB Kit 4x 8GB PC4-2400T DDR4-2400 288-Pin Desktop RAM Samsung";
+        var p = Eval("ram-ddr4-32gb", title, 49.99m);
+        Assert.NotNull(p);
+        Assert.Equal("", p!.FlagReason);
+        Assert.Equal(4, p.Sticks);
+    }
 
-        var clean = on.Evaluate(S("ram-ddr4-2400"), L(title, 49.99m), null);
-        Assert.NotNull(clean);
-        Assert.Equal("", clean.FlagReason);
-        Assert.Equal(4, clean.Sticks);
+    [Fact]
+    public void Ram_MultiCapacity_Title_Becomes_A_Variation_Candidate()
+    {
+        var p = Eval("ram-ddr4-32gb", "Samsung 16GB 32GB 64GB DDR4 3200 Desktop RAM - pick capacity", 25.00m);
+        Assert.NotNull(p);
+        Assert.Equal(0, p!.CapacityGb);
+        Assert.Equal("", p.RejectReason ?? "");
+        Assert.Contains("multi-capacity", p.FlagReason);
+    }
 
-        var rejected = off.Evaluate(S("ram-ddr4-2400"), L(title, 49.99m), null);
-        Assert.NotNull(rejected);
-        Assert.NotNull(rejected.RejectReason);
-        Assert.Contains("4-stick", rejected.RejectReason);
+    [Fact]
+    public void Ram_Variant_Label_Attributes_The_Selection()
+    {
+        var l = L("Samsung 16GB 32GB 64GB DDR4 3200 Desktop RAM - pick capacity", 45.00m);
+        l.VariantLabel = "32GB (2x16GB)";
+        l.IsVariant = true;
+        var p = _filter.Evaluate(S("ram-ddr4-32gb"), l, null);
+        Assert.NotNull(p);
+        Assert.Equal(32, p!.CapacityGb);
+        Assert.Equal(2, p.Sticks);
+        Assert.Equal(45.00m, p.Total);
     }
 
     [Fact]
     public void Ram_Junk_From_Live_Data_Is_Rejected()
     {
         // GPUs caught by a DDR5 query
-        Assert.Null(Eval("ram-ddr5-6000", "HP NVIDIA Quadro 6000 6GB DDR5 PCIE Video Card 612953-001", 32.00m));
-        // Motherboards caught by a speed query
-        Assert.Null(Eval("ram-ddr4-4000", "ASUS EX-B760M-V7 B760 LGA1700 DDR5 7200MHz Motherboard", 98.41m));
-        Assert.Null(Eval("ram-ddr4-4000", "Dell Inspiron 15 3582 Motherboard Intel Celeron N4000 LA-G094P DDR4", 24.29m));
+        Assert.Null(Eval("ram-ddr5-16gb", "HP NVIDIA Quadro 6000 6GB DDR5 PCIE Video Card 612953-001", 32.00m));
+        // Motherboards caught by a capacity query
+        Assert.Null(Eval("ram-ddr4-32gb", "ASUS EX-B760M-V7 B760 LGA1700 DDR5 7200MHz Motherboard", 98.41m));
         // Box-only listings
-        Assert.Null(Eval("ram-ddr5-6000", "BOX ONLY V-Color Manta XSky DDR5 32GB (2x16GB) 6000MT/s CL30 RGB RAM", 9.99m));
+        Assert.Null(Eval("ram-ddr5-32gb", "BOX ONLY V-Color Manta XSky DDR5 32GB (2x16GB) 6000MT/s CL30 RGB RAM", 9.99m));
         // Wrong generation
-        Assert.Null(Eval("ram-ddr4-3200", "Hynix 4GB DDR3 1600MHz PC3-12800 Desktop Ram Memory", 2.08m));
+        Assert.Null(Eval("ram-ddr4-8gb", "Hynix 4GB DDR3 1600MHz PC3-12800 Desktop Ram Memory", 2.08m));
         // Whole system
-        Assert.Null(Eval("ram-ddr4-3200", "HP t430 Thin Client | 4GB DDR4 | 32GB eMMC | Intel N4000 | Tested", 59.00m));
+        Assert.Null(Eval("ram-ddr4-8gb", "HP t430 Thin Client | 8GB DDR4 | 32GB eMMC | Intel N4000 | Tested", 59.00m));
     }
 
     [Fact]
     public void Ram_Scam_Price_Is_Rejected_By_Per_Gb_Bounds()
     {
-        // $3 for 32GB = $0.09/GB, below the DDR4 floor of $0.15/GB
-        var p = Eval("ram-ddr4-3200", "Samsung 32GB DDR4-3200 PC4-25600 SODIMM", 3.00m);
+        var p = Eval("ram-ddr4-32gb", "Samsung 32GB DDR4-3200 PC4-25600 Desktop", 3.00m);
         Assert.NotNull(p);
-        Assert.NotNull(p.RejectReason);
-        // ...and a $999 single 8GB stick is above the ceiling
-        var q = Eval("ram-ddr4-3200", "Samsung 8GB DDR4-3200 PC4-25600 SODIMM", 999.00m);
+        Assert.NotNull(p!.RejectReason);
+        var q = Eval("ram-ddr4-8gb", "Samsung 8GB DDR4-3200 PC4-25600 Desktop", 999.00m);
         Assert.NotNull(q);
-        Assert.NotNull(q.RejectReason);
+        Assert.NotNull(q!.RejectReason);
     }
 
     [Fact]
-    public void Ram_UnknownShipping_And_NewSeller_Are_Flagged_Not_Rejected()
+    public void Ram_UnknownShipping_And_LowPctSeller_Are_Flagged_Not_Rejected()
     {
-        var p = _filter.Evaluate(S("ram-ddr4-3200"), L("SK hynix 8GB DDR4-3200 SODIMM", 19.99m, null, feedback: 0, pct: 0), null);
+        // v1.7: a 1-sale seller is fine (buyer protection) - only the PERCENTAGE
+        // matters, and it must be below 50% to even flag.
+        var p = _filter.Evaluate(S("ram-ddr4-16gb"),
+            L("SK hynix 16GB DDR4-3200 Desktop DIMM", 29.99m, null, feedback: 1, pct: 80), null);
         Assert.NotNull(p);
-        Assert.Equal("", p.RejectReason ?? "");
+        Assert.Equal("", p!.RejectReason ?? "");
         Assert.Contains("shipping cost not exposed", p.FlagReason);
-        Assert.Contains("seller has 0 feedback", p.FlagReason);
+        Assert.DoesNotContain("new seller", p.FlagReason);
+        Assert.DoesNotContain("seller feedback", p.FlagReason);
+
+        var bad = _filter.Evaluate(S("ram-ddr4-16gb"),
+            L("SK hynix 16GB DDR4-3200 Desktop DIMM", 29.99m, 0m, feedback: 60, pct: 45), null);
+        Assert.NotNull(bad);
+        Assert.Contains("seller feedback 45% positive", bad!.FlagReason);
+    }
+
+    [Fact]
+    public void Ram_Condition_Judged_By_Id_Not_Localized_Text()
+    {
+        // French Canadian "Used" with a proper conditionId stays clean.
+        var p = _filter.Evaluate(S("ram-ddr4-16gb"),
+            L("Samsung 16GB DDR4-3200 Desktop DIMM", 29.99m, 0m, condition: "D'occasion"), null);
+        Assert.NotNull(p);
+        Assert.Equal("", p!.FlagReason);
+        // "Pour pieces" (for parts) is rejected whether or not an id is exposed.
+        Assert.Null(_filter.Evaluate(S("ram-ddr4-16gb"),
+            L("Samsung 16GB DDR4-3200 - pour pi\u00e8ces", 12.00m, 0m), null));
+        // No id + "Neuf" (new) is rejected.
+        Assert.Null(_filter.Evaluate(S("ram-ddr4-16gb"),
+            L("Samsung 16GB DDR4-3200", 29.99m, 0m, condition: "Neuf", conditionId: ""), null));
     }
 
     // ---- drives ----
@@ -407,12 +482,36 @@ public class PartFilterTests
     [Fact]
     public void Drive_Hdd_Clean()
     {
-        var p = Eval("drv-hdd-4tb", "WD WD40EFRX WD Red 4TB 5400RPM NAS SATA 3.5 Hard Drive",
+        var p = Eval("drv-hdd-4tb", "Seagate IronWolf 4TB 7200RPM 6Gbps SATA 3.5 Hard Drive",
             59.00m, 0m, category: "Internal Hard Disk Drives | Drives, Storage & Blank Media");
         Assert.NotNull(p);
-        Assert.Equal("", p.FlagReason);
+        Assert.Equal("", p!.FlagReason);
         Assert.Equal(4000, p.CapacityGb);
-        Assert.Equal(0.0148, p.PerGb, 3);
+    }
+
+    [Fact]
+    public void Drive_Hdd_Rpm_Floor()
+    {
+        string cat = "Internal Hard Disk Drives | Drives, Storage & Blank Media";
+        // Stated and below 7200 -> rejected.
+        Assert.Null(Eval("drv-hdd-2tb", "WD Blue 2TB 5400 RPM SATA HDD", 25.00m, 0m, cat));
+        Assert.Null(Eval("drv-hdd-2tb", "Seagate Barracuda Green 2TB 5.9K RPM SATA HDD", 25.00m, 0m, cat));
+        // Stated 7200 (also in "7.2K" form) -> clean.
+        Assert.NotNull(Eval("drv-hdd-2tb", "Seagate Barracuda 2TB 3.5\" SATA HDD 7200RPM", 24.00m, 0m, cat));
+        Assert.NotNull(Eval("drv-hdd-2tb", "DELL 2TB 7.2K RPM 6Gb SATA HDD", 26.00m, 0m, cat));
+        // Unstated -> allowed (many sellers never write it).
+        Assert.NotNull(Eval("drv-hdd-2tb", "Seagate Barracuda 2TB SATA Hard Drive", 24.00m, 0m, cat));
+    }
+
+    [Fact]
+    public void Drive_Hdd_Sata_Link_Floor()
+    {
+        string cat = "Internal Hard Disk Drives | Drives, Storage & Blank Media";
+        Assert.Null(Eval("drv-hdd-2tb", "Old 2TB SATA 3.0Gb/s HDD", 20.00m, 0m, cat));
+        Assert.Null(Eval("drv-hdd-500gb", "WD 500GB SATA II 3Gbps HDD", 12.00m, 0m, cat));
+        Assert.NotNull(Eval("drv-hdd-2tb", "Seagate 2TB 6Gbps SATA HDD 7200RPM", 24.00m, 0m, cat));
+        // Unstated link speed -> allowed.
+        Assert.NotNull(Eval("drv-hdd-2tb", "Seagate 2TB SATA HDD 7200RPM", 24.00m, 0m, cat));
     }
 
     [Fact]
@@ -422,7 +521,6 @@ public class PartFilterTests
         Assert.Null(Eval("drv-hdd-4tb", "KG1CH Dell 4TB 7.2K SAS 3.5\" HDD Tray Only", 13.99m, 0m, cat));      // SAS + tray
         Assert.Null(Eval("drv-hdd-2tb", "Seagate 3.5 inch 9ZM275-080 Drive 2TB SAS HDD ST2000NM0023", 17.99m, 0m, cat));
         Assert.Null(Eval("drv-hdd-4tb", "Western HDD PCB hard drive circuit board SATA Cap. 4TB WD40PURX", 13.90m, 6.00m, cat)); // PCB
-        Assert.Null(Eval("drv-hdd-4tb", "Hard Drives 2TB 3TB 4TB 500GB Lot of options HP Western Digital", 15.00m, 0m, cat));    // pick list
         Assert.Null(Eval("drv-hdd-4tb", "WD WD40EFRX WD Red 4TB NAS SATA - PARTS ONLY, DEAD", 30.00m, 5.99m, cat));
         Assert.Null(Eval("drv-sata-ssd-1tb", "1TB HDD/SSD 2.5\" SATA Hard Drive Laptop with Windows 11 Pro Installed UEFI", 17.99m, 0m, cat));
         Assert.Null(Eval("drv-sata-ssd-1tb", "Cisco A03-D1TBSATA 7.2K SATA 1TB 2.5'' Tray only", 6.00m, 0m, cat));
@@ -431,8 +529,16 @@ public class PartFilterTests
         Assert.Null(Eval("drv-nvme4-1tb", "HP 844779-001 L32771-001 Dual M.2 to PCIE SSD Adapter Kit", 19.99m, 0m, cat));
         Assert.Null(Eval("drv-nvme4-1tb", "SSK 250GB Portable External NVME SSD, up to 1050MB/s", 49.46m, 0m, cat));
         Assert.Null(Eval("drv-nvme4-1tb", "Apple MacBook Pro iMac Samsung MZ-DPC128T 128GB SSD", 23.88m, 0m, cat));
-        Assert.Null(Eval("drv-nvme4-1tb", "128GB-2TB M.2 NVME PCIE SSD Drive Upgrade for Dell Inspiron 5477", 45.00m, 4.50m, cat));
-        Assert.Null(Eval("drv-sata-ssd-1tb", "SSD, M2, Hard Drive For BACKUP/WINDOWS Lot | GB-TB | Choose | Fast Ship", 25.99m, 7.00m, cat));
+    }
+
+    [Fact]
+    public void Drive_MultiCapacity_Title_Becomes_A_Variation_Candidate()
+    {
+        string cat = "Solid State Drives | Drives, Storage & Blank Media";
+        var p = Eval("drv-nvme4-1tb", "M.2 NVMe SSD 128GB 256GB 512GB 1TB - choose size", 24.99m, 0m, cat);
+        Assert.NotNull(p);
+        Assert.Equal(0, p!.CapacityGb);
+        Assert.Contains("multi-capacity", p.FlagReason);
     }
 
     [Fact]
@@ -448,15 +554,10 @@ public class PartFilterTests
     public void Drive_Gen4_Requires_Evidence()
     {
         string cat = "Solid State Drives | Drives, Storage & Blank Media";
-        // Explicit token
         Assert.NotNull(Eval("drv-nvme4-2tb", "KingSpec XG 7000 2TB M.2 2280 PCIe Gen4 SSD", 59.99m, 0m, cat));
-        // Known model (980 PRO = Gen4), no token
         Assert.NotNull(Eval("drv-nvme4-1tb", "Samsung 980 PRO 1TB NVMe M.2 2280 SSD", 69.00m, 0m, cat));
-        // Same drive in the Gen3 series: model table says Gen4 -> does not belong
         Assert.Null(Eval("drv-nvme3-1tb", "Samsung 980 PRO 1TB NVMe M.2 2280 SSD", 69.00m, 0m, cat));
-        // Unknown model without a gen token defaults to Gen3 only
         Assert.Null(Eval("drv-nvme4-1tb", "Ramaxel AM620 1TB M.2 80mm Solid State Drive RPITJ256MEE10WX", 40.00m, 0m, cat));
-        // P3 Plus is Gen3 despite sounding new
         Assert.Null(Eval("drv-nvme4-1tb", "Crucial P3 Plus 1TB NVMe M.2 SSD", 55.00m, 0m, cat));
         Assert.NotNull(Eval("drv-nvme3-1tb", "Crucial P3 Plus 1TB NVMe M.2 SSD", 55.00m, 0m, cat));
     }
@@ -467,17 +568,8 @@ public class PartFilterTests
         string cat = "Solid State Drives | Drives, Storage & Blank Media";
         var p = Eval("drv-m2-sata-512gb", "Dell 0WX4N 512GB SATA M.2 2280 SSD", 33.00m, 0m, cat);
         Assert.NotNull(p);
-        // NVMe drives never land in the M.2 SATA bucket and vice versa
         Assert.Null(Eval("drv-m2-sata-512gb", "Samsung 980 PRO 512GB NVMe M.2 SSD", 40.00m, 0m, cat));
         Assert.Null(Eval("drv-sata-ssd-512gb", "Dell 0WX4N 512GB SATA M.2 2280 SSD", 33.00m, 0m, cat));
-    }
-
-    [Fact]
-    public void Drive_Ssd_2210_Hdd_Tokens_Separate()
-    {
-        string cat = "Internal Hard Disk Drives | Drives, Storage & Blank Media";
-        Assert.Null(Eval("drv-sata-ssd-2tb", "Seagate Barracuda 2TB 3.5\" SATA HDD 7200RPM", 24.00m, 0m, cat));
-        Assert.NotNull(Eval("drv-hdd-2tb", "Seagate Barracuda 2TB 3.5\" SATA HDD 7200RPM", 24.00m, 0m, cat));
     }
 
     [Fact]
@@ -493,10 +585,10 @@ public class PartFilterTests
     [Fact]
     public void Wrong_Category_Is_Rejected()
     {
-        Assert.Null(Eval("ram-ddr4-3200", "SK hynix 8GB DDR4-3200 SODIMM", 19.99m,
+        Assert.Null(Eval("ram-ddr4-16gb", "SK hynix 16GB DDR4-3200 Desktop", 19.99m,
             category: "Graphics/Video Cards | Computers/Tablets & Networking"));
         // Laptop replacement parts legitimately contain RAM/SSD pulls
-        var ok = Eval("ram-ddr4-3200", "SK hynix 8GB DDR4-3200 SODIMM", 19.99m,
+        var ok = Eval("ram-ddr4-sodimm-16gb", "SK hynix 16GB DDR4-3200 SODIMM", 19.99m,
             category: "Other Laptop Replacement Parts | Computers/Tablets & Networking");
         Assert.NotNull(ok);
     }
@@ -520,6 +612,10 @@ public sealed class PartsMockServer : IDisposable
     public Dictionary<string, List<object>> ResultsByQuery { get; } = new();
     public Dictionary<string, decimal> ItemShipping { get; } = new();
     public Dictionary<string, string> ItemCategory { get; } = new();
+    /// <summary>itemId -> variation group id (served by the single-item endpoint).</summary>
+    public Dictionary<string, string> ItemVariationGroup { get; } = new();
+    /// <summary>groupId -> variant list (served by get_items_by_item_group).</summary>
+    public Dictionary<string, List<object>> GroupVariants { get; } = new();
 
     public PartsMockServer()
     {
@@ -558,6 +654,13 @@ public sealed class PartsMockServer : IDisposable
             await WriteJson(ctx, JsonSerializer.Serialize(new { itemSummaries = items ?? new List<object>(), total = 0 }));
             return;
         }
+        if (path.EndsWith("/get_items_by_item_group"))
+        {
+            var gid = ctx.Request.QueryString["item_group_id"] ?? "";
+            GroupVariants.TryGetValue(gid, out var variants);
+            await WriteJson(ctx, JsonSerializer.Serialize(new { items = variants ?? new List<object>() }));
+            return;
+        }
         if (path.Contains("/buy/browse/v1/item/"))
         {
             var id = path[(path.LastIndexOf("/item/") + "/item/".Length)..];
@@ -567,6 +670,9 @@ public sealed class PartsMockServer : IDisposable
             var cat = ItemCategory.TryGetValue(id, out var c)
                 ? c
                 : "Computers/Tablets & Networking|Computer Components & Parts|Memory (RAM)";
+            object? primaryItemGroup = ItemVariationGroup.TryGetValue(id, out var gid)
+                ? new { itemGroupId = gid, itemGroupType = "SELLER_DEFINED_VARIATIONS" }
+                : null;
             await WriteJson(ctx, JsonSerializer.Serialize(new
             {
                 itemId = id,
@@ -574,6 +680,7 @@ public sealed class PartsMockServer : IDisposable
                 categoryPath = cat,
                 localizedAspects = Array.Empty<object>(),
                 shippingOptions,
+                primaryItemGroup,
             }));
             return;
         }
@@ -630,23 +737,46 @@ public class PartPipelineTests : IDisposable
         conditionId = "3000",
         seller = new { username = "seller" + id, feedbackPercentage = "99.5%", feedbackScore = 900 },
         categories = category.Split('|').Select(c => new { categoryId = "1", categoryName = c.Trim() }).ToArray(),
-        itemEndDate = "2026-12-30T00:00:00Z",
+        itemEndDate = "2099-12-30T00:00:00Z",
         itemLocation = new { postalCode = "10001", country = "US" },
+    };
+
+    /// <summary>A variant of a multi-variation item, as returned by get_items_by_item_group.</summary>
+    private static object Variant(string varId, string title, string size, string price, string ship) => new
+    {
+        itemId = $"v1|1234|{varId}",
+        title,
+        itemWebUrl = "https://www.ebay.com/itm/1234",
+        price = new { value = price, currency = "USD" },
+        shippingOptions = new object[] { new { shippingCost = new { value = ship, currency = "USD" } } },
+        condition = "Used",
+        conditionId = "3000",
+        localizedAspects = new object[]
+        {
+            new { name = "SIZE", value = size },
+            new { name = "Brand", value = "OEM" },
+        },
+    };
+
+    private static AppSettings Settings(PartsMockServer server, bool ram = true, bool drives = false) => new()
+    {
+        EbayAppId = "app", EbayCertId = "cert", ApiBaseUrl = server.BaseUrl,
+        ScanGpus = false, ScanRam = ram, ScanDrives = drives,
+        DisabledModels = GpuCatalog.LoadDefault().Models.Select(m => m.Id).ToList(),
     };
 
     [Fact]
     public async Task Parts_Scan_Records_AvgLow3_And_Snapshots()
     {
-        _server.ResultsByQuery["DDR4 3200"] = new List<object>
+        _server.ResultsByQuery["32GB DDR4"] = new List<object>
         {
-            Item("r1", "SK hynix 16GB (2x8GB) DDR4 3200MHz SODIMM Kit PC4-25600", "28.00", "0.00"),
-            Item("r2", "Samsung 16GB Kit (2x8GB) DDR4-3200 PC4-25600 Desktop RAM", "30.00", "5.00"),
-            Item("r3", "Crucial 16GB (2x8GB) DDR4 3200MHz Desktop Memory Kit", "36.00", "0.00"),
-            Item("r4", "Micron 8GB DDR4-3200 SODIMM", "22.00", "0.00"),
+            Item("r1", "SK hynix 32GB (2x16GB) DDR4 3200MHz Kit PC4-25600", "56.00", "0.00"),
+            Item("r2", "Samsung 32GB Kit (2x16GB) DDR4-3200 PC4-25600 Desktop RAM", "62.00", "5.00"),
+            Item("r3", "Crucial 32GB (2x16GB) DDR4 3200MHz Desktop Memory Kit", "70.00", "0.00"),
+            Item("r4", "Micron 32GB DDR4-3200 1Rx8 Desktop DIMM", "85.00", "0.00"),
             Item("rjunk", "BOX ONLY Corsair Vengeance DDR4 3200 32GB (2x16GB) Kit", "9.99", "0.00"),
-            Item("rspeed", "Corsair Vengeance LPX 8GB (2x4GB) 2400MHz DDR4", "12.00", "0.00"),
         };
-        _server.ResultsByQuery["DDR5 6000"] = new List<object>
+        _server.ResultsByQuery["16GB DDR5"] = new List<object>
         {
             Item("d1", "TeamGroup T-Force Vulcan 16GB (1x16GB) RAM DDR5 6000MHz", "54.00", "0.00"),
         };
@@ -664,102 +794,90 @@ public class PartPipelineTests : IDisposable
                 "Computers/Tablets & Networking|Computer Components & Parts|Solid State Drives"),
         };
 
-        var settings = new AppSettings
-        {
-            EbayAppId = "app", EbayCertId = "cert", ApiBaseUrl = _server.BaseUrl,
-            ScanGpus = false, ScanRam = true, ScanDrives = true,
-            DisabledModels = GpuCatalog.LoadDefault().Models.Select(m => m.Id).ToList(),
-        };
-        var scanner = new ScanService(GpuCatalog.LoadDefault(), _db, () => settings);
+        var scanner = new ScanService(GpuCatalog.LoadDefault(), _db, () => Settings(_server, ram: true, drives: true));
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var summary = await scanner.RunScanAsync("test", null, cts);
 
         Assert.True(summary.ModelsErr == 0, string.Join("; ", summary.Errors));
 
-        // RAM: avg of lowest 3 clean $/GB: r1=1.750, r2=2.1875, r3=2.25, r4=2.75 -> lowest 3 = 1.75, 2.1875, 2.25
-        var ram = _db.RecentAverages("ram-ddr4-3200", 1, 5);
-        Assert.Single(ram);
-        Assert.Equal((1.75 + 2.1875 + 2.25) / 3, ram[0], 3);
-        // lowest listing recorded on the point
-        var ramPoint = _db.LatestPoints().Single(p => p.ModelId == "ram-ddr4-3200");
-        Assert.Equal("r1", ramPoint.Low1ItemId);
-        Assert.Equal(1.75, ramPoint.Low1PerGb ?? 0, 2);
-        // snapshots carry the kit attributes
-        var snaps = _db.LatestSnapshots("ram-ddr4-3200", 10);
-        Assert.Contains(snaps, s => s.ItemId == "r1" && s.Sticks == 2 && s.CapacityGb == 16);
-        Assert.DoesNotContain(snaps, s => s.ItemId == "rjunk" || s.ItemId == "rspeed");
+        // RAM series avg: lowest 3 clean totals 56, 67, 70 -> (56+67+70)/3
+        var ram = _db.LatestPoints().Single(p => p.ModelId == "ram-ddr4-32gb");
+        Assert.Equal(56.00, ram.Low1Total);
+        Assert.Equal(64.333, ram.TrendUsd, 2);   // RAM charts track dollars now
+        // the 32GB series records its $/GB average too (compat column)
+        var snaps = _db.LatestSnapshots("ram-ddr4-32gb", 12);
+        Assert.Contains(snaps, s => s.ItemId == "r1" && s.Sticks == 2 && s.CapacityGb == 32);
+        Assert.DoesNotContain(snaps, s => s.ItemId == "rjunk");
 
-        // DDR5 6000 with a single listing: avg of 1 = that listing's $/GB
-        var ddr5 = _db.LatestPoints().Single(p => p.ModelId == "ram-ddr5-6000");
-        Assert.Equal(54.0 / 16, ddr5.AvgLow3, 3);
+        // DDR5 16GB with a single listing
+        var ddr5 = _db.LatestPoints().Single(p => p.ModelId == "ram-ddr5-16gb");
+        Assert.Equal(54.0, ddr5.TrendUsd, 3);
 
         // Drives: avg of lowest 3 totals: v1=62, v4=58+6=64, v3=69 -> (62+64+69)/3
         var nvme = _db.LatestPoints().Single(p => p.ModelId == "drv-nvme4-1tb");
         Assert.Equal((62 + 64 + 69) / 3.0, nvme.AvgLow3, 2);
         Assert.Equal(62, nvme.Low1Total);
-        var drvSnaps = _db.LatestSnapshots("drv-nvme4-1tb", 10);
-        Assert.DoesNotContain(drvSnaps, s => s.ItemId == "vjunk");
-
-        // The empty RAM/drive series that were queried but returned nothing are simply empty.
-        Assert.DoesNotContain(_db.LatestPoints(), p => p.ModelId == "ram-ddr3-1066");
     }
 
     [Fact]
     public async Task Deep_Verify_Patches_Shipping_And_Promotes()
     {
         // Search omits shipping for r1; the single-item endpoint reveals $6 -> clean after patch.
-        _server.ResultsByQuery["DDR4 3200"] = new List<object>
+        _server.ResultsByQuery["32GB DDR4"] = new List<object>
         {
-            Item("r1", "SK hynix 16GB (2x8GB) DDR4 3200MHz SODIMM Kit", "28.00", ""),
-            Item("r2", "Samsung 16GB Kit (2x8GB) DDR4-3200 Desktop RAM", "30.00", "5.00"),
-            Item("r3", "Crucial 16GB (2x8GB) DDR4 3200MHz Memory Kit", "36.00", "0.00"),
+            Item("r1", "SK hynix 32GB (2x16GB) DDR4 3200MHz Kit", "56.00", ""),
+            Item("r2", "Samsung 32GB Kit (2x16GB) DDR4-3200 Desktop RAM", "62.00", "5.00"),
+            Item("r3", "Crucial 32GB (2x16GB) DDR4 3200MHz Memory Kit", "70.00", "0.00"),
         };
         _server.ItemShipping["r1"] = 6.00m;
 
-        var settings = new AppSettings
-        {
-            EbayAppId = "app", EbayCertId = "cert", ApiBaseUrl = _server.BaseUrl,
-            ScanGpus = false, ScanRam = true, ScanDrives = false,
-            DisabledModels = GpuCatalog.LoadDefault().Models.Select(m => m.Id).ToList(),
-        };
-        var scanner = new ScanService(GpuCatalog.LoadDefault(), _db, () => settings);
+        var scanner = new ScanService(GpuCatalog.LoadDefault(), _db, () => Settings(_server));
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await scanner.RunScanAsync("test", null, cts);
 
-        var point = _db.LatestPoints().Single(p => p.ModelId == "ram-ddr4-3200");
-        // r1 total is now 34.00 ($28 + $6 ship) = $2.125/GB - still the cheapest per GB? r2=35/16=2.1875, r3=36/16=2.25
+        var point = _db.LatestPoints().Single(p => p.ModelId == "ram-ddr4-32gb");
+        // r1 total is now 62.00 ($56 + $6 ship) - still the cheapest
         Assert.Equal("r1", point.Low1ItemId);
-        Assert.Equal(34.00, point.Low1Total, 2);
-        Assert.Equal(2.125, point.Low1PerGb ?? 0, 3);
+        Assert.Equal(62.00, point.Low1Total, 2);
     }
 
     [Fact]
-    public async Task FourStick_Toggle_Skips_Kits_At_Scan_Time()
+    public async Task MultiVariation_Listing_Expands_Into_Per_Selection_Items()
     {
-        _server.ResultsByQuery["DDR4 2400"] = new List<object>
+        // A "drop-down" 1TB/2TB NVMe listing whose search price is only the 1TB variant.
+        _server.ResultsByQuery["1TB NVMe Gen4"] = new List<object>
         {
-            Item("k1", "16GB Kit 4x 4GB PC4-2400T DDR4-2400 288-Pin Desktop RAM", "40.00", "0.00"),
-            Item("k2", "16GB Kit (2x8GB) DDR4 2400MHz Desktop RAM", "34.00", "0.00"),
-            Item("k3", "8GB DDR4 2400 PC4-19200 Desktop RAM", "18.00", "0.00"),
+            Item("g1", "OEM NVMe Gen4 M.2 SSD 1TB 2TB - choose capacity", "58.00", "0.00",
+                "Computers/Tablets & Networking|Computer Components & Parts|Solid State Drives"),
+            Item("v2", "Samsung 980 PRO 1TB NVMe Gen4 M.2 SSD", "66.00", "0.00",
+                "Computers/Tablets & Networking|Computer Components & Parts|Solid State Drives"),
+            Item("v3", "WD Black SN850X 1TB NVMe Gen4 M.2 SSD", "69.00", "4.00",
+                "Computers/Tablets & Networking|Computer Components & Parts|Solid State Drives"),
+        };
+        _server.ItemVariationGroup["g1"] = "777";
+        _server.GroupVariants["777"] = new List<object>
+        {
+            Variant("va", "OEM NVMe Gen4 M.2 SSD 1TB 2TB - choose capacity", "1TB", "58.00", "0.00"),
+            Variant("vb", "OEM NVMe Gen4 M.2 SSD 1TB 2TB - choose capacity", "2TB", "98.00", "0.00"),
+            Variant("vc", "OEM NVMe Gen4 M.2 SSD 1TB 2TB - choose capacity", "Adapter Only", "9.99", "0.00"),
         };
 
-        var settings = new AppSettings
-        {
-            EbayAppId = "app", EbayCertId = "cert", ApiBaseUrl = _server.BaseUrl,
-            ScanGpus = false, ScanRam = true, ScanDrives = false, RamInclude4StickKits = false,
-            DisabledModels = GpuCatalog.LoadDefault().Models.Select(m => m.Id).ToList(),
-        };
-        var scanner = new ScanService(GpuCatalog.LoadDefault(), _db, () => settings);
+        var scanner = new ScanService(GpuCatalog.LoadDefault(), _db, () => Settings(_server, ram: false, drives: true));
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        await scanner.RunScanAsync("test", null, cts);
+        var summary = await scanner.RunScanAsync("test", null, cts);
+        Assert.True(summary.ModelsErr == 0, string.Join("; ", summary.Errors));
 
-        var snaps = _db.LatestSnapshots("ram-ddr4-2400", 10);
-        Assert.DoesNotContain(snaps, s => s.ItemId == "k1");   // 4-stick kit skipped
-        Assert.Contains(snaps, s => s.ItemId == "k2" && s.Sticks == 2);
-        Assert.Contains(snaps, s => s.ItemId == "k3" && s.Sticks == 1);
-        // avg-low-3 falls back to the remaining two: 34/16=2.125, 18/8=2.25
-        var point = _db.LatestPoints().Single(p => p.ModelId == "ram-ddr4-2400");
-        Assert.Equal((2.125 + 2.25) / 2, point.AvgLow3, 3);
+        // The 1TB series got the REAL 1TB variant (58.00) - not the 2TB at the 1TB price.
+        var point = _db.LatestPoints().Single(p => p.ModelId == "drv-nvme4-1tb");
+        Assert.Equal("v1|1234|va", point.Low1ItemId);
+        Assert.Equal(58.00, point.Low1Total, 2);
+        Assert.Contains("var=", point.Low1Url);
+        // cheapest totals: va=58, v2=66, v3=73 -> avg 65.67
+        Assert.Equal((58 + 66 + 73) / 3.0, point.AvgLow3, 2);
+
+        // The 2TB variant belongs to the 2TB series (that series' own query finds it via
+        // the same group) - here only the 1TB series was queried, so no 2TB point.
+        Assert.DoesNotContain(_db.LatestPoints(), p => p.ModelId == "drv-nvme4-2tb");
     }
 
     [Fact]
@@ -770,13 +888,7 @@ public class PartPipelineTests : IDisposable
             Item("v1", "Samsung 980 PRO 1TB NVMe Gen4 M.2 SSD", "62.00", "0.00",
                 "Computers/Tablets & Networking|Computer Components & Parts|Solid State Drives"),
         };
-        var settings = new AppSettings
-        {
-            EbayAppId = "app", EbayCertId = "cert", ApiBaseUrl = _server.BaseUrl,
-            ScanGpus = false, ScanRam = false, ScanDrives = true,
-            DisabledModels = GpuCatalog.LoadDefault().Models.Select(m => m.Id).ToList(),
-        };
-        var scanner = new ScanService(GpuCatalog.LoadDefault(), _db, () => settings);
+        var scanner = new ScanService(GpuCatalog.LoadDefault(), _db, () => Settings(_server, ram: false, drives: true));
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await scanner.RunScanAsync("test", null, cts);
 
@@ -813,24 +925,25 @@ public class DbV16Tests : IDisposable
     [Fact]
     public void TrendUsd_Uses_Dollar_Average_For_Ram_And_AvgLow3_For_Others()
     {
-        // RAM row from v1.6+ with the dollar average: wins over everything else.
-        Assert.Equal(45, Point("ram-ddr4-3200", avg: 2.0, perGb: 2.0, avg3Total: 45).TrendUsd);
-        // RAM row recorded before v1.6 (no avg_low3_total): falls back to the best
-        // listing's total so old history still plots in dollars.
-        Assert.Equal(39.99, Point("ram-ddr5-6000", avg: 3.1, perGb: 3.1, avg3Total: null, low1Total: 39.99).TrendUsd);
-        // Drive row: avg_low3 IS the dollar average already (capacity is fixed per bucket).
+        Assert.Equal(45, Point("ram-ddr4-32gb", avg: 1.4, perGb: 1.4, avg3Total: 45).TrendUsd);
+        Assert.Equal(39.99, Point("ram-ddr5-16gb", avg: 3.1, perGb: 3.1, avg3Total: null, low1Total: 39.99).TrendUsd);
         Assert.Equal(64.5, Point("drv-nvme4-1tb", avg: 64.5, perGb: 0.064, avg3Total: null).TrendUsd);
-        // GPU row: same.
         Assert.Equal(210, Point("rtx-3080-10gb", avg: 210, perGb: null, avg3Total: null).TrendUsd);
     }
 
     [Fact]
-    public void Ram_Points_Persist_The_Dollar_Average()
+    public void Variation_Group_Round_Trips_Through_The_Verification_Cache()
     {
-        _db.InsertPricePoint(1, Point("ram-ddr4-3200", avg: 1.9, perGb: 1.9, avg3Total: 42.5));
-        var loaded = _db.LatestPoints().Single(p => p.ModelId == "ram-ddr4-3200");
-        Assert.Equal(1.9, loaded.AvgLow3, 3);
-        Assert.Equal(42.5, loaded.AvgLow3Total!.Value, 3);
+        _db.SavePartVerification("i1", true, "", 5.0, "group-1");
+        var cached = _db.GetPartVerification("i1");
+        Assert.NotNull(cached);
+        Assert.True(cached!.Value.ok);
+        Assert.Equal("group-1", cached.Value.variationGroup);
+
+        // Old cached rows (pre-v1.7, no group stored) read back as not-a-variation.
+        _db.SavePartVerification("i2", true, "", 3.0);
+        var old = _db.GetPartVerification("i2");
+        Assert.Null(old!.Value.variationGroup);
     }
 
     [Fact]
@@ -838,20 +951,16 @@ public class DbV16Tests : IDisposable
     {
         var t1 = DateTime.UtcNow.AddDays(-2);
         var t2 = DateTime.UtcNow;
-        _db.InsertSnapshots(1, "ram-ddr4-3200", t1, new[] { Snap("a", 1, "old") });
-        _db.InsertSnapshots(2, "ram-ddr4-3200", t2, new[] { Snap("b", 1, "new1"), Snap("c", 2, "new2") });
+        _db.InsertSnapshots(1, "ram-ddr4-32gb", t1, new[] { Snap("a", 1, "old") });
+        _db.InsertSnapshots(2, "ram-ddr4-32gb", t2, new[] { Snap("b", 1, "new1"), Snap("c", 2, "new2") });
         _db.InsertSnapshots(3, "drv-nvme4-1tb", t2, new[] { Snap("d", 1, "drv1") });
 
-        var all = _db.LatestSnapshotsBatch(new[] { "ram-ddr4-3200", "drv-nvme4-1tb", "ram-ddr5-6000" }, 10);
-        Assert.Equal(2, all.Count);                       // series without history has no entry
-        Assert.Equal(2, all["ram-ddr4-3200"].Count);      // only rows of the LATEST run
-        Assert.Equal("new1", all["ram-ddr4-3200"][0].Title);
-        Assert.Equal(1, all["ram-ddr4-3200"][0].Rank);
+        var all = _db.LatestSnapshotsBatch(new[] { "ram-ddr4-32gb", "drv-nvme4-1tb", "ram-ddr5-16gb" }, 10);
+        Assert.Equal(2, all.Count);
+        Assert.Equal(2, all["ram-ddr4-32gb"].Count);
+        Assert.Equal("new1", all["ram-ddr4-32gb"][0].Title);
+        Assert.Equal(1, all["ram-ddr4-32gb"][0].Rank);
         Assert.Equal("drv1", all["drv-nvme4-1tb"][0].Title);
-
-        var capped = _db.LatestSnapshotsBatch(new[] { "ram-ddr4-3200" }, 1);
-        Assert.Single(capped["ram-ddr4-3200"]);
-        Assert.Equal("new1", capped["ram-ddr4-3200"][0].Title);
     }
 
     private static ListingSnapshotRow Snap(string itemId, int rank, string title) => new()

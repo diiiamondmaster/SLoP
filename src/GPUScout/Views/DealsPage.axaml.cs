@@ -16,12 +16,18 @@ public sealed class DealsRow
     public required GpuModel Model { get; init; }
     public required PricePoint? Point { get; init; }
     public required PricePoint? WeekAgo { get; init; }
+    /// <summary>Cheapest clean LIVE snapshot (v1.7): the best-deal column prefers a
+    /// listing that has not ended over the last price point's possibly-ended one.</summary>
+    public ListingSnapshotRow? BestLive { get; set; }
 
     public string ModelName => Model.Name;
     public string Brand => Model.Brand;
-    public double LowestTotal => Point?.Low1Total ?? double.MaxValue;
-    public string LowestText => Point == null ? "-" : $"${Point.Low1Total:F2}";
-    public string ShipInlineText => Point == null ? "" : (Point.Low1Ship <= 0 ? "+free " : $"+${Point.Low1Ship:F2} ");
+    public double LowestTotal => BestLive?.Total ?? Point?.Low1Total ?? double.MaxValue;
+    public string LowestText => BestLive is { } b ? $"${b.Total:F2}"
+        : Point == null ? "-" : $"${Point.Low1Total:F2}";
+    public string ShipInlineText => BestLive is { } s
+        ? (s.Ship <= 0 ? "+free " : $"+${s.Ship:F2} ")
+        : Point == null ? "" : (Point.Low1Ship <= 0 ? "+free " : $"+${Point.Low1Ship:F2} ");
     public double PerfValue => Point == null || Model.TimeSpyGraphics == 0 || Point.AvgLow3 <= 0 ? double.MinValue : Model.TimeSpyGraphics / Point.AvgLow3;
     public string PerfText => Point == null ? "-" : $"{PerfValue:F1}";
     public IBrush PerfBrush { get; set; } = Brushes.Transparent;
@@ -44,7 +50,7 @@ public sealed class DealsRow
     public string LastScanText => Point == null ? "never" : MainWindow.TimeAgo(Point.Ts);
     public IBrush AgeBrush => Point == null || AgeHours > 26 ? WarnBrushValue : DimBrushValue;
 
-    public string Url => Point?.Low1Url ?? "";
+    public string Url => BestLive?.Url ?? Point?.Low1Url ?? "";
 
     private static readonly IBrush DimBrushValue = new SolidColorBrush(Color.Parse("#FFA3A7B3"));
     private static readonly IBrush GoodBrushValue = new SolidColorBrush(Color.Parse("#FF4ADE80"));
@@ -110,10 +116,9 @@ public partial class DealsPage : UserControl
         Brand(SegBrandAmd, "AMD");
 
         FilterVram.SelectionChanged += (_, _) => Rebuild();
-        FilterTs.SelectionChanged += (_, _) => Rebuild();
         FilterSearch.TextChanged += (_, _) => _searchDebounce.Start();
         foreach (var name in new[] { nameof(FilterVramMin), nameof(FilterVramMax), nameof(FilterSpeedMin),
-                                     nameof(FilterBwMin), nameof(FilterTsMax),
+                                     nameof(FilterBwMin), nameof(FilterTsMin), nameof(FilterTsMax),
                                      nameof(FilterTdpMax), nameof(FilterPriceMax), nameof(FilterPerfMin) })
         {
             var tb = this.GetControl<TextBox>(name);
@@ -130,10 +135,9 @@ public partial class DealsPage : UserControl
             SegBrandAll.IsChecked = true;
             FilterSearch.Text = "";
             FilterVram.SelectedIndex = 0;
-            FilterTs.SelectedIndex = 0;
             FilterVramMin.Text = FilterVramMax.Text = "";
             FilterSpeedMin.Text = FilterBwMin.Text = "";
-            FilterTsMax.Text = FilterTdpMax.Text = FilterPriceMax.Text = FilterPerfMin.Text = "";
+            FilterTsMin.Text = FilterTsMax.Text = FilterTdpMax.Text = FilterPriceMax.Text = FilterPerfMin.Text = "";
             FilterInStock.IsChecked = false;
             Rebuild();
         };
@@ -175,8 +179,10 @@ public partial class DealsPage : UserControl
             MainWindow.OpenUrl(ld.Url);
     }
 
-    /// <summary>Loads rows OFF the UI thread (v1.6 freeze fix); the two queries are
-    /// batched for all 78 models and only the result marshals back to the UI.</summary>
+        /// <summary>Loads rows OFF the UI thread (v1.6 freeze fix); the queries are
+        /// batched for all models and only the result marshals back to the UI. Also
+        /// loads each model's clean snapshots so the Best deal column can prefer a
+        /// LIVE listing over the price point's possibly-ended one (v1.7).</summary>
     public void RefreshData()
     {
         var ids = AppServices.Catalog.Models.Select(m => m.Id).ToList();
@@ -190,12 +196,21 @@ public partial class DealsPage : UserControl
                     .Where(p => ids.Contains(p.ModelId))
                     .ToDictionary(p => p.ModelId, p => p);
                 var weekAgo = AppServices.Database.PointsAtOrBefore(ids, DateTime.UtcNow.AddDays(-7));
+                var snaps = AppServices.Database.LatestSnapshotsBatch(ids, 10);
+                var soon = DateTime.UtcNow.AddMinutes(5);
                 return AppServices.Catalog.Models
-                    .Select(m => new DealsRow
+                    .Select(m =>
                     {
-                        Model = m,
-                        Point = byModel.TryGetValue(m.Id, out var p) ? p : null,
-                        WeekAgo = weekAgo.TryGetValue(m.Id, out var w) ? w : null,
+                        var r = new DealsRow
+                        {
+                            Model = m,
+                            Point = byModel.TryGetValue(m.Id, out var p) ? p : null,
+                            WeekAgo = weekAgo.TryGetValue(m.Id, out var w) ? w : null,
+                        };
+                        r.BestLive = snaps.TryGetValue(m.Id, out var list)
+                            ? list.Where(s => !s.IsFlagged && IsLive(s, soon)).OrderBy(s => s.Total).FirstOrDefault()
+                            : null;
+                        return r;
                     })
                     .ToList();
             }).ConfigureAwait(true);
@@ -204,6 +219,12 @@ public partial class DealsPage : UserControl
             Rebuild();
         }
     }
+
+    /// <summary>True when the snapshot's listing has not ended (Buy-It-Now listings
+    /// roll their end date forward, so a past date means it is really gone).</summary>
+    private static bool IsLive(ListingSnapshotRow s, DateTime? now = null) =>
+        !DateTime.TryParse(s.EndTime, null, System.Globalization.DateTimeStyles.RoundtripKind, out var end) ||
+        end > (now ?? DateTime.UtcNow.AddMinutes(5));
 
     private static double? ParseNum(TextBox tb)
     {
@@ -217,18 +238,13 @@ public partial class DealsPage : UserControl
         1 => 8, 2 => 12, 3 => 16, 4 => 24, _ => 0,
     };
 
-    private static int ComboTs(ComboBox cb) => cb.SelectedIndex switch
-    {
-        1 => 8000, 2 => 12000, 3 => 16000, 4 => 20000, _ => 0,
-    };
-
     private void Rebuild()
     {
         var search = (FilterSearch.Text ?? "").Trim().ToLowerInvariant();
         var vramMinCombo = ComboVal(FilterVram);
-        var tsMinCombo = ComboTs(FilterTs);
         var vramMin = ParseNum(FilterVramMin); var vramMax = ParseNum(FilterVramMax);
         var speedMin = ParseNum(FilterSpeedMin); var bwMin = ParseNum(FilterBwMin);
+        var tsMin = ParseNum(FilterTsMin);
         var tsMax = ParseNum(FilterTsMax);
         var tdpMax = ParseNum(FilterTdpMax); var priceMax = ParseNum(FilterPriceMax);
         var perfMin = ParseNum(FilterPerfMin);
@@ -238,14 +254,14 @@ public partial class DealsPage : UserControl
         if (_brand is "NVIDIA" or "AMD") rows = rows.Where(r => r.Model.Brand == _brand);
         if (search.Length > 0) rows = rows.Where(r => r.ModelName.ToLowerInvariant().Contains(search));
         if (vramMinCombo > 0) rows = rows.Where(r => r.Model.VramGb >= vramMinCombo);
-        if (tsMinCombo > 0) rows = rows.Where(r => r.Model.TimeSpyGraphics >= tsMinCombo);
+        if (tsMin is { } tsmin) rows = rows.Where(r => r.Model.TimeSpyGraphics >= tsmin);
         if (vramMin is { } vmin) rows = rows.Where(r => r.Model.VramGb >= vmin);
         if (vramMax is { } vmax) rows = rows.Where(r => r.Model.VramGb <= vmax);
         if (speedMin is { } smin) rows = rows.Where(r => r.Model.VramSpeedGbps >= smin);
         if (bwMin is { } bmin) rows = rows.Where(r => r.Model.BandwidthGBs >= bmin);
         if (tsMax is { } tmax) rows = rows.Where(r => r.Model.TimeSpyGraphics <= tmax);
         if (tdpMax is { } wmax) rows = rows.Where(r => r.Model.TdpW <= wmax);
-        if (priceMax is { } pmax) rows = rows.Where(r => r.Point != null && r.Point.Low1Total <= pmax);
+        if (priceMax is { } pmax) rows = rows.Where(r => r.Point != null && r.LowestTotal <= pmax);
         if (perfMin is { } fmin) rows = rows.Where(r => r.Point != null && r.PerfValue >= fmin);
         if (inStock) rows = rows.Where(r => r.Point != null);
 
@@ -320,7 +336,10 @@ public partial class DealsPage : UserControl
 
     private void RebuildListings(string modelId)
     {
-        var snaps = AppServices.Database.LatestSnapshots(modelId, 10);
+        // Live listings only (v1.7): ended items are hidden until the next scan refreshes them.
+        var snaps = AppServices.Database.LatestSnapshots(modelId, 10)
+            .Where(s => IsLive(s))
+            .ToList();
         bool showFlagged = ChkShowFlagged.IsChecked == true;
         _currentListings = snaps;
         ListingsList.ItemsSource = snaps

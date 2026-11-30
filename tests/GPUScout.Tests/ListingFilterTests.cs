@@ -19,7 +19,7 @@ public class ListingFilterTests
 
     private static ListingCandidate L(GpuModel model, string title, decimal price, decimal ship = 0m,
         string condition = "Used", string currency = "USD", int? fbScore = null, double? fbPct = null,
-        string category = "")
+        string category = "", string? conditionId = null)
         => new()
         {
             ItemId = Guid.NewGuid().ToString(),
@@ -28,7 +28,16 @@ public class ListingFilterTests
             Price = price,
             Shipping = ship,
             Condition = condition,
-            ConditionId = "3000",
+            // eBay pairs each localized display string with its id; the helper mirrors
+            // that so the conditionId path (the v1.7 authority) is exercised.
+            ConditionId = conditionId ?? condition.ToLowerInvariant() switch
+            {
+                "used" => "3000",
+                "for parts or not working" => "7000",
+                "new" => "1000",
+                "seller refurbished" => "2500",
+                _ => "3000",
+            },
             Currency = currency,
             Seller = "seller",
             SellerFeedbackScore = fbScore,
@@ -281,23 +290,32 @@ public class ListingFilterTests
     }
 
     [Fact]
-    public void New_Or_Low_Feedback_Sellers_Are_Flagged()
+    public void Seller_Judged_By_Positive_Percentage_Only()
     {
+        // v1.7: the feedback SCORE is not a quality signal - a personal seller with
+        // 1-2 sales is perfectly fine (eBay buyer protection), so no flag at all.
         var (reject, flags) = Eval(M("rtx-3080-10gb"), L(M("rtx-3080-10gb"),
-            "MSI RTX 3080 Ventus 3X 10G OC", 410, 0, fbScore: 3));
+            "MSI RTX 3080 Ventus 3X 10G OC", 410, 0, fbScore: 1));
         Assert.Null(reject);
-        Assert.Contains("new seller", flags);
+        Assert.Equal("", flags);
 
+        // Zero feedback also stays clean - the deal stays visible either way.
+        var (r1, f1) = Eval(M("rtx-3080-10gb"), L(M("rtx-3080-10gb"),
+            "MSI RTX 3080 Ventus 3X 10G OC", 410, 0, fbScore: 0));
+        Assert.Null(r1);
+        Assert.Equal("", f1);
+
+        // Above the 50% positive bar: clean.
         var (r2, f2) = Eval(M("rtx-3080-10gb"), L(M("rtx-3080-10gb"),
-            "MSI RTX 3080 Ventus 3X 10G OC", 410, 0, fbScore: 2871, fbPct: 87.2));
+            "MSI RTX 3080 Ventus 3X 10G OC", 410, 0, fbScore: 3, fbPct: 87.2));
         Assert.Null(r2);
-        Assert.Contains("seller feedback", f2);
+        Assert.Equal("", f2);
 
-        // Established good sellers: clean.
+        // Below 50% positive: flagged out of the stats (buyers get burned there).
         var (r3, f3) = Eval(M("rtx-3080-10gb"), L(M("rtx-3080-10gb"),
-            "MSI RTX 3080 Ventus 3X 10G OC", 410, 0, fbScore: 2871, fbPct: 99.4));
+            "MSI RTX 3080 Ventus 3X 10G OC", 410, 0, fbScore: 40, fbPct: 45.0));
         Assert.Null(r3);
-        Assert.Equal("", f3);
+        Assert.Contains("seller feedback 45% positive", f3);
     }
 
     [Fact]
@@ -333,12 +351,20 @@ public class ListingFilterTests
     }
 
     [Fact]
-    public void Refurbished_Condition_Is_Flagged()
+    public void Refurbished_Condition_Is_Rejected_Not_Used_Tier()
     {
+        // v1.7: eBay's conditionId (2500 = Seller refurbished) is the authority -
+        // a commercial refurb is not a personal-used card and stays out of the stats.
         var (reject, flags) = Eval(M("rtx-3080-10gb"), L(M("rtx-3080-10gb"),
             "MSI RTX 3080 Ventus 3X 10G OC", 430, 0, condition: "Seller refurbished"));
-        Assert.Null(reject);
-        Assert.Contains("condition", flags);
+        Assert.NotNull(reject);
+        Assert.Contains("conditionId", reject);
+
+        // Localized Used conditions (French Canadian "D'occasion") count as Used.
+        var (r2, f2) = Eval(M("rtx-3080-10gb"), L(M("rtx-3080-10gb"),
+            "MSI RTX 3080 Ventus 3X 10G OC", 430, 0, condition: "D'occasion"));
+        Assert.Null(r2);
+        Assert.Equal("", f2);
     }
 
     // =====================================================================
@@ -354,6 +380,9 @@ public class ListingFilterTests
         Assert.NotNull(_filter.Evaluate(M("rtx-3080-10gb"), newBox));
         var likeNew = L(M("rtx-3080-10gb"), "MSI RTX 3080 Ventus 3X 10G OC", 450, 0, "Used - Like New");
         Assert.Null(_filter.Evaluate(M("rtx-3080-10gb"), likeNew));
+        // Used-tier ids with localized display strings pass no matter the language.
+        var french = L(M("rtx-3080-10gb"), "MSI RTX 3080 Ventus 3X 10G OC", 450, 0, "D'occasion", conditionId: "3000");
+        Assert.Null(_filter.Evaluate(M("rtx-3080-10gb"), french));
     }
 
     [Fact]

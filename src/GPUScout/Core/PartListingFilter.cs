@@ -8,11 +8,11 @@ namespace GPUScout.Core;
 /// <summary>Options for the parts (RAM / drive) filter.</summary>
 public sealed class PartFilterOptions
 {
-    /// <summary>When false, 4-stick RAM kits are skipped entirely (single + 2-stick kits only).</summary>
-    public bool Include4StickKits { get; set; } = true;
     public double SuspiciousMarketFraction { get; set; } = 0.40;
-    public int MinSellerFeedback { get; set; } = 10;
-    public double MinSellerFeedbackPct { get; set; } = 90.0;
+    /// <summary>Sellers below this positive-feedback percentage are flagged out of the
+    /// stats. v1.7: 50% (was 90%) - eBay buyer protection makes 1-2-sale personal
+    /// sellers perfectly fine, and the low-feedback-SCORE flag is gone entirely.</summary>
+    public double MinSellerFeedbackPct { get; set; } = 50.0;
     /// <summary>Absolute minimum total price for any part listing (scam floor).</summary>
     public decimal MinTotalUsd { get; set; } = 4m;
 }
@@ -24,9 +24,9 @@ public sealed class PartListing
     public required PartSeries Series { get; init; }
     /// <summary>Total kit capacity in GB (RAM: whole kit; drives: bucket capacity).</summary>
     public double CapacityGb { get; init; }
-    /// <summary>RAM only: stick count (1, 2 or 4).</summary>
+    /// <summary>RAM only: stick count (1, 2, 4 or 8).</summary>
     public int Sticks { get; init; }
-    /// <summary>RAM only: parsed speed in MT/s (== series speed).</summary>
+    /// <summary>RAM only: parsed speed in MT/s.</summary>
     public int SpeedMt { get; init; }
 
     public decimal Total => Candidate.Total;
@@ -44,20 +44,33 @@ public sealed class PartListing
 ///   REJECT - certainly not a working part of this series (broken/parts, boxes, trays,
 ///            adapters, enclosures, SAS drives in the SATA bucket, wrong DDR speed,
 ///            wrong capacity, motherboards/GPUs caught by part queries, scam prices).
-///   FLAG   - plausible but suspicious (untested/as-is, unknown shipping, new seller,
-///            price far below the market median). Visible in the UI, excluded from stats.
+///   FLAG   - plausible but suspicious (untested/as-is, unknown shipping, price far
+///            below the market median, seller with &lt;50% positive feedback, or a
+///            multi-variation listing awaiting expansion). Visible in the UI,
+///            excluded from stats.
 ///   CLEAN  - counts toward the recorded market price.
-/// Patterns are built from a live eBay corpus of RAM/drive search results.
+///
+/// v1.7 routing rules (validated against live eBay data):
+///  - Laptop DIMMs are ROUTED, not rejected: SO-DIMM / 204-260-262-pin / laptop /
+///    notebook / chromebook / macbook markers send the listing to the laptop DDR4 /
+///    DDR5 families; desktop families take exactly zero laptop DIMMs.
+///  - ECC / registered / server wording is rejected outright - the ECC families were
+///    removed from the catalog and those pulls were polluting the consumer buckets.
+///  - Conditions are judged by conditionId (3000/4000/5000/6000 = used tier), so
+///    localized conditions like "D'occasion" (French Canadian "Used") count as Used.
+///  - Multi-variation ("drop-down") listings with several capacities in the title
+///    are returned as FLAGGED "multi-variant" candidates instead of being dropped:
+///    the pipeline expands them into per-selection items via the item-group endpoint.
 /// </summary>
 public sealed class PartListingFilter
 {
     private static readonly RegexOptions O = RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant;
 
-    /// <summary>Words after "laptop"/"notebook" that mean the part itself is being sold
-    /// (SO-DIMM pulls), not the whole machine.</summary>
-    private const string LaptopOkAfter = @"(?!.*(?:ram|memory|ssd|hdd|drive|so-?dimm|dimm|ddr|pc[345]|module|stick))";
-
     /// <summary>Hard-reject patterns that apply to BOTH RAM and drive titles.</summary>
+    /// <summary>"Choose"/"pick" phrasing is NO LONGER auto-rejected (v1.7): these are
+    /// the multi-variation ("drop-down") listings the pipeline expands into per-
+    /// selection items; a non-variation choose-list that reaches deep verification
+    /// (and has no attributable capacity) is dropped there instead.</summary>
     private static readonly Regex[] SharedJunk =
     {
         // not working / damaged
@@ -67,6 +80,8 @@ public sealed class PartListingFilter
         Rx(@"damaged\b(?!\s*(box|packaging))|\bcracked\b|\bbent\b|\bdented\b"),
         Rx(@"bad sectors?|pending sectors?|reallocated sectors?|smart (fail|error)|\bclicking\b|\bclicks\b|click of death"),
         Rx(@"not (detected|recognized|initializ)|no (boot|spin|read|write)|read (error|fail)"),
+        // French Canadian listings (localized markets; judged by conditionId, never by string)
+        Rx(@"pour\s*pi[eè]ces|bris[eé]s?\b|d[eé]fectueux|ne\s*fonctionne\s*pas"),
         // box / tray / accessory instead of the part
         Rx(@"box only|empty box|packaging only|no (ssd|hdd|drive|ram|memory|module|stick)s?\b|not included|solo caja|shipping box|\bbox for\b"),
         Rx(@"tray only|caddy|drive caddy|\btray\b.*\bno drive|\bno drive\b"),
@@ -78,14 +93,15 @@ public sealed class PartListingFilter
         Rx(@"\bdigital\b|e-?delivery|activation code|voucher|gift card|\bnft\b|crypto"),
         // whole systems and other hardware caught by part queries
         Rx(@"motherboard|mainboard|thin client|all[- ]in[- ]?one|gaming (pc|desktop|computer|rig)|desktop pc\b|custom pc|pre[- ]?built|\bworkstation\b"),
-        Rx(@"\blaptop\b" + LaptopOkAfter + @"|\bnotebook\b" + LaptopOkAfter + @"|chrome ?book(?!.*(?:ram|memory|ssd|hdd|drive))"),
+        Rx(@"chrome ?book(?!.*(?:ram|memory|ssd|hdd|drive))"),
         Rx(@"\bcpus?\b|\bxeon\b|\bryzen\b|\bceleron\b|processor\b|\bi[3579][-\s]\d"),
         Rx(@"video card|graphics card|videocard|\bgeforce\b|\bradeon\b|\bquadro\b|\bgtx\b|\brtx\b|\bgpu\b|graphics\b"),
         Rx(@"\bfans?\b|heatsinks?\b|heat ?sinks?\b|\bcooling\b|thermal pads?|thermal paste|heat ?spreaders?\b|spreaders?\b"),
         Rx(@"power supply|\bpsu\b|\bbatteries\b|\bbattery\b|\bchargers?\b"),
         Rx(@"\bmining\b|\bxbox\b|playstation"),
-        // multi-item / pick-list / capacity-range listings
-        Rx(@"\bchoose\b|pick (your|a|one)|select \d|\bassorted\b|\bmixed lots?\b|\bwholesale lots?\b|bulk lots?"),
+        // multi-item / pick-list / capacity-range listings (drives: multi-packs;
+        // RAM pick lists are handled by the variation expansion instead)
+        Rx(@"\bassorted\b|\bmixed lots?\b|\bwholesale lots?\b|bulk lots?"),
         Rx(@"windows\s*(10|11|7|vista|xp)\b|windows\s*(pro|home)\b.*installed|installed windows"),
     };
 
@@ -93,8 +109,10 @@ public sealed class PartListingFilter
     private static readonly Regex[] RamJunk =
     {
         Rx(@"\blpddr\b|\bddr2\b|\bddr\b(?!r[345])"),                 // wrong generation / soldered
-        Rx(@"(?<!non[-\s])ecc\b.*unbuffered|unbuffered.*(?<!non[-\s])ecc\b"), // ECC unbuffered: neither bucket
         Rx(@"ram coolers?\b|memory coolers?\b"),                       // heat-spreader products
+        // Multi-packs of singles ("lot of 4 sticks" without kit semantics) can't be
+        // attributed to one capacity either - they ride the variation path or drop.
+        Rx(@"(?<![0-9a-z])([5-9]|[1-9]\d)\s*x\s*(?:\d+(?:\.\d+)?\s*(?:gb|tb)\b|sticks?\b|modules?\b)"),
     };
 
     /// <summary>Drive-specific reject patterns.</summary>
@@ -115,12 +133,10 @@ public sealed class PartListingFilter
     {
         (Rx(@"\buntested\b"), "untested"),
         (Rx(@"\bas[- ]?is\b"), "sold as-is"),
-        (Rx(@"\bpulled\b|\bpull\b"), "pulled from a system"),
         (Rx(@"renewed|refurbished|recertified"), "refurbished/renewed wording"),
         (Rx(@"read description|see description|check description"), "asks to read description"),
         (Rx(@"\bgrade [abc]\b|\bheavy use\b|\bwell used\b"), "cosmetic grade wording"),
-        (Rx(@"\bnew\b(?! other)"), "listed as new in title"),
-        (Rx(@"\bfor\s+(?:dell|hp|lenovo|asus|acer|msi|toshiba|imac|macbook)"), "'for <system>' upgrade phrasing"),
+        (Rx(@"\bfor\s+(?:dell|hp|lenovo|asus|acer|msi|toshiba|imac)"), "'for <system>' upgrade phrasing"),
     };
 
     /// <summary>eBay categories that never contain the tracked part (checked against
@@ -143,6 +159,11 @@ public sealed class PartListingFilter
         "hard drives (hdd, ssd & nas)", "drives, storage", "laptop replacement parts",
         "computer components",
     };
+
+    /// <summary>conditionIds that eBay's Used-tier listings carry. Localized display
+    /// strings ("D'occasion") are ignored - the id is the truth (3000 Used, 4000 Very
+    /// Good, 5000 Good, 6000 Acceptable; 7000 For Parts is filtered API-side).</summary>
+    private static readonly HashSet<string> UsedTierConditionIds = new() { "3000", "4000", "5000", "6000" };
 
     private readonly PartFilterOptions _options;
 
@@ -186,10 +207,19 @@ public sealed class PartListingFilter
         if (!string.IsNullOrEmpty(l.Currency) && !l.Currency.Equals("USD", StringComparison.OrdinalIgnoreCase))
             return null;
 
-        // Condition: sellers miscategorize even with the API-side filter.
+        // Condition by id (localized display strings are unreliable: "D'occasion").
         var cond = (l.Condition ?? "").ToLowerInvariant();
-        if (cond.Contains("parts") || cond.Contains("not working")) return null;
-        if (Regex.IsMatch(cond, @"(?<!like )\bnew\b")) return null;
+        var condId = l.ConditionId ?? "";
+        if (condId.Length > 0)
+        {
+            if (!UsedTierConditionIds.Contains(condId)) return null;   // parts / new / open box
+        }
+        else
+        {
+            // No id exposed: fall back to the display string (English + French).
+            if (cond.Contains("parts") || cond.Contains("not working") || cond.Contains("pièces")) return null;
+            if (Regex.IsMatch(cond, @"(?<!like )\bnew\b|neuf")) return null;
+        }
 
         if (IsJunkCategory(l.PrimaryCategory)) return null;
 
@@ -202,7 +232,11 @@ public sealed class PartListingFilter
             : EvaluateDrive(series, l, title);
         if (part == null) return null;
 
-        if (part.RejectReason != null) return part;     // e.g. 4-stick kit disabled
+        if (part.RejectReason != null) return part;     // e.g. unsupported kit size
+
+        // Multi-variation candidates (capacity not attributable from the title) skip
+        // the price bounds - their per-selection prices come from the group endpoint.
+        if (part.CapacityGb <= 0) return part;
 
         // Price sanity: $/GB bounds are the scam floor AND the typo ceiling.
         var perGb = part.PerGb;
@@ -219,13 +253,11 @@ public sealed class PartListingFilter
             flags.Add($"${part.Total:F2} total below ${_options.MinTotalUsd:F0} scam floor - click to check");
         foreach (var (rx, label) in FlagPatterns)
             if (rx.IsMatch(title)) { flags.Add(label); break; }
-        if (cond.Length > 0 && !cond.StartsWith("used"))
+        if (condId.Length == 0 && cond.Length > 0 && !cond.StartsWith("used") && !cond.Contains("occasion"))
             flags.Add($"condition: {l.Condition}");
-        if (l.SellerFeedbackScore is int score && score >= 0 && score < _options.MinSellerFeedback)
-            flags.Add(score == 0 ? "seller has 0 feedback" : $"new seller ({score} fb)");
-        if (l.SellerFeedbackScore is int score2 && score2 > 0 &&
+        if (l.SellerFeedbackScore > 0 &&
             l.SellerFeedbackPct is double pct && pct < _options.MinSellerFeedbackPct)
-            flags.Add($"seller feedback {pct:0.#}%");
+            flags.Add($"seller feedback {pct:0.#}% positive");
         if (l.Shipping is null)
             flags.Add("shipping cost not exposed by eBay API - excluded from stats (click to check)");
         if (marketMedianPerUnit is > 0 && MedianUnit(series, part) is { } unit &&
@@ -256,23 +288,30 @@ public sealed class PartListingFilter
     private PartListing? EvaluateRam(PartSeries series, ListingCandidate l, string title)
     {
         var type = PartsCatalog.RamType(series.TypeId)!;
-        var p = PartListingParser.ParseRam(title);
+        var p = PartListingParser.ParseRam(title, l.VariantLabel);
 
         var gen = series.TypeId.Contains("ddr3") ? 3 : series.TypeId.Contains("ddr4") ? 4 : 5;
         if (p.DdrGeneration == 0 || p.WrongGeneration || p.DdrGeneration != gen) return null;
-        if (type.RegisteredEcc != p.RegisteredEcc) return null;
-        if (!type.RegisteredEcc && p.EccMentioned) return null;    // consumer bucket takes no ECC
-        if (p.SpeedAmbiguous || p.SpeedMt == 0 || p.SpeedMt != series.SpeedMt) return null;
-        if (p.TotalGb <= 0) return null;                           // no capacity = no $/GB
-        if (p.Sticks is not (1 or 2 or 4)) return null;            // 3/6/8-stick kits unsupported
-        if (!_options.Include4StickKits && p.Sticks == 4)
+        // Laptop routing: SO-DIMM listings only ever belong to laptop families and
+        // desktop families only ever take unmarked (UDIMM) listings.
+        if (p.LaptopDimm != type.LaptopDimm) return null;
+        // ECC / registered / server wording: no families track those anymore.
+        if (p.EccOrServer) return null;
+        if (p.SpeedAmbiguous || p.SpeedMt == 0) return null;
+        // Capacity: 0 = multi-option pick list -> variation expansion candidate, not a
+        // clean listing (the search price is only the cheapest variant).
+        if (p.TotalGb <= 0)
         {
             return new PartListing
             {
-                Candidate = l, Series = series, CapacityGb = p.TotalGb, Sticks = 4, SpeedMt = p.SpeedMt,
-                AdjustedPerGb = double.MaxValue, RejectReason = "4-stick kit (disabled in settings)",
+                Candidate = l, Series = series, CapacityGb = 0, Sticks = 1, SpeedMt = 0,
+                AdjustedPerGb = double.MaxValue,
+                RejectReason = null,
+                FlagReason = "multi-capacity listing (drop-down) - priced per selection, not per kit",
             };
         }
+        if (!PartsCatalog.RamCapacityMatches(series.CapacityGb, p.TotalGb)) return null;
+        if (p.Sticks is not (1 or 2 or 4 or 8)) return null;     // 3/6-stick kits unsupported
 
         var perGb = (double)l.Total / p.TotalGb;
         return new PartListing
@@ -288,14 +327,32 @@ public sealed class PartListingFilter
 
     private PartListing? EvaluateDrive(PartSeries series, ListingCandidate l, string title)
     {
-        var p = PartListingParser.ParseDrive(title);
-        if (p.CapacityAmbiguous || p.CapacityGb <= 0) return null;
+        var p = PartListingParser.ParseDrive(title, l.VariantLabel);
+        if (p.CapacityGb <= 0)
+        {
+            // Multi-capacity pick list: flag for variation expansion instead of dropping.
+            if (p.CapacityAmbiguous)
+            {
+                return new PartListing
+                {
+                    Candidate = l, Series = series, CapacityGb = 0,
+                    AdjustedPerGb = double.MaxValue,
+                    FlagReason = "multi-capacity listing (drop-down) - priced per selection, not per drive",
+                };
+            }
+            return null;
+        }
         if (!PartsCatalog.CapacityMatches(series.CapacityGb, p.CapacityGb)) return null;
 
         switch (series.TypeId)
         {
             case "hdd":
                 if (!p.IsHdd || p.IsSsd || p.IsNvme || p.IsSas || p.IsM2Sata) return null;
+                // v1.7: stated spindle/link speeds must meet the floor - 5400rpm
+                // "green" drives and SATA I/II relics are not worth tracking. Unstated
+                // specs pass (plenty of sellers never write them).
+                if (p.Rpm > 0 && p.Rpm < 7000) return null;
+                if (p.SataGbps > 0 && p.SataGbps < 6) return null;
                 break;
             case "sata-ssd":
                 if (!p.IsSsd || p.IsHdd || p.IsNvme || p.IsM2Sata || p.IsSas || p.AppleProprietary) return null;

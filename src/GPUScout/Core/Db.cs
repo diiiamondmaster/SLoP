@@ -66,7 +66,8 @@ public sealed class Db : IDisposable
               ok INTEGER NOT NULL,
               reason TEXT NOT NULL DEFAULT '',
               verified_at TEXT NOT NULL,
-              shipping_cost REAL);
+              shipping_cost REAL,
+              variation_group TEXT);
             """;
         cmd.ExecuteNonQuery();
 
@@ -85,6 +86,17 @@ public sealed class Db : IDisposable
         {
             using var m = c.CreateCommand();
             m.CommandText = "ALTER TABLE item_verifications ADD COLUMN shipping_cost REAL";
+            m.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
+
+        // Migration for databases created before v1.7.0: the parts verification cache
+        // also remembers which items are multi-variation ("drop-down") roots, so a
+        // later scan can skip the single-item call and go straight to the expansion.
+        try
+        {
+            using var m = c.CreateCommand();
+            m.CommandText = "ALTER TABLE part_verifications ADD COLUMN variation_group TEXT";
             m.ExecuteNonQuery();
         }
         catch (SqliteException) { /* column already exists */ }
@@ -141,35 +153,49 @@ public sealed class Db : IDisposable
 
     /// <summary>Same cache as <see cref="GetVerification"/> but for RAM/drive items:
     /// a GPU verdict ("listed under Memory (RAM)" = junk for a GPU) must never reject
-    /// a RAM listing, so the two caches are kept separate.</summary>
-    public (bool ok, string reason, double? shipCost)? GetPartVerification(string itemId)
+    /// a RAM listing, so the two caches are kept separate. variationGroup is the item's
+    /// multi-variation group id when the item is a "drop-down" root (null/empty = not
+    /// a variation, null never-fetched = treated as not-a-variation with the old rows).</summary>
+    public (bool ok, string reason, double? shipCost, string? variationGroup)? GetPartVerification(string itemId)
         => GetVer("part_verifications", itemId);
 
-    public void SavePartVerification(string itemId, bool ok, string reason, double? shipCost = null)
-        => SaveVer("part_verifications", itemId, ok, reason, shipCost);
+    public void SavePartVerification(string itemId, bool ok, string reason, double? shipCost, string? variationGroup = null)
+        => SaveVer("part_verifications", itemId, ok, reason, shipCost, variationGroup);
 
-    private (bool ok, string reason, double? shipCost)? GetVer(string table, string itemId)
+    private (bool ok, string reason, double? shipCost, string? variationGroup)? GetVer(string table, string itemId)
     {
         lock (_lock)
         using (var c = Open())
         using (var cmd = c.CreateCommand())
         {
-            cmd.CommandText = $"SELECT ok, reason, shipping_cost FROM {table} WHERE item_id = $id";
+            var wantsGroup = table == "part_verifications";   // item_verifications has no variation column
+            cmd.CommandText = wantsGroup
+                ? $"SELECT ok, reason, shipping_cost, variation_group FROM {table} WHERE item_id = $id"
+                : $"SELECT ok, reason, shipping_cost FROM {table} WHERE item_id = $id";
             cmd.Parameters.AddWithValue("$id", itemId);
             using var r = cmd.ExecuteReader();
             if (!r.Read()) return null;
             double? ship = r.IsDBNull(2) ? null : r.GetDouble(2);
-            return (r.GetInt64(0) != 0, r.GetString(1), ship);
+            string? group = null;
+            if (wantsGroup && !r.IsDBNull(3) && r.GetValue(3) is string g && !string.IsNullOrEmpty(g)) group = g;
+            return (r.GetInt64(0) != 0, r.GetString(1), ship, group);
         }
     }
 
-    private void SaveVer(string table, string itemId, bool ok, string reason, double? shipCost)
+    private void SaveVer(string table, string itemId, bool ok, string reason, double? shipCost, string? variationGroup = null)
     {
         lock (_lock)
         using (var c = Open())
         using (var cmd = c.CreateCommand())
         {
-            cmd.CommandText = $"""
+            var hasGroupCol = table == "part_verifications";
+            cmd.CommandText = hasGroupCol
+                ? $"""
+                INSERT INTO {table}(item_id, ok, reason, verified_at, shipping_cost, variation_group)
+                VALUES($id, $ok, $reason, $ts, $ship, $vg)
+                ON CONFLICT(item_id) DO UPDATE SET ok=$ok, reason=$reason, verified_at=$ts, shipping_cost=$ship, variation_group=$vg
+                """
+                : $"""
                 INSERT INTO {table}(item_id, ok, reason, verified_at, shipping_cost)
                 VALUES($id, $ok, $reason, $ts, $ship)
                 ON CONFLICT(item_id) DO UPDATE SET ok=$ok, reason=$reason, verified_at=$ts, shipping_cost=$ship
@@ -179,6 +205,7 @@ public sealed class Db : IDisposable
             cmd.Parameters.AddWithValue("$reason", reason ?? "");
             cmd.Parameters.AddWithValue("$ts", DateTime.UtcNow.ToString("o"));
             cmd.Parameters.AddWithValue("$ship", (object?)shipCost ?? DBNull.Value);
+            if (hasGroupCol) cmd.Parameters.AddWithValue("$vg", (object?)variationGroup ?? DBNull.Value);
             cmd.ExecuteNonQuery();
         }
     }

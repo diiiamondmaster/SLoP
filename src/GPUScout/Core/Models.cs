@@ -20,6 +20,10 @@ public sealed class GpuModel
     public int MsrpUsd { get; set; }
     public int ReleaseYear { get; set; }
     public string SearchQuery { get; set; } = "";
+    /// <summary>VRAM sizes real sibling products of this model name were sold with
+    /// (e.g. the GTX 1050 Ti shipped as both 2GB and 4GB but is one catalog model).
+    /// Titles stating one of these never trip the VRAM-mismatch rule.</summary>
+    public int[] AltVramGb { get; set; } = Array.Empty<int>();
     public string[] IncludePatterns { get; set; } = Array.Empty<string>();
     /// <summary>Matches that only count when a GPU-context word is also present
     /// (bare model numbers, AMD's collision-prone "rx NNN" tokens, Titan names).</summary>
@@ -73,6 +77,13 @@ public sealed class ListingCandidate
     /// <summary>Non-empty when the listing is suspicious (review queue): shown in the Deal
     /// List but excluded from price statistics. Empty = clean.</summary>
     public string FlagReason { get; set; } = "";
+    /// <summary>For expanded multi-variation listings: this candidate's own selection
+    /// label from the item-group aspects (e.g. "256GB" or "i7-2600K"). The parser
+    /// prefers it over the (ambiguous, multi-option) parent title.</summary>
+    public string VariantLabel { get; set; } = "";
+    /// <summary>True when this candidate is one selection of a multi-variation
+    /// ("drop-down") listing (set during expansion). Its URL already carries ?var=.</summary>
+    public bool IsVariant { get; set; }
 
     public decimal Total => Price + (Shipping ?? 0m);
     public decimal PerCardTotal => Total / Math.Max(1, CardCount);

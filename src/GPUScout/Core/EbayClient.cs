@@ -217,6 +217,12 @@ public sealed class EbayClient : IDisposable
         /// exposes none (calculated/pickup listings). The search endpoint omits shipping for
         /// far more listings than this endpoint, so this is the authoritative value.</summary>
         public decimal? ShippingCost { get; init; }
+        /// <summary>Group id when this item is a multi-variation ("drop-down") listing,
+        /// null otherwise. Found via primaryItemGroup - the SEARCH response never exposes
+        /// this, only the single-item endpoint does (verified against the live API).</summary>
+        public string? VariationGroupId { get; init; }
+        /// <summary>Raw group type string ("SELLER_DEFINED_VARIATIONS", ...), null when not a variation listing.</summary>
+        public string? VariationGroupType { get; init; }
     }
 
     /// <summary>
@@ -224,8 +230,9 @@ public sealed class EbayClient : IDisposable
     /// Used to deep-verify the cheapest listings before they enter price statistics:
     /// junk that survives the title filter (a fan listed under Graphics/Video Cards with a
     /// card-like title) still shows "Cooling Component Type: Fan" in its own specifics.
-    /// Returns null when the call fails (ended item, rate limit) - never blocks a deal
-    /// on a verification hiccup.
+    /// Also the only way to detect a multi-variation ("drop-down") listing - the search
+    /// response exposes no group info at all. Returns null when the call fails (ended
+    /// item, rate limit) - never blocks a deal on a verification hiccup.
     /// </summary>
     public async Task<ItemDetails?> GetItemAsync(string itemId, CancellationToken ct = default)
     {
@@ -236,6 +243,10 @@ public sealed class EbayClient : IDisposable
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             req.Headers.Add("X-EBAY-C-MARKETPLACE-ID", "EBAY_US");
+            // Same buyer-location context as search: lets calculated shipping resolve
+            // to the user's zip on this endpoint too (verified: some listings only
+            // expose a cost here, and a few only WITH the header).
+            req.Headers.Add("X-EBAY-C-ENDUSERCTX", "contextualLocation=country=US,zip=10001");
             Interlocked.Increment(ref ApiCallCount);
             using var resp = await _http.SendAsync(req, ct);
             var json = await resp.Content.ReadAsStringAsync(ct);
@@ -245,6 +256,15 @@ public sealed class EbayClient : IDisposable
 
             var path = GetStr(root, "categoryPath") ?? "";
             var brand = GetStr(root, "brand") ?? "";
+
+            // Multi-variation detection: primaryItemGroup only ever appears here.
+            string? groupId = null, groupType = null;
+            if (root.TryGetProperty("primaryItemGroup", out var pig) && pig.ValueKind == JsonValueKind.Object)
+            {
+                groupId = GetStr(pig, "itemGroupId");
+                groupType = GetStr(pig, "itemGroupType");
+                if (string.IsNullOrEmpty(groupId)) groupId = null;
+            }
 
             // Authoritative shipping: the search response omits shippingOptions for many
             // listings (calculated shipping, some pickup/handling setups); the single-item
@@ -275,12 +295,154 @@ public sealed class EbayClient : IDisposable
                         aspects[name] = value;
                 }
             }
-            return new ItemDetails { CategoryPath = path, Aspects = aspects, Brand = brand, ShippingCost = shipping };
+            return new ItemDetails
+            {
+                CategoryPath = path, Aspects = aspects, Brand = brand, ShippingCost = shipping,
+                VariationGroupId = groupId, VariationGroupType = groupType,
+            };
         }
         catch
         {
             return null;   // network hiccup / ended item - treat as "unverified", keep the listing
         }
+    }
+
+    // ---------------- Item group (multi-variation expansion) ----------------
+
+    /// <summary>One selection of a multi-variation ("drop-down") listing.
+    /// Price and URL are per selection; Url carries the ?var= suffix that links
+    /// straight to this exact variant on the eBay page.</summary>
+    public sealed class GroupVariant
+    {
+        public required string ItemId { get; init; }
+        public required string Title { get; init; }
+        public required decimal Price { get; init; }
+        public string Currency { get; init; } = "USD";
+        /// <summary>Per-variant shipping cost, null when eBay exposes none.</summary>
+        public decimal? Shipping { get; init; }
+        public required string Url { get; init; }
+        public string Condition { get; init; } = "";
+        /// <summary>The variant's own distinguishing label, from its aspects -
+        /// "SIZE"/"Capacity" for parts ("256GB"), "model" for CPU pick-lists
+        /// ("i7-2600K"). Empty when the variant has no labeled aspect.</summary>
+        public string VariantLabel { get; init; } = "";
+        /// <summary>All item aspects of the variant (name -> value).</summary>
+        public Dictionary<string, string> Aspects { get; init; } = new();
+    }
+
+    /// <summary>
+    /// Expands a multi-variation listing into its selections via
+    /// GET /item/get_items_by_item_group. Every selection comes back with its OWN price,
+    /// its own shipping and its own ?var= URL, which is exactly what the price tracker
+    /// needs: each selection is counted as its own item that links to the same listing.
+    /// NOTE (live-API verified): the parameter is the SINGULAR "item_group_id" -
+    /// the plural form documented in some API versions returns 404.
+    /// Returns an empty list when the call fails; callers keep the parent listing out
+    /// of the stats either way, since the parent's search price is only the cheapest
+    /// variant and can never be attributed to one bucket.
+    /// </summary>
+    public async Task<List<GroupVariant>> GetItemGroupAsync(string groupId, CancellationToken ct = default)
+    {
+        try
+        {
+            var token = await GetTokenAsync(ct);
+            var url = $"{_baseUrl}/buy/browse/v1/item/get_items_by_item_group?item_group_id={Uri.EscapeDataString(groupId)}";
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            req.Headers.Add("X-EBAY-C-MARKETPLACE-ID", "EBAY_US");
+            req.Headers.Add("X-EBAY-C-ENDUSERCTX", "contextualLocation=country=US,zip=10001");
+            Interlocked.Increment(ref ApiCallCount);
+            using var resp = await _http.SendAsync(req, ct);
+            var json = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode) return new List<GroupVariant>();
+            return ParseGroup(json);
+        }
+        catch
+        {
+            return new List<GroupVariant>();
+        }
+    }
+
+    /// <summary>Parses a get_items_by_item_group response. Public for the test suite.</summary>
+    public static List<GroupVariant> ParseGroup(string json)
+    {
+        var result = new List<GroupVariant>();
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array)
+            return result;
+        foreach (var v in items.EnumerateArray())
+        {
+            try
+            {
+                if (v.ValueKind != JsonValueKind.Object) continue;
+                var itemId = GetStr(v, "itemId");
+                var title = GetStr(v, "title");
+                decimal? price = null;
+                var currency = "USD";
+                if (v.TryGetProperty("price", out var p) && p.ValueKind == JsonValueKind.Object)
+                {
+                    price = GetAmount(p, "value");
+                    currency = GetStr(p, "currency") ?? "USD";
+                }
+                if (itemId is null || title is null || price is null) continue;
+
+                decimal? ship = null;
+                if (v.TryGetProperty("shippingOptions", out var opts) && opts.ValueKind == JsonValueKind.Array)
+                    foreach (var o in opts.EnumerateArray())
+                    {
+                        if (o.ValueKind != JsonValueKind.Object) continue;
+                        if (!o.TryGetProperty("shippingCost", out var sc) || sc.ValueKind != JsonValueKind.Object) continue;
+                        if (GetAmount(sc, "value") is { } cost) { ship = cost; break; }
+                    }
+
+                var condition = "";
+                if (v.TryGetProperty("condition", out var c))
+                {
+                    if (c.ValueKind == JsonValueKind.String) condition = c.GetString() ?? "";
+                    else if (c.ValueKind == JsonValueKind.Object)
+                        condition = GetStr(c, "condition") ?? GetStr(c, "conditionDisplayName") ?? "";
+                }
+
+                var url = GetStr(v, "itemWebUrl") ?? $"https://www.ebay.com/itm/{(itemId.Contains('|') ? itemId.Split('|')[1] : itemId)}";
+                if (!url.Contains("var=", StringComparison.Ordinal) && itemId.Contains('|'))
+                {
+                    var varId = itemId.Split('|')[^1];
+                    url += (url.Contains('?') ? "&" : "?") + "var=" + Uri.EscapeDataString(varId);
+                }
+
+                var aspects = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                string label = "";
+                if (v.TryGetProperty("localizedAspects", out var la) && la.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var a in la.EnumerateArray())
+                    {
+                        if (a.ValueKind != JsonValueKind.Object) continue;
+                        var name = GetStr(a, "name");
+                        var value = GetStr(a, "value");
+                        if (name == null || value == null || aspects.ContainsKey(name)) continue;
+                        aspects[name] = value;
+                    }
+                    // The variant's own selection label: SIZE / Capacity / Storage Capacity
+                    // for parts, model / MODEL / Model Number for CPU pick-lists. Whatever
+                    // exists first wins; the aspect that identifies the selection.
+                    foreach (var key in new[] { "SIZE", "size", "Capacity", "Storage Capacity", "model", "Model", "MODEL", "Model Number", "Processor Model" })
+                        if (aspects.TryGetValue(key, out var val) && !string.IsNullOrWhiteSpace(val))
+                        {
+                            label = val;
+                            break;
+                        }
+                }
+
+                result.Add(new GroupVariant
+                {
+                    ItemId = itemId, Title = title, Price = price.Value, Currency = currency,
+                    Shipping = ship, Url = url, Condition = condition, VariantLabel = label,
+                    Aspects = aspects,
+                });
+            }
+            catch { /* skip malformed variant, keep the rest */ }
+        }
+        return result;
     }
 
     // ---------------- Response parsing ----------------

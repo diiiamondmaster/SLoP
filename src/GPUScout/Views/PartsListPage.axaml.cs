@@ -10,36 +10,53 @@ using GPUScout.Core;
 
 namespace GPUScout.Views;
 
-/// <summary>One row per tracked series (RAM speed / drive bucket) in the mega list.
-/// Shows the LOWEST clean listing only - the best-of-3 average lives on the price
-/// history pages (v1.6: it no longer gets a column here).</summary>
+/// <summary>One row per tracked series (RAM capacity / drive bucket) in the mega list.
+/// Shows the LOWEST clean LIVE listing only - the best-of-3 average lives on the price
+/// history pages. For RAM the best listing is recomputed against the max-sticks and
+/// speed filters, so a 2-slot buyer sees the best 1-2 stick kit, not the cheapest
+/// 4-stick monster (v1.7).</summary>
 public sealed class PartsRow
 {
     public required PartSeries Series { get; init; }
     public required PricePoint? Point { get; init; }
     public required PricePoint? WeekAgo { get; init; }
-    public required ListingSnapshotRow? Low1 { get; init; }
+    /// <summary>Clean snapshots of the last scan (rank order), used to pick the best
+    /// listing that matches the stick/speed filters.</summary>
+    public required List<ListingSnapshotRow> Snapshots { get; init; }
+    /// <summary>The snapshot currently displayed after the filters (null = none match).</summary>
+    public ListingSnapshotRow? Best { get; set; }
 
     public string Name => Series.Name;
     public string TypeCaption => Series.TypeName;
     public bool IsRam => Series.Kind == PartKind.Ram;
-    public double BestTotal => Point?.Low1Total ?? double.MaxValue;
-    public string BestTotalText => Point == null ? "-" : $"${Point.Low1Total:F2}";
-    public string ShipInlineText => Point == null ? "" : (Point.Low1Ship <= 0 ? "+free " : $"+${Point.Low1Ship:F2} ");
 
-    /// <summary>Drives only: best listing's $/TB. RAM rows never surface this (v1.6).</summary>
-    public double PerTb => !IsRam && (Point?.Low1PerGb ?? Low1?.PerGb) is { } v
-        ? Core.PartsCatalog.PerTb(v) : double.MaxValue;
-    public string PerTbText => PerTb is double.MaxValue ? "-" : $"${PerTb:N0}";
+    public double BestTotal => Best?.Total ?? (Point?.Low1Total ?? double.MaxValue);
+    public string BestTotalText => Best switch
+    {
+        { } b => $"${b.Total:F2}",
+        null => Point != null ? $"${Point.Low1Total:F2}*" : "-",
+    };
+    public string ShipInlineText => Best switch
+    {
+        { Ship: <= 0 } => "+free ",
+        { Ship: > 0 and var s } => $"+${s:F2} ",
+        _ => "",
+    };
 
-    /// <summary>RAM: total kit capacity of the best listing (GB); drives: bucket capacity.</summary>
-    public double KitGb => Low1?.CapacityGb ?? (IsRam ? 0 : Series.CapacityGb);
-    public string SticksText => !IsRam ? "-" : Low1?.Sticks is { } s ? (s == 1 ? "1" : $"{s}x") : "-";
-    public string CapText => Low1?.CapacityGb is { } gb && gb > 0
+    /// <summary>Best listing's total capacity (RAM: kit total; drives: bucket).</summary>
+    public double KitGb => Best?.CapacityGb ?? (IsRam ? 0 : Series.CapacityGb);
+    public string SticksText => !IsRam ? "-" : Best?.Sticks is { } s ? (s == 1 ? "1" : $"{s}x") : "-";
+    public string SpeedText => !IsRam ? "-" : Best?.SpeedMt is { } m and > 0 ? m.ToString() : "-";
+    public string CapText => Best?.CapacityGb is { } gb and > 0
         ? FormatCap(gb)
         : (IsRam ? "-" : FormatCap(Series.CapacityGb));
 
     private static string FormatCap(double gb) => gb >= 1000 ? $"{gb / 1000.0:0.#} TB" : $"{gb:0} GB";
+
+    /// <summary>Drives only: best listing's $/TB. RAM rows never surface this (v1.6+).</summary>
+    public double PerTb => !IsRam && (Best?.PerGb ?? Point?.Low1PerGb) is { } v
+        ? Core.PartsCatalog.PerTb(v) : double.MaxValue;
+    public string PerTbText => PerTb is double.MaxValue ? "-" : $"${PerTb:N0}";
 
     /// <summary>Trend change of the last 7 days, as a percentage of the best-of-3
     /// average (unit-agnostic: $/GB for RAM, $ for drives).</summary>
@@ -55,7 +72,7 @@ public sealed class PartsRow
     public double Listings => Point?.ListingsValid ?? 0;
     public string ListingsText => Point == null ? "0" : Point.ListingsValid.ToString();
 
-    public string Url => Point?.Low1Url ?? "";
+    public string Url => Best?.Url ?? Point?.Low1Url ?? "";
 
     private static readonly IBrush DimBrush = new SolidColorBrush(Color.Parse("#FFA3A7B3"));
     private static readonly IBrush GoodBrush = new SolidColorBrush(Color.Parse("#FF4ADE80"));
@@ -78,8 +95,8 @@ public sealed class PartListingDisplay
 }
 
 /// <summary>RAM list / Drive list: the clean filterable mega list for one part kind.
-/// Chart duties moved to <see cref="PartsHistoryPage"/> (v1.6) - this page is only
-/// the searchable grid plus the listings drawer behind each best price.</summary>
+/// Chart duties live on <see cref="PartsHistoryPage"/> - this page is only the
+/// searchable grid plus the listings drawer behind each best price.</summary>
 public partial class PartsListPage : UserControl
 {
     private PartKind _kind = PartKind.Ram;
@@ -97,15 +114,10 @@ public partial class PartsListPage : UserControl
         InitializeComponent();
         ComboType.SelectionChanged += (_, _) => { RebuildSubFilter(); Rebuild(); };
         ComboSub.SelectionChanged += (_, _) => Rebuild();
-        ComboKitCap.SelectionChanged += (_, _) => Rebuild();
+        ComboMaxSticks.SelectionChanged += (_, _) => Rebuild();
         MaxPerTb.TextChanged += (_, _) => { _searchDebounce.Start(); };
         _searchDebounce.Tick += (_, _) => { _searchDebounce.Stop(); Rebuild(); };
         SearchBox.TextChanged += (_, _) => { _searchDebounce.Start(); };
-        Chk4Stick.IsCheckedChanged += (_, _) =>
-        {
-            AppServices.Settings.RamInclude4StickKits = Chk4Stick.IsChecked == true;
-            AppServices.Settings.Save();
-        };
         ChkShowFlagged.IsCheckedChanged += (_, _) =>
         {
             if (_selected != null) RebuildListings(_selected.Series.Id);
@@ -128,26 +140,26 @@ public partial class PartsListPage : UserControl
         var ram = kind == PartKind.Ram;
         TypeLabel.Text = ram ? "RAM type" : "Category";
         SubLabel.Text = ram ? "Speed" : "Capacity";
-        Chk4Stick.IsVisible = ram;
-        KitCapPanel.IsVisible = ram;
+        SticksPanel.IsVisible = ram;
         PerTbPanel.IsVisible = !ram;
         Column("$/TB").IsVisible = !ram;
+        Column("Capacity").IsVisible = true;
         Column("Sticks").IsVisible = ram;
-        Column("Kit size").IsVisible = ram;
-        SearchBox.Watermark = ram ? "Search DDR4, 3200, Samsung..." : "Search NVMe, 1TB, Samsung...";
+        Column("Speed").IsVisible = ram;
+        SearchBox.Watermark = ram ? "Search DDR4, 32GB, Samsung..." : "Search NVMe, 1TB, Samsung...";
 
         ComboType.Items.Clear();
         foreach (var t in ram ? Core.PartsCatalog.RamTypes.Cast<object>() : Core.PartsCatalog.DriveTypes.Cast<object>())
             ComboType.Items.Add(new ComboBoxItem { Content = ram ? ((RamTypeDef)t).Name : ((DriveTypeDef)t).Name, Tag = ram ? ((RamTypeDef)t).Id : ((DriveTypeDef)t).Id });
         ComboType.SelectedIndex = ram ? Array.FindIndex(Core.PartsCatalog.RamTypes, t => t.Id == "ddr4")
                                       : Array.FindIndex(Core.PartsCatalog.DriveTypes, t => t.Id == "nvme4");
-        Chk4Stick.IsChecked = AppServices.Settings.RamInclude4StickKits;
         _ready = true;
         RebuildSubFilter();
     }
 
     private string? SelectedTypeId => (ComboType.SelectedItem as ComboBoxItem)?.Tag?.ToString();
     private string? SelectedSub => (ComboSub.SelectedItem as ComboBoxItem)?.Content?.ToString();
+    private int MaxSticks => ComboMaxSticks.SelectedIndex switch { 1 => 1, 2 => 2, 3 => 4, 4 => 8, _ => 0 };
 
     private DataGridColumn Column(string header) =>
         Grid.Columns.First(c => (c.Header is TextBlock tb ? tb.Text : c.Header as string) == header);
@@ -177,10 +189,8 @@ public partial class PartsListPage : UserControl
     private IEnumerable<PartSeries> SeriesOfKind =>
         _kind == PartKind.Ram ? Core.PartsCatalog.RamSeries : Core.PartsCatalog.DriveSeries;
 
-    /// <summary>Loads rows OFF the UI thread (v1.6 freeze fix: this used to open a
-    /// SQLite connection per series on the UI thread - 31+ round trips per refresh,
-    /// repeated for every keystroke). One batched snapshot query, one latest-points
-    /// query, one week-ago query, then a single marshal back to the UI.</summary>
+    /// <summary>Loads rows OFF the UI thread: one batched snapshot query, one
+    /// latest-points query, one week-ago query, then a single marshal back to the UI.</summary>
     public void RefreshData()
     {
         if (!_ready) return;
@@ -195,13 +205,13 @@ public partial class PartsListPage : UserControl
                     .Where(p => ids.Contains(p.ModelId))
                     .ToDictionary(p => p.ModelId, p => p);
                 var weekAgo = AppServices.Database.PointsAtOrBefore(ids, DateTime.UtcNow.AddDays(-7));
-                var lowSnaps = AppServices.Database.LatestSnapshotsBatch(ids, 1);
+                var lowSnaps = AppServices.Database.LatestSnapshotsBatch(ids, 12);
                 return SeriesOfKind.Select(s => new PartsRow
                 {
                     Series = s,
                     Point = byId.TryGetValue(s.Id, out var p) ? p : null,
                     WeekAgo = weekAgo.TryGetValue(s.Id, out var w) ? w : null,
-                    Low1 = lowSnaps.TryGetValue(s.Id, out var list) ? list.FirstOrDefault() : null,
+                    Snapshots = lowSnaps.TryGetValue(s.Id, out var list) ? list : new List<ListingSnapshotRow>(),
                 }).ToList();
             }).ConfigureAwait(true);
             if (gen != _refreshGen) return;
@@ -218,29 +228,45 @@ public partial class PartsListPage : UserControl
         return $"{_all.Count} {kindName} tracked | {withData} with a live listing";
     }
 
+    /// <summary>Picks the best snapshot for a row against the RAM stick/speed filters.</summary>
+    private static ListingSnapshotRow? PickBest(PartsRow r, int maxSticks, int? speedMt)
+    {
+        IEnumerable<ListingSnapshotRow> live = r.Snapshots.Where(s => !s.IsFlagged && IsLive(s));
+        if (r.IsRam)
+        {
+            if (maxSticks > 0) live = live.Where(s => s.Sticks is null || s.Sticks <= maxSticks);
+            if (speedMt is { } sm) live = live.Where(s => s.SpeedMt == sm);
+        }
+        return live.OrderBy(s => s.Total).FirstOrDefault()
+               // no live listing: fall back to the cheapest clean snapshot at all
+               ?? r.Snapshots.Where(s => !s.IsFlagged).OrderBy(s => s.Total).FirstOrDefault();
+    }
+
+    /// <summary>True when the snapshot's listing has not ended (Buy-It-Now listings
+    /// roll their end date forward, so a past date means it is really gone).</summary>
+    private static bool IsLive(ListingSnapshotRow s) =>
+        !DateTime.TryParse(s.EndTime, null, System.Globalization.DateTimeStyles.RoundtripKind, out var end) ||
+        end > DateTime.UtcNow.AddMinutes(5);
+
     private bool SeriesMatches(PartsRow r)
     {
         var s = r.Series;
         var typeId = SelectedTypeId;
         if (typeId == null || s.TypeId != typeId) return false;
         var sub = SelectedSub;
-        if (!string.IsNullOrEmpty(sub) && sub != "All")
+        // Drives: the sub combo narrows the capacity buckets (the series dimension).
+        // RAM: capacity is the series; the sub combo is the SPEED behind it - the row
+        // stays visible and its best listing is recomputed instead.
+        if (!string.IsNullOrEmpty(sub) && sub != "All" && _kind == PartKind.Drive)
         {
-            if (_kind == PartKind.Ram && s.SpeedMt.ToString() != sub) return false;
-            if (_kind == PartKind.Drive && s.CapacityLabel != sub) return false;
+            if (s.CapacityLabel != sub) return false;
         }
         // free-text search: series name or the best listing's title (brand, model...)
         var q = (SearchBox.Text ?? "").Trim().ToLowerInvariant();
         if (q.Length > 0)
         {
-            var hay = (s.Name + " " + s.TypeName + " " + (r.Low1?.Title ?? "")).ToLowerInvariant();
+            var hay = (s.Name + " " + s.TypeName + " " + (r.Best?.Title ?? r.Point?.Low1Title ?? "")).ToLowerInvariant();
             if (!hay.Contains(q)) return false;
-        }
-        // RAM kit-size filter: only rows whose best listing meets the minimum kit size
-        if (_kind == PartKind.Ram && ComboKitCap.SelectedIndex > 0)
-        {
-            var minGb = ComboKitCap.SelectedIndex switch { 1 => 8, 2 => 16, 3 => 32, 4 => 64, 5 => 128, _ => 0 };
-            if (r.Low1?.CapacityGb is not { } gb || gb < minGb) return false;
         }
         // drives only: max $/TB filter (RAM is not rated per TB - v1.6)
         if (_kind == PartKind.Drive)
@@ -257,9 +283,15 @@ public partial class PartsListPage : UserControl
     private void Rebuild()
     {
         if (!_ready) return;
+        int? speed = null;
+        if (_kind == PartKind.Ram && int.TryParse(SelectedSub, out var sm) && SelectedSub != "All")
+            speed = sm;
+        foreach (var r in _all)
+            r.Best = PickBest(r, MaxSticks, speed);
+
         var list = _all.Where(SeriesMatches).ToList();
-        // Lowest price first (v1.6): the list shows the lowest clean listing, so that
-        // is also its default order; unpriced rows sink to the bottom.
+        // Lowest price first: the list shows the lowest clean listing, so that is also
+        // its default order; unpriced rows sink to the bottom.
         list.Sort((a, b) => a.BestTotal.CompareTo(b.BestTotal));
         _visible = list;
         Grid.ItemsSource = list;
@@ -274,7 +306,7 @@ public partial class PartsListPage : UserControl
     private void UpdateSummary()
     {
         CountText.Text = $"{_visible.Count} of {_all.Count} series";
-        var best = _visible.Where(r => r.Point != null).OrderBy(r => r.BestTotal).FirstOrDefault();
+        var best = _visible.Where(r => r.Best != null).OrderBy(r => r.BestTotal).FirstOrDefault();
         BestValueText.Text = best == null
             ? "no live listings match"
             : _kind == PartKind.Ram
@@ -297,10 +329,10 @@ public partial class PartsListPage : UserControl
         _selected = row;
         DetailsName.Text = s.Name;
         var point = row.Point;
-        DetailsSpecs.Text = point == null
-            ? "No clean listing in the last scan - check flagged entries."
-            : $"Best: {TruncTitle(point.Low1Title, 80)} | {point.ListingsValid} clean listings";
-        BtnOpenLowest.IsEnabled = point != null;
+        DetailsSpecs.Text = row.Best == null
+            ? "No live clean listing in the last scan - check flagged entries or rescan."
+            : $"Best: {TruncTitle(row.Best.Title, 80)} | {point?.ListingsValid ?? 0} clean listings";
+        BtnOpenLowest.IsEnabled = row.Best != null;
         RebuildListings(s.Id);
     }
 
@@ -308,21 +340,25 @@ public partial class PartsListPage : UserControl
 
     private void RebuildListings(string seriesId)
     {
-        var snaps = AppServices.Database.LatestSnapshots(seriesId, 10);
+        // Live listings only: ended items are hidden until the next scan refreshes them.
+        var snaps = AppServices.Database.LatestSnapshots(seriesId, 14)
+            .Where(IsLive)
+            .ToList();
         bool showFlagged = ChkShowFlagged.IsChecked == true;
         ListingsList.ItemsSource = snaps
             .Where(s => showFlagged || !s.IsFlagged)
             .Select(s =>
             {
                 var cap = s.CapacityGb is { } gb ? (gb >= 1000 ? $"{gb / 1000.0:0.#}TB" : $"{gb:0}GB") : "";
-                var sticks = s.Sticks is { } n && n > 1 ? $" {n}x sticks" : (s.Sticks == 1 ? " 1 stick" : "");
+                var sticks = _kind == PartKind.Ram && s.Sticks is { } n && n > 1 ? $" {n}x sticks" : (_kind == PartKind.Ram && s.Sticks == 1 ? " 1 stick" : "");
+                var speed = _kind == PartKind.Ram && s.SpeedMt is { } m and > 0 ? $" {m}MT/s" : "";
                 var perTb = _kind == PartKind.Drive && s.PerGb is { } v
                     ? $"${Core.PartsCatalog.PerTb(v):N0}/TB"
                     : "";
                 return new PartListingDisplay
                 {
                     RankText = s.IsFlagged ? "\u26A0" : $"#{s.Rank}",
-                    Title = s.Title + (cap.Length > 0 ? $"  [{cap}{sticks}]" : ""),
+                    Title = s.Title + (cap.Length > 0 ? $"  [{cap}{sticks}{speed}]" : ""),
                     PriceText = s.Ship < 0
                         ? $"${s.Price:F2} + ?ship"
                         : $"${s.Price:F2} + {(s.Ship <= 0 ? "free" : $"${s.Ship:F2}")} = ${s.Total:F2}",

@@ -32,7 +32,7 @@ deals stay visible in the review queue.
 2. Create free eBay API keys (5 minutes, no credit card): **[docs/SETUP.md](docs/SETUP.md)**.
 3. Paste your App ID + Cert ID into Settings and click **Test connection**.
 4. Set your zip code (used for accurate price + shipping sorting), click **Scan Now**.
-5. Leave it running - it auto-scans on a schedule (default: every 3 hours) and builds
+5. Leave it running - it auto-scans on a schedule (default: every 4 hours) and builds
    your long-term price history. It starts with Windows, minimized, by default; all of
    that is configurable in Settings.
 
@@ -44,28 +44,48 @@ your real data).
 
 Every category gets **two pages**: a clean, filterable mega list of the lowest prices,
 and a separate full-screen price-history chart. The list always shows the **lowest
-clean listing** (item + shipping); the best-of-3 average is chart-only and never gets
-a column.
+clean LIVE listing** (item + shipping, ended items hidden); the best-of-3 average is
+chart-only and never gets a column. Multi-variation ("drop-down") listings are
+expanded: every selection counts as its own item with its own price and a link that
+opens that exact selection on eBay.
 
 - **GPU Deal List** - one row per GPU model (78 models: NVIDIA GT 1030 through RTX 4090,
   AMD RX 570 through RX 7900 XTX). Sorted by **Time Spy points per dollar** by
   default so the best value floats to the top. Search by name, filter by brand, VRAM,
-  Time Spy, max price and minimum score/$ (plus a "more filters" row for VRAM
-  speed / bandwidth / TDP), then click a row to see the current lowest-priced used
-  listings and open the cheapest one on eBay with one click.
-- **RAM List** - 31 series across DDR3, DDR3 Registered ECC, DDR4, DDR4 Registered
-  ECC and DDR5, each split by speed (1066 through 8000 MT/s). The searchable,
-  filterable list shows the cheapest clean listing per series in plain dollars
-  (search by series, brand or listing text; filter by type, speed and minimum kit
-  size; single sticks, 2-stick kits and 4-stick kits - the 4-stick ones can be turned
-  off). Click a row for the runner-up listings behind the best price.
+  a **numeric Time Spy minimum** (type any threshold), max price and minimum score/$
+  (plus a "more filters" row for VRAM range / speed / bandwidth / TDP / Time Spy
+  max), then click a row to see the current lowest-priced used listings and open the
+  cheapest one on eBay with one click.
+  Laptop GPUs are locked out on three levels: title patterns for every laptop product
+  line (ROG Strix Scar, Zephyrus, Razer Blade, Alienware, Omen, Legion, Predator,
+  Katana, Nitro, MSI GE/GS/GT...), a **VRAM mismatch rule** (a "3080 Ti 16GB" is the
+  mobile card - the desktop one has 12GB), and mobile chip/GA/GN tokens. Sellers with
+  1-2 sales are perfectly fine (eBay buyer protection) - only sellers under 50%
+  positive feedback stay out of the stats. A card that merely *lacks* its backplate
+  or screws is just a card; backplates sold *as the product* are still rejected.
+  Localized conditions (French Canadian "D'occasion") are judged by eBay's condition
+  id, not the display string, so cross-border used listings count as used.
+- **RAM List** - capacity is the series, speed is a filter behind it (v1.7 rework):
+  **DDR4 8/16/32/64/128GB, DDR5 16/24/32/48/64/96GB, DDR3 4/8/16GB**, plus two laptop
+  sections - **Laptop DDR4 (SO-DIMM) 4/8/16/32GB** and **Laptop DDR5 (SO-DIMM)
+  8/16/32/48/64GB**. SO-DIMM / 204-260-262-pin / laptop / notebook / chromebook
+  markers route a listing to the laptop section, so the desktop sections contain
+  exactly zero laptop DIMMs (and vice versa). The ECC families are gone - any
+  ECC/registered/RDIMM/server wording is rejected outright. Columns, in order:
+  **price, total capacity, number of sticks, then speed**. A **Max sticks** filter
+  recomputes the best listing for your slot count (1 / 2 / 4 / 8 - a 2-slot buyer
+  never sees a 4-stick kit as their best deal), and the speed sub-filter narrows
+  within a capacity. Single sticks out of bigger kits ("16GB stick from a 32GB kit",
+  "(1 STICK ONLY) 32GB (2x16GB)") are attributed to the sticks actually being sold.
 - **Drive List** - 25 buckets: SATA HDDs (500GB through 6TB), and 2.5" SATA SSDs,
   M.2 SATA, NVMe Gen3 / Gen4 (each 256GB / 512GB / 1TB / 2TB) plus NVMe Gen5 (512GB+,
   the smallest Gen5 drives made). Ranked by **$/TB** within each capacity bucket
   (the one place $/TB is used - RAM is priced in plain dollars). Generation is
   detected from explicit "Gen4/PCIe 5.0" tokens plus a built-in table of known SSD
   models (a bare "SN850X" files under Gen4, an unmarked OEM pull defaults to Gen3).
-  Filter by category, capacity and max $/TB.
+  Filter by category, capacity and max $/TB. SATA HDDs with a **stated** spindle
+  speed below 7200rpm or a stated SATA link below 6Gbps are rejected (unstated
+  specs pass - plenty of sellers never write them).
 - **Price History pages** - one per category (GPU / RAM / drives): pick any series on
   the left, see the best-of-3 average price in dollars over time on a chart that gets
   the whole page. Zoom with the mouse wheel, pan by dragging, hover for exact values,

@@ -9,14 +9,14 @@ namespace GPUScout.Core;
 public sealed class RamParse
 {
     public int DdrGeneration;          // 3, 4 or 5 (0 = none found)
-    public bool RegisteredEcc;         // registered / RDIMM / server wording
-    public bool EccMentioned;          // any ECC wording (unbuffered ECC is rejected later)
+    public bool LaptopDimm;             // SO-DIMM / 204-260-262-pin / laptop / notebook / chromebook markers
+    public bool EccOrServer;            // ECC / registered / RDIMM / server wording (no ECC families tracked anymore)
     public bool WrongGeneration;       // DDR2 / LPDDR / DDR (ancient) tokens
     public int SpeedMt;                // 0 = unknown
     public bool SpeedAmbiguous;        // two different speeds in the title
     public double TotalGb;             // 0 = unknown
-    public int Sticks = 1;             // 1, 2 or 4 (others = -1 => unsupported kit)
-    public bool SticksUnsupported;     // 3/6/8-stick kits and such
+    public int Sticks = 1;             // 1, 2, 4 or 8 (others = -1 => unsupported kit)
+    public bool SticksUnsupported;     // 3/6-stick kits and such
 }
 
 /// <summary>Drive attributes parsed from a listing title.</summary>
@@ -35,12 +35,28 @@ public sealed class DriveParse
     public bool ModelGenConflict;      // title names models of two generations
     public double CapacityGb;          // 0 = unknown
     public bool CapacityAmbiguous;     // multiple different capacities / pick lists
+    public int Rpm;                    // stated spindle speed (7200, 5400...), 0 = unstated
+    public int SataGbps;              // stated SATA link speed (6, 3, 1.5), 0 = unstated
 }
 
 /// <summary>Parses RAM and drive listing titles into structured attributes.
 /// Every pattern here was validated against live eBay search results; when a
 /// title does not clearly state an attribute, the result is "unknown" and the
-/// filter rejects the listing - never guesses.</summary>
+/// filter rejects the listing - never guesses.
+///
+/// v1.7 rules that came in with this parser:
+///  - Laptop DIMMs are DETECTED (SO-DIMM/204-260-262-pin/laptop/notebook/chromebook/
+///    macbook markers) so the filter can route them to the laptop families instead
+///    of rejecting them; desktop DDR4/DDR5 series now contain exactly zero laptop
+///    DIMMs and laptop RAM has its own families.
+///  - Kit notation ("2x8GB", "(1x16GB)", "Only 1 Stick 4GB") takes precedence over
+///    bare capacity tokens, and provenance phrases ("pulled from a 32GB kit",
+///    "out of a 32GB kit") are stripped before capacity parsing - so a single 16GB
+///    stick that used to land in the 32GB bucket (kit it came FROM) now lands in
+///    16GB / 1 stick.
+///  - Multi-capacity titles ("128GB 256GB 512GB") are marked ambiguous instead of
+///    silently using the largest token; the pipeline expands those listings into
+///    per-variant items via the item-group endpoint.</summary>
 public static class PartListingParser
 {
     private static readonly RegexOptions O = RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant;
@@ -50,10 +66,18 @@ public static class PartListingParser
     private static readonly Regex DdrGenRx = new(@"\bddr\s?([345])l?\b|\bpc([345])l?\b", O);
     private static readonly Regex WrongGenRx = new(@"\bddr2\b|\bddr\b(?!r[345])|\blpddr", O);
 
-    private static readonly Regex RegisteredRx = new(
-        @"\bregistered\b|\brdimm\b|\blr-?dimm\b|\bserver\b|\bpc3l?-?\d{4,5}r\b|\bpc4l?-?\d{4,5}r\b", O);
-    /// <summary>"ECC" wording, but NOT the explicit "Non-ECC" consumer phrasing.</summary>
-    private static readonly Regex EccRx = new(@"(?<!non[-\s])\becc\b", O);
+    /// <summary>SO-DIMM markers: the physical form factor words, the pin counts unique
+    /// to SO-DIMMs (204-pin DDR3, 260-pin DDR4, 262-pin DDR5) and the machine types
+    /// that only ever take SO-DIMMs. A desktop UDIMM title never carries any of these.</summary>
+    private static readonly Regex LaptopDimmRx = new(
+        @"\bso\s?-?\s?dimm\b|\bsodimm\b|\b204\s*-?\s*pin\b|\b260\s*-?\s*pin\b|\b262\s*-?\s*pin\b" +
+        @"|\blaptop\b|\blaptops\b|\bnotebook\b|\bchrome ?book\b|\bmac ?book\b|\bnote ?book\b|\bmini\s?-?\s?pc\b", O);
+
+    /// <summary>ECC / registered / server wording. "Non-ECC" (consumer phrasing) is
+    /// excluded by the lookbehind - the redundant dotted "E.C.C." form is left out
+    /// deliberately (it matched plain "ECC" without the non-guard).</summary>
+    private static readonly Regex EccServerRx = new(
+        @"(?<!non[-\s])ecc\b|\brdimm\b|\blrdimm\b|\bregistered\b|\bunbuffered\b|\bserver\b|\bpc3l?-?\d{4,5}r\b|\bpc4l?-?\d{4,5}r\b|\bpc5l?-?\d{4,5}r\b", O);
 
     /// <summary>"DDR4-3200", "3200MHz", "6000 MT/s", "PC4-25600", "PC5-6000", "DDR4-25600".</summary>
     private static readonly Regex SpeedDdrRx = new(@"\bddr\s?[345]l?\s?-?\s?(\d{4})\b", O);
@@ -61,30 +85,50 @@ public static class PartListingParser
     private static readonly Regex SpeedUnitRx = new(@"\b(\d{4})\s*m(?:hz|t/?s)\b", O);
     private static readonly Regex SpeedPcRx = new(@"\bpc([345])l?\s?-?\s?(\d{4,5})\b", O);
 
+    /// <summary>Provenance phrases: the kit the stick(s) came FROM is not what is being
+    /// sold. Stripped before capacity parsing so "16GB (from a 32GB kit)" = 16GB.</summary>
+    private static readonly Regex ProvenanceRx = new(
+        @"\(?\s*(?:from|out of|pulled from|removed from|taken from|was (?:in|part of)|formerly)\s+(?:a\s+|an\s+|the\s+)?[0-9.]+\s*(?:gb|tb)?\s*(?:kit|set|pack|pair)[^)]*\)?", O);
+
+    /// <summary>Explicit single-stick claims: "(1 STICK ONLY) 32GB (2x16GB)",
+    /// "single stick", "one stick". When the title also carries a full kit notation,
+    /// only ONE stick of that kit is being sold - the per-stick capacity wins over
+    /// the kit total (live-data case: a lone 16GB stick of a 32GB (2x16GB) kit).
+    /// SINGULAR only - "sticks only" (plural) is a whole kit without extras.</summary>
+    private static readonly Regex SingleStickOnlyRx = new(
+        @"\b(?:only\s+)?(?:single|one|solo|1)\s+stick\b|\bstick\s+only\b", O);
+
     /// <summary>"2x8GB", "2 x 8GB", "(2x16GB)", "8GBx2", "1 X 16GB".</summary>
     private static readonly Regex KitCountFirstRx = new(@"(?<![0-9a-z])([1-8])\s*[x\u00D7]\s*(\d+(?:\.\d+)?)\s*g[bk]?\b", O);
     private static readonly Regex KitCountLastRx = new(@"\b(\d+(?:\.\d+)?)\s*g[bk]?\s*[x\u00D7]\s*([1-8])\b", O);
-    private static readonly Regex KitCountOnlyRx = new(@"\bkit\s+of\s+([1-8])\b|\blot\s+of\s+([1-8])\b|\b([1-8])\s*sticks?\b|\b([1-8])\s*modules?\b|\bdual\s*(channel)?\s*kit\b|\bquad\b|\bpair\b", O);
+    private static readonly Regex KitCountOnlyRx = new(
+        @"\bkit\s+of\s+([1-8])\b|\blot\s+of\s+([1-8])\b|\b([1-8])\s*sticks?\b|\b([1-8])\s*modules?\b|\b(single|only\s+one|one|solo)\s+stick\b|\bdual\s*(channel)?\s*kit\b|\bpair\b|\bquad\b", O);
     private static readonly Regex CapacityGbRx = new(@"\b(\d+(?:\.\d+)?)\s*gb\b", O);
     private static readonly Regex NumbersBeforeUnitRx = new(@"\b\d{2,4}[\s,/-]+\d{2,4}\s+(?:gb|tb)\b|\b\d{2,4}\s+(?:gb|tb)\s*[-/]\s*(?:gb|tb)\b|\bgb\s*[-/]\s*tb\b|\bup\s*to\s+\d", O);
 
-    public static RamParse ParseRam(string title)
+    /// <summary>Parses a RAM title. When <paramref name="variantLabel"/> is given
+    /// (an expanded multi-variation selection, e.g. "32GB (2x16GB)"), its capacity
+    /// tokens override the title's - the parent title lists every option and is
+    /// therefore always ambiguous.</summary>
+    public static RamParse ParseRam(string title, string variantLabel = "")
     {
         var r = new RamParse();
-        var genMatch = DdrGenRx.Match(title);
+        // Provenance phrases first: strip the source kit before any capacity work.
+        var t = ProvenanceRx.Replace(title, " ");
+        var genMatch = DdrGenRx.Match(t);
         if (genMatch.Success)
             r.DdrGeneration = int.Parse(genMatch.Groups[1].Value is { Length: > 0 } a ? a : genMatch.Groups[2].Value);
-        r.WrongGeneration = WrongGenRx.IsMatch(title);
-        r.RegisteredEcc = RegisteredRx.IsMatch(title);
-        r.EccMentioned = EccRx.IsMatch(title);
+        r.WrongGeneration = WrongGenRx.IsMatch(t);
+        r.LaptopDimm = LaptopDimmRx.IsMatch(t);
+        r.EccOrServer = EccServerRx.IsMatch(t);
 
         // Speed: collect every explicit speed token, snap each to the family's
         // standard speeds; two different snapped values = ambiguous title.
         var speeds = new HashSet<int>();
-        foreach (Match m in SpeedDdrRx.Matches(title)) speeds.Add(Snap(int.Parse(m.Groups[1].Value)));
-        foreach (Match m in SpeedDdrWideRx.Matches(title)) speeds.Add(Snap((int)Math.Round(int.Parse(m.Groups[1].Value) / 8.0)));
-        foreach (Match m in SpeedUnitRx.Matches(title)) speeds.Add(Snap(int.Parse(m.Groups[1].Value)));
-        foreach (Match m in SpeedPcRx.Matches(title))
+        foreach (Match m in SpeedDdrRx.Matches(t)) speeds.Add(Snap(int.Parse(m.Groups[1].Value)));
+        foreach (Match m in SpeedDdrWideRx.Matches(t)) speeds.Add(Snap((int)Math.Round(int.Parse(m.Groups[1].Value) / 8.0)));
+        foreach (Match m in SpeedUnitRx.Matches(t)) speeds.Add(Snap(int.Parse(m.Groups[1].Value)));
+        foreach (Match m in SpeedPcRx.Matches(t))
         {
             var n = int.Parse(m.Groups[2].Value);
             speeds.Add(Snap(n >= 10000 ? (int)Math.Round(n / 8.0) : n));
@@ -92,42 +136,66 @@ public static class PartListingParser
         if (speeds.Count > 1) r.SpeedAmbiguous = true;
         else r.SpeedMt = speeds.Count == 1 ? speeds.First() : 0;
 
-        // Capacity: explicit tokens. Largest token = kit total ("16GB (2x8GB)" -> 16).
-        var caps = CapacityGbRx.Matches(title).Select(m => double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))
+        // Capacity: explicit kit notation beats bare tokens (v1.7 - this is what put a
+        // single 16GB stick "out of a 32GB kit" into the 32GB bucket before).
+        ParseCapacity(t, r);
+
+        // A variant label ("32GB", "16GB (2x8GB)") disambiguates a multi-option title:
+        // its kit notation/capacity overrides whatever the parent title said.
+        if (!string.IsNullOrWhiteSpace(variantLabel))
+        {
+            var v = new RamParse { Sticks = 1 };
+            ParseCapacity(variantLabel, v);
+            if (v.TotalGb > 0)
+            {
+                r.TotalGb = v.TotalGb;
+                r.Sticks = v.Sticks;
+                r.SticksUnsupported = v.SticksUnsupported;
+            }
+        }
+        return r;
+    }
+
+    /// <summary>Capacity + sticks from one text: kit notation first, then bare tokens.</summary>
+    private static void ParseCapacity(string text, RamParse r)
+    {
+        var caps = CapacityGbRx.Matches(text).Select(m => double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))
             .Where(c => c >= 1 && c <= 512).Distinct().ToList();
         double kitTotal = 0;
         var sticks = 0;
-        var mKit = KitCountFirstRx.Match(title);
+        var mKit = KitCountFirstRx.Match(text);
         if (mKit.Success)
         {
             sticks = int.Parse(mKit.Groups[1].Value);
             kitTotal = double.Parse(mKit.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) * sticks;
         }
-        else if ((mKit = KitCountLastRx.Match(title)).Success)
+        else if ((mKit = KitCountLastRx.Match(text)).Success)
         {
             sticks = int.Parse(mKit.Groups[2].Value);
             kitTotal = double.Parse(mKit.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) * sticks;
         }
         else
         {
-            var mCount = KitCountOnlyRx.Match(title);
+            var mCount = KitCountOnlyRx.Match(text);
             if (mCount.Success)
             {
                 if (mCount.Groups[1].Success) sticks = int.Parse(mCount.Groups[1].Value);
                 else if (mCount.Groups[2].Success) sticks = int.Parse(mCount.Groups[2].Value);
                 else if (mCount.Groups[3].Success) sticks = int.Parse(mCount.Groups[3].Value);
                 else if (mCount.Groups[4].Success) sticks = int.Parse(mCount.Groups[4].Value);
+                else if (mCount.Groups[5].Success) sticks = 1;               // "single stick" / "only one stick"
                 else sticks = mCount.Value.Contains("quad", StringComparison.OrdinalIgnoreCase) ? 4 : 2; // dual kit / pair
             }
         }
         // Kit total wins over any smaller per-stick token: "2x8GB" alone means 16GB,
-        // "16GB (2x8GB)" stays 16 (both are 16), "4GB (4x1GB)" stays 4.
+        // "16GB (2x8GB)" stays 16, "4GB (4x1GB)" stays 4.
         if (kitTotal > 0) r.TotalGb = Math.Max(kitTotal, caps.Count > 0 ? caps.Max() : 0);
-        else if (caps.Count > 0) r.TotalGb = caps.Max();
+        else if (caps.Count > 1) { r.TotalGb = 0; r.Sticks = sticks; return; }   // pick list: no attribution without a variant
+        else if (caps.Count == 1) r.TotalGb = caps[0];
 
         if (sticks > 0)
         {
-            if (sticks is 1 or 2 or 4) r.Sticks = sticks;
+            if (sticks is 1 or 2 or 4 or 8) r.Sticks = sticks;
             else { r.Sticks = sticks; r.SticksUnsupported = true; }
         }
         else if (caps.Count > 0)
@@ -138,7 +206,15 @@ public static class PartListingParser
         {
             r.Sticks = 2;                                  // "16GB kit" without a count
         }
-        return r;
+
+        // "(1 STICK ONLY) 32GB (2x16GB)": an explicit single-stick claim overrides the
+        // kit notation - only one stick of the kit is for sale, so the KIT TOTAL must be
+        // divided down to the per-stick capacity (32GB 2-stick kit -> one 16GB stick).
+        if (sticks > 1 && kitTotal > 0 && SingleStickOnlyRx.IsMatch(text))
+        {
+            r.TotalGb = kitTotal / sticks;
+            r.Sticks = 1;
+        }
     }
 
     /// <summary>Snaps a parsed MT/s number to the nearest standard DDR speed
@@ -169,7 +245,16 @@ public static class PartListingParser
     private static readonly Regex CapTbRx = new(@"\b(\d+(?:\.\d+)?)\s*tbs?\b", O);
     private static readonly Regex CapGbRx = new(@"\b(\d+(?:\.\d+)?)\s*gbs?\b", O);
 
-    public static DriveParse ParseDrive(string title)
+    /// <summary>Stated spindle speed: "7200 RPM", "7.2K", "5400RPM", "15k". 0 = unstated.</summary>
+    private static readonly Regex RpmRx = new(@"\b(\d{1,2}(?:\.\d)?)\s*[kK]\b(?:\s*rpm)?|\b(\d{3,5})\s*(?:rpm|rpms)\b", O);
+    /// <summary>Stated SATA link speed: "6Gbps", "SATA III", "SATA 6G", "6Gb/s",
+    /// "SATA 3.0Gb/s", "SATA II". Bare "SATA 3" is deliberately NOT 6Gbps - it
+    /// collides with "SATA 3.5-inch" form factors.</summary>
+    private static readonly Regex Sata6Rx = new(@"6\s*g\s*b?(?:ps|/\s*s)?\b|sata\s*(?:iii|6)", O);
+    private static readonly Regex Sata3Rx = new(@"3\s*(?:\.\d)?\s*g\s*b?(?:ps|/\s*s)?\b|sata\s*(?:ii\b|3\.0)", O);
+    private static readonly Regex Sata15Rx = new(@"1\.5\s*g\s*b?(?:ps|/\s*s)?\b|sata\s*i\b", O);
+
+    public static DriveParse ParseDrive(string title, string variantLabel = "")
     {
         var d = new DriveParse();
         d.IsSsd = SsdRx.IsMatch(title);
@@ -191,6 +276,18 @@ public static class PartListingParser
         if (modelGens.Count > 1) d.ModelGenConflict = true;
         else d.ModelGen = modelGens.Count == 1 ? modelGens[0] : 0;
 
+        // Spindle speed (SATA HDDs): "7.2K"=7200, "5.4K"/"5400 RPM"=5400, "15K"=15000.
+        var mRpm = RpmRx.Match(title);
+        if (mRpm.Success)
+        {
+            if (mRpm.Groups[1].Success) d.Rpm = (int)Math.Round(double.Parse(mRpm.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) * 1000);
+            else d.Rpm = int.Parse(mRpm.Groups[2].Value);
+        }
+        // SATA link speed: only meaningful when explicitly stated.
+        if (Sata15Rx.IsMatch(title)) d.SataGbps = 15;      // 1.5 Gbps (SATA I)
+        else if (Sata3Rx.IsMatch(title)) d.SataGbps = 3;   // 3 Gbps (SATA II)
+        else if (Sata6Rx.IsMatch(title)) d.SataGbps = 6;   // 6 Gbps (SATA III)
+
         // Capacity: TB tokens first, then GB; several distinct values = pick list.
         var caps = new List<double>();
         foreach (Match m in CapTbRx.Matches(title))
@@ -207,6 +304,34 @@ public static class PartListingParser
         if (distinct.Count > 1) d.CapacityAmbiguous = true;
         else d.CapacityGb = distinct.Count == 1 ? distinct[0] : 0;
         if (NumbersBeforeUnitRx.IsMatch(title)) d.CapacityAmbiguous = true;
+
+        // A variant label ("256GB") overrides the ambiguous parent title.
+        if (!string.IsNullOrWhiteSpace(variantLabel))
+        {
+            var vCaps = new List<double>();
+            foreach (Match m in CapTbRx.Matches(variantLabel))
+            {
+                var v = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) * 1000;
+                if (v >= 100 && v <= 16000) vCaps.Add(v);
+            }
+            foreach (Match m in CapGbRx.Matches(variantLabel))
+            {
+                var v = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                if (v >= 64 && v <= 16000) vCaps.Add(v);
+            }
+            var vDistinct = vCaps.Distinct().ToList();
+            if (vDistinct.Count == 1)
+            {
+                d.CapacityGb = vDistinct[0];
+                d.CapacityAmbiguous = false;
+            }
+            else if (vDistinct.Count > 1)
+            {
+                d.CapacityGb = 0;
+                d.CapacityAmbiguous = true;
+            }
+            // single/0 = the variant itself is a non-capacity selection ("Adapter Only")
+        }
         return d;
     }
 

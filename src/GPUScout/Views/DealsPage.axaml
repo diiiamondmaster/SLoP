@@ -37,15 +37,11 @@
               <ComboBoxItem Content="24 GB+"/>
             </ComboBox>
           </StackPanel>
+          <!-- Time Spy minimum: numeric so ANY threshold can be typed (v1.7 - the
+               old 8/12/16/20k presets were too coarse). -->
           <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
-            <TextBlock Text="Time Spy" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
-            <ComboBox x:Name="FilterTs" MinWidth="96" SelectedIndex="0">
-              <ComboBoxItem Content="any"/>
-              <ComboBoxItem Content="8,000+"/>
-              <ComboBoxItem Content="12,000+"/>
-              <ComboBoxItem Content="16,000+"/>
-              <ComboBoxItem Content="20,000+"/>
-            </ComboBox>
+            <TextBlock Text="Time Spy min" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+            <TextBox x:Name="FilterTsMin" Width="76" Watermark="any pts"/>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
             <TextBlock Text="Max $" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
@@ -224,7 +220,10 @@
 
         <!-- listings -->
         <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
-          <ItemsControl x:Name="ListingsList">
+          <StackPanel>
+            <TextBlock Text="Only live listings are shown - ended items are hidden until the next scan."
+                       FontSize="10.5" Foreground="{StaticResource App.Faint}" Margin="0,0,0,6"/>
+            <ItemsControl x:Name="ListingsList">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <Border Background="#FF12141A" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
@@ -248,7 +247,8 @@
                 </Border>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
-          </ItemsControl>
+            </ItemsControl>
+          </StackPanel>
         </ScrollViewer>
       </Grid>
     </Border>

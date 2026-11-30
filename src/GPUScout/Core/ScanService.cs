@@ -31,6 +31,9 @@ public sealed class ScanService
     private readonly Func<AppSettings> _settingsProvider;
     private CancellationTokenSource? _cts;
     private readonly object _runLock = new();
+    /// <summary>In-memory cache for this scan run: item-group id -> expanded variants.
+    /// A variation listing found by several series' searches is expanded once.</summary>
+    private Dictionary<string, List<EbayClient.GroupVariant>> _groupCache = new();
 
     public bool IsRunning { get; private set; }
     public event Action<ScanProgress>? Progress;
@@ -160,7 +163,7 @@ public sealed class ScanService
             Report(done, total, s.Name, "searching");
             try
             {
-                var (clean, flagged, rawCount) = await FetchAndFilterPartAsync(client, partFilter, s, settings, ct);
+                var (clean, flagged, _, rawCount) = await FetchAndFilterPartAsync(client, partFilter, s, settings, ct);
                 RecordPart(runId, s, clean, flagged, rawCount);
                 if (clean.Count == 0 && flagged.Count == 0)
                 {
@@ -197,7 +200,7 @@ public sealed class ScanService
 
     public static PartFilterOptions BuildPartFilterOptions(AppSettings settings) => new()
     {
-        Include4StickKits = settings.RamInclude4StickKits,
+        MinSellerFeedbackPct = 50.0,
     };
 
     /// <summary>The filter options implied by the user's settings (shared by scans and the
@@ -368,7 +371,6 @@ public sealed class ScanService
         if (series.Kind == PartKind.Ram) list.Sort((a, b) => a.AdjustedPerGb.CompareTo(b.AdjustedPerGb));
         else list.Sort((a, b) => a.Total.CompareTo(b.Total));
     }
-
     /// <summary>Median of the series' recent clean averages (30 days), or null without history.</summary>
     private double? PartMarketMedian(PartSeries series)
     {
@@ -380,19 +382,20 @@ public sealed class ScanService
         return median > 0 ? median : null;
     }
 
-    private async Task<(List<PartListing> clean, List<PartListing> flagged, int rawCount)> FetchAndFilterPartAsync(
+    private async Task<(List<PartListing> clean, List<PartListing> flagged, List<PartListing> variants, int rawCount)> FetchAndFilterPartAsync(
         EbayClient client, PartListingFilter filter, PartSeries series, AppSettings settings, CancellationToken ct)
     {
         var median = PartMarketMedian(series);
         var clean = new List<PartListing>();
         var flagged = new List<PartListing>();
+        var variants = new List<PartListing>();   // multi-capacity titles -> expansion candidates
         var seen = new HashSet<string>();
         int rawCount = 0;
 
-        // Up to two pages: cheap queries ("2TB hard drive") fill the first page with
-        // box-only/tray/SAS junk before the real listings appear, exactly like the
-        // GPU pipeline's collision-prone queries.
-        for (int page = 0; page < 2; page++)
+        // Up to three pages (v1.7): capacity-based RAM queries ("32GB DDR4 RAM") return a
+        // lot of fuzzy-matched wrong-capacity noise before the real kits appear, so the
+        // sweep needs more depth than the old speed-based queries did.
+        for (int page = 0; page < 3; page++)
         {
             var batch = await client.SearchAsync(series.SearchQuery, series.SearchFloorUsd, settings.ZipCode,
                 settings.UsOnlyItems ? "US" : null, limit: 100, offset: page * 100, ct: ct);
@@ -402,31 +405,46 @@ public sealed class ScanService
                 if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
                 var part = filter.Evaluate(series, l, median);
                 if (part == null || part.RejectReason != null) continue;   // other series / certain junk
+                if (part.CapacityGb <= 0) { variants.Add(part); continue; }  // drop-down listing
                 if (part.FlagReason.Length == 0) clean.Add(part);
                 else { part.FlagReason = TruncFlags(part.FlagReason); flagged.Add(part); }
             }
-            if (clean.Count >= 3 && flagged.Count >= 3 || batch.Count < 100) break;
+            if (clean.Count >= 8 && flagged.Count >= 2 || batch.Count < 100) break;
             if (ct.IsCancellationRequested) break;
         }
         SortParts(series, clean);
         SortParts(series, flagged);
 
-        await DeepVerifyPartsAsync(client, filter, series, clean, flagged, ct);
-        return (clean, flagged, rawCount);
+        await DeepVerifyPartsAsync(client, filter, series, clean, flagged, variants, ct);
+        return (clean, flagged, variants, rawCount);
     }
 
     /// <summary>Same deep verification as GPUs, with a separate verdict cache (a RAM
     /// stick listed under "Memory (RAM)" is junk for a GPU search but exactly right
     /// for a RAM search). Also patches the authoritative shipping cost onto the
-    /// cheapest listings, promoting unknown-shipping listings back to clean.</summary>
+    /// cheapest listings, promoting unknown-shipping listings back to clean.
+    ///
+    /// v1.7 - multi-variation ("drop-down") listings: the single-item response exposes
+    /// primaryItemGroup, and the item-group endpoint returns EVERY selection with its
+    /// own price, shipping and ?var= URL. The parent listing (whose search price is
+    /// only the cheapest variant) is removed and replaced by its per-selection items -
+    /// each selection counts as its own item that links to the same listing. Group
+    /// expansions are cached per scan run; the per-item verdict cache also remembers
+    /// which items ARE variation roots so later scans skip straight to the expansion.</summary>
     private async Task DeepVerifyPartsAsync(EbayClient client, PartListingFilter filter, PartSeries series,
-        List<PartListing> clean, List<PartListing> flagged, CancellationToken ct)
+        List<PartListing> clean, List<PartListing> flagged, List<PartListing> variants, CancellationToken ct)
     {
         var median = PartMarketMedian(series);
         var toRemove = new List<PartListing>();
         var toPromote = new List<PartListing>();
 
-        foreach (var p in clean.Take(3).Concat(flagged.Take(2)).ToList())
+        // Process order: cheapest clean (the price leaders), the drop-down suspects
+        // (expansion candidates), then the top flagged ones.
+        var targets = clean.Take(5).ToList();
+        targets.AddRange(variants.Take(3));
+        targets.AddRange(flagged.Take(3));
+
+        foreach (var p in targets)
         {
             if (ct.IsCancellationRequested) break;
             var l = p.Candidate;
@@ -434,27 +452,74 @@ public sealed class ScanService
 
             string? reason;
             double? shipInfo = null;
+            string? cachedGroup = null;
             var cached = _db.GetPartVerification(l.ItemId);
             var needFetch = cached is null;
             if (cached is { } v)
             {
                 reason = v.ok ? null : v.reason;
                 shipInfo = v.shipCost;
+                cachedGroup = v.variationGroup;
                 if (l.Shipping is null && v.shipCost is null) needFetch = true;
             }
             else reason = null;
 
+            EbayClient.ItemDetails? details = null;
             if (needFetch)
             {
-                var details = await client.GetItemAsync(l.ItemId, ct);
+                details = await client.GetItemAsync(l.ItemId, ct);
                 if (details != null)
                 {
                     reason = PartListingFilter.VerifyItemDetails(details.CategoryPath);
                     shipInfo = details.ShippingCost is { } s ? (double)s : -1.0;
-                    _db.SavePartVerification(l.ItemId, reason == null, reason ?? "", shipInfo);
+                    _db.SavePartVerification(l.ItemId, reason == null, reason ?? "", shipInfo, details.VariationGroupId);
+                    cachedGroup = details.VariationGroupId;
                 }
+                // details == null: unverifiable (ended item, hiccup) - keep the listing as-is
             }
 
+            // ---- multi-variation expansion ----
+            if (cachedGroup is { Length: > 0 } gid)
+            {
+                if (!_groupCache.TryGetValue(gid, out var groupVariants))
+                {
+                    groupVariants = await client.GetItemGroupAsync(gid, ct);
+                    _groupCache[gid] = groupVariants;
+                }
+                if (groupVariants.Count > 0)
+                {
+                    // The parent's price is only the cheapest variant - never attributable.
+                    toRemove.Add(p);
+                    foreach (var g in groupVariants)
+                    {
+                        var vc = VariantCandidate(l, g);
+                        var vp = filter.Evaluate(series, vc, median);
+                        if (vp == null || vp.RejectReason != null) continue;   // other capacity / junk variant
+                        if (vp.CapacityGb <= 0) continue;                        // "adapter only" variants
+                        if (vp.FlagReason.Length == 0) clean.Add(vp);
+                        else { vp.FlagReason = TruncFlags(vp.FlagReason); flagged.Add(vp); }
+                    }
+                    continue;
+                }
+                // Expansion returned nothing (hiccup): the parent cannot be priced per
+                // selection - keep it OUT of the stats but visible.
+                if (p.CapacityGb > 0)
+                {
+                    if (!toRemove.Contains(p))
+                    {
+                        toRemove.Add(p);
+                        p.FlagReason = TruncFlags("multi-variation listing - per-selection prices unavailable");
+                        flagged.Add(p);
+                    }
+                }
+                continue;
+            }
+
+            // Not a variation: an unattributable multi-capacity title (options in the
+            // title, but the item has no drop-down) can never be priced - drop it.
+            if (p.CapacityGb <= 0) continue;
+
+            // Authoritative shipping patch.
             if (l.Shipping is null && shipInfo is >= 0 and double ship)
             {
                 l.Shipping = (decimal)ship;
@@ -479,10 +544,36 @@ public sealed class ScanService
         SortParts(series, flagged);
     }
 
+    /// <summary>Builds a ListingCandidate for one selection of a multi-variation
+    /// listing: its own itemId, its own price/shipping, a URL that links straight to
+    /// this exact selection, and the selection's label ("256GB", "i7-2600K") so the
+    /// parser can attribute it correctly despite the ambiguous parent title.</summary>
+    private static ListingCandidate VariantCandidate(ListingCandidate parent, EbayClient.GroupVariant g) => new()
+    {
+        ItemId = g.ItemId,
+        Title = g.Title,
+        Url = g.Url,
+        Price = g.Price,
+        Shipping = g.Shipping,
+        Currency = g.Currency,
+        Condition = g.Condition,
+        Seller = parent.Seller,
+        SellerFeedbackScore = parent.SellerFeedbackScore,
+        SellerFeedbackPct = parent.SellerFeedbackPct,
+        PrimaryCategory = parent.PrimaryCategory,
+        ItemEndDate = parent.ItemEndDate,
+        VariantLabel = g.VariantLabel,
+        IsVariant = true,
+    };
+
     private void RecordPart(long runId, PartSeries series, List<PartListing> clean, List<PartListing> flagged, int rawCount)
     {
         var now = DateTime.UtcNow;
-        var snapshotRows = clean.Take(5).Select((p, i) => PartRow(p, i + 1, "")).ToList();
+        // RAM keeps 12 clean snapshots: the max-sticks and speed sub-filters pick the
+        // best listing that matches from this pool, and the cheapest 5 alone can be
+        // all 4-stick kits (or all single sticks) - not enough to filter on.
+        var cleanKeep = series.Kind == PartKind.Ram ? 12 : 6;
+        var snapshotRows = clean.Take(cleanKeep).Select((p, i) => PartRow(p, i + 1, "")).ToList();
         snapshotRows.AddRange(flagged.Take(5).Select((p, i) => PartRow(p, 100 + i + 1, p.FlagReason)));
         if (snapshotRows.Count > 0)
             _db.InsertSnapshots(runId, series.Id, now, snapshotRows);

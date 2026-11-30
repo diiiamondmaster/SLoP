@@ -25,8 +25,10 @@ public sealed class FilterOptions
     public double SuspiciousMarketFraction { get; set; } = 0.40;
     /// <summary>Sellers with fewer feedback points than this are flagged (new seller).</summary>
     public int MinSellerFeedback { get; set; } = 10;
-    /// <summary>Sellers with feedback percentage below this are flagged.</summary>
-    public double MinSellerFeedbackPct { get; set; } = 90.0;
+    /// <summary>Sellers with feedback percentage below this are flagged.
+    /// v1.7: 50 (was 90) - eBay buyer protection makes 1-2-sale personal sellers
+    /// perfectly fine; only genuinely bad-rep sellers stay out of the stats.</summary>
+    public double MinSellerFeedbackPct { get; set; } = 50.0;
 }
 
 /// <summary>
@@ -58,13 +60,13 @@ public sealed class ListingFilter
     {
         // --- Not working / damaged ---
         @"broken|bricked",
-        @"\bfor parts\b|\bparts only\b|for spares?|spares? or repair|spare parts|for repair|needs? repair|\brepairable\b|repair kit",
-        @"not working|non[- ]?working|doesn'?t work|does not work|won'?t (power|post|boot|turn on)|no power[- ]?on|fails? to (boot|post)|no post",
+        @"\bfor parts\b|\bparts only\b|for spares?|spares? or repair|spare parts|for repair|needs? repair|\brepairable\b|repair kit|repairble|repairible|reparable|repiarable|repaidable",
+        @"not working|non[- ]?working|doesn'?t work|does not work|won'?t (power|post|boot|turn on)|no power[- ]?on|fails? to (boot|post)|no post|doesn'?t power|does not power",
         @"faulty|defective|\bdefects?\b|\bsalvage\b|\bscrap\b",
         @"damaged\b(?!\s*(box|packaging|carton))",
         @"\bcracked\b|\bbent\b",
         @"(?<!no )artefacts?|(?<!no )artifacts?|artifacting",
-        @"no display (out|output|signal)|no signal|no video (out|output|signal)",
+        @"no display (out|output|signal)|no signal|no video (out|output|signal)|no image",
         @"\bdead\b|\bdied\b",
         @"overheat|over heat|thermal (issue|throttl)|shut(s|ting)? ?(itself )?down|randomly (shut|restart)|\bbsod\b|driver (crash|timeout)|\bcrash(es|ing)?\b",
         @"fans? (not working|dead|broken|missing|issues?|problems?|fail|wobble|wobbles|noisy|noise)|no fans?\b|fan fail",
@@ -95,8 +97,8 @@ public sealed class ListingFilter
         @"anti[- ]?sag|support (bracket|stand)|gpu (stand|mount|holder)|vertical mount|gpu bracket|replacement (shroud|cover)|holder bracket|bracket for|graphics card holder",
         @"\bnvlink\b|sli bridge|bridge for|\begpu\b|dock station|\bdocking\b|\benclosure\b|breakaway puck|thunderbolt",
         @"3d printed|\bdummy\b|\breplica\b|\bfake\b|paperweight|display (model|unit)|store display|test (card|er)\b|diagnosis|no item|service only|repair service",
-        @"\blaptop\b|\bnotebook\b|\bmxm|\bmobile\b|gaming (laptop|notebook)|max-?q|graphics module|gpu module|gpu board|\bbga\b|\bchipset\b|gpu chip|die only|\bn1[678][ep]-\w|\bgn\d{2}\b|\bms-1\d{3}\b|\btu10[246]\b|\bga10[24]\b|\bclevo\b|\b(?:gtx|rtx|rx)[\s-]*\d{3,4}\s?m\b|\bmotherboards?\b",
-        @"area.?51m|alienware (m1[57]|x1[57])|\bblade 1[4567]\b|\blegion\b|\by540\b|\by7000\b|\bgs66\b|\bgl6[35]\b|\bge76\b|zephyrus|vivobook|\baspire\b|inspiron|\bvostro\b|\blatitude\b|\bprecision 7[57]\d\b|zbook|elitebook|probook|\bzbook\b|conceptd|\bvictus\b|\bkatana\b|\braider ge\b|\bgs66\b|cyborg 15|tuf gaming f1[57]|\bxps\b|\brazer\b|palmrest|touchpad|bottom base|base cover|top cover|lcd\b|screens?\s+(only|assembly|replacement|panel|for)|touch screens?|\bpanel\b|\bwebcam\b|hd cam|camera cable|speakers?\b|usb ports?|io circuit|io board|\bbattery\b",
+        @"\blaptop\b|\bnotebook\b|\bmxm|\bmobile\b|gaming (laptop|notebook)|max-?q|graphics module|gpu module|gpu board|\bbga\b|\bchipset\b|gpu chip|die only|\bn1[678][ep]-\w|\bgn\d{2}\b|\bms-1\d{3}\b|\btu10[246]\b|\bga10[024]m?\b|\bclevo\b|\b(?:gtx|rtx|rx)[\s-]*\d{3,4}\s?m\b|\bmotherboards?\b",
+        @"area.?51m|alienware (?:m1[57]|m16|m18|x1[57]|x16|x14)|\bblade 1[4-8]\b|\blegion\b|\by540\b|\by7000\b|\bgs[67][65]\b|\bgl6[35]\b|\bge[678][65]\b|zephyrus|vivobook|\baspire\b|inspiron|\bvostro\b|\blatitude\b|\bprecision 7[57]\d\b|zbook|elitebook|probook|conceptd|\bvictus\b|\bkatana\b|\braider ge\b|cyborg 15|tuf gaming f1[57]|tuf gaming a1[57]|\bxps\b|\brazer\b|palmrest|touchpad|bottom base|base cover|top cover|lcd\b|screens?\s+(only|assembly|replacement|panel|for)|touch screens?|\bpanel\b|\bwebcam\b|hd cam|camera cable|speakers?\b|usb ports?|io circuit|io board|\bbattery\b|\bomen (?:1[57]|16|17|x\d)\b|predator|helios|\bnitro 5\b|\bnitro 7\b|\bnitro v\b|\bnitro 1[67]\b|rog strix scar|rog strix g1[567]\b|rog flow|\bdell g1[56]\b|\bg3 3590\b|sword 15|crosshair 1[56]|vector 1[67]|\bstealth 1[567]\b|\bmsi ge\b|\bmsi gs\b",
         @"all[- ]?in[- ]?one(?!\s*(liquid|water|cool|hybrid))|\baio\b(?!\s*(liquid|water|cooler|hybrid))|pavilion (gaming )?(laptop|15|17|aio)",
         @"\bcmp\b|\b(30|40|50|90)hx\b|cmp ?170|\binstinct\b",      // NVIDIA CMP / AMD Instinct (not consumer cards)
         @"\bp10[246]\b",                                // P102/P104/P106 mining cards
@@ -151,7 +153,7 @@ public sealed class ListingFilter
     /// settings list written by an older build can be upgraded underneath the user's own
     /// custom entries (see AppSettings.UpgradeSavedExclusions).
     /// 0 = v1.0.x (no stamp existed), 1 = v1.1/v1.2, 2 = this build.</summary>
-    public const int DefaultsVersion = 2;
+    public const int DefaultsVersion = 3;
 
     /// <summary>Union of every pattern that has EVER been part of the default exclusion
     /// list (v1.0.1, v1.1, v1.2). A saved list entry found in here is a default (possibly
@@ -292,7 +294,9 @@ public sealed class ListingFilter
         (new Regex(@"\buntested\b", RxOpts), "untested"),
         (new Regex(@"\bas[- ]?is\b", RxOpts), "sold as-is"),
         (new Regex(@"\bscrews?\b", RxOpts), "mentions screws"),
-        (new Regex(@"(?<!\b(?:rgb|argb|stock|original)\s+)\bbackplate\b", RxOpts), "mentions backplate"),
+        // (v1.7: the "mentions backplate" flag is gone - a card described with or
+        // without its backplate is just a card; only backplates sold AS the product
+        // are rejected by the accessory rule below.)
         (new Regex(@"\bcooler\b(?!\s*(pre)?installed)", RxOpts), "mentions cooler"),
         (new Regex(@"\bheatsink\b|missing .*shroud|\bio bracket\b|missing (bracket|io)", RxOpts), "cooler part mention"),
         (new Regex(@"\bbrackets?\b", RxOpts), "bracket mention"),
@@ -428,9 +432,11 @@ public sealed class ListingFilter
     // ---------------- accessory word guards ----------------
 
     /// <summary>Words immediately before "backplate"/"bracket" that mean the card
-    /// INCLUDES the part ("w/ Backplate", "+ Half Backplate", "with Bracket").</summary>
+    /// INCLUDES the part ("w/ Backplate", "+ Half Backplate", "with Bracket") or
+    /// merely LACKS it ("no backplate", "missing bracket", "without screws" - still
+    /// a working card, the seller is just honest; v1.7 per user feedback).</summary>
     private static readonly Regex PartWordGuardRx = new(
-        @"(?:with|w/|incl(?:udes?)?|has|featuring|plus|\+|&|half|rgb|argb|stock|original|and|comes)\s*$",
+        @"(?:\bwith\b|\bw/|\bincl(?:udes?)?\b|\bhas\b|\bfeaturing\b|\bplus\b|\+|&|\bhalf\b|\brgb\b|\bargb\b|\bstock\b|\boriginal\b|\band\b|\bcomes\b|\bno\b|\bwithout\b|\bmissing\b|\blacks?\b)\s*$",
         RxOpts);
 
     /// <summary>True when the title mentions a part word (backplate...) without any
@@ -507,6 +513,26 @@ public sealed class ListingFilter
         return 1;
     }
 
+    /// <summary>conditionIds that eBay's Used-tier listings carry. The display string
+    /// is localized ("Used", "D'occasion", "Gebraucht") and must never be trusted -
+    /// the id is the truth (3000 Used, 4000 Very Good, 5000 Good, 6000 Acceptable).</summary>
+    private static readonly HashSet<string> UsedTierConditionIds = new() { "3000", "4000", "5000", "6000" };
+
+    /// <summary>VRAM sizes stated in a GPU title: "12GB", "8G" (GALAX style),
+    /// "8GB GDDR6X". Two different sizes = 0 (conflict, no single value).</summary>
+    private static readonly Regex TitleVramRx = new(@"\b(\d{1,2})\s*g[bb]?(?:ddr\d*)?\b", RxOpts);
+
+    private static int TitleVramGb(string title)
+    {
+        var values = new HashSet<int>();
+        foreach (Match m in TitleVramRx.Matches(title))
+        {
+            if (int.TryParse(m.Groups[1].Value, out var v) && v is >= 1 and <= 48)
+                values.Add(v);
+        }
+        return values.Count == 1 ? values.First() : 0;
+    }
+
     /// <summary>
     /// Full evaluation. Returns a reject reason when the listing is certainly junk for this
     /// model. When null, the listing is either clean or flagged: check <see cref="ListingCandidate.FlagReason"/>
@@ -522,10 +548,30 @@ public sealed class ListingFilter
         //    with GPU-context required for collision-prone tokens (Yamaha RX-570, PC2-6400 RAM...).
         if (!_catalog.TitleMatches(model, l.Title)) return "different model";
 
-        // 2. Condition: eBay-side filter should have handled this, but sellers miscategorize.
+        // 1b. VRAM mismatch (v1.7): a title stating a different VRAM size than the
+        //     model's actual VRAM is a different card - usually the mobile (laptop)
+        //     variant of the same name (RTX 3080 Ti desktop = 12GB, laptop = 16GB;
+        //     RX 580 desktop 4/8GB pairs are separate models in the catalog). Real
+        //     sibling VRAMs (GTX 1050 Ti 2GB vs 4GB) are exempted by AltVramGb.
+        var titleVram = TitleVramGb(l.Title);
+        if (titleVram > 0 && model.VramGb > 0 && titleVram != model.VramGb &&
+            !(model.AltVramGb is { Length: > 0 } && model.AltVramGb.Contains(titleVram)))
+            return $"VRAM mismatch: {titleVram}GB vs {model.VramGb}GB (mobile/other variant)";
+
+        // 2. Condition, judged by conditionId when eBay exposes one (localized display
+        //    strings like "D'occasion" are Used, not a reason to flag). French junk
+        //    words are caught by the title exclusions and the fallback string check.
         var cond = (l.Condition ?? "").ToLowerInvariant();
-        if (cond.Contains("parts") || cond.Contains("not working")) return $"condition: {l.Condition}";
-        if (Regex.IsMatch(cond, @"(?<!like )\bnew\b")) return $"condition: {l.Condition}"; // not a Used listing
+        var condId = l.ConditionId ?? "";
+        if (condId.Length > 0)
+        {
+            if (!UsedTierConditionIds.Contains(condId)) return $"conditionId {condId} ({l.Condition}) - not a Used-tier listing";
+        }
+        else
+        {
+            if (cond.Contains("parts") || cond.Contains("not working") || cond.Contains("pièces")) return $"condition: {l.Condition}";
+            if (Regex.IsMatch(cond, @"(?<!like )\bnew\b|neuf")) return $"condition: {l.Condition}"; // not a Used listing
+        }
 
         // 3. eBay category gate: fans/heatsinks/laptop parts/receivers/LEGO live in their
         //    own categories and can never be a working card. Unknown categories pass -
@@ -572,8 +618,9 @@ public sealed class ListingFilter
         foreach (var (rx, label) in FlagPatterns)
             if (rx.IsMatch(l.Title)) { flags.Add(label); break; }
 
-        // 9. Not exactly a Used condition (e.g. Seller refurbished / Renewed - real cards, wrong tier).
-        if (cond.Length > 0 && !cond.StartsWith("used"))
+        // 9. Not exactly a Used-tier condition: only worth a flag when eBay exposed no
+        //    conditionId (localized "D'occasion" strings with a Used-tier id are fine).
+        if (condId.Length == 0 && cond.Length > 0 && !cond.StartsWith("used") && !cond.Contains("occasion"))
             flags.Add($"condition: {l.Condition}");
 
         // 10. Accessory phrasing: "for ... RTX 3080" right before the model token.
@@ -585,12 +632,13 @@ public sealed class ListingFilter
         // 12. Another model mentioned later in the title in a neutral context (comparison leftovers).
         if (flagModel != null) flags.Add($"mentions {flagModel}");
 
-        // 13. Seller reputation (missing feedback data is neutral, never a signal).
-        if (l.SellerFeedbackScore is int score && score >= 0 && score < Options.MinSellerFeedback)
-            flags.Add(score == 0 ? "seller has 0 feedback" : $"new seller ({score} fb)");
-        if (l.SellerFeedbackScore is int score2 && score2 > 0 &&
+        // 13. Seller reputation (v1.7): ONLY the positive-feedback percentage matters.
+        //     The feedback SCORE is not a quality signal - a personal seller with 1-2
+        //     sales is perfectly fine (eBay buyer protection refunds misrepresented
+        //     items), and new-seller flags were hiding real deals.
+        if (l.SellerFeedbackScore > 0 &&
             l.SellerFeedbackPct is double pct && pct < Options.MinSellerFeedbackPct)
-            flags.Add($"seller feedback {pct:0.#}%");
+            flags.Add($"seller feedback {pct:0.#}% positive");
 
         // 14. Price sanity - flagged for review, never hidden (deals must stay visible).
         var floor = Options.MinTotalFloorUsd;
