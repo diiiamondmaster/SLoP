@@ -140,3 +140,13 @@ moves to every 4 hours to keep more headroom.
   machinery was live-probed with RAM/drives/PSUs).
 - **v2.0.0** - Motherboard tracker, one series per socket, I/O-shield + form-factor rules,
   5+ listings collected per scan.
+
+
+## Next (v2.1 - after the eBay API quota resets)
+
+A second pass over the filtering rules against live listings - the owner collected
+real-world misses from the v2.0 data (shipping costs still being missed on some
+listings, plus whatever the fresh sweeps surface). Approach: run a full sweep once
+the quota resets, mine the flagged/rejected queues for false positives and false
+negatives, tighten the specific rules that fail, and add regression tests for each
+case before shipping.
