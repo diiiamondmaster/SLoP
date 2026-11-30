@@ -38,6 +38,7 @@ public partial class MainWindow : Window
         DrivesHistoryPage.Init(Core.PartKind.Drive);
         PsuListPage.Init(Core.PartKind.Psu);
         PsuHistoryPage.Init(Core.PartKind.Psu);
+        CpuHistoryPage.CpuMode = true;
 
         // ---- navigation ----
         NavDeals.Click += (_, _) => ShowPage(DealsPage, NavDeals);
@@ -48,6 +49,8 @@ public partial class MainWindow : Window
         NavDrivesHistory.Click += (_, _) => ShowPage(DrivesHistoryPage, NavDrivesHistory);
         NavPsuList.Click += (_, _) => ShowPage(PsuListPage, NavPsuList);
         NavPsuHistory.Click += (_, _) => ShowPage(PsuHistoryPage, NavPsuHistory);
+        NavCpuList.Click += (_, _) => ShowPage(CpuListPage, NavCpuList);
+        NavCpuHistory.Click += (_, _) => ShowPage(CpuHistoryPage, NavCpuHistory);
         NavScan.Click += (_, _) => ShowPage(ScanPage, NavScan);
         NavSettings.Click += (_, _) => ShowPage(SettingsPage, NavSettings);
 
@@ -145,6 +148,8 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(page, DrivesHistoryPage)) DrivesHistoryPage.RefreshData();
         else if (ReferenceEquals(page, PsuListPage)) PsuListPage.RefreshData();
         else if (ReferenceEquals(page, PsuHistoryPage)) PsuHistoryPage.RefreshData();
+        else if (ReferenceEquals(page, CpuListPage)) CpuListPage.RefreshData();
+        else if (ReferenceEquals(page, CpuHistoryPage)) CpuHistoryPage.RefreshData();
     }
 
     private void ShowPage(Control page, Button nav)
@@ -195,6 +200,10 @@ public partial class MainWindow : Window
             PageSubtitle.Text = PsuListPage.SummaryText();
         else if (ReferenceEquals(_activePage, PsuHistoryPage))
             PageSubtitle.Text = "Average of the 3 lowest clean name-brand listings per wattage, shipping included";
+        else if (ReferenceEquals(_activePage, CpuListPage))
+            PageSubtitle.Text = CpuListPage.SummaryText();
+        else if (ReferenceEquals(_activePage, CpuHistoryPage))
+            PageSubtitle.Text = "Average of the 3 lowest clean listings per CPU, shipping included - PassMark-scored";
         else if (ReferenceEquals(_activePage, ScanPage))
             PageSubtitle.Text = "Manual runs, the automatic schedule and the activity log";
         else if (ReferenceEquals(_activePage, SettingsPage))

@@ -28,6 +28,7 @@ public static class AppServices
         {
             Core.ScanService.DemoScanOverride = models => DemoDataSeeder.SimulateScan(Database, Catalog, models.ToList());
             Core.ScanService.DemoPartsScanOverride = series => DemoDataSeeder.SimulatePartsScan(Database, series.ToList());
+            Core.ScanService.DemoCpuScanOverride = cpus => DemoDataSeeder.SimulateCpuScan(Database, cpus.ToList());
             DemoDataSeeder.SeedHistoryIfNeeded(Database, Catalog);
         }
         Core.Log.Info($"GPUScout v{Core.UpdaterService.CurrentVersion} started ({(demoMode ? "demo mode" : "live mode")}).");
@@ -50,12 +51,13 @@ public static class AppServices
         // series was split (Maxwell vs Xp) and the old titan-x-pascal rows recorded
         // Maxwell listings under a Pascal score - orphans are deleted outright.
         // Runs in the background; never blocks startup.
-        var scrubEpoch = 3;   // bump whenever the filter or catalog gets materially stricter/renamed
+        var scrubEpoch = 4;   // bump whenever the filter or catalog gets materially stricter/renamed
         if (!demoMode && Settings.HistoryScrubVersion < scrubEpoch)
         {
             var filter = new Core.ListingFilter(Catalog, Core.ScanService.BuildFilterOptions(Settings));
             var validIds = Catalog.Models.Select(m => m.Id)
-                .Concat(Core.PartsCatalog.All.Select(s => s.Id)).ToList();
+                .Concat(Core.PartsCatalog.All.Select(s => s.Id))
+                .Concat(Core.CpuCatalog.LoadDefault().Models.Select(m => m.Id)).ToList();
             System.Threading.Tasks.Task.Run(() =>
             {
                 try

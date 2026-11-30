@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+
+namespace GPUScout.Core;
+
+/// <summary>Options for the CPU filter (mirrors the GPU filter's seller rules).</summary>
+public sealed class CpuFilterOptions
+{
+    public double SuspiciousMarketFraction { get; set; } = 0.40;
+    /// <summary>Sellers below this positive-feedback percentage stay out of the stats.</summary>
+    public double MinSellerFeedbackPct { get; set; } = 50.0;
+    public decimal MinTotalUsd { get; set; } = 4m;
+}
+
+/// <summary>
+/// The deal-quality gate for CPU listings. Same three-tier verdicts as the GPU filter:
+/// REJECT (not a working CPU of this model - broken/parts, coolers, laptop/mobile chips,
+/// engineering samples, lots, wrong model, non-Used condition), FLAG (untested/as-is,
+/// unknown shipping, sub-50% seller, price far below median - visible but not counted),
+/// CLEAN (counts toward the recorded market price).
+/// Multi-model "you pick" listings are handled by the variation expansion: the
+/// per-variant `model` aspect is matched against the catalog via the VariantLabel.
+/// </summary>
+public sealed class CpuListingFilter
+{
+    private static readonly RegexOptions O = RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant;
+
+    private static readonly Regex[] Junk =
+    {
+        // not working / damaged
+        Rx(@"broken|bricked|\bfor parts\b|parts only|for spares?|spares? or repair|for repair|needs? repair|\brepairable\b|repairble"),
+        Rx(@"not working|non[- ]?working|doesn'?t work|no power|won'?t (power|post|boot)"),
+        Rx(@"faulty|defective|\bdefects?\b|\bsalvage\b|\bscrap\b|\bdead\b|\bdied\b|\bblown\b|bent pins?|damaged"),
+        Rx(@"\buntested\b"),   // CPUs are judged like PSUs: working ones only
+        Rx(@"pour\s*pi[eè]ces|bris[eé]s?\b|d[eé]fectueux"),
+        // not the CPU itself
+        Rx(@"\bfan\b|\bcooler\b|\bcoolers?\b|heatsinks?|heat\s?sink|\bwraith\b|stock cooler|\bfan only\b|no cpu\b|cpu not included|processor not included"),
+        Rx(@"fan only|cooler only|cooling kit|\bno processor\b|\bnaked\b"),
+        Rx(@"motherboard|mainboard|\bcpu\s+holder\b|socket cover|socket protector|protection cap|dust cover"),
+        Rx(@"\bdigital\b|e-?delivery|activation code|voucher|gift card|\bnft\b|crypto"),
+        Rx(@"keychain|poster|\bmug\b|t-?shirt|sticker|decal|\bskins?\b|3d printed|replica|paperweight"),
+        // engineering samples (user spec: none) - QS chips included
+        Rx(@"\bengineering sample\b|\bES\b|\bQS\b|qualification sample|\bOA3\b|oem tray es\b"),
+        // laptop / mobile chips
+        Rx(@"\blaptop\b|\bnotebook\b|\bmobile\b|chrome ?book|\bQM\b|\bHQ\b|\bMQ\b|\bU\b\s+processor|\bMX\b"),
+        // lots (per-CPU price can't be attributed; same-model pairs are rejected like GPU lots)
+        Rx(@"\bpair of\b|lot of \d|\b[2-9]\s*x\s*(?:\d{3,5}\s*[a-z]*|cpu|processor|xeon|ryzen)|matched pair|wholesale"),
+        // whole systems
+        Rx(@"gaming (pc|desktop|computer|rig)|desktop pc\b|custom pc|pre[- ]?built|\bworkstation\b|all[- ]in[- ]?one|thin client"),
+        Rx(@"windows\s*(10|11|7)\b.*installed|installed windows|with windows"),
+        // pick-lists that are not variation listings ("choose 3 CPUs")
+        Rx(@"you (choose|pick)|pick \d|\bchoose \d\b|select \d+ cpus"),
+    };
+
+    private static readonly (Regex rx, string label)[] FlagPatterns =
+    {
+        (Rx(@"\bas[- ]?is\b"), "sold as-is"),
+        (Rx(@"\bpulled\b|\bpull\b"), "pulled from a system"),
+        (Rx(@"renewed|refurbished|recertified"), "refurbished/renewed wording"),
+        (Rx(@"\bgrade [abc]\b|\bheavy use\b|\bwell used\b"), "cosmetic grade wording"),
+        (Rx(@"\btray\b"), "tray CPU (no box)"),
+        (Rx(@"\bOEM\b"), "OEM chip"),
+    };
+
+    private static readonly HashSet<string> UsedTierConditionIds = new() { "3000", "4000", "5000", "6000" };
+
+    private readonly CpuFilterOptions _options;
+    private readonly CpuCatalog _catalog;
+
+    public CpuListingFilter(CpuCatalog catalog, CpuFilterOptions options)
+    {
+        _catalog = catalog;
+        _options = options;
+    }
+
+    private static Regex Rx(string p) => new(p, O);
+
+    /// <summary>Full evaluation. Returns a reject reason, or null (check FlagReason).</summary>
+    public string? Evaluate(CpuModel model, ListingCandidate l, double? marketMedianUsd = null)
+    {
+        if (string.IsNullOrWhiteSpace(l.Title)) return "no title";
+        if (!string.IsNullOrEmpty(l.Currency) && !l.Currency.Equals("USD", StringComparison.OrdinalIgnoreCase))
+            return $"currency {l.Currency}";
+
+        // 1. Title (or the variant's own model label for expanded pick-lists) must
+        //    refer to this exact model.
+        var matchText = !string.IsNullOrWhiteSpace(l.VariantLabel) ? l.VariantLabel : l.Title;
+        if (!_catalog.TitleMatches(model, matchText)) return "different model";
+
+        // 2. Condition by id (localized display strings are unreliable).
+        var cond = (l.Condition ?? "").ToLowerInvariant();
+        var condId = l.ConditionId ?? "";
+        if (condId.Length > 0)
+        {
+            if (!UsedTierConditionIds.Contains(condId)) return $"conditionId {condId} - not a Used-tier listing";
+        }
+        else
+        {
+            if (cond.Contains("parts") || cond.Contains("not working") || cond.Contains("pièces")) return $"condition: {l.Condition}";
+            if (Regex.IsMatch(cond, @"(?<!like )\bnew\b|neuf")) return $"condition: {l.Condition}";
+        }
+
+        // 3. Junk titles.
+        foreach (var rx in Junk)
+            if (rx.IsMatch(l.Title)) return "title filter (broken/parts/laptop/cooler/lot)";
+        // For expanded variants the parent title is a pick-list - only the generic
+        // junk (working/mobile/lot) words apply there, not the "no cpu"/cooler ones.
+        if (!l.IsVariant)
+        {
+            if (Regex.IsMatch(l.Title, @"\bno cpu\b|cpu not included|processor not included|fan only|cooler only"))
+                return "cooler/fan-only product";
+        }
+
+        // 4. Multi-CPU lots.
+        if (l.CardCount > 1) return $"{l.CardCount}x lot";
+        if (l.Price <= 0) return "invalid price";
+
+        // ---- flags only ----
+        var flags = new List<string>();
+        foreach (var (rx, label) in FlagPatterns)
+            if (rx.IsMatch(l.Title)) { flags.Add(label); break; }
+        if (l.SellerFeedbackScore > 0 &&
+            l.SellerFeedbackPct is double pct && pct < _options.MinSellerFeedbackPct)
+            flags.Add($"seller feedback {pct:0.#}% positive");
+        if (l.Shipping is null)
+            flags.Add("shipping cost not exposed by eBay API - excluded from stats (click to check)");
+        if (marketMedianUsd is > 0 && l.Total < (decimal)(_options.SuspiciousMarketFraction * marketMedianUsd))
+            flags.Add($"${l.Total:F0} = {(int)(100 * (double)l.Total / marketMedianUsd)}% of market median");
+        l.FlagReason = string.Join("; ", flags);
+        return null;
+    }
+}

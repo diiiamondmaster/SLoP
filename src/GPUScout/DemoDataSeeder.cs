@@ -271,6 +271,83 @@ public static class DemoDataSeeder
         Core.Log.Info($"Demo mode: seeded {PartsCatalog.All.Count} part series (RAM + drives).");
     }
 
+    /// <summary>Seeds synthetic history for CPU models (demo mode).</summary>
+    public static void SeedCpuHistory(Core.Db db, IReadOnlyList<Core.CpuModel> cpus)
+    {
+        var days = 21;
+        var runId = db.BeginRun("demo cpu scan");
+        foreach (var m in cpus)
+        {
+            var baseVal = CpuBasePrice(m);
+            var trend = (Rnd.NextDouble() - 0.45) * 0.002;
+            var rows = new List<Core.ListingSnapshotRow>();
+            for (int i = 0; i < 3; i++)
+            {
+                var total = Math.Round(baseVal * (1 + i * 0.05), 2);
+                rows.Add(new Core.ListingSnapshotRow
+                {
+                    ModelId = m.Id, Ts = DateTime.UtcNow, Rank = i + 1,
+                    ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
+                    Title = DemoCpuTitle(m), Price = Math.Round(total * 0.92, 2),
+                    Ship = Math.Round(total * 0.08, 2), Total = total,
+                    Seller = DemoSeller(), Url = "https://www.ebay.com/", Condition = "Used",
+                });
+            }
+            db.InsertSnapshots(runId, m.Id, DateTime.UtcNow, rows);
+            for (int d = days; d >= 0; d--)
+            {
+                var day = DateTime.UtcNow.Date.AddDays(-d);
+                for (int h = 0; h < 2; h++)
+                {
+                    var ts = day.AddHours(10 + h * 6);
+                    if (ts > DateTime.UtcNow) continue;
+                    var val = baseVal * Math.Exp(trend * (days - d)) * (1 + (Rnd.NextDouble() - 0.5) * 0.05);
+                    db.InsertPricePoint(runId, new Core.PricePoint
+                    {
+                        RunId = runId, ModelId = m.Id, Ts = ts,
+                        AvgLow3 = Math.Round(val, 2), Low1Price = Math.Round(val * 0.92, 2),
+                        Low1Ship = Math.Round(val * 0.08, 2), Low1Total = Math.Round(val, 2),
+                        Low1ItemId = $"demo{Rnd.Next(10000000, 99999999)}", Low1Title = DemoCpuTitle(m),
+                        Low1Url = "https://www.ebay.com/", Low1Seller = DemoSeller(), Low1Condition = "Used",
+                        ListingsFound = 20 + Rnd.Next(30), ListingsValid = 3 + Rnd.Next(6),
+                    });
+                }
+            }
+        }
+        db.FinishRun(runId, cpus.Count, 0, 0, "demo cpus");
+        Core.Log.Info($"Demo mode: seeded {cpus.Count} CPU models with price history.");
+    }
+
+    /// <summary>Simulates a CPU scan without network access (demo mode only).</summary>
+    public static (int ok, int empty, int err) SimulateCpuScan(Core.Db db, IReadOnlyList<Core.CpuModel> cpus)
+    {
+        int ok = 0, empty = 0;
+        var runId = db.BeginRun("demo cpu scan");
+        var now = DateTime.UtcNow;
+        foreach (var m in cpus)
+        {
+            var count = 2 + Rnd.Next(4);
+            var totals = Enumerable.Range(0, count)
+                .Select(i => CpuBasePrice(m) * (1 + i * 0.05 + Rnd.NextDouble() * 0.03))
+                .OrderBy(x => x).ToList();
+            var top = totals.Take(3).ToList();
+            db.InsertPricePoint(runId, new Core.PricePoint
+            {
+                RunId = runId, ModelId = m.Id, Ts = now,
+                AvgLow3 = Math.Round(top.Average(), 2),
+                Low1Price = Math.Round(top[0] * 0.92, 2), Low1Ship = Math.Round(top[0] * 0.08, 2),
+                Low1Total = Math.Round(top[0], 2),
+                Low1ItemId = $"demo{Rnd.Next(10000000, 99999999)}", Low1Title = DemoCpuTitle(m),
+                Low1Url = "https://www.ebay.com/", Low1Seller = DemoSeller(), Low1Condition = "Used",
+                ListingsFound = 30, ListingsValid = count,
+            });
+            ok++;
+        }
+        db.FinishRun(runId, ok, 0, empty, "demo cpus");
+        Core.Log.Info($"Demo CPU scan finished: {ok} models updated.");
+        return (ok, empty, 0);
+    }
+
     /// <summary>Simulates a parts scan without network access (demo mode only).</summary>
     public static (int ok, int empty, int err) SimulatePartsScan(Core.Db db, IReadOnlyList<PartSeries> series)
     {
@@ -310,6 +387,12 @@ public static class DemoDataSeeder
         Core.Log.Info($"Demo parts scan finished: {ok} series updated.");
         return (ok, empty, 0);
     }
+
+    private static double CpuBasePrice(Core.CpuModel m) =>
+        Math.Max(9.0, Math.Pow(m.PassmarkMulti / 900.0, 1.35)) * (m.Brand == "Intel" ? 1.06 : 0.97);
+
+    private static string DemoCpuTitle(Core.CpuModel m) =>
+        $"[demo] {m.Brand} {m.Name.Replace("Intel ", "").Replace("AMD ", "")} CPU Processor {m.Socket} - tested working";
 
     private static double BasePrice(Core.GpuModel m) =>
         Math.Max(25.0, m.MsrpUsd * (m.ReleaseYear >= 2022 ? 0.75 : 0.52) * (1 - 0.10 * Rnd.NextDouble()));

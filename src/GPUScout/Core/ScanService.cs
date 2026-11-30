@@ -43,6 +43,8 @@ public sealed class ScanService
     public static Func<IEnumerable<GpuModel>, (int ok, int empty, int err)>? DemoScanOverride;
     /// <summary>When set (demo mode), replaces the parts scan with a synthetic one.</summary>
     public static Func<IEnumerable<PartSeries>, (int ok, int empty, int err)>? DemoPartsScanOverride;
+    /// <summary>When set (demo mode), replaces the CPU scan with a synthetic one.</summary>
+    public static Func<IEnumerable<CpuModel>, (int ok, int empty, int err)>? DemoCpuScanOverride;
 
     public ScanService(GpuCatalog catalog, Db db, Func<AppSettings> settingsProvider)
     {
@@ -84,17 +86,19 @@ public sealed class ScanService
             : settings.ScanGpus ? EnabledModels(settings).ToList() : new List<GpuModel>();
         var scanGpus = models.Count > 0;
         var series = EnabledPartSeries(settings).ToList();
+        var cpus = EnabledCpuModels(settings).ToList();
+        var scanCpus = cpus.Count > 0;
         var summary = new ScanSummary();
-        if (models.Count == 0 && series.Count == 0)
+        if (models.Count == 0 && series.Count == 0 && cpus.Count == 0)
         {
-            Log.Warn("Scan requested but no models or part series are enabled.");
+            Log.Warn("Scan requested but no models, part series or CPUs are enabled.");
             return summary;
         }
 
         // Demo mode: no network, synthesize results so the whole flow is testable offline.
         if (DemoScanOverride != null)
         {
-            Report(0, models.Count + series.Count, "demo scan", "searching");
+            Report(0, models.Count + series.Count + cpus.Count, "demo scan", "searching");
             var (ok, empty, _) = DemoScanOverride(models);
             summary.ModelsOk = ok;
             summary.ModelsEmpty = empty;
@@ -104,7 +108,13 @@ public sealed class ScanService
                 summary.ModelsOk += pok;
                 summary.ModelsEmpty += pempty;
             }
-            Report(models.Count + series.Count, models.Count + series.Count, "", "finished", isFinished: true);
+            if (DemoCpuScanOverride != null && cpus.Count > 0)
+            {
+                var (cok, cempty, _) = DemoCpuScanOverride(cpus);
+                summary.ModelsOk += cok;
+                summary.ModelsEmpty += cempty;
+            }
+            Report(models.Count + series.Count + cpus.Count, models.Count + series.Count + cpus.Count, "", "finished", isFinished: true);
             return summary;
         }
 
@@ -118,10 +128,11 @@ public sealed class ScanService
         using var client = new EbayClient(settings.EbayAppId, settings.EbayCertId, settings.ApiBaseUrl);
         var filter = new ListingFilter(_catalog, BuildFilterOptions(settings));
         var partFilter = new PartListingFilter(BuildPartFilterOptions(settings));
+        var cpuFilter = new CpuListingFilter(CpuCatalog.LoadDefault(), BuildCpuFilterOptions(settings));
 
         var runId = _db.BeginRun(trigger);
-        var total = models.Count + series.Count;
-        Log.Info($"Scan started ({trigger}): {models.Count} models, {series.Count} part series.");
+        var total = models.Count + series.Count + cpus.Count;
+        Log.Info($"Scan started ({trigger}): {models.Count} GPU models, {series.Count} part series, {cpus.Count} CPUs.");
         int done = 0;
         foreach (var model in models)
         {
@@ -185,6 +196,38 @@ public sealed class ScanService
             try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
         }
 
+        if (scanCpus && !ct.IsCancellationRequested)
+        {
+            try { await Task.Delay(400, ct); } catch (OperationCanceledException) { }
+        }
+        foreach (var cpu in cpus)
+        {
+            if (ct.IsCancellationRequested) break;
+            Report(done, total, cpu.Name, "searching");
+            try
+            {
+                var (clean, flagged, _, rawCount) = await FetchAndFilterCpuAsync(client, cpuFilter, cpu, settings, ct);
+                RecordCpu(runId, cpu, clean, flagged, rawCount);
+                if (clean.Count == 0 && flagged.Count == 0)
+                {
+                    summary.ModelsEmpty++;
+                    Log.Info($"  {cpu.Name}: no valid listings found.");
+                }
+                else summary.ModelsOk++;
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex)
+            {
+                summary.ModelsErr++;
+                var msg = $"{cpu.Name}: {ex.Message}";
+                summary.Errors.Add(msg);
+                Log.Error($"  {msg}");
+            }
+            done++;
+            Report(done, total, cpu.Name, "done");
+            try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
+        }
+
         var note = ct.IsCancellationRequested ? "cancelled" : null;
         _db.FinishRun(runId, summary.ModelsOk, summary.ModelsErr, summary.ModelsEmpty, note);
         Log.Info($"Scan finished: {summary.ModelsOk} ok, {summary.ModelsEmpty} empty, {summary.ModelsErr} errors, {client.ApiCallCount} API calls.");
@@ -194,6 +237,9 @@ public sealed class ScanService
 
     private IEnumerable<GpuModel> EnabledModels(AppSettings settings) =>
         _catalog.Models.Where(m => !settings.DisabledModels.Contains(m.Id));
+
+    private static IEnumerable<CpuModel> EnabledCpuModels(AppSettings settings) =>
+        CpuCatalog.LoadDefault().Models.Where(m => !settings.DisabledModels.Contains(m.Id));
 
     private static IEnumerable<PartSeries> EnabledPartSeries(AppSettings settings) =>
         PartsCatalog.All.Where(s => s.Kind switch
@@ -353,6 +399,18 @@ public sealed class ScanService
         }
         clean.Sort((a, b) => a.PerCardTotal.CompareTo(b.PerCardTotal));
         flagged.Sort((a, b) => a.PerCardTotal.CompareTo(b.PerCardTotal));
+    }
+
+    /// <summary>Median of any tracked id's recent clean averages (30 days) - works for
+    /// GPUs, CPUs and part series alike (the price_points table is id-keyed).</summary>
+    private decimal? MarketMedian(string modelId)
+    {
+        var recent = _db.RecentAverages(modelId, 30, 8);
+        if (recent.Count < 3) return null;
+        var ordered = recent.OrderBy(x => x).ToList();
+        var mid = ordered.Count / 2;
+        var median = ordered.Count % 2 == 1 ? ordered[mid] : (ordered[mid - 1] + ordered[mid]) / 2.0;
+        return median > 0 ? (decimal)median : null;
     }
 
     /// <summary>Median of the model's recent clean averages (30 days), or null without history.</summary>
@@ -707,6 +765,261 @@ public sealed class ScanService
         Seller = l.Seller, Url = l.Url, Condition = l.Condition, EndTime = l.ItemEndDate,
         LotCount = l.CardCount, Flag = flag,
     };
+
+    // ---------------- CPUs (v1.9) ----------------
+
+    public static CpuFilterOptions BuildCpuFilterOptions(AppSettings settings) => new()
+    {
+        MinSellerFeedbackPct = 50.0,
+    };
+
+    /// <summary>How many catalog models a title refers to - more than one means a
+    /// "you pick" listing whose price is only the cheapest variant (the classic
+    /// multi-model eBay pick-list; the group endpoint gives each selection its price).</summary>
+    private int MatchedModelCount(CpuCatalog catalog, string title) =>
+        catalog.Models.Count(m => m.IncludeRegex is { Length: > 0 } && m.IncludeRegex.Any(r => r.IsMatch(title)));
+
+    private async Task<(List<ListingCandidate> clean, List<ListingCandidate> flagged, List<ListingCandidate> pickLists, int rawCount)> FetchAndFilterCpuAsync(
+        EbayClient client, CpuListingFilter filter, CpuModel cpu, AppSettings settings, CancellationToken ct)
+    {
+        var median = MarketMedian(cpu.Id);
+        var clean = new List<ListingCandidate>();
+        var flagged = new List<ListingCandidate>();
+        var pickLists = new List<ListingCandidate>();   // multi-model "you pick" listings
+        var seen = new HashSet<string>();
+        int rawCount = 0;
+        var catalog = CpuCatalog.LoadDefault();
+
+        for (int page = 0; page < 2; page++)
+        {
+            var results = await client.SearchAsync(cpu.SearchQuery, Math.Max(10, cpu.PassmarkMulti / 900), settings.ZipCode,
+                settings.UsOnlyItems ? "US" : null, limit: 100, offset: page * 100, ct: ct);
+            rawCount += results.Count;
+            foreach (var l in results)
+            {
+                if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
+                l.CardCount = DetectCpuCount(l.Title);
+                // A title naming several models is a pick-list: expand, never attribute.
+                if (!string.IsNullOrEmpty(l.Title) && MatchedModelCount(catalog, l.Title) > 1)
+                {
+                    l.FlagReason = "multi-model pick-list - priced per selection";
+                    pickLists.Add(l);
+                    continue;
+                }
+                l.RejectReason = filter.Evaluate(cpu, l, median is { } dm ? (double)dm : null);
+                if (l.RejectReason != null) continue;
+                if (l.FlagReason.Length == 0) clean.Add(l);
+                else { l.FlagReason = TruncFlags(l.FlagReason); flagged.Add(l); }
+            }
+            if (clean.Count >= 3 && flagged.Count >= 3 || results.Count < 100) break;
+            if (ct.IsCancellationRequested) break;
+        }
+        clean.Sort((a, b) => a.Total.CompareTo(b.Total));
+        flagged.Sort((a, b) => a.Total.CompareTo(b.Total));
+
+        await DeepVerifyCpuAsync(client, filter, cpu, clean, flagged, pickLists, ct);
+        return (clean, flagged, pickLists, rawCount);
+    }
+
+    /// <summary>How many CPUs the listing sells ("pair of Xeons", "2x 3600"). 1 = single.</summary>
+    public static int DetectCpuCount(string title)
+    {
+        var t = (title ?? "").ToLowerInvariant();
+        var m = System.Text.RegularExpressions.Regex.Match(t, @"(?<![0-9a-z])([2-9])\s*x\s*(?=xeon|ryzen|i[3579]-?\d|cpu|processor|threadripper|intel|amd)");
+        if (m.Success) return int.Parse(m.Groups[1].Value);
+        if (t.Contains("pair of") || t.Contains("matched pair")) return 2;
+        m = System.Text.RegularExpressions.Regex.Match(t, @"\blot of ([2-9])\b");
+        if (m.Success) return int.Parse(m.Groups[1].Value);
+        return 1;
+    }
+
+    /// <summary>Deep verification + variation expansion for CPU listings: category
+    /// check via the single-item endpoint, authoritative shipping, and pick-list
+    /// expansion - every selection priced through the group endpoint with its own
+    /// itemId, matched by its `model` aspect.</summary>
+    private async Task DeepVerifyCpuAsync(EbayClient client, CpuListingFilter filter, CpuModel cpu,
+        List<ListingCandidate> clean, List<ListingCandidate> flagged, List<ListingCandidate> pickLists, CancellationToken ct)
+    {
+        var median = MarketMedian(cpu.Id);
+        var toRemove = new List<ListingCandidate>();
+        var toPromote = new List<ListingCandidate>();
+
+        var targets = clean.Take(5).ToList();
+        targets.AddRange(pickLists.Take(3));
+        targets.AddRange(flagged.Take(5));
+
+        foreach (var l in targets)
+        {
+            if (ct.IsCancellationRequested) break;
+            if (string.IsNullOrEmpty(l.ItemId)) continue;
+
+            string? reason;
+            double? shipInfo = null;
+            string? cachedGroup = null;
+            var cached = _db.GetCpuVerification(l.ItemId);
+            var needFetch = cached is null;
+            if (cached is { } v)
+            {
+                reason = v.ok ? null : v.reason;
+                shipInfo = v.shipCost;
+                cachedGroup = v.variationGroup;
+                if (l.Shipping is null && v.shipCost is null) needFetch = true;
+            }
+            else reason = null;
+
+            if (needFetch)
+            {
+                var details = await client.GetItemAsync(l.ItemId, ct);
+                if (details != null)
+                {
+                    reason = VerifyCpuItemDetails(details.CategoryPath);
+                    shipInfo = details.ShippingCost is { } s ? (double)s : -1.0;
+                    _db.SaveCpuVerification(l.ItemId, reason == null, reason ?? "", shipInfo, details.VariationGroupId);
+                    cachedGroup = details.VariationGroupId;
+                }
+            }
+
+            // ---- pick-list / drop-down expansion ----
+            var isPickList = !string.IsNullOrEmpty(l.FlagReason) &&
+                             l.FlagReason.Contains("pick-list", StringComparison.OrdinalIgnoreCase);
+            if (cachedGroup is { Length: > 0 } gid || isPickList)
+            {
+                if (cachedGroup is { Length: > 1 })
+                {
+                    if (!_groupCache.TryGetValue(cachedGroup, out var groupVariants))
+                    {
+                        groupVariants = await client.GetItemGroupAsync(cachedGroup, ct);
+                        _groupCache[cachedGroup] = groupVariants;
+                    }
+                    if (groupVariants.Count > 0)
+                    {
+                        toRemove.Add(l);
+                        foreach (var g in groupVariants)
+                        {
+                            var vc = CpuVariant(l, g);
+                            var reject = filter.Evaluate(cpu, vc, median is { } dm3 ? (double)dm3 : null);
+                            if (reject != null) continue;   // other model / junk variant
+                            if (vc.FlagReason.Length == 0) clean.Add(vc);
+                            else { vc.FlagReason = TruncFlags(vc.FlagReason); flagged.Add(vc); }
+                        }
+                        continue;
+                    }
+                }
+                // No group prices available: keep the listing OUT of the stats but visible.
+                toRemove.Add(l);
+                l.FlagReason = TruncFlags("pick-list listing - per-selection prices unavailable");
+                flagged.Add(l);
+                continue;
+            }
+
+            // Authoritative shipping patch.
+            if (l.Shipping is null && shipInfo is >= 0 and double ship)
+            {
+                l.Shipping = (decimal)ship;
+                var again = filter.Evaluate(cpu, l, median is { } dm2 ? (double)dm2 : null);
+                if (again != null) { toRemove.Add(l); continue; }
+                l.FlagReason = TruncFlags(l.FlagReason);
+                if (l.FlagReason.Length == 0) { toPromote.Add(l); continue; }
+            }
+
+            if (reason != null)
+            {
+                l.RejectReason = $"verified junk: {reason}";
+                toRemove.Add(l);
+                Log.Info($"  deep-verified reject: {TruncTitle(l.Title)} ({reason})");
+            }
+        }
+
+        foreach (var l in toRemove) { clean.Remove(l); flagged.Remove(l); pickLists.Remove(l); }
+        foreach (var l in toPromote) if (flagged.Remove(l)) clean.Add(l);
+        clean.Sort((a, b) => a.Total.CompareTo(b.Total));
+        flagged.Sort((a, b) => a.Total.CompareTo(b.Total));
+    }
+
+    /// <summary>eBay categories that are certainly not a working CPU.</summary>
+    private static readonly string[] CpuJunkCategories =
+    {
+        "fan", "heat sink", "heatsink", "cooling", "motherboard", "memory (ram)", "power suppl",
+        "graphics/video cards", "laptop", "desktops & all-in-one", "video games", "cable",
+        "batteries", "cases & accessories", "computer case",
+    };
+
+    /// <summary>Category gate for CPUs: "CPUs/Processors", "Server CPUs/Processors",
+    /// "Computer Components & Parts" and unknown-but-plausible categories pass.
+    /// Junk markers are checked FIRST - "CPU Fans & Heat Sinks" contains "cpu" but
+    /// is a cooler category, not a CPU category.</summary>
+    public static string? VerifyCpuItemDetails(string categoryPath)
+    {
+        if (string.IsNullOrWhiteSpace(categoryPath)) return null;
+        var c = categoryPath.ToLowerInvariant();
+        if (CpuJunkCategories.Any(k => c.Contains(k)))
+            return $"verified category: {categoryPath.Split('|').Last().Trim()}";
+        if (c.Contains("cpu") || c.Contains("processor")) return null;
+        return null;
+    }
+
+    /// <summary>A pick-list selection becomes its own candidate: its own itemId, price,
+    /// shipping, ?var= URL, and its `model` aspect as the match text.</summary>
+    private static ListingCandidate CpuVariant(ListingCandidate parent, EbayClient.GroupVariant g) => new()
+    {
+        ItemId = g.ItemId,
+        Title = g.Title,
+        Url = g.Url,
+        Price = g.Price,
+        Shipping = g.Shipping,
+        Currency = g.Currency,
+        Condition = g.Condition,
+        ConditionId = "3000",
+        Seller = parent.Seller,
+        SellerFeedbackScore = parent.SellerFeedbackScore,
+        SellerFeedbackPct = parent.SellerFeedbackPct,
+        PrimaryCategory = parent.PrimaryCategory,
+        ItemEndDate = parent.ItemEndDate,
+        VariantLabel = g.VariantLabel,
+        IsVariant = true,
+    };
+
+    private void RecordCpu(long runId, CpuModel cpu, List<ListingCandidate> clean, List<ListingCandidate> flagged, int rawCount)
+    {
+        var now = DateTime.UtcNow;
+        var snapshotRows = clean.Take(5).Select((l, i) => Row(l, i + 1, "")).ToList();
+        snapshotRows.AddRange(flagged.Take(5).Select((l, i) => Row(l, 100 + i + 1, l.FlagReason)));
+        if (snapshotRows.Count > 0)
+            _db.InsertSnapshots(runId, cpu.Id, now, snapshotRows);
+
+        if (clean.Count == 0)
+        {
+            if (flagged.Count > 0)
+                Log.Info($"  {cpu.Name}: 0 clean, {flagged.Count} flagged for review (cheapest ${flagged[0].Total:F2}: {TruncFlags(flagged[0].FlagReason)}).");
+            return;
+        }
+
+        var top = clean.Take(3).ToList();
+        var avgLow3 = top.Average(l => (double)l.PerCardTotal);
+        var low1 = top[0];
+        _db.InsertPricePoint(runId, new PricePoint
+        {
+            RunId = runId,
+            ModelId = cpu.Id,
+            Ts = now,
+            AvgLow3 = avgLow3,
+            Low1Price = (double)low1.Price,
+            Low1Ship = (double)(low1.Shipping ?? 0m),
+            Low1Total = (double)low1.PerCardTotal,
+            Low1ItemId = low1.ItemId,
+            Low1Title = low1.Title,
+            Low1Url = low1.Url,
+            Low1Seller = low1.Seller,
+            Low1Condition = low1.Condition,
+            Low1End = low1.ItemEndDate,
+            Low1IsLot = low1.CardCount > 1,
+            ListingsFound = rawCount,
+            ListingsValid = clean.Count,
+        });
+        Log.Info($"  {cpu.Name} [{cpu.Socket}]: avg(lowest {top.Count}) ${avgLow3:F2} | {cpu.PassmarkMulti:N0} PassMark = {cpu.MultiPerDollar(avgLow3):F1} pts/$" +
+                 (flagged.Count > 0 ? $" | {flagged.Count} flagged" : "") +
+                 $" ({TruncTitle(low1.Title)})");
+    }
 
     private static string TruncTitle(string t) => t.Length <= 70 ? t : t[..70] + "...";
 

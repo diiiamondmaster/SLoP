@@ -68,6 +68,7 @@
               <CheckBox x:Name="ChkScanRam" Content="RAM"/>
               <CheckBox x:Name="ChkScanDrives" Content="Drives"/>
               <CheckBox x:Name="ChkScanPsus" Content="PSUs"/>
+              <CheckBox x:Name="ChkScanCpus" Content="CPUs"/>
             </StackPanel>
           </Grid>
           <Border Classes="hsep"/>

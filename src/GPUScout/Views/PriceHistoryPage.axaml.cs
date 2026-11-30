@@ -28,6 +28,10 @@ public sealed class LegendItem
 
 public partial class PriceHistoryPage : UserControl
 {
+    /// <summary>GPU price history (default) or CPU price history (v1.9): the page is
+    /// fully model-driven, so CPUs reuse it wholesale with their own catalog,
+    /// selection setting and presets.</summary>
+    public bool CpuMode { get; set; }
     private List<ModelCheckItem> _models = new();
     private readonly Dictionary<string, ChartSeries> _series = new();
     private readonly List<LegendItem> _legend = new();
@@ -56,10 +60,10 @@ public partial class PriceHistoryPage : UserControl
 
         ModelSearch.TextChanged += (_, _) => RebuildModelList();
         BtnResetZoom.Click += (_, _) => Chart.ResetView();
-        PresetAll30.Click += (_, _) => Preset("GeForce RTX 30");
-        PresetAll40.Click += (_, _) => Preset("GeForce RTX 40");
-        PresetRx6000.Click += (_, _) => Preset("Radeon RX 6000");
-        PresetRx7000.Click += (_, _) => Preset("Radeon RX 7000");
+        PresetAll30.Click += (_, _) => Preset(CpuMode ? "LGA 1200" : "GeForce RTX 30");
+        PresetAll40.Click += (_, _) => Preset(CpuMode ? "LGA 1700" : "GeForce RTX 40");
+        PresetRx6000.Click += (_, _) => Preset(CpuMode ? "AM4" : "Radeon RX 6000");
+        PresetRx7000.Click += (_, _) => Preset(CpuMode ? "AM5" : "Radeon RX 7000");
         BtnSelectAll.Click += (_, _) =>
         {
             foreach (var m in VisibleModels()) m.Checked = true;
@@ -85,22 +89,39 @@ public partial class PriceHistoryPage : UserControl
 
     public void RefreshData()
     {
-        var selected = AppServices.Settings.ChartModels;
-        _models = AppServices.Catalog.Models
-            .Select(m => new ModelCheckItem
-            {
-                Id = m.Id,
-                Name = m.Name,
-                Series = m.Series,
-                Checked = selected.Contains(m.Id) || selected.Count == 0 && DefaultSelection().Contains(m.Id),
-            })
-            .ToList();
+        var selected = CpuMode ? AppServices.Settings.ChartCpuModels : AppServices.Settings.ChartModels;
+        if (CpuMode)
+        {
+            var catalog = Core.CpuCatalog.LoadDefault();
+            _models = catalog.Models
+                .Select(m => new ModelCheckItem
+                {
+                    Id = m.Id,
+                    Name = m.Name,
+                    Series = m.Socket,
+                    Checked = selected.Contains(m.Id) || selected.Count == 0 && DefaultSelection().Contains(m.Id),
+                })
+                .ToList();
+        }
+        else
+        {
+            _models = AppServices.Catalog.Models
+                .Select(m => new ModelCheckItem
+                {
+                    Id = m.Id,
+                    Name = m.Name,
+                    Series = m.Series,
+                    Checked = selected.Contains(m.Id) || selected.Count == 0 && DefaultSelection().Contains(m.Id),
+                })
+                .ToList();
+        }
         RebuildModelList();
         ReloadChart();
     }
 
-    private static string[] DefaultSelection() => new[]
-    { "rtx-3060-12gb", "rtx-3080-10gb", "rx-6700-xt", "rx-6800-xt", "rtx-4070", "rx-7900-xtx" };
+    private string[] DefaultSelection() => CpuMode
+        ? new[] { "cpu-i5-12400f", "cpu-i7-12700k", "cpu-ryzen-5-5600", "cpu-ryzen-7-5800x3d", "cpu-ryzen-7-7800x3d", "cpu-ryzen-9-5900x" }
+        : new[] { "rtx-3060-12gb", "rtx-3080-10gb", "rx-6700-xt", "rx-6800-xt", "rtx-4070", "rx-7900-xtx" };
 
     private IEnumerable<ModelCheckItem> VisibleModels()
     {
@@ -166,7 +187,10 @@ public partial class PriceHistoryPage : UserControl
 
     private void SaveSelection()
     {
-        AppServices.Settings.ChartModels = _models.Where(m => m.Checked).Select(m => m.Id).ToList();
+        if (CpuMode)
+            AppServices.Settings.ChartCpuModels = _models.Where(m => m.Checked).Select(m => m.Id).ToList();
+        else
+            AppServices.Settings.ChartModels = _models.Where(m => m.Checked).Select(m => m.Id).ToList();
         AppServices.Settings.Save();
         UpdateSelectedCount();
     }

@@ -61,10 +61,12 @@ public partial class SettingsPage : UserControl
         ChkScanRam.IsChecked = s.ScanRam;
         ChkScanDrives.IsChecked = s.ScanDrives;
         ChkScanPsus.IsChecked = s.ScanPsus;
+        ChkScanCpus.IsChecked = s.ScanCpus;
         ChkScanGpus.Content = $"GPUs ({AppServices.Catalog.Models.Count} models)";
         ChkScanRam.Content = $"RAM ({Core.PartsCatalog.RamSeries.Count()} series)";
         ChkScanDrives.Content = $"Drives ({Core.PartsCatalog.DriveSeries.Count()} buckets)";
         ChkScanPsus.Content = $"PSUs ({Core.PartsCatalog.PsuSeries.Count()} wattages)";
+        ChkScanCpus.Content = $"CPUs ({Core.CpuCatalog.LoadDefault().Models.Count} models)";
         FloorInput.Text = s.MinTotalFloorUsd.ToString("0");
         MsrpPctInput.Text = (s.MsrpFloorFraction * 100).ToString("0");
         ChkStartWithWindows.IsChecked = s.StartWithWindows;
@@ -142,6 +144,7 @@ public partial class SettingsPage : UserControl
         s.ScanRam = ChkScanRam.IsChecked == true;
         s.ScanDrives = ChkScanDrives.IsChecked == true;
         s.ScanPsus = ChkScanPsus.IsChecked == true;
+        s.ScanCpus = ChkScanCpus.IsChecked == true;
         if (decimal.TryParse(FloorInput.Text?.Trim().TrimStart('$'), out var floor) && floor >= 0) s.MinTotalFloorUsd = floor;
         if (double.TryParse(MsrpPctInput.Text?.Trim().TrimEnd('%', ' '), out var pct) && pct >= 0 && pct <= 90) s.MsrpFloorFraction = pct / 100.0;
         s.Save();

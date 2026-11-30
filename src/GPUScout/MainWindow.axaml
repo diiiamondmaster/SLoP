@@ -126,11 +126,17 @@
                 </StackPanel>
               </Button>
 
-              <TextBlock Classes="navlabel" Text="COMING SOON"/>
-              <Button x:Name="NavCpu" Classes="nav soon" IsEnabled="False">
+              <TextBlock Classes="navlabel" Text="CPU"/>
+              <Button x:Name="NavCpuList" Classes="nav">
                 <StackPanel Orientation="Horizontal" Spacing="11">
                   <Path Classes="ticon" Data="{StaticResource Icon.Cpu}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="CPU tracker"/>
+                  <TextBlock Text="CPU list"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="NavCpuHistory" Classes="nav">
+                <StackPanel Orientation="Horizontal" Spacing="11">
+                  <Path Classes="ticon" Data="{StaticResource Icon.History}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                  <TextBlock Text="CPU history"/>
                 </StackPanel>
               </Button>
 
@@ -171,6 +177,8 @@
         <v:PartsHistoryPage x:Name="DrivesHistoryPage" IsVisible="False"/>
         <v:PartsListPage x:Name="PsuListPage" IsVisible="False"/>
         <v:PartsHistoryPage x:Name="PsuHistoryPage" IsVisible="False"/>
+        <v:CpuListPage x:Name="CpuListPage" IsVisible="False"/>
+        <v:PriceHistoryPage x:Name="CpuHistoryPage" IsVisible="False"/>
         <v:ScanPage x:Name="ScanPage" IsVisible="False"/>
         <v:SettingsPage x:Name="SettingsPage" IsVisible="False"/>
       </Grid>

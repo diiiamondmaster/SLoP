@@ -68,6 +68,13 @@ public sealed class Db : IDisposable
               verified_at TEXT NOT NULL,
               shipping_cost REAL,
               variation_group TEXT);
+            CREATE TABLE IF NOT EXISTS cpu_verifications(
+              item_id TEXT PRIMARY KEY,
+              ok INTEGER NOT NULL,
+              reason TEXT NOT NULL DEFAULT '',
+              verified_at TEXT NOT NULL,
+              shipping_cost REAL,
+              variation_group TEXT);
             """;
         cmd.ExecuteNonQuery();
 
@@ -89,6 +96,23 @@ public sealed class Db : IDisposable
             m.ExecuteNonQuery();
         }
         catch (SqliteException) { /* column already exists */ }
+
+        // Migration for databases created before v1.9.0: CPU verification cache.
+        try
+        {
+            using var m0 = c.CreateCommand();
+            m0.CommandText = """
+                CREATE TABLE IF NOT EXISTS cpu_verifications(
+                  item_id TEXT PRIMARY KEY,
+                  ok INTEGER NOT NULL,
+                  reason TEXT NOT NULL DEFAULT '',
+                  verified_at TEXT NOT NULL,
+                  shipping_cost REAL,
+                  variation_group TEXT)
+                """;
+            m0.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* table exists */ }
 
         // Migration for databases created before v1.7.0: the parts verification cache
         // also remembers which items are multi-variation ("drop-down") roots, so a
@@ -162,13 +186,21 @@ public sealed class Db : IDisposable
     public void SavePartVerification(string itemId, bool ok, string reason, double? shipCost, string? variationGroup = null)
         => SaveVer("part_verifications", itemId, ok, reason, shipCost, variationGroup);
 
+    /// <summary>Verification cache for CPU items (a GPU verdict must never judge a
+    /// CPU listing, and vice versa) - same shape, variation group included.</summary>
+    public (bool ok, string reason, double? shipCost, string? variationGroup)? GetCpuVerification(string itemId)
+        => GetVer("cpu_verifications", itemId);
+
+    public void SaveCpuVerification(string itemId, bool ok, string reason, double? shipCost, string? variationGroup = null)
+        => SaveVer("cpu_verifications", itemId, ok, reason, shipCost, variationGroup);
+
     private (bool ok, string reason, double? shipCost, string? variationGroup)? GetVer(string table, string itemId)
     {
         lock (_lock)
         using (var c = Open())
         using (var cmd = c.CreateCommand())
         {
-            var wantsGroup = table == "part_verifications";   // item_verifications has no variation column
+            var wantsGroup = table is "part_verifications" or "cpu_verifications";   // item_verifications has no variation column
             cmd.CommandText = wantsGroup
                 ? $"SELECT ok, reason, shipping_cost, variation_group FROM {table} WHERE item_id = $id"
                 : $"SELECT ok, reason, shipping_cost FROM {table} WHERE item_id = $id";
@@ -188,7 +220,7 @@ public sealed class Db : IDisposable
         using (var c = Open())
         using (var cmd = c.CreateCommand())
         {
-            var hasGroupCol = table == "part_verifications";
+            var hasGroupCol = table is "part_verifications" or "cpu_verifications";
             cmd.CommandText = hasGroupCol
                 ? $"""
                 INSERT INTO {table}(item_id, ok, reason, verified_at, shipping_cost, variation_group)

@@ -7,8 +7,8 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>GPUScout</AssemblyName>
     <RootNamespace>GPUScout</RootNamespace>
-    <Version>1.8.0</Version>
-    <InformationalVersion>1.8.0</InformationalVersion>
+    <Version>1.9.0</Version>
+    <InformationalVersion>1.9.0</InformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/app.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
@@ -32,6 +32,7 @@
     <AvaloniaResource Include="Assets/**" />
     <EmbeddedResource Include="Assets/app-embed.png" />
     <EmbeddedResource Include="Core/Data/gpu_catalog.json" />
+    <EmbeddedResource Include="Core/Data/cpu_catalog.json" />
   </ItemGroup>
 
 </Project>

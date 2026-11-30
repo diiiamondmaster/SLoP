@@ -96,7 +96,17 @@ opens that exact selection on eBay.
   "drop-down" listings expand into per-selection items. Search by brand or listing
   text, filter by wattage, click a row for the runner-ups. Own full-page price history
   chart, best-of-3 trend like every other category.
-- **Price History pages** - one per category (GPU / RAM / drives / PSUs): pick any series on
+- **CPU List** (new in v1.9) - 126 CPUs across the 11 sockets that matter: LGA 1155, 1150,
+  1200, 1700, 1851, 2011 (X79), 2011-3 (X99), 3647 (Xeon Scalable), AM4, AM5 and sTR4
+  (X399) - the two oldest sockets capped to the models that still matter. Every CPU is
+  **PassMark-scored** (multi-core CPU Mark + single-thread rating, both measured, both
+  baked into the catalog; nothing under 1000 multi is tracked). Sorted by **multi-core
+  points per dollar** by default, with a **single-core points-per-dollar** column beside
+  it; filter by socket, brand, minimum multi/single score and max price, then re-sort by
+  either metric. Engineering samples, laptop/mobile chips, coolers and pairs/lots are
+  rejected; the classic "you pick the CPU" multi-model listings expand into per-selection
+  items with their own prices. Own full-page price-history chart.
+- **Price History pages** - one per category (GPU / RAM / drives / PSUs / CPUs): pick any series on
   the left, see the best-of-3 average price in dollars over time on a chart that gets
   the whole page. Zoom with the mouse wheel, pan by dragging, hover for exact values,
   double-click to reset. Presets for whole GPU generations / RAM families / drive

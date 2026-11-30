@@ -42,6 +42,7 @@ public sealed class AppSettings
     public bool ScanRam { get; set; } = true;
     public bool ScanDrives { get; set; } = true;
     public bool ScanPsus { get; set; } = true;
+    public bool ScanCpus { get; set; } = true;
     // (v1.7: RamInclude4StickKits was removed - max-sticks is now a per-view filter
     // on the RAM list page, so every kit size stays in the scan and the database.)
 
@@ -59,6 +60,7 @@ public sealed class AppSettings
     public List<string> ChartRamSeries { get; set; } = new();
     public List<string> ChartDriveSeries { get; set; } = new();
     public List<string> ChartPsuSeries { get; set; } = new();
+    public List<string> ChartCpuModels { get; set; } = new();
 
     public bool DemoData { get; set; } = false;
 

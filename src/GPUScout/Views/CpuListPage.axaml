@@ -1,0 +1,213 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="GPUScout.Views.CpuListPage">
+  <Grid RowDefinitions="Auto,Auto,*,3,Auto">
+
+    <!-- ===== toolbar ===== -->
+    <Border Grid.Row="0" Classes="card tool" Margin="0,0,0,10">
+      <WrapPanel>
+        <Grid Width="270" Margin="0,0,12,6">
+          <TextBox x:Name="SearchBox" Watermark="Search 12400F, Xeon, 3600..." Padding="32,7,8,7"/>
+          <Path Classes="ticon" Data="{StaticResource Icon.Search}" Stroke="{StaticResource App.Faint}"
+                Width="15" Height="15" Margin="10,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                IsHitTestVisible="False"/>
+        </Grid>
+
+        <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+          <TextBlock Text="Socket" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+          <ComboBox x:Name="ComboSocket" MinWidth="130" SelectedIndex="0"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+          <TextBlock Text="Brand" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+          <ComboBox x:Name="ComboBrand" MinWidth="90" SelectedIndex="0">
+            <ComboBoxItem Content="any"/>
+            <ComboBoxItem Content="Intel"/>
+            <ComboBoxItem Content="AMD"/>
+          </ComboBox>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+          <TextBlock Text="Min PassMark" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+          <TextBox x:Name="MinMulti" Width="76" Watermark="any pts"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+          <TextBlock Text="Min single" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+          <TextBox x:Name="MinSingle" Width="72" Watermark="any pts"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+          <TextBlock Text="Max $" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+          <TextBox x:Name="MaxPrice" Width="72" Watermark="any"/>
+        </StackPanel>
+        <ToggleButton x:Name="ChkLiveOnly" Classes="seg" Content="Has live listing" Margin="0,0,8,6" VerticalAlignment="Center"/>
+        <Button x:Name="FilterReset" Classes="ghost small" Content="Reset" Margin="0,0,0,6" VerticalAlignment="Center"/>
+      </WrapPanel>
+    </Border>
+
+    <!-- ===== summary strip ===== -->
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="2,0,0,10">
+      <Border Classes="stat">
+        <TextBlock x:Name="CountText" Text="" FontSize="12" Foreground="{StaticResource App.Dim}"/>
+      </Border>
+      <Border Classes="stat">
+        <TextBlock x:Name="BestValueText" Text="" FontSize="12" Foreground="{StaticResource App.Dim}"/>
+      </Border>
+      <TextBlock x:Name="SortHint" Text="Sorted by multi-core score per dollar - click a column header to re-sort"
+                 FontSize="11.5" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+    </StackPanel>
+
+    <!-- ===== mega list ===== -->
+    <Border Grid.Row="2" Classes="card" Padding="4,2" ClipToBounds="True">
+      <DataGrid x:Name="Grid" IsReadOnly="True" CanUserResizeColumns="True"
+                SelectionMode="Single" RowHeight="34"
+                GridLinesVisibility="None" AutoGenerateColumns="False"
+                DoubleTapped="OnGridDoubleTapped">
+        <DataGrid.Columns>
+          <DataGridTemplateColumn Header="CPU" SortMemberPath="ModelName" Width="*" MinWidth="170">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <StackPanel Orientation="Vertical" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding ModelName}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding Socket}" FontSize="10.5" Foreground="{StaticResource App.Faint}"
+                             TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="BestTotal" Width="132">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Best deal" ToolTip.Tip="Lowest clean live listing, item price + shipping"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <StackPanel Orientation="Horizontal" Spacing="0" VerticalAlignment="Center" HorizontalAlignment="Right">
+                  <TextBlock Text="{Binding ShipInlineText}" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+                  <TextBlock Text="{Binding BestTotalText}" FontWeight="SemiBold" Classes="mono" VerticalAlignment="Center"/>
+                </StackPanel>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="MultiPerDollar" Width="86">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Multi pts/$" ToolTip.Tip="PassMark CPU Mark (multi-core) per dollar of trend avg. Higher = more performance per dollar."/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding MultiPerDollarText}" FontWeight="SemiBold" Foreground="{Binding MultiPerDollarBrush}"
+                           VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="SinglePerDollar" Width="86">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Single pts/$" ToolTip.Tip="PassMark single-thread rating per dollar of trend avg"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding SinglePerDollarText}" Foreground="{Binding SinglePerDollarBrush}"
+                           VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="PassmarkMulti" Width="82">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="PassMark" ToolTip.Tip="PassMark CPU Mark (multi-core)"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding MultiText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="PassmarkSingle" Width="80">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Single" ToolTip.Tip="PassMark single-thread rating"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding SingleText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="Change7d" Width="60">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="7d" ToolTip.Tip="Change of the trend average over the last 7 days"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Change7dText}" Foreground="{Binding ChangeBrush}" VerticalAlignment="Center"
+                           HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="Listings" Width="74">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Listings" ToolTip.Tip="Clean used listings found in the last scan"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding ListingsText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="AgeHours" Width="84" Header="Last seen">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding LastText}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                           Foreground="{Binding AgeBrush}"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+
+    <GridSplitter Grid.Row="3" ResizeDirection="Auto" Background="Transparent"/>
+
+    <!-- ===== details drawer ===== -->
+    <Border Grid.Row="4" x:Name="DetailsPane" Classes="card" Padding="16,12" MinHeight="130" MaxHeight="300">
+      <Grid ColumnDefinitions="300,16,*">
+        <StackPanel Grid.Column="0" Spacing="6" VerticalAlignment="Top">
+          <TextBlock x:Name="DetailsName" Text="Select a CPU" Classes="h2" TextTrimming="CharacterEllipsis"/>
+          <TextBlock x:Name="DetailsSpecs" Text="Click any row to see its cheapest used listings, shipping included."
+                     TextWrapping="Wrap" Foreground="{StaticResource App.Dim}" FontSize="12"/>
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+            <Button x:Name="BtnOpenLowest" Content="Open best on eBay" Classes="accent small" IsEnabled="False"/>
+            <Button x:Name="BtnCopyLink" Content="Copy link" Classes="small" IsEnabled="False"/>
+          </StackPanel>
+          <ToggleButton x:Name="ChkShowFlagged" Content="Show flagged listings (needs review)" IsChecked="True"
+                        Margin="0,4,0,0" FontSize="12" Foreground="{StaticResource App.Warn}"/>
+        </StackPanel>
+        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <TextBlock Text="Only live listings are shown - ended items are hidden until the next scan."
+                       FontSize="10.5" Foreground="{StaticResource App.Faint}" Margin="0,0,0,6"/>
+            <ItemsControl x:Name="ListingsList">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="#FF12141A" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
+                          CornerRadius="8" Padding="12,7" Margin="0,0,0,6">
+                    <Grid ColumnDefinitions="34,*,190,74" MinHeight="34">
+                      <TextBlock Grid.Column="0" Text="{Binding RankText}" Foreground="{Binding RankBrush}" FontWeight="Bold"
+                                 VerticalAlignment="Center" FontSize="12.5"/>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="12.5"/>
+                        <TextBlock Text="{Binding FlagText}" IsVisible="{Binding IsFlagged}" TextWrapping="Wrap"
+                                   FontSize="11" Foreground="{StaticResource App.Warn}"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding PriceText}" FontSize="12.5" Classes="mono" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding FeedbackText}" FontSize="10.5" Foreground="{StaticResource App.Faint}"
+                                   TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <Button Grid.Column="3" Content="Open" Classes="small" Click="OnOpenListing"
+                              HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>
