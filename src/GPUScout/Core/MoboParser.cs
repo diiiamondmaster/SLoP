@@ -1,0 +1,88 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace GPUScout.Core;
+
+/// <summary>Motherboard attributes parsed from a listing title (v2.0).</summary>
+public sealed class MoboParse
+{
+    /// <summary>Socket confirmed by a chipset or socket token ("Z690", "AM4", "X99").</summary>
+    public string Socket = "";
+    public bool SocketAmbiguous;
+    /// <summary>ATX / MicroATX / MiniITX / EATX, "" = unstated.</summary>
+    public string FormFactor = "";
+    /// <summary>Title explicitly says the I/O shield is missing.</summary>
+    public bool ShieldMissing;
+    /// <summary>OEM proprietary board (Dell/HP/Lenovo machine board, laptop/AIO).</summary>
+    public bool OemOrLaptop;
+    /// <summary>CPU/RAM/GPU combo bundles - price can't be attributed to the board.</summary>
+    public bool ComboBundle;
+    /// <summary>Accessory products (shield only, brackets, cables, CMOS battery).</summary>
+    public bool AccessoryProduct;
+}
+
+public static partial class MoboParser
+{
+    private static readonly RegexOptions O = RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant;
+
+    /// <summary>Socket identity tokens per tracked socket: chipsets are unique to a
+    /// socket, so a "Z690" or "B550" token pins the socket without any LGA wording.</summary>
+    public static readonly (string socket, string tokens)[] SocketTokens =
+    {
+        ("LGA 1155",  @"h61|h67|p67|z68|b75|h77|z77|q67|\b1155\b|c202|c204"),
+        ("LGA 1150",  @"h81|b85|h87|z87|h97|z97|\b1150\b"),
+        ("LGA 1200",  @"h410|b460|h470|z490|b560|h510|z590|w480|\b1200\b"),
+        ("LGA 1700",  @"h610|b660|h670|z690|b760|h770|z790|w680|w790|\b1700\b"),
+        ("LGA 1851",  @"z890|b860|h810|w880|q870|\b1851\b"),
+        ("LGA 2011",  @"x79(?!-?3)|\b2011\b(?!-?\s?3)"),
+        ("LGA 2011-3", @"x99|c612|2011-?3|2011\s+v[34]"),
+        ("LGA 3647",  @"c621|c622|c422|c246|\b3647\b"),
+        ("AM4",       @"\bam4\b|a320|b350|x370|b450|x470|a520|b550|x570(?![^a-z])"),
+        ("AM5",       @"\bam5\b|a620|b650|x670|b850|x870"),
+        ("sTR4",      @"x399|\btr4\b"),
+    };
+
+    private static readonly Regex AtxRx = new(@"(?<![\w-])(?:m[\s-]?atx|micro[\s-]?atx|atx)(?![\w-])", O);
+    private static readonly Regex ItxRx = new(@"(?:mini[\s-]?)?itx|[\s-]itx\b", O);
+    private static readonly Regex EatxRx = new(@"e[\s-]?atx|extended[\s-]?atx", O);
+    private static readonly Regex ShieldMissingRx = new(
+        @"\bno\s+i\s*[/]?\s*o\s*[/]?\s*shield\b|\bio\s+shield\b[^.]{0,20}(?:missing|not included|excluded)|\bmissing\s+io|shield\s+not\s+included|\bno\s+shield\b|\bno\s+back\s?plate\b", O);
+    private static readonly Regex ShieldIncludedRx = new(
+        @"\bio\s+shield\b[^.]{0,24}(?<!not\s)(?:included|yes)|with\s+io\s+shield|\bio\s+shield\s+(?<!not\s)included", O);
+    private static readonly Regex OemRx = new(
+        @"\bdell\b|\bhp\b|\blenovo\b|\bacer\b|\bemachines\b|optiplex|prodesk|elitedesk|elitedesk|thinkcentre|thinkstation|precision\s+(?:t|3[0-9]|5[0-9]|7[0-9])|pavilion|inspiron|vostro|ideacentre|\blaptop\b|\bnotebook\b|chrome ?book|all[- ]in[- ]?one|\baio\b|mac ?book|imac|mac ?mini|proprietary|\bsff\b|\busff\b|micro[\s-]?(?:pc|form)", O);
+    private static readonly Regex ComboRx = new(
+        @"motherboard\s*(?:\+|and|with)\s*(?:cpu|ram|memory|gpu|psu|cooler)|(?:cpu|ram|memory|gpu|psu)\s*(?:\+|and|with)\s*(?:motherboard|board)|\bbundle\b|\bcombo\b|\btested bundle\b|complete\s+build|ready\s+to\s+go\s+build", O);
+    private static readonly Regex AccessoryRx = new(
+        @"\bio\s+shield\s+only\b|shield\s+only|replacement\s+(?:io\s+)?shield|back\s?plate\s+only|\bcables?\b|standoffs?|mounting\s+kit|screw\s+kit|heat ?sink\s+kit|\bbattery\b|cmos\s+battery|brace|front\s+panel|q-?connector|replacement\s+(?:bracket|plate)", O);
+
+    public static MoboParse Parse(string title)
+    {
+        var p = new MoboParse();
+        var t = (title ?? "").Trim();
+
+        var sockets = new HashSet<string>();
+        foreach (var (socket, tokens) in SocketTokens)
+            if (Regex.IsMatch(t, tokens, O)) sockets.Add(socket);
+        // Socket tokens can legitimately co-occur (a Z690 board listing "supports
+        // LGA 1700" and mentions AM4 nowhere) - but 2011 vs 2011-3 overlap by the
+        // bare "2011" token, so prefer the more specific 2011-3 there.
+        if (sockets.Contains("LGA 2011") && sockets.Contains("LGA 2011-3"))
+            sockets.Remove("LGA 2011");
+        if (sockets.Count == 1) p.Socket = sockets.First();
+        else if (sockets.Count > 1) p.SocketAmbiguous = true;
+
+        // Form factor (ITX first - "mini-ITX" contains "ITX"; EATX before ATX).
+        if (EatxRx.IsMatch(t)) p.FormFactor = "EATX";
+        else if (ItxRx.IsMatch(t)) p.FormFactor = "MiniITX";
+        else if (AtxRx.IsMatch(t)) p.FormFactor = AtxRx.Match(t).Value.ToLowerInvariant().Contains("m") ? "MicroATX" : "ATX";
+
+        p.ShieldMissing = ShieldMissingRx.IsMatch(t) && !ShieldIncludedRx.IsMatch(t);
+        p.OemOrLaptop = OemRx.IsMatch(t);
+        p.ComboBundle = ComboRx.IsMatch(t);
+        p.AccessoryProduct = AccessoryRx.IsMatch(t);
+        return p;
+    }
+}

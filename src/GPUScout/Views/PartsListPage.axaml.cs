@@ -139,16 +139,18 @@ public partial class PartsListPage : UserControl
         _kind = kind;
         var ram = kind == PartKind.Ram;
         var psu = kind == PartKind.Psu;
-        TypeLabel.Text = ram ? "RAM type" : psu ? "Form" : "Category";
-        SubLabel.Text = ram ? "Speed" : psu ? "Wattage" : "Capacity";
+        var mobo = kind == PartKind.Motherboard;
+        TypeLabel.Text = ram ? "RAM type" : psu ? "Form" : mobo ? "Category" : "Category";
+        SubLabel.Text = ram ? "Speed" : psu ? "Wattage" : mobo ? "Form factor" : "Capacity";
         SticksPanel.IsVisible = ram;
-        PerTbPanel.IsVisible = !ram && !psu;
-        Column("$/TB").IsVisible = !ram && !psu;
-        Column("Capacity").IsVisible = !psu;
+        PerTbPanel.IsVisible = !ram && !psu && !mobo;
+        Column("$/TB").IsVisible = !ram && !psu && !mobo;
+        Column("Capacity").IsVisible = !psu && !mobo;
         Column("Sticks").IsVisible = ram;
         Column("Speed").IsVisible = ram;
         SearchBox.Watermark = ram ? "Search DDR4, 32GB, Samsung..."
             : psu ? "Search 650W, Corsair, EVGA..."
+            : mobo ? "Search LGA 1700, Z690, ASUS..."
             : "Search NVMe, 1TB, Samsung...";
 
         ComboType.Items.Clear();
@@ -195,6 +197,11 @@ public partial class PartsListPage : UserControl
                 foreach (var w in t.Wattages)
                     ComboSub.Items.Add(new ComboBoxItem { Content = $"{w}W" });
         }
+        else if (_kind == PartKind.Motherboard)
+        {
+            foreach (var f in new[] { "ATX", "mATX" })
+                ComboSub.Items.Add(new ComboBoxItem { Content = f });
+        }
         else
         {
             var t = Core.PartsCatalog.DriveType(id ?? "");
@@ -209,6 +216,7 @@ public partial class PartsListPage : UserControl
     {
         PartKind.Ram => Core.PartsCatalog.RamSeries,
         PartKind.Psu => Core.PartsCatalog.PsuSeries,
+        PartKind.Motherboard => Core.PartsCatalog.MotherboardSeries,
         _ => Core.PartsCatalog.DriveSeries,
     };
 
@@ -251,19 +259,25 @@ public partial class PartsListPage : UserControl
         {
             PartKind.Ram => "RAM series",
             PartKind.Psu => "PSU wattages",
+            PartKind.Motherboard => "sockets",
             _ => "drive buckets",
         };
         return $"{_all.Count} {kindName} tracked | {withData} with a live listing";
     }
 
-    /// <summary>Picks the best snapshot for a row against the RAM stick/speed filters.</summary>
-    private static ListingSnapshotRow? PickBest(PartsRow r, int maxSticks, int? speedMt)
+    /// <summary>Picks the best snapshot for a row against the RAM stick/speed filters
+    /// (and the motherboard form-factor sub-filter - same idea, ITX/EATX later).</summary>
+    private static ListingSnapshotRow? PickBest(PartsRow r, int maxSticks, int? speedMt, string? formFactor)
     {
         IEnumerable<ListingSnapshotRow> live = r.Snapshots.Where(s => !s.IsFlagged && IsLive(s));
         if (r.IsRam)
         {
             if (maxSticks > 0) live = live.Where(s => s.Sticks is null || s.Sticks <= maxSticks);
             if (speedMt is { } sm) live = live.Where(s => s.SpeedMt == sm);
+        }
+        else if (r.Series.Kind == PartKind.Motherboard && formFactor is { Length: > 0 } ff)
+        {
+            live = live.Where(s => s.FormFactor == ff);
         }
         return live.OrderBy(s => s.Total).FirstOrDefault()
                // no live listing: fall back to the cheapest clean snapshot at all
@@ -285,7 +299,7 @@ public partial class PartsListPage : UserControl
         // Drives/PSUs: the sub combo narrows the capacity/wattage buckets (the series
         // dimension). RAM: capacity is the series; the sub combo is the SPEED behind
         // it - the row stays visible and its best listing is recomputed instead.
-        if (!string.IsNullOrEmpty(sub) && sub != "All" && _kind != PartKind.Ram)
+        if (!string.IsNullOrEmpty(sub) && sub != "All" && _kind is PartKind.Drive or PartKind.Psu)
         {
             if (s.CapacityLabel != sub) return false;
         }
@@ -314,8 +328,9 @@ public partial class PartsListPage : UserControl
         int? speed = null;
         if (_kind == PartKind.Ram && int.TryParse(SelectedSub, out var sm) && SelectedSub != "All")
             speed = sm;
+        string? form = _kind == PartKind.Motherboard && SelectedSub is "ATX" or "mATX" ? SelectedSub : null;
         foreach (var r in _all)
-            r.Best = PickBest(r, MaxSticks, speed);
+            r.Best = PickBest(r, MaxSticks, speed, form);
 
         var list = _all.Where(SeriesMatches).ToList();
         // Lowest price first: the list shows the lowest clean listing, so that is also
@@ -380,13 +395,14 @@ public partial class PartsListPage : UserControl
                 var cap = s.CapacityGb is { } gb ? (gb >= 1000 ? $"{gb / 1000.0:0.#}TB" : $"{gb:0}GB") : "";
                 var sticks = _kind == PartKind.Ram && s.Sticks is { } n && n > 1 ? $" {n}x sticks" : (_kind == PartKind.Ram && s.Sticks == 1 ? " 1 stick" : "");
                 var speed = _kind == PartKind.Ram && s.SpeedMt is { } m and > 0 ? $" {m}MT/s" : "";
+                var form = _kind == PartKind.Motherboard && s.FormFactor is { Length: > 0 } f ? $" {f}" : "";
                 var perTb = _kind == PartKind.Drive && s.PerGb is { } v
                     ? $"${Core.PartsCatalog.PerTb(v):N0}/TB"
                     : "";
                 return new PartListingDisplay
                 {
                     RankText = s.IsFlagged ? "\u26A0" : $"#{s.Rank}",
-                    Title = s.Title + (cap.Length > 0 ? $"  [{cap}{sticks}{speed}]" : ""),
+                    Title = s.Title + (cap.Length > 0 ? $"  [{cap}{sticks}{speed}{form}]" : ""),
                     PriceText = s.Ship < 0
                         ? $"${s.Price:F2} + ?ship"
                         : $"${s.Price:F2} + {(s.Ship <= 0 ? "free" : $"${s.Ship:F2}")} = ${s.Total:F2}",

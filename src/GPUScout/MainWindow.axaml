@@ -140,6 +140,20 @@
                 </StackPanel>
               </Button>
 
+              <TextBlock Classes="navlabel" Text="MOTHERBOARDS"/>
+              <Button x:Name="NavMoboList" Classes="nav">
+                <StackPanel Orientation="Horizontal" Spacing="11">
+                  <Path Classes="ticon" Data="{StaticResource Icon.Mobo}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                  <TextBlock Text="Board list"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="NavMoboHistory" Classes="nav">
+                <StackPanel Orientation="Horizontal" Spacing="11">
+                  <Path Classes="ticon" Data="{StaticResource Icon.History}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                  <TextBlock Text="Board history"/>
+                </StackPanel>
+              </Button>
+
               <TextBlock Classes="navlabel" Text="SYSTEM"/>
               <Button x:Name="NavScan" Classes="nav">
                 <StackPanel Orientation="Horizontal" Spacing="11">
@@ -179,6 +193,8 @@
         <v:PartsHistoryPage x:Name="PsuHistoryPage" IsVisible="False"/>
         <v:CpuListPage x:Name="CpuListPage" IsVisible="False"/>
         <v:PriceHistoryPage x:Name="CpuHistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="MoboListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="MoboHistoryPage" IsVisible="False"/>
         <v:ScanPage x:Name="ScanPage" IsVisible="False"/>
         <v:SettingsPage x:Name="SettingsPage" IsVisible="False"/>
       </Grid>

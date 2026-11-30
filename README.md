@@ -106,7 +106,16 @@ opens that exact selection on eBay.
   either metric. Engineering samples, laptop/mobile chips, coolers and pairs/lots are
   rejected; the classic "you pick the CPU" multi-model listings expand into per-selection
   items with their own prices. Own full-page price-history chart.
-- **Price History pages** - one per category (GPU / RAM / drives / PSUs / CPUs): pick any series on
+- **Motherboard List** (new in v2.0) - one series per CPU socket (all 11 tracked sockets),
+  working boards only, **with their I/O shield** ("no I/O shield" boards never pass - checked
+  in the title AND in the item specifics at deep verification). ATX and mATX today, with
+  ITX/EATX room built in. OEM/proprietary boards (Dell/HP/Lenovo SFF/AIO/laptop boards),
+  CPU/RAM/GPU combo bundles, accessories and untested/dead boards are rejected. Socket
+  attribution is chipset-confirmed (a "Z690" or "B550" token pins the socket - X79 vs X99
+  vs sTRX4 never cross-match). Each scan collects at least 5 live boards per socket and
+  keeps 10, so there is always a pool to choose from; 3 chart on the price history.
+  The snapshots carry a form_factor column so a full spec database can be added later.
+- **Price History pages** - one per category (GPU / RAM / drives / PSUs / CPUs / boards): pick any series on
   the left, see the best-of-3 average price in dollars over time on a chart that gets
   the whole page. Zoom with the mouse wheel, pan by dragging, hover for exact values,
   double-click to reset. Presets for whole GPU generations / RAM families / drive
@@ -204,12 +213,16 @@ every score: **[docs/TIME_SPY.md](docs/TIME_SPY.md)**.
   writable *before* downloading, logs every step of the swap to
   `%APPDATA%\GPUScout\logs\update.log`, force-kills a stuck process, retries the copy
   in backup mode and refreshes the Windows icon cache.
-- GPU specs and Time Spy scores are embedded in the app - no telemetry, no accounts.
-- CPU and PSU trackers are planned next - the navigation already reserves their
-  sections. The RAM and drive trackers shipped in v1.4.0; v1.5.0 redesigned the UI;
-  v1.6.0 split every category into list + chart pages, moved RAM to plain-dollar
-  pricing ($/TB stays drive-only), removed the best-of-3 column from the lists, made
-  all data loading off-thread (no more UI freezes) and hardened the updater.
+- GPU specs, Time Spy scores and PassMark CPU scores are embedded in the app - no
+  telemetry, no accounts.
+- The RAM and drive trackers shipped in v1.4.0; v1.5.0 redesigned the UI; v1.6.0
+  split every category into list + chart pages, moved RAM to plain-dollar pricing
+  ($/TB stays drive-only), made all data loading off-thread (no more UI freezes)
+  and hardened the updater. v1.7.0 reworked RAM around capacity (laptop SO-DIMM
+  sections, no ECC, 7200rpm/6Gbps HDD floors) and locked laptop GPUs out;
+  v1.8.0 added the PSU tracker; v1.9.0 the PassMark-scored CPU tracker with
+  points-per-dollar metrics; v2.0.0 the motherboard tracker - one series per
+  socket, working boards with I/O shields only.
 
 ## Building from source
 
@@ -217,7 +230,7 @@ Requires the .NET 8 SDK.
 
 ```
 dotnet build src/GPUScout/GPUScout.csproj -c Release          # build
-dotnet test tests/GPUScout.Tests/GPUScout.Tests.csproj        # run the 1,468 test cases
+dotnet test tests/GPUScout.Tests/GPUScout.Tests.csproj        # run the 1,567 test cases
 dotnet publish src/GPUScout/GPUScout.csproj -c Release -r win-x64 --self-contained -o publish/win-x64
 ```
 
@@ -226,6 +239,7 @@ into `src/GPUScout/Core/Data/gpu_catalog.json`; the app icon by `scripts/make_ic
 `scripts/ui_shots.py` renders every page under Xvfb for visual verification.
 
 MIT licensed - see [LICENSE](LICENSE). eBay API usage is subject to eBay's Developer
-Program terms; you use your own API keys and your own API quota (a full scan of all
-134 series - 78 GPUs + 31 RAM + 25 drives - uses roughly 150-350 calls against the
-free 5,000/day allocation; turn off categories you don't care about in Settings).
+Program terms; you use your own API keys and your own API quota (a full sweep of all
+273 series - 78 GPUs + 23 RAM + 25 drives + 10 PSU wattages + 126 CPUs + 11 board
+sockets - uses roughly 500 calls against the free 5,000/day allocation; turn off
+categories you don't care about in Settings).

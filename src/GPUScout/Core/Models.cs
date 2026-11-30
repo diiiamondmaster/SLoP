@@ -152,6 +152,10 @@ public sealed class ListingSnapshotRow
     public int? SpeedMt { get; set; }
     public double? PerGb { get; set; }
     public double? AdjPerGb { get; set; }
+    /// <summary>Motherboards only: ATX / MicroATX (v2.0) - ITX/EATX later. The
+    /// column exists so a full motherboard spec database can be layered on without
+    /// another schema break.</summary>
+    public string? FormFactor { get; set; }
 
     public bool IsFlagged => !string.IsNullOrEmpty(Flag);
 }

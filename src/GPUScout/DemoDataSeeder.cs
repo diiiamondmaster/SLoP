@@ -149,6 +149,20 @@ public static class DemoDataSeeder
         return $"[demo] {b} {capGb:0}GB{kit} DDR{gen} {speedMt}MHz {form}";
     }
 
+    private static double MoboBasePrice(PartSeries s) => s.CapacityLabel switch
+    {
+        "LGA 1155" => 38, "LGA 1150" => 42, "LGA 1200" => 68, "LGA 1700" => 118,
+        "LGA 1851" => 155, "LGA 2011" => 82, "LGA 2011-3" => 98, "LGA 3647" => 210,
+        "AM4" => 72, "AM5" => 138, "sTR4" => 240, _ => 60,
+    };
+
+    private static string DemoMoboTitle(PartSeries s, string ff)
+    {
+        var brands = new[] { "ASUS", "MSI", "Gigabyte", "ASRock", "EVGA", "Supermicro" };
+        var b = brands[Rnd.Next(brands.Length)];
+        return $"[demo] {b} {s.CapacityLabel} {ff} motherboard with I/O shield - tested working";
+    }
+
     private static double PsuBasePrice(PartSeries s) => s.WattageW switch
     {
         400 => 18, 450 => 21, 500 => 24, 550 => 28, 600 => 32, 650 => 35,
@@ -189,9 +203,12 @@ public static class DemoDataSeeder
         foreach (var s in PartsCatalog.All)
         {
             var isRam = s.Kind == PartKind.Ram;
-            var baseVal = isRam ? RamBasePerGb(s) : s.Kind == PartKind.Psu ? PsuBasePrice(s) : DriveBasePrice(s);
+            var isMobo = s.Kind == PartKind.Motherboard;
+            var baseVal = isRam ? RamBasePerGb(s) : s.Kind == PartKind.Psu ? PsuBasePrice(s)
+                : isMobo ? MoboBasePrice(s) : DriveBasePrice(s);
             var trend = (Rnd.NextDouble() - 0.45) * 0.002;
             var (capGb, sticks, ramSpeed) = isRam ? DemoRamKit(s) : (s.CapacityGb, 1, 0);
+            var ff = isMobo ? (Rnd.NextDouble() < 0.65 ? "ATX" : "mATX") : "";
 
             // Snapshots first, so the newest price point can be derived from the
             // exact same listings the details pane shows (no seed-internal mismatch).
@@ -208,12 +225,14 @@ public static class DemoDataSeeder
                     ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
                     Title = isRam ? DemoRamTitle(s, capGb, sticks, ramSpeed)
                         : s.Kind == PartKind.Psu ? DemoPsuTitle(s)
+                        : isMobo ? DemoMoboTitle(s, ff)
                         : DemoDriveTitle(s),
                     Price = price, Ship = Math.Round(total - price, 2), Total = total,
                     Seller = DemoSeller(), Url = "https://www.ebay.com/", Condition = "Used",
                     LotCount = isRam ? sticks : 1,
                     CapacityGb = capGb, Sticks = isRam ? sticks : null,
                     SpeedMt = isRam ? ramSpeed : null,
+                    FormFactor = isMobo ? ff : null,
                     PerGb = Math.Round(total / capGb, 3),
                     AdjPerGb = isRam ? Math.Round(total / capGb, 3) : null,
                 });
@@ -357,7 +376,9 @@ public static class DemoDataSeeder
         foreach (var s in series)
         {
             var isRam = s.Kind == PartKind.Ram;
-            var baseVal = isRam ? RamBasePerGb(s) : s.Kind == PartKind.Psu ? PsuBasePrice(s) : DriveBasePrice(s);
+            var isMobo = s.Kind == PartKind.Motherboard;
+            var baseVal = isRam ? RamBasePerGb(s) : s.Kind == PartKind.Psu ? PsuBasePrice(s)
+                : isMobo ? MoboBasePrice(s) : DriveBasePrice(s);
             var (capGb, sticks, ramSpeed) = isRam ? DemoRamKit(s) : (s.CapacityGb, 1, 0);
             var count = 2 + Rnd.Next(4);
             var totals = Enumerable.Range(0, count)
@@ -375,6 +396,7 @@ public static class DemoDataSeeder
                 Low1ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
                 Low1Title = isRam ? DemoRamTitle(s, capGb, sticks, ramSpeed)
                     : s.Kind == PartKind.Psu ? DemoPsuTitle(s)
+                    : isMobo ? DemoMoboTitle(s, "ATX")
                     : DemoDriveTitle(s),
                 Low1Url = "https://www.ebay.com/", Low1Seller = DemoSeller(), Low1Condition = "Used",
                 ListingsFound = 40, ListingsValid = count,

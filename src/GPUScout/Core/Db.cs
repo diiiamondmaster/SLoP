@@ -114,6 +114,16 @@ public sealed class Db : IDisposable
         }
         catch (SqliteException) { /* table exists */ }
 
+        // Migration for databases created before v2.0.0: motherboard snapshots carry
+        // the form factor (ATX / mATX; ITX/EATX later).
+        try
+        {
+            using var m00 = c.CreateCommand();
+            m00.CommandText = "ALTER TABLE listing_snapshots ADD COLUMN form_factor TEXT";
+            m00.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
+
         // Migration for databases created before v1.7.0: the parts verification cache
         // also remembers which items are multi-variation ("drop-down") roots, so a
         // later scan can skip the single-item call and go straight to the expansion.
@@ -411,9 +421,9 @@ public sealed class Db : IDisposable
                 cmd.CommandText = """
                     INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
                       price, ship, total, seller, url, condition, end_time, lot_count, flag,
-                      capacity_gb, sticks, speed_mt, per_gb, adj_per_gb)
+                      capacity_gb, sticks, speed_mt, per_gb, adj_per_gb, form_factor)
                     VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag,
-                      @cap, @sticks, @spd, @pgb, @apgb);
+                      @cap, @sticks, @spd, @pgb, @apgb, @ff);
                     """;
                 cmd.Parameters.AddWithValue("@run", runId);
                 cmd.Parameters.AddWithValue("@mid", modelId);
@@ -435,6 +445,7 @@ public sealed class Db : IDisposable
                 cmd.Parameters.AddWithValue("@spd", (object?)r.SpeedMt ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@pgb", (object?)r.PerGb ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@apgb", (object?)r.AdjPerGb ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@ff", (object?)r.FormFactor ?? DBNull.Value);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -627,6 +638,7 @@ public sealed class Db : IDisposable
             SpeedMt = HasColumn(r, "speed_mt") ? GetNullableInt(r, "speed_mt") : null,
             PerGb = HasColumn(r, "per_gb") ? GetNullableDouble(r, "per_gb") : null,
             AdjPerGb = HasColumn(r, "adj_per_gb") ? GetNullableDouble(r, "adj_per_gb") : null,
+            FormFactor = HasColumn(r, "form_factor") ? (GetS(r, "form_factor") is { Length: > 0 } ff ? ff : null) : null,
         };
     }
 

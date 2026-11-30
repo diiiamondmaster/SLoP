@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace GPUScout.Core;
 
-public enum PartKind { Ram, Drive, Psu }
+public enum PartKind { Ram, Drive, Psu, Motherboard }
 
 /// <summary>One tracked non-GPU market series, e.g. "DDR4 32GB" or "SATA HDD 2TB".
 /// RAM series are (type x capacity) - capacity is the headline feature and speed
@@ -99,6 +99,19 @@ public sealed class PsuTypeDef
     public string QueryFor(int watts) => $"{watts}W ATX power supply";
 }
 
+/// <summary>Motherboard family: one series per tracked CPU socket (v2.0). The
+/// form-factor dimension (ATX / mATX today, ITX/EATX later) is a sub-filter backed
+/// by a form_factor column on the snapshots, leaving room for a full spec database
+/// on top without another schema break.</summary>
+public sealed class MoboTypeDef
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    /// <summary>(socket, query) - one series per socket.</summary>
+    public (string socket, string query)[] Sockets { get; init; } = Array.Empty<(string, string)>();
+    public int[] SearchFloorsUsd { get; init; } = Array.Empty<int>();
+}
+
 /// <summary>Baked-in catalog of tracked RAM, drive and PSU series.
 /// v1.7 rework: RAM series are capacity-based ("DDR4 32GB"), laptop SO-DIMMs got
 /// their own families, and the ECC families were removed entirely (registered
@@ -169,17 +182,39 @@ public static class PartsCatalog
                 SearchFloorsUsd = new[] { 10, 12, 14, 16, 18, 20, 25, 30, 40, 55 } },
     };
 
+    public static readonly MoboTypeDef[] MoboTypes =
+    {
+        new() { Id = "motherboard", Name = "Motherboard",
+                Sockets = new[]
+                {
+                    ("LGA 1155", "LGA 1155 motherboard"),
+                    ("LGA 1150", "LGA 1150 motherboard"),
+                    ("LGA 1200", "LGA 1200 motherboard"),
+                    ("LGA 1700", "LGA 1700 motherboard"),
+                    ("LGA 1851", "LGA 1851 motherboard"),
+                    ("LGA 2011", "X79 motherboard"),
+                    ("LGA 2011-3", "X99 motherboard"),
+                    ("LGA 3647", "LGA 3647 motherboard"),
+                    ("AM4", "AM4 motherboard"),
+                    ("AM5", "AM5 motherboard"),
+                    ("sTR4", "X399 motherboard"),
+                },
+                SearchFloorsUsd = new[] { 28, 28, 35, 45, 60, 50, 55, 90, 35, 60, 70 } },
+    };
+
     public static readonly IReadOnlyList<PartSeries> All = Build();
 
     public static IEnumerable<PartSeries> RamSeries => All.Where(s => s.Kind == PartKind.Ram);
     public static IEnumerable<PartSeries> DriveSeries => All.Where(s => s.Kind == PartKind.Drive);
     public static IEnumerable<PartSeries> PsuSeries => All.Where(s => s.Kind == PartKind.Psu);
+    public static IEnumerable<PartSeries> MotherboardSeries => All.Where(s => s.Kind == PartKind.Motherboard);
 
     public static PartSeries? Find(string id) => All.FirstOrDefault(s => s.Id == id);
 
     public static RamTypeDef? RamType(string typeId) => RamTypes.FirstOrDefault(t => t.Id == typeId);
     public static DriveTypeDef? DriveType(string typeId) => DriveTypes.FirstOrDefault(t => t.Id == typeId);
     public static PsuTypeDef? PsuType(string typeId) => PsuTypes.FirstOrDefault(t => t.Id == typeId);
+    public static MoboTypeDef? MoboType(string typeId) => MoboTypes.FirstOrDefault(t => t.Id == typeId);
 
     private static List<PartSeries> Build()
     {
@@ -225,6 +260,19 @@ public static class PartsCatalog
                     Name = $"PSU {t.Wattages[i]}W",
                     SearchQuery = t.QueryFor(t.Wattages[i]),
                     SearchFloorUsd = t.SearchFloorsUsd.Length == t.Wattages.Length ? t.SearchFloorsUsd[i] : 10,
+                });
+        foreach (var t in MoboTypes)
+            for (int i = 0; i < t.Sockets.Length; i++)
+                list.Add(new PartSeries
+                {
+                    Id = $"mobo-{t.Sockets[i].socket.ToLowerInvariant().Replace(" ", "-").Replace("(", "").Replace(")", "")}",
+                    Kind = PartKind.Motherboard,
+                    TypeId = t.Id,
+                    TypeName = t.Name,
+                    CapacityLabel = t.Sockets[i].socket,
+                    Name = $"{t.Sockets[i].socket} board",
+                    SearchQuery = t.Sockets[i].query,
+                    SearchFloorUsd = t.SearchFloorsUsd.Length == t.Sockets.Length ? t.SearchFloorsUsd[i] : 28,
                 });
         return list;
     }

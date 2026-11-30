@@ -1,7 +1,7 @@
-# GPUScout v1.7 - v2.0 roadmap
+# GPUScout v1.7 - v2.0 roadmap (SHIPPED)
 
-This roadmap covers the four releases that take GPUScout from v1.6 (GPU + RAM + drives)
-to a full five-category tracker. Every rule in it was validated against the **live eBay
+This roadmap covered the four releases that took GPUScout from v1.6 (GPU + RAM + drives)
+to a full five-category tracker. All four shipped: v1.7.0, v1.8.0, v1.9.0, v2.0.0. Every rule in it was validated against the **live eBay
 Browse API** (real searches, real listings, real seller accounts) before it was coded -
 probe scripts live in `scripts/probe_v17*.py`.
 
@@ -129,3 +129,14 @@ verifications + ~20 variation expansions ~= **500 calls**. At the default 3-hour
 schedule (8/day) that is ~4,000 calls/day against the 5,000/day default Browse quota -
 and every category can be disabled in Settings. Default schedule for fresh installs
 moves to every 4 hours to keep more headroom.
+
+
+## Shipped
+
+- **v1.7.0** - GPU laptop lockout + seller rules + RAM capacity rework + drive floors (live-probed).
+- **v1.8.0** - PSU tracker, ten common wattages, 22-brand allow-list (live-probed).
+- **v1.9.0** - CPU tracker, 126 PassMark-scored models across 11 sockets, two price-to-performance
+  metrics, pick-list expansion (rate limits blocked the final live probe; the shared pipeline
+  machinery was live-probed with RAM/drives/PSUs).
+- **v2.0.0** - Motherboard tracker, one series per socket, I/O-shield + form-factor rules,
+  5+ listings collected per scan.

@@ -39,6 +39,8 @@ public partial class MainWindow : Window
         PsuListPage.Init(Core.PartKind.Psu);
         PsuHistoryPage.Init(Core.PartKind.Psu);
         CpuHistoryPage.CpuMode = true;
+        MoboListPage.Init(Core.PartKind.Motherboard);
+        MoboHistoryPage.Init(Core.PartKind.Motherboard);
 
         // ---- navigation ----
         NavDeals.Click += (_, _) => ShowPage(DealsPage, NavDeals);
@@ -51,6 +53,8 @@ public partial class MainWindow : Window
         NavPsuHistory.Click += (_, _) => ShowPage(PsuHistoryPage, NavPsuHistory);
         NavCpuList.Click += (_, _) => ShowPage(CpuListPage, NavCpuList);
         NavCpuHistory.Click += (_, _) => ShowPage(CpuHistoryPage, NavCpuHistory);
+        NavMoboList.Click += (_, _) => ShowPage(MoboListPage, NavMoboList);
+        NavMoboHistory.Click += (_, _) => ShowPage(MoboHistoryPage, NavMoboHistory);
         NavScan.Click += (_, _) => ShowPage(ScanPage, NavScan);
         NavSettings.Click += (_, _) => ShowPage(SettingsPage, NavSettings);
 
@@ -150,6 +154,8 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(page, PsuHistoryPage)) PsuHistoryPage.RefreshData();
         else if (ReferenceEquals(page, CpuListPage)) CpuListPage.RefreshData();
         else if (ReferenceEquals(page, CpuHistoryPage)) CpuHistoryPage.RefreshData();
+        else if (ReferenceEquals(page, MoboListPage)) MoboListPage.RefreshData();
+        else if (ReferenceEquals(page, MoboHistoryPage)) MoboHistoryPage.RefreshData();
     }
 
     private void ShowPage(Control page, Button nav)
@@ -204,6 +210,10 @@ public partial class MainWindow : Window
             PageSubtitle.Text = CpuListPage.SummaryText();
         else if (ReferenceEquals(_activePage, CpuHistoryPage))
             PageSubtitle.Text = "Average of the 3 lowest clean listings per CPU, shipping included - PassMark-scored";
+        else if (ReferenceEquals(_activePage, MoboListPage))
+            PageSubtitle.Text = MoboListPage.SummaryText();
+        else if (ReferenceEquals(_activePage, MoboHistoryPage))
+            PageSubtitle.Text = "Average of the 3 lowest clean working boards per socket, shipping included";
         else if (ReferenceEquals(_activePage, ScanPage))
             PageSubtitle.Text = "Manual runs, the automatic schedule and the activity log";
         else if (ReferenceEquals(_activePage, SettingsPage))

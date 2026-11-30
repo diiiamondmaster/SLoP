@@ -80,9 +80,10 @@ public partial class PartsHistoryPage : UserControl
         _kind = kind;
         var ram = kind == PartKind.Ram;
         var psu = kind == PartKind.Psu;
-        PickerTitle.Text = ram ? "RAM series" : psu ? "PSU wattages" : "Drive series";
-        GroupLabel.Text = ram ? "MEMORY TYPE" : psu ? "FORM" : "CATEGORY";
-        ChartTitle.Text = ram ? "RAM trend price" : psu ? "PSU trend price" : "Drive trend price";
+        var mobo = kind == PartKind.Motherboard;
+        PickerTitle.Text = ram ? "RAM series" : psu ? "PSU wattages" : mobo ? "Board sockets" : "Drive series";
+        GroupLabel.Text = ram ? "MEMORY TYPE" : psu ? "FORM" : mobo ? "SOCKET" : "CATEGORY";
+        ChartTitle.Text = ram ? "RAM trend price" : psu ? "PSU trend price" : mobo ? "Motherboard trend price" : "Drive trend price";
         ChartSubtitle.Text = ram
             ? "average price of the 3 best clean kits, item + shipping"
             : "average of the 3 lowest clean listings, item + shipping";
@@ -96,6 +97,31 @@ public partial class PartsHistoryPage : UserControl
             {
                 var pill = new Button { Content = t.Name, Classes = { "pill" }, Margin = new Avalonia.Thickness(0, 0, 6, 4) };
                 pill.Click += (_, _) => Preset(t.Id);
+                PresetPanel.Children.Add(pill);
+            }
+        }
+        else if (kind == PartKind.Motherboard)
+        {
+            // One pill per platform (Intel/AMD/server/Threadripper).
+            var groups = new (string label, string[] sockets)[]
+            {
+                ("Intel LGA 115x", new[] { "LGA 1155", "LGA 1150", "LGA 1200" }),
+                ("LGA 1700/1851", new[] { "LGA 1700", "LGA 1851" }),
+                ("X79/X99/3647", new[] { "LGA 2011 (X79)", "LGA 2011-3 (X99)", "LGA 3647" }),
+                ("AMD AM4/AM5", new[] { "AM4", "AM5" }),
+                ("sTR4", new[] { "sTR4 (X399)" }),
+            };
+            foreach (var g in groups)
+            {
+                var pill = new Button { Content = g.label, Classes = { "pill" }, Margin = new Avalonia.Thickness(0, 0, 6, 4) };
+                var sockets = g.sockets;
+                pill.Click += (_, _) =>
+                {
+                    foreach (var s in _series) s.Checked = sockets.Contains(s.Family);
+                    RefreshCheckStates();
+                    SaveSelection();
+                    ReloadChart();
+                };
                 PresetPanel.Children.Add(pill);
             }
         }
@@ -118,6 +144,7 @@ public partial class PartsHistoryPage : UserControl
     {
         PartKind.Ram => Core.PartsCatalog.RamSeries,
         PartKind.Psu => Core.PartsCatalog.PsuSeries,
+        PartKind.Motherboard => Core.PartsCatalog.MotherboardSeries,
         _ => Core.PartsCatalog.DriveSeries,
     };
 
@@ -125,6 +152,7 @@ public partial class PartsHistoryPage : UserControl
     {
         PartKind.Ram => AppServices.Settings.ChartRamSeries,
         PartKind.Psu => AppServices.Settings.ChartPsuSeries,
+        PartKind.Motherboard => AppServices.Settings.ChartMoboSeries,
         _ => AppServices.Settings.ChartDriveSeries,
     };
 
@@ -132,6 +160,7 @@ public partial class PartsHistoryPage : UserControl
     {
         PartKind.Ram => new[] { "ram-ddr4-32gb", "ram-ddr4-16gb", "ram-ddr5-32gb", "ram-ddr5-48gb" },
         PartKind.Psu => new[] { "psu-650w", "psu-750w", "psu-850w" },
+        PartKind.Motherboard => new[] { "mobo-lga-1700", "mobo-lga-1200", "mobo-am4", "mobo-am5" },
         _ => new[] { "drv-nvme4-1tb", "drv-nvme4-2tb", "drv-hdd-2tb", "drv-sata-ssd-1tb" },
     };
 
@@ -142,6 +171,7 @@ public partial class PartsHistoryPage : UserControl
         {
             case PartKind.Ram: AppServices.Settings.ChartRamSeries = sel; break;
             case PartKind.Psu: AppServices.Settings.ChartPsuSeries = sel; break;
+            case PartKind.Motherboard: AppServices.Settings.ChartMoboSeries = sel; break;
             default: AppServices.Settings.ChartDriveSeries = sel; break;
         }
         AppServices.Settings.Save();

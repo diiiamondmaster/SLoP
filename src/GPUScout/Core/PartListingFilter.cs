@@ -41,6 +41,8 @@ public sealed class PartListing
     public double PerGb => CapacityGb > 0 ? (double)Candidate.Total / CapacityGb : double.MaxValue;
     /// <summary>Speed-weighted $/GB (RAM only; equal to PerGb for drives).</summary>
     public double AdjustedPerGb { get; set; }
+    /// <summary>Motherboards only: ATX / MicroATX from the title.</summary>
+    public string FormFactor { get; set; } = "";
     public string? RejectReason { get; set; }
     public string FlagReason { get; set; } = "";
 }
@@ -244,11 +246,13 @@ public sealed class PartListingFilter
             if (Regex.IsMatch(cond, @"(?<!like )\bnew\b|neuf")) return null;
         }
 
-        // PSU series have their own gate (categories, working-only, brand allow-list,
-        // wattage attribution) - the generic category check would reject the "Power
-        // Supplies" category itself, so PSUs dispatch before it.
+        // PSU and motherboard series have their own gates (categories, working-only,
+        // brand allow-list / socket attribution) - the generic category check would
+        // reject the "Power Supplies" category itself, so they dispatch before it.
         if (series.Kind == PartKind.Psu)
             return EvaluatePsu(series, l, title);
+        if (series.Kind == PartKind.Motherboard)
+            return EvaluateMobo(series, l, title);
 
         if (IsJunkCategory(l.PrimaryCategory)) return null;
 
@@ -347,6 +351,109 @@ public sealed class PartListingFilter
             Candidate = l, Series = series, CapacityGb = p.TotalGb, Sticks = p.Sticks, SpeedMt = p.SpeedMt,
             AdjustedPerGb = PartsCatalog.AdjustedPerGb(type, p.SpeedMt, perGb),
         };
+    }
+
+    // ---------------- Motherboards (v2.0) ----------------
+
+    /// <summary>Motherboard junk: dead boards, accessories, OEM/laptop boards and
+    /// combos. Kept separate from SharedJunk because motherboard titles legitimately
+    /// name CPUs, RAM and GPUs ("supports Ryzen 5000", "4x DIMM DDR4", "PCIe x16").</summary>
+    private static readonly Regex[] MoboJunk =
+    {
+        Rx(@"broken|bricked|\bfor parts\b|parts only|not working|non[- ]?working|\bdead\b|\bdied\b|\bblown\b|bent pins?|damaged|corroded|corrosion|leaking|shorted"),
+        Rx(@"no (display|post|video|boot)|won'?t (post|boot)|no power"),
+        Rx(@"\buntested\b"),   // working boards only (user spec)
+        Rx(@"fan (not working|dead|broken)|north ?bridge|south ?bridge|missing (cap|capacitor|mosfet)"),
+        Rx(@"\bcases?\b|case\s+only|\bpsu\b|power supply(?! controller)|\bgpu\s+only\b|\bcpu\s+only\b"),
+        Rx(@"refurbished|renewed"),
+    };
+
+    /// <summary>Good category markers for boards.</summary>
+    private static readonly string[] MoboGoodCategories =
+    {
+        "motherboard", "mainboard", "combo motherboards", "computer components", "components & parts",
+        "motherboards & combo boards", "server components",
+    };
+
+    /// <summary>Motherboard evaluation: working consumer boards, one series per CPU
+    /// socket, ATX and mATX (ITX/EATX left for later - the schema is ready), I/O
+    /// shield checked at the title level and again in the item specifics at deep
+    /// verification. At least 5 clean listings are collected per scan (10 stored,
+    /// 3 charted) so there is always a pool to choose from.</summary>
+    private PartListing? EvaluateMobo(PartSeries series, ListingCandidate l, string title)
+    {
+        // Category gate: motherboards live in their own categories; laptop/AIO boards
+        // live in laptop categories and are rejected below anyway.
+        var cat = (l.PrimaryCategory ?? "").ToLowerInvariant();
+        if (cat.Length > 0 && !MoboGoodCategories.Any(k => cat.Contains(k)) && JunkCategoryMarkers.Any(k => cat.Contains(k)))
+            return null;
+
+        // Condition by id (the authority for localized strings).
+        var cond = (l.Condition ?? "").ToLowerInvariant();
+        var condId = l.ConditionId ?? "";
+        if (condId.Length > 0 && !UsedTierConditionIds.Contains(condId)) return null;
+        if (condId.Length == 0 && (cond.Contains("parts") || cond.Contains("not working") ||
+            Regex.IsMatch(cond, @"(?<!like )\bnew\b|neuf"))) return null;
+
+        foreach (var rx in MoboJunk) if (rx.IsMatch(title)) return null;
+
+        var p = MoboParser.Parse(title);
+        if (p.OemOrLaptop) return null;                     // Dell/HP/Lenovo/SFF/AIO/laptop
+        if (p.ComboBundle) return null;                     // CPU/RAM/GPU bundles
+        if (p.AccessoryProduct) return null;                // shields, brackets, cables
+        if (p.ShieldMissing) return null;                   // user spec: boards WITH a shield
+        if (p.SocketAmbiguous || p.Socket.Length == 0) return null;
+        if (p.Socket != series.CapacityLabel) return null;  // socket must be confirmed
+        // Form factor: ATX/mATX tracked today; ITX/EATX rejected but parsed for later.
+        if (p.FormFactor is "MiniITX" or "EATX") return null;
+
+        var part = new PartListing
+        {
+            Candidate = l, Series = series, CapacityGb = 0,
+            AdjustedPerGb = (double)l.Total,
+            FormFactor = p.FormFactor,
+        };
+
+        // Sanity: a working ATX consumer board costs ~$30+; under $0.5/W-equivalent
+        // is a scam listing.
+        if (l.Total < 18m || l.Total > 1600m)
+        {
+            part.RejectReason = $"${l.Total:F2} outside the board sanity range";
+            return part;
+        }
+
+        var flags = new List<string>();
+        foreach (var (rx, label) in FlagPatterns)
+            if (rx.IsMatch(title)) { flags.Add(label); break; }
+        if (l.Shipping is null)
+            flags.Add("shipping cost not exposed by eBay API - excluded from stats (click to check)");
+        part.FlagReason = string.Join("; ", flags);
+        return part;
+    }
+
+    /// <summary>Deep verification for motherboards: item specifics carry the form
+    /// factor and the I/O shield ("I/O Shield: Not Included" rejects the board -
+    /// user spec: boards WITH a shield).</summary>
+    public static string? VerifyMoboItemDetails(string categoryPath, IReadOnlyDictionary<string, string> aspects)
+    {
+        if (!string.IsNullOrWhiteSpace(categoryPath))
+        {
+            var c = categoryPath.ToLowerInvariant();
+            if (!MoboGoodCategories.Any(k => c.Contains(k)) &&
+                new[] { "laptop", "desktops & all-in-one", "processor", "memory (ram)", "fan", "cable" }.Any(k => c.Contains(k)))
+                return $"verified category: {categoryPath.Split('|').Last().Trim()}";
+        }
+        foreach (var (name, value) in aspects)
+        {
+            var n = name.ToLowerInvariant();
+            var v = value.ToLowerInvariant();
+            if (n.Contains("i/o shield") && (v.Contains("not included") || v.Contains("no") && v.Length < 6))
+                return "item specifics: I/O shield not included";
+            if (n.Contains("form factor") &&
+                (v.Contains("mini") || v.Contains("itx") || v.Contains("eatx") || v.Contains("extended")))
+                return $"item specifics: form factor {value}";
+        }
+        return null;
     }
 
     // ---------------- PSUs (v1.8) ----------------

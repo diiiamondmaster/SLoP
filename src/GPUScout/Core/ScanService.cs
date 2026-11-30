@@ -247,6 +247,7 @@ public sealed class ScanService
             PartKind.Ram => settings.ScanRam,
             PartKind.Drive => settings.ScanDrives,
             PartKind.Psu => settings.ScanPsus,
+            PartKind.Motherboard => settings.ScanMotherboards,
             _ => false,
         });
 
