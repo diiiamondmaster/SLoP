@@ -39,7 +39,21 @@ public sealed class DriveParse
     public int SataGbps;              // stated SATA link speed (6, 3, 1.5), 0 = unstated
 }
 
-/// <summary>Parses RAM and drive listing titles into structured attributes.
+/// <summary>PSU attributes parsed from a listing title (v1.8).</summary>
+public sealed class PsuParse
+{
+    public int WattageW;               // stated wattage (650, 850...), 0 = none
+    public bool WattageAmbiguous;      // several different wattages (drop-down listing)
+    public bool NameBrand;             // title names an allow-listed PSU brand
+    public string Brand = "";          // the matched allow-listed brand
+    public bool Modular;                // modular / semi-modular wording
+    public bool CablesMissing;          // "no cables" / "cables not included" / "cables missing"
+    public bool CablesAreTheProduct;   // "cables only" / "modular cable kit"
+    public bool NonAtxFormFactor;      // SFX / TFX / Flex ATX / server-redundant units
+    public bool MultiPack;              // "2x PSU", "lot of 2 power supplies"
+}
+
+/// <summary>Parses RAM, drive and PSU listing titles into structured attributes.
 /// Every pattern here was validated against live eBay search results; when a
 /// title does not clearly state an attribute, the result is "unknown" and the
 /// filter rejects the listing - never guesses.
@@ -339,4 +353,77 @@ public static class PartListingParser
     /// (nvme/pcie) - distinguishes "M.2 SATA" from "M.2 NVMe" titles.</summary>
     private static bool NvmeNoM2(string title) =>
         new Regex(@"\bnvme\b|\bpci-?e\b|\bpcie\b|\bgen\s*[345]\b", O).IsMatch(title);
+
+    // ---------------- PSU ----------------
+
+    private static readonly Regex WattageRx = new(@"\b(\d{3,4})\s*w(?:atts?)?\b", O);
+
+    /// <summary>Name brands that build reliable PSUs (the reliability gate: anything
+    /// else - Cisco/Delta/AcBel switch supplies, no-name units - is rejected).</summary>
+    public static readonly (Regex rx, string name)[] PsuBrands =
+    {
+        (Rx(@"corsair"), "Corsair"),
+        (Rx(@"\bevga\b"), "EVGA"),
+        (Rx(@"seasonic"), "Seasonic"),
+        (Rx(@"be\s?quiet"), "be quiet!"),
+        (Rx(@"thermaltake"), "Thermaltake"),
+        (Rx(@"cooler\s?master"), "Cooler Master"),
+        (Rx(@"silverstone"), "SilverStone"),
+        (Rx(@"\bfsp\b"), "FSP"),
+        (Rx(@"\bxfx\b"), "XFX"),
+        (Rx(@"\bnzxt\b"), "NZXT"),
+        (Rx(@"\bantec\b"), "Antec"),
+        (Rx(@"phanteks?"), "Phanteks"),
+        (Rx(@"fractal(\s+design)?"), "Fractal"),
+        (Rx(@"lian\s?li"), "Lian Li"),
+        (Rx(@"super\s?flower"), "Super Flower"),
+        (Rx(@"enermax"), "Enermax"),
+        (Rx(@"\basus\b|\brog\b"), "ASUS"),
+        (Rx(@"gigabyte|aorus"), "Gigabyte"),
+        (Rx(@"\bmsi\b"), "MSI"),
+        (Rx(@"\barctic\b"), "ARCTIC"),
+        (Rx(@"\brosewill\b"), "Rosewill"),
+    };
+
+    private static readonly Regex PsuModularRx = new(@"\b(?:semi[-\s]?|fully[-\s]?|full[-\s]?)?modular\b", O);
+    private static readonly Regex PsuCablesMissingRx = new(
+        @"\bno\s+cables?\b|cables?\s+not\s+included|\bwithout\s+cables?\b|cables?\s+(?:are\s+)?(?:missing|excluded)|\bno\s+modular\s+cables?\b|cable\s+set\s+not\s+included", O);
+    private static readonly Regex PsuCablesProductRx = new(
+        @"cables?\s+only\b|modular\s+cable|cable\s+(?:kit|set|sleeve)|\bkit\s+of\s+cables?\b|\bpci-?e\s+cables?\b|\bsata\s+(?:power\s+)?cables?\b|\beps\s+cables?\b|\b24\s*-?\s*pin\s+cable\b", O);
+    private static readonly Regex PsuNonAtxRx = new(
+        @"\bsfx\b|\btfx\b|\bflex\s?atx\b|\b1u\b\s+psu|redundant|\bserver\s+psu\b|\bswitch(ing)?\s+power\s+supply\b|\bhp\s+psu\b|\bdell\s+psu\b", O);
+    private static readonly Regex PsuMultiPackRx = new(
+        @"\b[2-9]\s*x\s*(?:\d{3,4}\s*w|psu|power\s+suppl)|\b[2-9]\s*x\b[\w\s-]{0,40}\bpsus?\b|lot\s+of\s+\d\b[\w\s-]{0,40}(?:psus?|power)|\bpair\s+of\s+psu", O);
+
+    public static PsuParse ParsePsu(string title, string variantLabel = "")
+    {
+        var p = new PsuParse();
+        var wattages = new HashSet<int>();
+        foreach (Match m in WattageRx.Matches(title))
+            if (int.TryParse(m.Groups[1].Value, out var w) && w is >= 150 and <= 2000)
+                wattages.Add(w);
+        // A variant label ("650W") overrides an ambiguous parent title.
+        if (!string.IsNullOrWhiteSpace(variantLabel))
+        {
+            var labelWatts = new HashSet<int>();
+            foreach (Match m in WattageRx.Matches(variantLabel))
+                if (int.TryParse(m.Groups[1].Value, out var w) && w is >= 150 and <= 2000)
+                    labelWatts.Add(w);
+            wattages = labelWatts;
+        }
+        if (wattages.Count > 1) p.WattageAmbiguous = true;
+        else p.WattageW = wattages.Count == 1 ? wattages.First() : 0;
+
+        foreach (var (rx, name) in PsuBrands)
+            if (rx.IsMatch(title)) { p.NameBrand = true; p.Brand = name; break; }
+
+        p.Modular = PsuModularRx.IsMatch(title);
+        p.CablesMissing = PsuCablesMissingRx.IsMatch(title);
+        p.CablesAreTheProduct = PsuCablesProductRx.IsMatch(title);
+        p.NonAtxFormFactor = PsuNonAtxRx.IsMatch(title);
+        p.MultiPack = PsuMultiPackRx.IsMatch(title);
+        return p;
+    }
+
+    private static Regex Rx(string p) => new(p, O);
 }

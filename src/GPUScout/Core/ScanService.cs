@@ -196,7 +196,13 @@ public sealed class ScanService
         _catalog.Models.Where(m => !settings.DisabledModels.Contains(m.Id));
 
     private static IEnumerable<PartSeries> EnabledPartSeries(AppSettings settings) =>
-        PartsCatalog.All.Where(s => s.Kind == PartKind.Ram ? settings.ScanRam : settings.ScanDrives);
+        PartsCatalog.All.Where(s => s.Kind switch
+        {
+            PartKind.Ram => settings.ScanRam,
+            PartKind.Drive => settings.ScanDrives,
+            PartKind.Psu => settings.ScanPsus,
+            _ => false,
+        });
 
     public static PartFilterOptions BuildPartFilterOptions(AppSettings settings) => new()
     {
@@ -405,7 +411,7 @@ public sealed class ScanService
                 if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
                 var part = filter.Evaluate(series, l, median);
                 if (part == null || part.RejectReason != null) continue;   // other series / certain junk
-                if (part.CapacityGb <= 0) { variants.Add(part); continue; }  // drop-down listing
+                if (part.IsVariantCandidate) { variants.Add(part); continue; }  // drop-down listing
                 if (part.FlagReason.Length == 0) clean.Add(part);
                 else { part.FlagReason = TruncFlags(part.FlagReason); flagged.Add(part); }
             }
@@ -495,7 +501,7 @@ public sealed class ScanService
                         var vc = VariantCandidate(l, g);
                         var vp = filter.Evaluate(series, vc, median);
                         if (vp == null || vp.RejectReason != null) continue;   // other capacity / junk variant
-                        if (vp.CapacityGb <= 0) continue;                        // "adapter only" variants
+                        if (vp.IsVariantCandidate) continue;                     // label still ambiguous
                         if (vp.FlagReason.Length == 0) clean.Add(vp);
                         else { vp.FlagReason = TruncFlags(vp.FlagReason); flagged.Add(vp); }
                     }
@@ -503,21 +509,20 @@ public sealed class ScanService
                 }
                 // Expansion returned nothing (hiccup): the parent cannot be priced per
                 // selection - keep it OUT of the stats but visible.
-                if (p.CapacityGb > 0)
+                if (p.IsVariantCandidate)
                 {
-                    if (!toRemove.Contains(p))
-                    {
-                        toRemove.Add(p);
-                        p.FlagReason = TruncFlags("multi-variation listing - per-selection prices unavailable");
-                        flagged.Add(p);
-                    }
+                    toRemove.Add(p);
+                    p.FlagReason = TruncFlags("multi-variation listing - per-selection prices unavailable");
+                    flagged.Add(p);
                 }
                 continue;
             }
 
-            // Not a variation: an unattributable multi-capacity title (options in the
+            // Not a variation: an unattributable multi-option title (options in the
             // title, but the item has no drop-down) can never be priced - drop it.
-            if (p.CapacityGb <= 0) continue;
+            // (PSU listings legitimately carry no capacity, so the variant flag - not
+            // the capacity - decides this.)
+            if (p.IsVariantCandidate) continue;
 
             // Authoritative shipping patch.
             if (l.Shipping is null && shipInfo is >= 0 and double ship)
@@ -613,7 +618,7 @@ public sealed class ScanService
             Low1End = low1.Candidate.ItemEndDate,
             ListingsFound = rawCount,
             ListingsValid = clean.Count,
-            Low1PerGb = low1.PerGb,
+            Low1PerGb = series.Kind is PartKind.Ram or PartKind.Drive ? low1.PerGb : null,
             AvgLow3Total = avgLow3Total,
         });
         Log.Info($"  {series.Name}: avg(lowest {top.Count}) {(series.Kind == PartKind.Ram ? $"${avgLow3:F3}/GB" : $"${avgLow3:F2}")} | lowest {BestText(low1)}" +
@@ -621,9 +626,12 @@ public sealed class ScanService
                  $" ({TruncTitle(low1.Candidate.Title)})");
     }
 
-    private static string BestText(PartListing p) => p.Series.Kind == PartKind.Ram
-        ? $"${p.PerGb:F2}/GB (${p.Total:F2})"
-        : $"${p.Total:F2} (${p.PerGb:F3}/GB)";
+    private static string BestText(PartListing p) => p.Series.Kind switch
+    {
+        PartKind.Ram => $"${p.PerGb:F2}/GB (${p.Total:F2})",
+        PartKind.Psu => $"${p.Total:F2}",
+        _ => $"${p.Total:F2} (${p.PerGb:F3}/GB)",
+    };
 
     private static ListingSnapshotRow PartRow(PartListing p, int rank, string flag) => new()
     {
@@ -635,9 +643,11 @@ public sealed class ScanService
         Seller = p.Candidate.Seller, Url = p.Candidate.Url, Condition = p.Candidate.Condition,
         EndTime = p.Candidate.ItemEndDate, LotCount = p.Series.Kind == PartKind.Ram ? p.Sticks : 1,
         Flag = flag,
-        CapacityGb = p.CapacityGb, Sticks = p.Series.Kind == PartKind.Ram ? p.Sticks : null,
+        CapacityGb = p.CapacityGb > 0 ? p.CapacityGb : null,
+        Sticks = p.Series.Kind == PartKind.Ram ? p.Sticks : null,
         SpeedMt = p.Series.Kind == PartKind.Ram ? p.SpeedMt : null,
-        PerGb = p.PerGb, AdjPerGb = p.AdjustedPerGb,
+        PerGb = p.Series.Kind is PartKind.Ram or PartKind.Drive ? p.PerGb : null,
+        AdjPerGb = p.Series.Kind == PartKind.Ram ? p.AdjustedPerGb : null,
     };
 
     private void Record(long runId, GpuModel model, List<ListingCandidate> clean, List<ListingCandidate> flagged, int rawCount)

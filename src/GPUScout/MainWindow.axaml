@@ -112,17 +112,25 @@
                 </StackPanel>
               </Button>
 
+              <TextBlock Classes="navlabel" Text="POWER"/>
+              <Button x:Name="NavPsuList" Classes="nav">
+                <StackPanel Orientation="Horizontal" Spacing="11">
+                  <Path Classes="ticon" Data="{StaticResource Icon.Psu}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                  <TextBlock Text="PSU list"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="NavPsuHistory" Classes="nav">
+                <StackPanel Orientation="Horizontal" Spacing="11">
+                  <Path Classes="ticon" Data="{StaticResource Icon.History}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                  <TextBlock Text="PSU history"/>
+                </StackPanel>
+              </Button>
+
               <TextBlock Classes="navlabel" Text="COMING SOON"/>
               <Button x:Name="NavCpu" Classes="nav soon" IsEnabled="False">
                 <StackPanel Orientation="Horizontal" Spacing="11">
                   <Path Classes="ticon" Data="{StaticResource Icon.Cpu}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
                   <TextBlock Text="CPU tracker"/>
-                </StackPanel>
-              </Button>
-              <Button x:Name="NavPsu" Classes="nav soon" IsEnabled="False">
-                <StackPanel Orientation="Horizontal" Spacing="11">
-                  <Path Classes="ticon" Data="{StaticResource Icon.Psu}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="PSU tracker"/>
                 </StackPanel>
               </Button>
 
@@ -161,6 +169,8 @@
         <v:PartsHistoryPage x:Name="RamHistoryPage" IsVisible="False"/>
         <v:PartsListPage x:Name="DrivesListPage" IsVisible="False"/>
         <v:PartsHistoryPage x:Name="DrivesHistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="PsuListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="PsuHistoryPage" IsVisible="False"/>
         <v:ScanPage x:Name="ScanPage" IsVisible="False"/>
         <v:SettingsPage x:Name="SettingsPage" IsVisible="False"/>
       </Grid>

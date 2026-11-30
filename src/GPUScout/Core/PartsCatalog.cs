@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace GPUScout.Core;
 
-public enum PartKind { Ram, Drive }
+public enum PartKind { Ram, Drive, Psu }
 
 /// <summary>One tracked non-GPU market series, e.g. "DDR4 32GB" or "SATA HDD 2TB".
 /// RAM series are (type x capacity) - capacity is the headline feature and speed
@@ -14,17 +14,19 @@ public enum PartKind { Ram, Drive }
 /// (category x capacity bucket).</summary>
 public sealed class PartSeries
 {
-    public string Id { get; init; } = "";            // "ram-ddr4-32gb", "drv-nvme4-1tb"
+    public string Id { get; init; } = "";            // "ram-ddr4-32gb", "drv-nvme4-1tb", "psu-650w"
     public PartKind Kind { get; init; }
     /// <summary>Type id: "ddr3", "ddr4", "ddr5", "ddr4-sodimm", "ddr5-sodimm",
-    /// "hdd", "sata-ssd", "nvme3", "nvme4", "nvme5", "m2-sata".</summary>
+    /// "hdd", "sata-ssd", "nvme3", "nvme4", "nvme5", "m2-sata", "atx-psu".</summary>
     public string TypeId { get; init; } = "";
-    public string TypeName { get; init; } = "";      // "DDR4", "Laptop DDR4 (SO-DIMM)", "NVMe Gen4", "SATA HDD"
+    public string TypeName { get; init; } = "";      // "DDR4", "Laptop DDR4 (SO-DIMM)", "NVMe Gen4", "SATA HDD", "ATX PSU"
     /// <summary>RAM only: the series capacity bucket in GB (sticks: 8/16/32...).</summary>
     public int CapacityGb { get; init; }             // RAM: total kit capacity; drives: bucket size
     /// <summary>RAM only: total capacity label ("32GB").</summary>
-    public string CapacityLabel { get; init; } = ""; // RAM: "32GB"; drives: "1TB"
-    public string Name { get; init; } = "";          // "DDR4 32GB", "Laptop DDR5 16GB", "SATA HDD 2TB"
+    public string CapacityLabel { get; init; } = ""; // RAM: "32GB"; drives: "1TB"; PSU: "650W"
+    /// <summary>PSU only: the wattage bucket.</summary>
+    public int WattageW { get; init; }
+    public string Name { get; init; } = "";          // "DDR4 32GB", "Laptop DDR5 16GB", "SATA HDD 2TB", "PSU 650W"
     public string SearchQuery { get; init; } = "";
     /// <summary>eBay-side item-price floor for the search (skips the junk price band).</summary>
     public int SearchFloorUsd { get; init; }
@@ -85,7 +87,19 @@ public sealed class DriveTypeDef
     };
 }
 
-/// <summary>Baked-in catalog of tracked RAM and drive series.
+/// <summary>PSU family: common wattage buckets (v1.8). Name-brand allow-list +
+/// working-only + cables-present rules live in the filter; the series dimension is
+/// the wattage (reliability is the brand gate, cost is the price column).</summary>
+public sealed class PsuTypeDef
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public int[] Wattages { get; init; } = Array.Empty<int>();
+    public int[] SearchFloorsUsd { get; init; } = Array.Empty<int>();
+    public string QueryFor(int watts) => $"{watts}W ATX power supply";
+}
+
+/// <summary>Baked-in catalog of tracked RAM, drive and PSU series.
 /// v1.7 rework: RAM series are capacity-based ("DDR4 32GB"), laptop SO-DIMMs got
 /// their own families, and the ECC families were removed entirely (registered
 /// server pulls were polluting the consumer buckets - any ECC/RDIMM wording is
@@ -147,15 +161,25 @@ public static class PartsCatalog
                 MinPerGb = 0.02, MaxPerGb = 0.40 },
     };
 
+    public static readonly PsuTypeDef[] PsuTypes =
+    {
+        new() { Id = "atx-psu", Name = "ATX PSU",
+                // Common wattages only (user spec): the market's standard steps.
+                Wattages = new[] { 400, 450, 500, 550, 600, 650, 750, 850, 1000, 1200 },
+                SearchFloorsUsd = new[] { 10, 12, 14, 16, 18, 20, 25, 30, 40, 55 } },
+    };
+
     public static readonly IReadOnlyList<PartSeries> All = Build();
 
     public static IEnumerable<PartSeries> RamSeries => All.Where(s => s.Kind == PartKind.Ram);
     public static IEnumerable<PartSeries> DriveSeries => All.Where(s => s.Kind == PartKind.Drive);
+    public static IEnumerable<PartSeries> PsuSeries => All.Where(s => s.Kind == PartKind.Psu);
 
     public static PartSeries? Find(string id) => All.FirstOrDefault(s => s.Id == id);
 
     public static RamTypeDef? RamType(string typeId) => RamTypes.FirstOrDefault(t => t.Id == typeId);
     public static DriveTypeDef? DriveType(string typeId) => DriveTypes.FirstOrDefault(t => t.Id == typeId);
+    public static PsuTypeDef? PsuType(string typeId) => PsuTypes.FirstOrDefault(t => t.Id == typeId);
 
     private static List<PartSeries> Build()
     {
@@ -187,6 +211,20 @@ public static class PartsCatalog
                     Name = $"{t.Name} {t.CapacityLabels[i]}",
                     SearchQuery = t.QueryFor(t.CapacityLabels[i]),
                     SearchFloorUsd = t.SearchFloorsUsd.Length == t.CapacitiesGb.Length ? t.SearchFloorsUsd[i] : 4,
+                });
+        foreach (var t in PsuTypes)
+            for (int i = 0; i < t.Wattages.Length; i++)
+                list.Add(new PartSeries
+                {
+                    Id = $"psu-{t.Wattages[i]}w",
+                    Kind = PartKind.Psu,
+                    TypeId = t.Id,
+                    TypeName = t.Name,
+                    WattageW = t.Wattages[i],
+                    CapacityLabel = $"{t.Wattages[i]}W",
+                    Name = $"PSU {t.Wattages[i]}W",
+                    SearchQuery = t.QueryFor(t.Wattages[i]),
+                    SearchFloorUsd = t.SearchFloorsUsd.Length == t.Wattages.Length ? t.SearchFloorsUsd[i] : 10,
                 });
         return list;
     }

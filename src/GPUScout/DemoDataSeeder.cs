@@ -149,6 +149,24 @@ public static class DemoDataSeeder
         return $"[demo] {b} {capGb:0}GB{kit} DDR{gen} {speedMt}MHz {form}";
     }
 
+    private static double PsuBasePrice(PartSeries s) => s.WattageW switch
+    {
+        400 => 18, 450 => 21, 500 => 24, 550 => 28, 600 => 32, 650 => 35,
+        750 => 42, 850 => 52, 1000 => 72, 1200 => 95, _ => 35,
+    };
+
+    private static readonly string[] PsuBrandModels =
+    {
+        "Corsair RM650x", "EVGA 650 GQ", "Seasonic FOCUS GX-650", "Cooler Master MWE 650",
+        "be quiet! Pure Power 12 650W", "Thermaltake Toughpower GX2 650W", "XFX 650W",
+        "NZXT C650", "Antec EarthWatts 650", "Phanteks AMP 650W", "MSI MAG A650GL",
+        "ASUS TUF 650W", "Gigabyte P650B", "Fractal Ion+ 660P", "ARCTIC P6 650W",
+        "Enermax MARBLEBRON 650W", "Super Flower Leadex III 650W", "Rosewill 650W",
+    };
+
+    private static string DemoPsuTitle(PartSeries s) =>
+        $"[demo] {PsuBrandModels[Rnd.Next(PsuBrandModels.Length)]} {s.WattageW}W 80 Plus Bronze ATX Power Supply - tested working";
+
     private static string DemoDriveTitle(PartSeries s)
     {
         var brands = new[] { "Samsung", "WD", "Crucial", "Seagate", "Kingston", "SK hynix" };
@@ -171,7 +189,7 @@ public static class DemoDataSeeder
         foreach (var s in PartsCatalog.All)
         {
             var isRam = s.Kind == PartKind.Ram;
-            var baseVal = isRam ? RamBasePerGb(s) : DriveBasePrice(s);
+            var baseVal = isRam ? RamBasePerGb(s) : s.Kind == PartKind.Psu ? PsuBasePrice(s) : DriveBasePrice(s);
             var trend = (Rnd.NextDouble() - 0.45) * 0.002;
             var (capGb, sticks, ramSpeed) = isRam ? DemoRamKit(s) : (s.CapacityGb, 1, 0);
 
@@ -188,7 +206,9 @@ public static class DemoDataSeeder
                 {
                     ModelId = s.Id, Ts = DateTime.UtcNow, Rank = i + 1,
                     ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
-                    Title = isRam ? DemoRamTitle(s, capGb, sticks, ramSpeed) : DemoDriveTitle(s),
+                    Title = isRam ? DemoRamTitle(s, capGb, sticks, ramSpeed)
+                        : s.Kind == PartKind.Psu ? DemoPsuTitle(s)
+                        : DemoDriveTitle(s),
                     Price = price, Ship = Math.Round(total - price, 2), Total = total,
                     Seller = DemoSeller(), Url = "https://www.ebay.com/", Condition = "Used",
                     LotCount = isRam ? sticks : 1,
@@ -260,7 +280,7 @@ public static class DemoDataSeeder
         foreach (var s in series)
         {
             var isRam = s.Kind == PartKind.Ram;
-            var baseVal = isRam ? RamBasePerGb(s) : DriveBasePrice(s);
+            var baseVal = isRam ? RamBasePerGb(s) : s.Kind == PartKind.Psu ? PsuBasePrice(s) : DriveBasePrice(s);
             var (capGb, sticks, ramSpeed) = isRam ? DemoRamKit(s) : (s.CapacityGb, 1, 0);
             var count = 2 + Rnd.Next(4);
             var totals = Enumerable.Range(0, count)
@@ -276,7 +296,9 @@ public static class DemoDataSeeder
                 Low1Price = Math.Round(low1 * 0.92, 2), Low1Ship = Math.Round(low1 * 0.08, 2),
                 Low1Total = Math.Round(low1, 2),
                 Low1ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
-                Low1Title = isRam ? DemoRamTitle(s, capGb, sticks, ramSpeed) : DemoDriveTitle(s),
+                Low1Title = isRam ? DemoRamTitle(s, capGb, sticks, ramSpeed)
+                    : s.Kind == PartKind.Psu ? DemoPsuTitle(s)
+                    : DemoDriveTitle(s),
                 Low1Url = "https://www.ebay.com/", Low1Seller = DemoSeller(), Low1Condition = "Used",
                 ListingsFound = 40, ListingsValid = count,
                 Low1PerGb = Math.Round(low1 / capGb, 3),

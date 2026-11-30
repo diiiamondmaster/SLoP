@@ -86,7 +86,17 @@ opens that exact selection on eBay.
   Filter by category, capacity and max $/TB. SATA HDDs with a **stated** spindle
   speed below 7200rpm or a stated SATA link below 6Gbps are rejected (unstated
   specs pass - plenty of sellers never write them).
-- **Price History pages** - one per category (GPU / RAM / drives): pick any series on
+- **PSU List** (new in v1.8) - ten common wattage buckets (400 / 450 / 500 / 550 / 600 /
+  650 / 750 / 850 / 1000 / 1200W). The reliability gate is a name-brand allow-list
+  (Corsair, EVGA, Seasonic, be quiet!, Thermaltake, Cooler Master, SilverStone, FSP,
+  XFX, NZXT, Antec, Phanteks, Fractal, Lian Li, Super Flower, Enermax, ASUS, Gigabyte,
+  MSI, ARCTIC, Rosewill) - server/switch supplies (Cisco/Delta/AcBel), no-name units
+  and HP/Dell proprietary PSUs never pass. Modular units sold **without cables**,
+  cable kits, replacement fans and untested/blown units are rejected; the multi-wattage
+  "drop-down" listings expand into per-selection items. Search by brand or listing
+  text, filter by wattage, click a row for the runner-ups. Own full-page price history
+  chart, best-of-3 trend like every other category.
+- **Price History pages** - one per category (GPU / RAM / drives / PSUs): pick any series on
   the left, see the best-of-3 average price in dollars over time on a chart that gets
   the whole page. Zoom with the mouse wheel, pan by dragging, hover for exact values,
   double-click to reset. Presets for whole GPU generations / RAM families / drive

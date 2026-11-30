@@ -74,49 +74,76 @@ public partial class PartsHistoryPage : UserControl
             _palette[c] = new SolidColorBrush(Color.Parse(c));
     }
 
-    /// <summary>Configures the page for RAM or drives; call once before showing.</summary>
+    /// <summary>Configures the page for RAM, drives or PSUs; call once before showing.</summary>
     public void Init(PartKind kind)
     {
         _kind = kind;
         var ram = kind == PartKind.Ram;
-        PickerTitle.Text = ram ? "RAM series" : "Drive series";
-        GroupLabel.Text = ram ? "MEMORY TYPE" : "CATEGORY";
-        ChartTitle.Text = ram ? "RAM trend price" : "Drive trend price";
+        var psu = kind == PartKind.Psu;
+        PickerTitle.Text = ram ? "RAM series" : psu ? "PSU wattages" : "Drive series";
+        GroupLabel.Text = ram ? "MEMORY TYPE" : psu ? "FORM" : "CATEGORY";
+        ChartTitle.Text = ram ? "RAM trend price" : psu ? "PSU trend price" : "Drive trend price";
         ChartSubtitle.Text = ram
             ? "average price of the 3 best clean kits, item + shipping"
             : "average of the 3 lowest clean listings, item + shipping";
 
-        // one preset pill per family: "DDR4" checks every DDR4 speed, "NVMe Gen4"
-        // checks every Gen4 capacity bucket
+        // one preset pill per family: "DDR4" checks every DDR4 capacity, "NVMe Gen4"
+        // checks every Gen4 capacity bucket, "ATX PSU" checks every wattage
         PresetPanel.Children.Clear();
-        foreach (var t in ram ? Core.PartsCatalog.RamTypes.Cast<object>() : Core.PartsCatalog.DriveTypes.Cast<object>())
+        if (psu)
         {
-            var typeId = ram ? ((RamTypeDef)t).Id : ((DriveTypeDef)t).Id;
-            var name = ram ? ((RamTypeDef)t).Name : ((DriveTypeDef)t).Name;
-            var pill = new Button { Content = name, Classes = { "pill" }, Margin = new Avalonia.Thickness(0, 0, 6, 4) };
-            pill.Click += (_, _) => Preset(typeId);
-            PresetPanel.Children.Add(pill);
+            foreach (var t in Core.PartsCatalog.PsuTypes)
+            {
+                var pill = new Button { Content = t.Name, Classes = { "pill" }, Margin = new Avalonia.Thickness(0, 0, 6, 4) };
+                pill.Click += (_, _) => Preset(t.Id);
+                PresetPanel.Children.Add(pill);
+            }
+        }
+        else
+        {
+            foreach (var t in ram ? Core.PartsCatalog.RamTypes.Cast<object>() : Core.PartsCatalog.DriveTypes.Cast<object>())
+            {
+                var typeId = ram ? ((RamTypeDef)t).Id : ((DriveTypeDef)t).Id;
+                var name = ram ? ((RamTypeDef)t).Name : ((DriveTypeDef)t).Name;
+                var pill = new Button { Content = name, Classes = { "pill" }, Margin = new Avalonia.Thickness(0, 0, 6, 4) };
+                pill.Click += (_, _) => Preset(typeId);
+                PresetPanel.Children.Add(pill);
+            }
         }
 
         _ready = true;
     }
 
-    private IEnumerable<PartSeries> CatalogOfKind =>
-        _kind == PartKind.Ram ? Core.PartsCatalog.RamSeries : Core.PartsCatalog.DriveSeries;
+    private IEnumerable<PartSeries> CatalogOfKind => _kind switch
+    {
+        PartKind.Ram => Core.PartsCatalog.RamSeries,
+        PartKind.Psu => Core.PartsCatalog.PsuSeries,
+        _ => Core.PartsCatalog.DriveSeries,
+    };
 
-    private List<string> SavedSelection()
-        => _kind == PartKind.Ram ? AppServices.Settings.ChartRamSeries : AppServices.Settings.ChartDriveSeries;
+    private List<string> SavedSelection() => _kind switch
+    {
+        PartKind.Ram => AppServices.Settings.ChartRamSeries,
+        PartKind.Psu => AppServices.Settings.ChartPsuSeries,
+        _ => AppServices.Settings.ChartDriveSeries,
+    };
 
-    private static string[] DefaultSelection(PartKind kind) => kind == PartKind.Ram
-        ? new[] { "ram-ddr4-3200", "ram-ddr4-3600", "ram-ddr5-6000", "ram-ddr5-7200" }
-        : new[] { "drv-nvme4-1tb", "drv-nvme4-2tb", "drv-hdd-2tb", "drv-sata-ssd-1tb" };
+    private static string[] DefaultSelection(PartKind kind) => kind switch
+    {
+        PartKind.Ram => new[] { "ram-ddr4-32gb", "ram-ddr4-16gb", "ram-ddr5-32gb", "ram-ddr5-48gb" },
+        PartKind.Psu => new[] { "psu-650w", "psu-750w", "psu-850w" },
+        _ => new[] { "drv-nvme4-1tb", "drv-nvme4-2tb", "drv-hdd-2tb", "drv-sata-ssd-1tb" },
+    };
 
     private void SaveSelection()
     {
-        if (_kind == PartKind.Ram)
-            AppServices.Settings.ChartRamSeries = _series.Where(s => s.Checked).Select(s => s.Id).ToList();
-        else
-            AppServices.Settings.ChartDriveSeries = _series.Where(s => s.Checked).Select(s => s.Id).ToList();
+        var sel = _series.Where(s => s.Checked).Select(s => s.Id).ToList();
+        switch (_kind)
+        {
+            case PartKind.Ram: AppServices.Settings.ChartRamSeries = sel; break;
+            case PartKind.Psu: AppServices.Settings.ChartPsuSeries = sel; break;
+            default: AppServices.Settings.ChartDriveSeries = sel; break;
+        }
         AppServices.Settings.Save();
         UpdateSelectedCount();
     }

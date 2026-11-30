@@ -36,10 +36,12 @@ public sealed class AppSettings
     public bool ScanOnStartIfStale { get; set; } = true;
     public int StaleHours { get; set; } = 4;
 
-    /// <summary>Scan categories: GPUs (78 models), RAM (31 speed series), drives (25 capacity buckets).</summary>
+    /// <summary>Scan categories: GPUs (78 models), RAM (14 desktop + 10 laptop
+    /// capacity series), drives (25 capacity buckets), PSUs (10 common wattages).</summary>
     public bool ScanGpus { get; set; } = true;
     public bool ScanRam { get; set; } = true;
     public bool ScanDrives { get; set; } = true;
+    public bool ScanPsus { get; set; } = true;
     // (v1.7: RamInclude4StickKits was removed - max-sticks is now a per-view filter
     // on the RAM list page, so every kit size stays in the scan and the database.)
 
@@ -53,9 +55,10 @@ public sealed class AppSettings
 
     /// <summary>Models selected on the Price History page.</summary>
     public List<string> ChartModels { get; set; } = new();
-    /// <summary>Series selected on the RAM / Drive price history pages (v1.6).</summary>
+    /// <summary>Series selected on the RAM / Drive / PSU price history pages.</summary>
     public List<string> ChartRamSeries { get; set; } = new();
     public List<string> ChartDriveSeries { get; set; } = new();
+    public List<string> ChartPsuSeries { get; set; } = new();
 
     public bool DemoData { get; set; } = false;
 

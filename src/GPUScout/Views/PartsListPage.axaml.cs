@@ -133,26 +133,38 @@ public partial class PartsListPage : UserControl
         };
     }
 
-    /// <summary>Configures the page for RAM or drives; call once before showing.</summary>
+    /// <summary>Configures the page for RAM, drives or PSUs; call once before showing.</summary>
     public void Init(PartKind kind)
     {
         _kind = kind;
         var ram = kind == PartKind.Ram;
-        TypeLabel.Text = ram ? "RAM type" : "Category";
-        SubLabel.Text = ram ? "Speed" : "Capacity";
+        var psu = kind == PartKind.Psu;
+        TypeLabel.Text = ram ? "RAM type" : psu ? "Form" : "Category";
+        SubLabel.Text = ram ? "Speed" : psu ? "Wattage" : "Capacity";
         SticksPanel.IsVisible = ram;
-        PerTbPanel.IsVisible = !ram;
-        Column("$/TB").IsVisible = !ram;
-        Column("Capacity").IsVisible = true;
+        PerTbPanel.IsVisible = !ram && !psu;
+        Column("$/TB").IsVisible = !ram && !psu;
+        Column("Capacity").IsVisible = !psu;
         Column("Sticks").IsVisible = ram;
         Column("Speed").IsVisible = ram;
-        SearchBox.Watermark = ram ? "Search DDR4, 32GB, Samsung..." : "Search NVMe, 1TB, Samsung...";
+        SearchBox.Watermark = ram ? "Search DDR4, 32GB, Samsung..."
+            : psu ? "Search 650W, Corsair, EVGA..."
+            : "Search NVMe, 1TB, Samsung...";
 
         ComboType.Items.Clear();
-        foreach (var t in ram ? Core.PartsCatalog.RamTypes.Cast<object>() : Core.PartsCatalog.DriveTypes.Cast<object>())
-            ComboType.Items.Add(new ComboBoxItem { Content = ram ? ((RamTypeDef)t).Name : ((DriveTypeDef)t).Name, Tag = ram ? ((RamTypeDef)t).Id : ((DriveTypeDef)t).Id });
-        ComboType.SelectedIndex = ram ? Array.FindIndex(Core.PartsCatalog.RamTypes, t => t.Id == "ddr4")
-                                      : Array.FindIndex(Core.PartsCatalog.DriveTypes, t => t.Id == "nvme4");
+        if (kind == PartKind.Psu)
+        {
+            foreach (var t in Core.PartsCatalog.PsuTypes)
+                ComboType.Items.Add(new ComboBoxItem { Content = t.Name, Tag = t.Id });
+            ComboType.SelectedIndex = 0;
+        }
+        else
+        {
+            foreach (var t in ram ? Core.PartsCatalog.RamTypes.Cast<object>() : Core.PartsCatalog.DriveTypes.Cast<object>())
+                ComboType.Items.Add(new ComboBoxItem { Content = ram ? ((RamTypeDef)t).Name : ((DriveTypeDef)t).Name, Tag = ram ? ((RamTypeDef)t).Id : ((DriveTypeDef)t).Id });
+            ComboType.SelectedIndex = ram ? Array.FindIndex(Core.PartsCatalog.RamTypes, t => t.Id == "ddr4")
+                                          : Array.FindIndex(Core.PartsCatalog.DriveTypes, t => t.Id == "nvme4");
+        }
         _ready = true;
         RebuildSubFilter();
     }
@@ -176,6 +188,13 @@ public partial class PartsListPage : UserControl
                 foreach (var s in t.Speeds)
                     ComboSub.Items.Add(new ComboBoxItem { Content = s.ToString() });
         }
+        else if (_kind == PartKind.Psu)
+        {
+            var t = Core.PartsCatalog.PsuType(id ?? "");
+            if (t != null)
+                foreach (var w in t.Wattages)
+                    ComboSub.Items.Add(new ComboBoxItem { Content = $"{w}W" });
+        }
         else
         {
             var t = Core.PartsCatalog.DriveType(id ?? "");
@@ -186,8 +205,12 @@ public partial class PartsListPage : UserControl
         ComboSub.SelectedIndex = 0;
     }
 
-    private IEnumerable<PartSeries> SeriesOfKind =>
-        _kind == PartKind.Ram ? Core.PartsCatalog.RamSeries : Core.PartsCatalog.DriveSeries;
+    private IEnumerable<PartSeries> SeriesOfKind => _kind switch
+    {
+        PartKind.Ram => Core.PartsCatalog.RamSeries,
+        PartKind.Psu => Core.PartsCatalog.PsuSeries,
+        _ => Core.PartsCatalog.DriveSeries,
+    };
 
     /// <summary>Loads rows OFF the UI thread: one batched snapshot query, one
     /// latest-points query, one week-ago query, then a single marshal back to the UI.</summary>
@@ -224,7 +247,12 @@ public partial class PartsListPage : UserControl
     public string SummaryText()
     {
         var withData = _all.Count(r => r.Point != null);
-        var kindName = _kind == PartKind.Ram ? "RAM series" : "drive buckets";
+        var kindName = _kind switch
+        {
+            PartKind.Ram => "RAM series",
+            PartKind.Psu => "PSU wattages",
+            _ => "drive buckets",
+        };
         return $"{_all.Count} {kindName} tracked | {withData} with a live listing";
     }
 
@@ -254,10 +282,10 @@ public partial class PartsListPage : UserControl
         var typeId = SelectedTypeId;
         if (typeId == null || s.TypeId != typeId) return false;
         var sub = SelectedSub;
-        // Drives: the sub combo narrows the capacity buckets (the series dimension).
-        // RAM: capacity is the series; the sub combo is the SPEED behind it - the row
-        // stays visible and its best listing is recomputed instead.
-        if (!string.IsNullOrEmpty(sub) && sub != "All" && _kind == PartKind.Drive)
+        // Drives/PSUs: the sub combo narrows the capacity/wattage buckets (the series
+        // dimension). RAM: capacity is the series; the sub combo is the SPEED behind
+        // it - the row stays visible and its best listing is recomputed instead.
+        if (!string.IsNullOrEmpty(sub) && sub != "All" && _kind != PartKind.Ram)
         {
             if (s.CapacityLabel != sub) return false;
         }
@@ -268,7 +296,7 @@ public partial class PartsListPage : UserControl
             var hay = (s.Name + " " + s.TypeName + " " + (r.Best?.Title ?? r.Point?.Low1Title ?? "")).ToLowerInvariant();
             if (!hay.Contains(q)) return false;
         }
-        // drives only: max $/TB filter (RAM is not rated per TB - v1.6)
+        // drives only: max $/TB filter (RAM is not rated per TB - v1.6; PSUs too)
         if (_kind == PartKind.Drive)
         {
             var text = (MaxPerTb.Text ?? "").Trim().TrimStart('$');
@@ -342,7 +370,7 @@ public partial class PartsListPage : UserControl
     {
         // Live listings only: ended items are hidden until the next scan refreshes them.
         var snaps = AppServices.Database.LatestSnapshots(seriesId, 14)
-            .Where(IsLive)
+            .Where(s => IsLive(s))
             .ToList();
         bool showFlagged = ChkShowFlagged.IsChecked == true;
         ListingsList.ItemsSource = snaps

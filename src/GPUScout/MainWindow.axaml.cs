@@ -36,6 +36,8 @@ public partial class MainWindow : Window
         RamHistoryPage.Init(Core.PartKind.Ram);
         DrivesListPage.Init(Core.PartKind.Drive);
         DrivesHistoryPage.Init(Core.PartKind.Drive);
+        PsuListPage.Init(Core.PartKind.Psu);
+        PsuHistoryPage.Init(Core.PartKind.Psu);
 
         // ---- navigation ----
         NavDeals.Click += (_, _) => ShowPage(DealsPage, NavDeals);
@@ -44,6 +46,8 @@ public partial class MainWindow : Window
         NavRamHistory.Click += (_, _) => ShowPage(RamHistoryPage, NavRamHistory);
         NavDrivesList.Click += (_, _) => ShowPage(DrivesListPage, NavDrivesList);
         NavDrivesHistory.Click += (_, _) => ShowPage(DrivesHistoryPage, NavDrivesHistory);
+        NavPsuList.Click += (_, _) => ShowPage(PsuListPage, NavPsuList);
+        NavPsuHistory.Click += (_, _) => ShowPage(PsuHistoryPage, NavPsuHistory);
         NavScan.Click += (_, _) => ShowPage(ScanPage, NavScan);
         NavSettings.Click += (_, _) => ShowPage(SettingsPage, NavSettings);
 
@@ -139,6 +143,8 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(page, RamHistoryPage)) RamHistoryPage.RefreshData();
         else if (ReferenceEquals(page, DrivesListPage)) DrivesListPage.RefreshData();
         else if (ReferenceEquals(page, DrivesHistoryPage)) DrivesHistoryPage.RefreshData();
+        else if (ReferenceEquals(page, PsuListPage)) PsuListPage.RefreshData();
+        else if (ReferenceEquals(page, PsuHistoryPage)) PsuHistoryPage.RefreshData();
     }
 
     private void ShowPage(Control page, Button nav)
@@ -180,11 +186,15 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(_activePage, RamListPage))
             PageSubtitle.Text = RamListPage.SummaryText();
         else if (ReferenceEquals(_activePage, RamHistoryPage))
-            PageSubtitle.Text = "Average price of the 3 best clean kits per speed series, shipping included";
+            PageSubtitle.Text = "Average price of the 3 best clean kits per capacity series, shipping included";
         else if (ReferenceEquals(_activePage, DrivesListPage))
             PageSubtitle.Text = DrivesListPage.SummaryText();
         else if (ReferenceEquals(_activePage, DrivesHistoryPage))
             PageSubtitle.Text = "Average of the 3 lowest clean listings per capacity bucket, shipping included";
+        else if (ReferenceEquals(_activePage, PsuListPage))
+            PageSubtitle.Text = PsuListPage.SummaryText();
+        else if (ReferenceEquals(_activePage, PsuHistoryPage))
+            PageSubtitle.Text = "Average of the 3 lowest clean name-brand listings per wattage, shipping included";
         else if (ReferenceEquals(_activePage, ScanPage))
             PageSubtitle.Text = "Manual runs, the automatic schedule and the activity log";
         else if (ReferenceEquals(_activePage, SettingsPage))

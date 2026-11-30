@@ -29,6 +29,13 @@ public sealed class PartListing
     /// <summary>RAM only: parsed speed in MT/s.</summary>
     public int SpeedMt { get; init; }
 
+    /// <summary>True when the title lists several capacities/wattages (a "drop-down"
+    /// listing): the search price is only the cheapest selection and can never be
+    /// attributed to one bucket, so the pipeline expands it via the item-group
+    /// endpoint instead of counting it. PSUs always carry CapacityGb = 0, so this
+    /// flag - not the capacity - is the drop-down signal.</summary>
+    public bool IsVariantCandidate { get; set; }
+
     public decimal Total => Candidate.Total;
     /// <summary>Raw dollars per gigabyte (price + shipping).</summary>
     public double PerGb => CapacityGb > 0 ? (double)Candidate.Total / CapacityGb : double.MaxValue;
@@ -167,6 +174,22 @@ public sealed class PartListingFilter
 
     private readonly PartFilterOptions _options;
 
+    private static readonly string[] PsuCategoryGoodMarkers =
+    {
+        "power supplies", "computer components", "components & parts", "tower",
+    };
+
+    /// <summary>PSU-specific junk: dead/blown units, fan replacements, and the
+    /// accessories that flood PSU queries. (SharedJunk deliberately does NOT run
+    /// for PSUs - it rejects any title containing "power supply", which is every
+    /// PSU listing.)</summary>
+    private static readonly Regex[] PsuJunk =
+    {
+        Rx(@"broken|bricked|\bfor parts\b|parts only|not working|non[- ]?working|\bdead\b|\bdied\b|\bblown\b|\bsparks?\b|smoking|\bburnt\b|\bburned\b|capacitor\s+(?:bulge|pop)|trips?\s+(?:the\s+)?breaker"),
+        Rx(@"replacement\s+(?:psu\s+)?fans?|\bfans?\s+only\b|\bfan\s+for\b|psu\s+fan\s+(?:replacement|kit)|fan\s+kit"),
+        Rx(@"\bgrill\b|\bsleeve\s+d\b|\bdust\s+cover\b|\bbracket\s+for\b|\bfaceplate\b|\btest\s+report\b|\bservice\s+manual\b|\buser\s+guide\b"),
+    };
+
     public PartListingFilter(PartFilterOptions options) => _options = options ?? new PartFilterOptions();
 
     public PartFilterOptions Options => _options;
@@ -221,6 +244,12 @@ public sealed class PartListingFilter
             if (Regex.IsMatch(cond, @"(?<!like )\bnew\b|neuf")) return null;
         }
 
+        // PSU series have their own gate (categories, working-only, brand allow-list,
+        // wattage attribution) - the generic category check would reject the "Power
+        // Supplies" category itself, so PSUs dispatch before it.
+        if (series.Kind == PartKind.Psu)
+            return EvaluatePsu(series, l, title);
+
         if (IsJunkCategory(l.PrimaryCategory)) return null;
 
         foreach (var rx in SharedJunk) if (rx.IsMatch(title)) return null;
@@ -236,7 +265,7 @@ public sealed class PartListingFilter
 
         // Multi-variation candidates (capacity not attributable from the title) skip
         // the price bounds - their per-selection prices come from the group endpoint.
-        if (part.CapacityGb <= 0) return part;
+        if (part.IsVariantCandidate) return part;
 
         // Price sanity: $/GB bounds are the scam floor AND the typo ceiling.
         var perGb = part.PerGb;
@@ -271,7 +300,6 @@ public sealed class PartListingFilter
     /// <summary>The market unit the suspicious-price check compares (RAM: $/GB, drives: $).</summary>
     private static double? MedianUnit(PartSeries s, PartListing p) => s.Kind == PartKind.Ram ? p.PerGb : (double)p.Total;
     private static string UnitLabel(PartSeries s) => s.Kind == PartKind.Ram ? "$/GB" : "price";
-
     private static (double min, double max) Bounds(PartSeries s)
     {
         if (s.Kind == PartKind.Ram)
@@ -305,7 +333,7 @@ public sealed class PartListingFilter
             return new PartListing
             {
                 Candidate = l, Series = series, CapacityGb = 0, Sticks = 1, SpeedMt = 0,
-                AdjustedPerGb = double.MaxValue,
+                AdjustedPerGb = double.MaxValue, IsVariantCandidate = true,
                 RejectReason = null,
                 FlagReason = "multi-capacity listing (drop-down) - priced per selection, not per kit",
             };
@@ -321,7 +349,82 @@ public sealed class PartListingFilter
         };
     }
 
-    // ---------------- Drives ----------------
+    // ---------------- PSUs (v1.8) ----------------
+
+    /// <summary>PSU evaluation: working name-brand ATX units only, split by common
+    /// wattage. The brand allow-list is the reliability gate (Cisco/Delta/AcBel
+    /// switch supplies, no-name units and "too good to be true" brands never pass);
+    /// modular units sold without cables and cable products are rejected; untested
+    /// units are rejected (a bad PSU can take the rest of the build with it).</summary>
+    private PartListing? EvaluatePsu(PartSeries series, ListingCandidate l, string title)
+    {
+        // PSUs live in their own eBay categories; server-switch supplies hide in
+        // "Server Power Supplies" and the like. Any category containing "power suppl"
+        // or generic components is fine.
+        var cat = (l.PrimaryCategory ?? "").ToLowerInvariant();
+        var knownGoodCat = PsuCategoryGoodMarkers.Any(k => cat.Contains(k));
+        var junkCat = JunkCategoryMarkers.Any(k => cat.Contains(k));
+        if (!knownGoodCat && junkCat) return null;
+
+        // Condition: PSUs are judged hard - "untested" is a REJECT here (user spec:
+        // working ones only; a bad PSU can damage everything it feeds).
+        var cond = (l.Condition ?? "").ToLowerInvariant();
+        var condId = l.ConditionId ?? "";
+        if (condId.Length > 0 && !UsedTierConditionIds.Contains(condId)) return null;
+        if (condId.Length == 0 && (cond.Contains("parts") || cond.Contains("not working") ||
+            Regex.IsMatch(cond, @"(?<!like )\bnew\b|neuf") || cond.Contains("untested"))) return null;
+        if (Regex.IsMatch(title, @"\buntested\b")) return null;
+
+        // PSU-specific title rejects (beyond the shared junk list).
+        var p = PartListingParser.ParsePsu(title, l.VariantLabel);
+        foreach (var rx in PsuJunk) if (rx.IsMatch(title)) return null;
+        if (p.NonAtxFormFactor) return null;                   // SFX/TFX/Flex/server-redundant
+        if (p.CablesAreTheProduct) return null;                 // modular cable kits
+        if (p.MultiPack) return null;                           // "2x 650W PSU"
+        // Modular without cables: a modular PSU missing its cables is close to
+        // worthless to the buyer (OEM cable sets cost as much as the unit).
+        if (p.Modular && p.CablesMissing) return null;
+        if (!p.NameBrand) return null;                          // reliability gate
+        if (p.WattageAmbiguous)
+        {
+            // Drop-down listing: flag it for the variation expansion (the group
+            // endpoint gives each wattage its own price).
+            return new PartListing
+            {
+                Candidate = l, Series = series, CapacityGb = 0,
+                AdjustedPerGb = double.MaxValue, IsVariantCandidate = true,
+                FlagReason = "multi-wattage listing (drop-down) - priced per selection, not per unit",
+            };
+        }
+        // Wattage must be stated and match the bucket (~3%: "RM650x" says 650W,
+        // "750 GQ" says 750W in the title or nothing at all).
+        if (p.WattageW == 0) return null;
+        if (Math.Abs(p.WattageW - series.WattageW) > Math.Max(15, series.WattageW * 0.03)) return null;
+
+        var part = new PartListing
+        {
+            Candidate = l, Series = series, CapacityGb = 0,
+            AdjustedPerGb = (double)l.Total,
+        };
+
+        // Sanity: a 650W name-brand unit for $3 or for $900 is not a real data point.
+        var perWatt = (double)l.Total / series.WattageW;
+        if (perWatt < 0.02 || perWatt > 1.20)
+        {
+            part.RejectReason = $"${(double)l.Total / series.WattageW:F3}/W outside sanity range";
+            return part;
+        }
+
+        // Flags (never hides a plausible deal).
+        var flags = new List<string>();
+        if (part.Total < _options.MinTotalUsd) flags.Add($"${part.Total:F2} total below scam floor - click to check");
+        foreach (var (rx, label) in FlagPatterns)
+            if (rx.IsMatch(title)) { flags.Add(label); break; }
+        if (l.Shipping is null)
+            flags.Add("shipping cost not exposed by eBay API - excluded from stats (click to check)");
+        part.FlagReason = string.Join("; ", flags);
+        return part;
+    }
 
     private static readonly Regex NvmeWordRx = new(@"\bnvme\b", O);
 
@@ -336,7 +439,7 @@ public sealed class PartListingFilter
                 return new PartListing
                 {
                     Candidate = l, Series = series, CapacityGb = 0,
-                    AdjustedPerGb = double.MaxValue,
+                    AdjustedPerGb = double.MaxValue, IsVariantCandidate = true,
                     FlagReason = "multi-capacity listing (drop-down) - priced per selection, not per drive",
                 };
             }
