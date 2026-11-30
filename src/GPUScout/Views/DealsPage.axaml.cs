@@ -80,6 +80,10 @@ public partial class DealsPage : UserControl
     private DealsRow? _selected;
     private int _refreshGen;
 
+    /// <summary>Visible/total/priced row counts - feeds the --shots page report (v2.0.1).</summary>
+    public (int visible, int all, int priced) RowCounts =>
+        (_visible.Count, _all.Count, _all.Count(r => r.Point != null));
+
     /// <summary>Text filters rebuild 240 ms after the last keystroke (v1.6 freeze fix:
     /// every keystroke used to re-filter, re-sort, recolor and rebind the grid - and
     /// reload every chart series - instantly, which stalled the UI while typing).</summary>

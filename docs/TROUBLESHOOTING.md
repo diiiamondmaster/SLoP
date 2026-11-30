@@ -1,5 +1,24 @@
 # Troubleshooting
 
+## A page (PSU / CPU / board / RAM / drive list) shows nothing
+First check the scan actually covered that category (Settings -> category toggles),
+and remember the very first full sweep takes a while - the CPU section alone scans
+126 chips with deep verification. If the data IS there (prices appear on the price
+history pages) but a list page stays empty, that is a UI bug: update to v2.0.1 or
+later - v2.0.0 shipped with a wiring bug where the PSU, CPU and motherboard pages
+never became visible at all (everything else about them worked).
+
+For a ground-truth check, run the built-in page walk against your own database:
+
+```
+GPUScout.exe --shots C:\temp\shots
+```
+
+It walks every page, writes a screenshot per page and, when it finishes, a
+`report.txt` listing every list page's visible/total row counts. On a healthy
+install with a full scan, every `shown=` must be `True` - if a page reads
+`shown=False` or `rows=0 of 0`, report it with the log lines (below).
+
 ## My price history is full of junk from an older version
 Nothing to do: on first launch, v1.1.0 automatically re-runs the current filter over
 your stored price points and snapshots and deletes every row that would now be rejected

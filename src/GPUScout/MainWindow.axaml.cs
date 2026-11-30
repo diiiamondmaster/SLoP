@@ -22,6 +22,12 @@ public partial class MainWindow : Window
     // made the app lock up "when trying to look at things" after every scan.
     private readonly HashSet<Control> _dirtyPages = new();
 
+    /// <summary>Every navigable page with its nav button and header title (v2.0.1:
+    /// ONE registry drives page switching - visibility, active nav state and the
+    /// header title - so a page can never again ship while missing from the
+    /// visibility flip).</summary>
+    private (Control page, Button nav, string title)[] _navPages = Array.Empty<(Control, Button, string)>();
+
     public MainWindow()
     {
         InitializeComponent();
@@ -41,6 +47,24 @@ public partial class MainWindow : Window
         CpuHistoryPage.CpuMode = true;
         MoboListPage.Init(Core.PartKind.Motherboard);
         MoboHistoryPage.Init(Core.PartKind.Motherboard);
+
+        _navPages = new (Control page, Button nav, string title)[]
+        {
+            (DealsPage, NavDeals, "GPU deal list"),
+            (HistoryPage, NavHistory, "GPU price history"),
+            (RamListPage, NavRamList, "RAM list"),
+            (RamHistoryPage, NavRamHistory, "RAM price history"),
+            (DrivesListPage, NavDrivesList, "Drive list"),
+            (DrivesHistoryPage, NavDrivesHistory, "Drive price history"),
+            (PsuListPage, NavPsuList, "PSU list"),
+            (PsuHistoryPage, NavPsuHistory, "PSU price history"),
+            (CpuListPage, NavCpuList, "CPU list"),
+            (CpuHistoryPage, NavCpuHistory, "CPU price history"),
+            (MoboListPage, NavMoboList, "Board list"),
+            (MoboHistoryPage, NavMoboHistory, "Board price history"),
+            (ScanPage, NavScan, "Scan & activity"),
+            (SettingsPage, NavSettings, "Settings"),
+        };
 
         // ---- navigation ----
         NavDeals.Click += (_, _) => ShowPage(DealsPage, NavDeals);
@@ -122,7 +146,8 @@ public partial class MainWindow : Window
     }
 
     private Control[] AllDataPages() => new Control[]
-    { DealsPage, HistoryPage, RamListPage, RamHistoryPage, DrivesListPage, DrivesHistoryPage };
+    { DealsPage, HistoryPage, RamListPage, RamHistoryPage, DrivesListPage, DrivesHistoryPage,
+      PsuListPage, PsuHistoryPage, CpuListPage, CpuHistoryPage, MoboListPage, MoboHistoryPage };
 
     /// <summary>Refreshes every page's data (used after destructive actions like a history reset).</summary>
     public void RefreshPages()
@@ -160,28 +185,21 @@ public partial class MainWindow : Window
 
     private void ShowPage(Control page, Button nav)
     {
-        DealsPage.IsVisible = page == DealsPage;
-        HistoryPage.IsVisible = page == HistoryPage;
-        RamListPage.IsVisible = page == RamListPage;
-        RamHistoryPage.IsVisible = page == RamHistoryPage;
-        DrivesListPage.IsVisible = page == DrivesListPage;
-        DrivesHistoryPage.IsVisible = page == DrivesHistoryPage;
-        ScanPage.IsVisible = page == ScanPage;
-        SettingsPage.IsVisible = page == SettingsPage;
+        // v2.0.1 fix: this used to flip IsVisible for the six v1.6-era pages only, so
+        // every page added later (PSU/CPU/board lists + charts) never became visible:
+        // clicking their nav entries hid the current page and showed NOTHING. The full
+        // registry below is the single source of truth for visibility AND titles, so a
+        // page added to it can no longer be forgotten here.
+        foreach (var (p, _, _) in _navPages)
+            p.IsVisible = ReferenceEquals(p, page);
 
         if (_activeNav != null) _activeNav.Classes.Remove("active");
         _activeNav = nav;
         nav.Classes.Add("active");
         _activePage = page;
 
-        if (ReferenceEquals(page, DealsPage)) PageTitle.Text = "GPU deal list";
-        else if (ReferenceEquals(page, HistoryPage)) PageTitle.Text = "GPU price history";
-        else if (ReferenceEquals(page, RamListPage)) PageTitle.Text = "RAM list";
-        else if (ReferenceEquals(page, RamHistoryPage)) PageTitle.Text = "RAM price history";
-        else if (ReferenceEquals(page, DrivesListPage)) PageTitle.Text = "Drive list";
-        else if (ReferenceEquals(page, DrivesHistoryPage)) PageTitle.Text = "Drive price history";
-        else if (ReferenceEquals(page, ScanPage)) PageTitle.Text = "Scan & activity";
-        else if (ReferenceEquals(page, SettingsPage)) PageTitle.Text = "Settings";
+        foreach (var (p, _, title) in _navPages)
+            if (ReferenceEquals(p, page)) PageTitle.Text = title;
         UpdatePageSubtitle();
 
         // pull fresh data only if this page went stale (see _dirtyPages)
@@ -291,7 +309,11 @@ public partial class MainWindow : Window
         Close();
     }
 
-    /// <summary>Dev automation (--shots DIR): walks the pages; an external watcher grabs the framebuffer.</summary>
+    /// <summary>Dev automation (--shots DIR): walks the pages; an external watcher grabs the framebuffer.
+    /// Also writes report.json next to the marker: every list page's visible/total/priced
+    /// row counts after a full refresh - an end-to-end check of the UI read path against
+    /// whatever database the app is pointed at (v2.0.1: added after the Board list came
+    /// up empty on a real scanned database - a UI-only bug the logic tests could not see).</summary>
     private async System.Threading.Tasks.Task RunAutomationShotsAsync(string dir)
     {
         try
@@ -307,8 +329,15 @@ public partial class MainWindow : Window
             Position = new Avalonia.PixelPoint(0, 0);
             await System.Threading.Tasks.Task.Delay(1800);
 
-            DealsPage.RefreshData();
+            // v2.0.1: the walk relies on the PRODUCTION refresh path (ShowPage ->
+            // RefreshIfShown via the dirty-page set), never explicit RefreshData calls,
+            // so an empty page cannot hide from the report the way it hid in v2.0.0:
+            // the PSU/CPU/board pages were never flipped to IsVisible and never marked
+            // dirty, so they showed NOTHING even with a fully scanned database.
+            var shown = new Dictionary<string, bool>();
+
             ShowPage(DealsPage, NavDeals);
+            shown["gpu-deals"] = DealsPage.IsVisible;
             await Dwell("01-gpu-deals");
 
             DealsPage.SelectFirstRow();
@@ -318,6 +347,7 @@ public partial class MainWindow : Window
             await Dwell("03-gpu-history");
 
             ShowPage(RamListPage, NavRamList);
+            shown["ram-list"] = RamListPage.IsVisible;
             await Dwell("04-ram-list");
 
             RamListPage.SelectFirstRow();
@@ -327,17 +357,55 @@ public partial class MainWindow : Window
             await Dwell("06-ram-history");
 
             ShowPage(DrivesListPage, NavDrivesList);
+            shown["drives-list"] = DrivesListPage.IsVisible;
             await Dwell("07-drives-list");
 
             ShowPage(DrivesHistoryPage, NavDrivesHistory);
             await Dwell("08-drives-history");
 
+            // v2.0.1: PSU/CPU/board pages - the pages that shipped broken in v2.0.0.
+            ShowPage(PsuListPage, NavPsuList);
+            shown["psu-list"] = PsuListPage.IsVisible;
+            await Dwell("09-psu-list");
+
+            ShowPage(PsuHistoryPage, NavPsuHistory);
+            await Dwell("10-psu-history");
+
+            ShowPage(CpuListPage, NavCpuList);
+            shown["cpu-list"] = CpuListPage.IsVisible;
+            await Dwell("11-cpu-list");
+
+            ShowPage(CpuHistoryPage, NavCpuHistory);
+            await Dwell("12-cpu-history");
+
+            ShowPage(MoboListPage, NavMoboList);
+            shown["mobo-list"] = MoboListPage.IsVisible;
+            await Dwell("13-mobo-list");
+
+            ShowPage(MoboHistoryPage, NavMoboHistory);
+            await Dwell("14-mobo-history");
+
             ShowPage(ScanPage, NavScan);
-            await Dwell("09-scan");
+            await Dwell("15-scan");
 
             ShowPage(SettingsPage, NavSettings);
-            await Dwell("10-settings");
+            await Dwell("16-settings");
 
+            // Page report: shown-state (was the page actually displayed?) plus each
+            // list page's visible/total/priced row counts after a full refresh - the
+            // exact symptoms of the v2.0.1 bug, impossible to miss from the CLI.
+            var report = string.Join("\n", new (string page, (int visible, int all, int priced) c)[]
+            {
+                ("gpu-deals", DealsPage.RowCounts),
+                ("ram-list", RamListPage.RowCounts),
+                ("drives-list", DrivesListPage.RowCounts),
+                ("psu-list", PsuListPage.RowCounts),
+                ("cpu-list", CpuListPage.RowCounts),
+                ("mobo-list", MoboListPage.RowCounts),
+            }.Select(x => $"{x.page}: shown={shown.GetValueOrDefault(x.page)} " +
+                          $"rows={x.c.visible} of {x.c.all}, priced={x.c.priced}"));
+            await System.IO.File.WriteAllTextAsync(System.IO.Path.Combine(dir, "report.txt"),
+                report + System.Environment.NewLine);
             await System.IO.File.WriteAllTextAsync(marker, "done");
         }
         catch (Exception ex)

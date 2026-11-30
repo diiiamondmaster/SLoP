@@ -71,6 +71,10 @@ public partial class CpuListPage : UserControl
     private CpuRow? _selected;
     private int _refreshGen;
 
+    /// <summary>Visible/total/priced row counts - feeds the --shots page report (v2.0.1).</summary>
+    public (int visible, int all, int priced) RowCounts =>
+        (_visible.Count, _all.Count, _all.Count(r => r.Point != null));
+
     private readonly Avalonia.Threading.DispatcherTimer _searchDebounce =
         new() { Interval = TimeSpan.FromMilliseconds(240), IsEnabled = false };
 

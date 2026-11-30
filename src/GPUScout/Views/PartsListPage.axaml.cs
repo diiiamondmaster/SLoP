@@ -106,6 +106,11 @@ public partial class PartsListPage : UserControl
     private PartsRow? _selected;
     private int _refreshGen;
 
+    /// <summary>Visible/total/priced row counts - feeds the --shots page report so the
+    /// UI read path is verifiable against a real database (v2.0.1).</summary>
+    public (int visible, int all, int priced) RowCounts =>
+        (_visible.Count, _all.Count, _all.Count(r => r.Point != null));
+
     private readonly Avalonia.Threading.DispatcherTimer _searchDebounce =
         new() { Interval = TimeSpan.FromMilliseconds(240), IsEnabled = false };
 
@@ -157,6 +162,16 @@ public partial class PartsListPage : UserControl
         if (kind == PartKind.Psu)
         {
             foreach (var t in Core.PartsCatalog.PsuTypes)
+                ComboType.Items.Add(new ComboBoxItem { Content = t.Name, Tag = t.Id });
+            ComboType.SelectedIndex = 0;
+        }
+        else if (kind == PartKind.Motherboard)
+        {
+            // v2.0.1 fix: motherboards used to fall into the drive branch here, so the
+            // Category combo was filled with DRIVE families ("NVMe Gen4" selected) and
+            // SeriesMatches filtered out every board series (their TypeId is
+            // "motherboard") - the Board list came up empty even with scanned data.
+            foreach (var t in Core.PartsCatalog.MoboTypes)
                 ComboType.Items.Add(new ComboBoxItem { Content = t.Name, Tag = t.Id });
             ComboType.SelectedIndex = 0;
         }
