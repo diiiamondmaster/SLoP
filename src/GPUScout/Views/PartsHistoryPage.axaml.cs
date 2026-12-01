@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
@@ -40,6 +41,15 @@ public partial class PartsHistoryPage : UserControl
     private readonly Avalonia.Threading.DispatcherTimer _searchDebounce =
         new() { Interval = TimeSpan.FromMilliseconds(200), IsEnabled = false };
 
+    /// <summary>v2.3 chart filters: same dimension filters as the list page, applied
+    /// to the picker AND the plotted set ("properly filter the charts"). Debounced so
+    /// typing a capacity does not rebuild the list per keystroke.</summary>
+    private readonly Avalonia.Threading.DispatcherTimer _filterDebounce =
+        new() { Interval = TimeSpan.FromMilliseconds(300), IsEnabled = false };
+    private readonly List<ComboBox> _filterCombos = new();
+    private readonly List<TextBox> _filterBoxes = new();
+    private ComboBox? _maxSticksCombo;
+
     public PartsHistoryPage()
     {
         InitializeComponent();
@@ -61,6 +71,7 @@ public partial class PartsHistoryPage : UserControl
 
         SeriesSearch.TextChanged += (_, _) => _searchDebounce.Start();
         _searchDebounce.Tick += (_, _) => { _searchDebounce.Stop(); RebuildSeriesList(); };
+        _filterDebounce.Tick += (_, _) => { _filterDebounce.Stop(); RebuildSeriesList(); ReloadChart(); };
         BtnResetZoom.Click += (_, _) => Chart.ResetView();
         BtnSelectAll.Click += (_, _) =>
         {
@@ -91,6 +102,7 @@ public partial class PartsHistoryPage : UserControl
         // one preset pill per family: "DDR4" checks every DDR4 capacity, "NVMe Gen4"
         // checks every Gen4 capacity bucket, "ATX PSU" checks every wattage
         PresetPanel.Children.Clear();
+        BuildChartFilters(kind);
         if (psu)
         {
             foreach (var t in Core.PartsCatalog.PsuTypes)
@@ -232,7 +244,126 @@ public partial class PartsHistoryPage : UserControl
     private IEnumerable<SeriesCheckItem> VisibleSeries()
     {
         var search = (SeriesSearch.Text ?? "").Trim().ToLowerInvariant();
-        return _series.Where(s => search.Length == 0 || s.Name.ToLowerInvariant().Contains(search));
+        return _series.Where(s => (search.Length == 0 || s.Name.ToLowerInvariant().Contains(search))
+                                  && SeriesPassesFilters(s));
+    }
+
+    // ---------------- v2.3: chart filters ----------------
+
+    /// <summary>Builds the filter row for the kind (RAM: max sticks + capacity + speed;
+    /// drives: capacity range; PSUs: wattage range; boards: none - the platform pills
+    /// are enough for 11 series).</summary>
+    private void BuildChartFilters(PartKind kind)
+    {
+        FilterPanel.Children.Clear();
+        _filterCombos.Clear();
+        _filterBoxes.Clear();
+        _maxSticksCombo = null;
+        FilterPanel.IsVisible = kind != PartKind.Motherboard;
+        if (kind == PartKind.Motherboard) return;
+
+        StackPanel Row(string label, string toolTip)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Avalonia.Thickness(0, 0, 10, 4), VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(new TextBlock
+            {
+                Text = label, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center,
+                Foreground = new SolidColorBrush(Color.Parse("#FFA3A7B3")),   // App.Dim
+            });
+            ToolTip.SetTip(sp, toolTip);
+            return sp;
+        }
+        void Box(StackPanel row, string watermark, int width)
+        {
+            var tb = new TextBox { Watermark = watermark, Width = width };
+            tb.TextChanged += (_, _) => _filterDebounce.Start();
+            _filterBoxes.Add(tb);
+            row.Children.Add(tb);
+        }
+
+        if (kind == PartKind.Ram)
+        {
+            var sticks = Row("Max sticks", "Kits with more sticks than this are hidden from the picker and the chart");
+            var cb = new ComboBox { MinWidth = 64 };
+            foreach (var i in new[] { "any", "1", "2", "4", "8" }) cb.Items.Add(new ComboBoxItem { Content = i });
+            cb.SelectedIndex = 0;
+            cb.SelectionChanged += (_, _) => { RebuildSeriesList(); ReloadChart(); };
+            _maxSticksCombo = cb;
+            _filterCombos.Add(cb);
+            sticks.Children.Add(cb);
+            FilterPanel.Children.Add(sticks);
+
+            var cap = Row("Capacity", "Total kit capacity range in GB");
+            Box(cap, "min GB", 56);
+            cap.Children.Add(new TextBlock { Text = "-", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            Box(cap, "max GB", 56);
+            FilterPanel.Children.Add(cap);
+
+            var spd = Row("Speed", "MT/s range - every series runs at one exact speed");
+            Box(spd, "min", 50);
+            spd.Children.Add(new TextBlock { Text = "-", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            Box(spd, "max", 50);
+            FilterPanel.Children.Add(spd);
+        }
+        else if (kind == PartKind.Psu)
+        {
+            var w = Row("Wattage", "Wattage bucket range");
+            Box(w, "min W", 56);
+            w.Children.Add(new TextBlock { Text = "-", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            Box(w, "max W", 56);
+            FilterPanel.Children.Add(w);
+        }
+        else // drives
+        {
+            var cap = Row("Capacity", "Drive bucket capacity range in GB");
+            Box(cap, "min GB", 56);
+            cap.Children.Add(new TextBlock { Text = "-", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            Box(cap, "max GB", 56);
+            FilterPanel.Children.Add(cap);
+        }
+    }
+
+    /// <summary>True when the series passes the chart filter row (kind dimensions).</summary>
+    private bool SeriesPassesFilters(SeriesCheckItem item)
+    {
+        if (!FilterPanel.IsVisible || FilterPanel.Children.Count == 0) return true;
+        var s = CatalogOfKind.FirstOrDefault(x => x.Id == item.Id);
+        if (s == null) return true;
+
+        double? Bound(int idx) => _filterBoxes.Count > idx ? ParseBox(_filterBoxes[idx]) : null;
+        var minA = Bound(0); var maxA = Bound(1);
+        double? minB = null, maxB = null;
+        if (_filterBoxes.Count > 2) { minB = ParseBox(_filterBoxes[2]); maxB = ParseBox(_filterBoxes[3]); }
+
+        switch (_kind)
+        {
+            case PartKind.Ram:
+                // combo items: any/1/2/4/8 -> SelectedIndex 0/1/2/3/4 (same as the list page)
+                var maxSticks = _maxSticksCombo?.SelectedIndex switch { 1 => 1, 2 => 2, 3 => 4, 4 => 8, _ => 0 };
+                if (maxSticks > 0 && s.Sticks > maxSticks) return false;
+                if (minA is { } capMin && s.CapacityGb < capMin) return false;
+                if (maxA is { } capMax && s.CapacityGb > capMax) return false;
+                if (minB is { } spdMin && s.SpeedMt < spdMin) return false;
+                if (maxB is { } spdMax && s.SpeedMt > spdMax) return false;
+                return true;
+            case PartKind.Psu:
+                if (minA is { } wMin && s.WattageW < wMin) return false;
+                if (maxA is { } wMax && s.WattageW > wMax) return false;
+                return true;
+            case PartKind.Drive:
+                if (minA is { } dMin && s.CapacityGb < dMin) return false;
+                if (maxA is { } dMax && s.CapacityGb > dMax) return false;
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    private static double? ParseBox(TextBox box)
+    {
+        var t = (box.Text ?? "").Trim().TrimStart('$').Replace("GB", "").Replace("W", "").Replace("mt", "").Replace("/", "").Trim();
+        if (t.Length == 0) return null;
+        return double.TryParse(t, NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : null;
     }
 
     /// <summary>Rebuilds the picker grouped by family caption (DDR4, NVMe Gen4, ...),
@@ -297,7 +428,10 @@ public partial class PartsHistoryPage : UserControl
     {
         if (!_ready) return;
         var gen = ++_reloadGen;
-        var ids = _series.Where(s => s.Checked).Select(s => s.Id).ToList();
+        // v2.3: the chart plots the CHECKED series that also pass the filter row -
+        // filtering the picker filters the chart.
+        var visibleIds = VisibleSeries().Select(s => s.Id).ToHashSet();
+        var ids = _series.Where(s => s.Checked && visibleIds.Contains(s.Id)).Select(s => s.Id).ToList();
         var since = DateTime.UtcNow.AddDays(-_days);
         _ = LoadAsync();
         async Task LoadAsync()

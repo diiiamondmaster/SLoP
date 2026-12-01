@@ -35,6 +35,11 @@ public partial class MainWindow : Window
     private (Button nav, Control list, Control chart)[] _categories = Array.Empty<(Button, Control, Control)>();
     /// <summary>The active category's pair, or null on Scan/Settings pages.</summary>
     private (Control list, Control chart)? _activePair;
+    /// <summary>v2.3 (user report: "make sure that the chart toggle stays on when you
+    /// switch categories"): the List/Chart choice is a VIEW MODE, not per-category
+    /// state - once the user is on Chart, clicking another category lands on that
+    /// category's chart directly instead of snapping back to the list.</summary>
+    private bool _chartViewActive;
 
     public MainWindow()
     {
@@ -216,20 +221,23 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(page, MoboHistoryPage)) MoboHistoryPage.RefreshData();
     }
 
-    /// <summary>Navigates to a category: nav highlight, list page visible, the header
-    /// toggle appears with "List" active.</summary>
+    /// <summary>Navigates to a category: nav highlight, the category's page for the
+    /// CURRENT view mode visible (v2.3: chart view stays chart view across category
+    /// switches), the header toggle reflecting it.</summary>
     private void ShowCategory(Button nav)
     {
         var pair = _categories.First(c => ReferenceEquals(c.nav, nav));
         _activePair = (pair.list, pair.chart);
-        ShowPage(pair.list, nav);
+        ShowPage(_chartViewActive ? pair.chart : pair.list, nav);
         UpdateViewToggle();
     }
 
-    /// <summary>Flips the active category between its list and chart pages.</summary>
+    /// <summary>Flips the active category between its list and chart pages - and
+    /// remembers the choice for the next category switch (v2.3).</summary>
     private void ShowView(bool list)
     {
         if (_activePair is not { } pair) return;
+        _chartViewActive = !list;
         var nav = _categories.First(c => ReferenceEquals(c.list, pair.list)).nav;
         ShowPage(list ? pair.list : pair.chart, nav);
     }

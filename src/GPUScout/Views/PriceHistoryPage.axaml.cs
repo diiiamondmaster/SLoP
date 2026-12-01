@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -16,6 +17,11 @@ public sealed class ModelCheckItem
     public required string Name { get; init; }
     public required string Series { get; init; }
     public bool Checked { get; set; }
+    /// <summary>Chart-filter dimensions (v2.3): CPU brand/socket come from the catalog;
+    /// GPU brand/VRAM likewise.</summary>
+    public string Brand { get; init; } = "";
+    public int VramGb { get; init; }
+    public string Socket { get; init; } = "";
 }
 
 public sealed class LegendItem
@@ -82,6 +88,95 @@ public partial class PriceHistoryPage : UserControl
 
     private int _days = 30;
 
+    // ---------------- v2.3: chart filters (socket / brand / VRAM) ----------------
+    private ComboBox? _filterComboA;   // CPU: socket, GPU: brand
+    private ComboBox? _filterComboB;   // CPU: brand
+    private TextBox? _filterMinVram;
+    private TextBox? _filterMaxVram;
+
+    /// <summary>Builds the mode-dependent filter row ("properly filter the charts").
+    /// Called from ApplyMode so the controls match the active catalog.</summary>
+    private void BuildChartFilters()
+    {
+        FilterPanel.Children.Clear();
+        _filterComboA = _filterComboB = null;
+        _filterMinVram = _filterMaxVram = null;
+
+        StackPanel Row(string label)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Avalonia.Thickness(0, 0, 10, 4), VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(new TextBlock { Text = label, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(Color.Parse("#FFA3A7B3")) });
+            return sp;
+        }
+        ComboBox Combo(StackPanel row, IEnumerable<string> items)
+        {
+            var cb = new ComboBox { MinWidth = 92 };
+            foreach (var i in items) cb.Items.Add(new ComboBoxItem { Content = i });
+            cb.SelectedIndex = 0;
+            cb.SelectionChanged += (_, _) => { RebuildModelList(); ReloadChart(); };
+            row.Children.Add(cb);
+            return cb;
+        }
+
+        if (CpuMode)
+        {
+            var sockets = CpuCatalog.LoadDefault().Models.Select(m => m.Socket).Distinct().OrderBy(s => s, StringComparer.Ordinal);
+            var soc = Row("Socket");
+            _filterComboA = Combo(soc, new[] { "All sockets" }.Concat(sockets));
+            FilterPanel.Children.Add(soc);
+
+            var br = Row("Brand");
+            _filterComboB = Combo(br, new[] { "All", "Intel", "AMD" });
+            FilterPanel.Children.Add(br);
+        }
+        else
+        {
+            var br = Row("Brand");
+            _filterComboA = Combo(br, new[] { "All", "NVIDIA", "AMD" });
+            FilterPanel.Children.Add(br);
+
+            var vram = Row("VRAM");
+            TextBox Box(string watermark, int width)
+            {
+                var tb = new TextBox { Watermark = watermark, Width = width };
+                tb.TextChanged += (_, _) => { RebuildModelList(); ReloadChart(); };
+                vram.Children.Add(tb);
+                return tb;
+            }
+            _filterMinVram = Box("min GB", 56);
+            vram.Children.Add(new TextBlock { Text = "-", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            _filterMaxVram = Box("max GB", 56);
+            FilterPanel.Children.Add(vram);
+        }
+    }
+
+    /// <summary>True when the model passes the chart filter row.</summary>
+    private bool ModelPassesFilters(ModelCheckItem m)
+    {
+        if (CpuMode)
+        {
+            var socket = (_filterComboA?.SelectedItem as ComboBoxItem)?.Content?.ToString();
+            if (!string.IsNullOrEmpty(socket) && socket != "All sockets" && m.Socket != socket) return false;
+            var brand = (_filterComboB?.SelectedItem as ComboBoxItem)?.Content?.ToString();
+            if (!string.IsNullOrEmpty(brand) && brand != "All" && !m.Brand.Equals(brand, StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        else
+        {
+            var brand = (_filterComboA?.SelectedItem as ComboBoxItem)?.Content?.ToString();
+            if (!string.IsNullOrEmpty(brand) && brand != "All" && !m.Brand.Equals(brand, StringComparison.OrdinalIgnoreCase)) return false;
+            if (ParseGb(_filterMinVram) is { } mn && m.VramGb < mn) return false;
+            if (ParseGb(_filterMaxVram) is { } mx && m.VramGb > mx) return false;
+        }
+        return true;
+    }
+
+    private static double? ParseGb(TextBox? box)
+    {
+        var t = (box?.Text ?? "").Trim().TrimStart('$').Replace("GB", "").Trim();
+        if (t.Length == 0) return null;
+        return double.TryParse(t, NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : null;
+    }
+
     private void Preset(string? series)
     {
         foreach (var m in _models)
@@ -113,6 +208,7 @@ public partial class PriceHistoryPage : UserControl
             PresetRx7000.Content = "RX 7000";
             ModelSearch.Watermark = "Filter models...";
         }
+        BuildChartFilters();
     }
 
     public void RefreshData()
@@ -128,6 +224,8 @@ public partial class PriceHistoryPage : UserControl
                     Id = m.Id,
                     Name = m.Name,
                     Series = m.Socket,
+                    Brand = m.Brand,
+                    Socket = m.Socket,
                     Checked = selected.Contains(m.Id) || selected.Count == 0 && DefaultSelection().Contains(m.Id),
                 })
                 .ToList();
@@ -140,6 +238,8 @@ public partial class PriceHistoryPage : UserControl
                     Id = m.Id,
                     Name = m.Name,
                     Series = m.Series,
+                    Brand = m.Brand,
+                    VramGb = m.VramGb,
                     Checked = selected.Contains(m.Id) || selected.Count == 0 && DefaultSelection().Contains(m.Id),
                 })
                 .ToList();
@@ -155,7 +255,8 @@ public partial class PriceHistoryPage : UserControl
     private IEnumerable<ModelCheckItem> VisibleModels()
     {
         var search = (ModelSearch.Text ?? "").Trim().ToLowerInvariant();
-        return _models.Where(m => search.Length == 0 || m.Name.ToLowerInvariant().Contains(search));
+        return _models.Where(m => (search.Length == 0 || m.Name.ToLowerInvariant().Contains(search))
+                                  && ModelPassesFilters(m));
     }
 
     /// <summary>Rebuilds the picker with one caption per series family, so 78 models
@@ -229,7 +330,10 @@ public partial class PriceHistoryPage : UserControl
     private void ReloadChart()
     {
         var gen = ++_reloadGen;
-        var checkedModels = _models.Where(m => m.Checked).Select(m => m.Id).ToList();
+        // v2.3: the chart plots the CHECKED models that also pass the filter row -
+        // filtering the picker filters the chart.
+        var visibleIds = VisibleModels().Select(m => m.Id).ToHashSet();
+        var checkedModels = _models.Where(m => m.Checked && visibleIds.Contains(m.Id)).Select(m => m.Id).ToList();
         var since = DateTime.UtcNow.AddDays(-_days);
         _ = LoadAsync();
         async System.Threading.Tasks.Task LoadAsync()
