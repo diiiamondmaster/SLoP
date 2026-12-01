@@ -74,10 +74,11 @@ public class ApiQuotaTests : IDisposable
 public class SchedulerQuotaTests
 {
     private static (Scheduler scheduler, Func<int> cost, System.Collections.Generic.List<string> fired)
-        Make(ApiQuota quota, AppSettings settings, Func<int> estimate)
+        Make(ApiQuota quota, AppSettings settings, Func<int> estimate,
+             Func<int, ScanRequest?>? planPartial = null)
     {
         var fired = new System.Collections.Generic.List<string>();
-        var scheduler = new Scheduler(() => settings, t => fired.Add(t), quota, estimate);
+        var scheduler = new Scheduler(() => settings, r => fired.Add(r.Trigger), quota, estimate, planPartial);
         return (scheduler, estimate, fired);
     }
 

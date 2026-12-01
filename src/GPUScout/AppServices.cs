@@ -39,11 +39,17 @@ public static class AppServices
         Quota = new Core.ApiQuota(Database);
         Quota.DailyLimit = Settings.ApiDailyLimit;
         Scanner = new Core.ScanService(Catalog, Database, () => Settings, Quota);
-        Schedule = new Core.Scheduler(() => Settings, trigger =>
+        Planner = new Core.ScanPlanner(Database, () => Settings, Catalog);
+        Schedule = new Core.Scheduler(() => Settings, req =>
         {
-            if (!Scanner.RunIfIdle(trigger))
+            if (req.IsPartial)
+            {
+                if (!Scanner.RunIfIdle(req))
+                    Core.Log.Info($"Priority partial scan skipped: another scan is still running ({req.Trigger}).");
+            }
+            else if (!Scanner.RunIfIdle(req.Trigger))
                 Core.Log.Info("Scheduled scan skipped: another scan is still running.");
-        }, Quota, EstimateScanCost);
+        }, Quota, EstimateScanCost, budget => Planner.BuildPriorityScan(budget));
 
         // Versioned history scrub: rows recorded by an older filter are re-judged with
         // the current rules and the junk is deleted, so charts, stats and the market
@@ -83,6 +89,10 @@ public static class AppServices
 
     /// <summary>The shared eBay API quota tracker (usage + rolling-hour pacing).</summary>
     public static Core.ApiQuota Quota { get; private set; } = null!;
+
+    /// <summary>Ranks scan targets by measured yield (results changed per call) and
+    /// packs the leftover daily budget into priority partial scans (v2.2).</summary>
+    public static Core.ScanPlanner Planner { get; private set; } = null!;
 
     /// <summary>Median API-call cost of the last five finished scans; a first-run
     /// estimate from the enabled scan targets when no history exists.</summary>

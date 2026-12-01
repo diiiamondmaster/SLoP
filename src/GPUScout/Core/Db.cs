@@ -180,6 +180,28 @@ public sealed class Db : IDisposable
             q.ExecuteNonQuery();
         }
         catch (SqliteException) { /* table/index exists */ }
+
+        // v2.2: per-target scan accounting - the data behind priority-ranked partial
+        // scans. One row per scan target (GPU model, RAM group, drive/PSU/board series,
+        // CPU): cumulative API calls spent, cumulative result changes recorded (new
+        // listings + price moves) and the last-seen timestamps. "Changes per call" is
+        // the yield that ranks targets for the end-of-day partial scans.
+        try
+        {
+            using var t = c.CreateCommand();
+            t.CommandText = """
+                CREATE TABLE IF NOT EXISTS target_stats(
+                  target_id TEXT PRIMARY KEY,
+                  kind TEXT NOT NULL,
+                  scans INTEGER NOT NULL DEFAULT 0,
+                  calls INTEGER NOT NULL DEFAULT 0,
+                  changes INTEGER NOT NULL DEFAULT 0,
+                  last_scan_utc TEXT,
+                  last_change_utc TEXT);
+                """;
+            t.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* table exists */ }
     }
 
     /// <summary>Cached deep-verification result for an item (null = not verified yet).
@@ -453,6 +475,62 @@ public sealed class Db : IDisposable
         }
         return costs;
     }
+
+    /// <summary>Per-target scan accounting row (the yield data behind priority scans).</summary>
+    public sealed record TargetStat(int Scans, int Calls, int Changes, DateTime? LastScanUtc, DateTime? LastChangeUtc);
+
+    /// <summary>Adds one scan's worth of per-target accounting: calls spent and
+    /// results changed (new listings + price moves) for that target.</summary>
+    public void UpdateTargetStats(string targetId, string kind, int calls, int changes)
+    {
+        if (calls < 0) calls = 0;
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            var now = DateTime.UtcNow.ToString("o");
+            cmd.CommandText = """
+                INSERT INTO target_stats(target_id, kind, scans, calls, changes, last_scan_utc, last_change_utc)
+                VALUES($id, $kind, 1, $calls, $changes, $now, $chg)
+                ON CONFLICT(target_id) DO UPDATE SET
+                  scans = scans + 1,
+                  calls = calls + $calls,
+                  changes = changes + $changes,
+                  last_scan_utc = $now,
+                  last_change_utc = CASE WHEN $changes > 0 THEN $now ELSE target_stats.last_change_utc END
+                """;
+            cmd.Parameters.AddWithValue("$id", targetId);
+            cmd.Parameters.AddWithValue("$kind", kind);
+            cmd.Parameters.AddWithValue("$calls", calls);
+            cmd.Parameters.AddWithValue("$changes", changes);
+            cmd.Parameters.AddWithValue("$now", now);
+            cmd.Parameters.AddWithValue("$chg", changes > 0 ? (object)now : DBNull.Value);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Every target's cumulative accounting, keyed by target id.</summary>
+    public Dictionary<string, TargetStat> AllTargetStats()
+    {
+        var result = new Dictionary<string, TargetStat>();
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT target_id, scans, calls, changes, last_scan_utc, last_change_utc FROM target_stats";
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                result[r.GetString(0)] = new TargetStat(
+                    r.GetInt32(1), r.GetInt32(2), r.GetInt32(3),
+                    TryDate(r, 4), TryDate(r, 5));
+            }
+        }
+        return result;
+    }
+
+    private static DateTime? TryDate(SqliteDataReader r, int ord) =>
+        r.IsDBNull(ord) ? null : DateTime.Parse(r.GetString(ord), null, System.Globalization.DateTimeStyles.RoundtripKind);
 
     public void InsertPricePoint(long runId, PricePoint p)
     {

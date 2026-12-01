@@ -16,6 +16,12 @@ namespace GPUScout.Core;
 ///   scansLeft  = budget / estimatedScanCost                    (>= 1, or "none today")
 ///   nextScan   = now + (resetUtc - now) / scansLeft           (even spacing)
 ///
+/// v2.2 PRIORITY PARTIALS (user spec): once the remaining budget can no longer fit a
+/// full scan, the scheduler does not sit idle until reset - it asks the
+/// <see cref="ScanPlanner"/> for the highest-yield targets (ranked by results-changed
+/// per API call, tracked per target in target_stats) and fires PARTIAL scans, one at
+/// a time, until the leftover budget is spent. The %-of-day target is untouched.
+///
 /// v2.1.1: the 10%-per-hour burst cap gate is gone - scans run at full speed once
 /// due, and only the DAILY budget stops them.
 ///
@@ -25,25 +31,31 @@ namespace GPUScout.Core;
 public sealed class Scheduler : IDisposable
 {
     private readonly Func<AppSettings> _settingsProvider;
-    private readonly Action<string> _triggerScan;
-    /// <summary>Provides the estimated API-call cost of the next scan (from the recent
+    private readonly Action<ScanRequest> _triggerScan;
+    /// <summary>Provides the estimated API-call cost of the next full scan (from the recent
     /// scan_runs history and, with no history, from the enabled model/series count).</summary>
     private readonly Func<int> _estimateScanCost;
+    /// <summary>Builds a priority partial scan for the given leftover budget
+    /// (v2.2); null = the budget is too small to be worth a scan.</summary>
+    private readonly Func<int, ScanRequest?>? _planPartial;
     private readonly ApiQuota? _quota;
     private Timer? _timer;
     private DateTime _lastTickUtc = DateTime.UtcNow;
     private DateTime _nextQuotaScanUtc;       // next quota-paced due moment (UTC)
     private bool _quotaScanAnnounced;         // true once the "budget spent" state is logged
+    private bool _partialAnnounced;           // true once "partial mode entered" is logged
 
     public event Action? NextRunChanged;
 
-    public Scheduler(Func<AppSettings> settingsProvider, Action<string> triggerScan,
-        ApiQuota? quota = null, Func<int>? estimateScanCost = null)
+    public Scheduler(Func<AppSettings> settingsProvider, Action<ScanRequest> triggerScan,
+        ApiQuota? quota = null, Func<int>? estimateScanCost = null,
+        Func<int, ScanRequest?>? planPartial = null)
     {
         _settingsProvider = settingsProvider;
         _triggerScan = triggerScan;
         _quota = quota;
         _estimateScanCost = estimateScanCost ?? DefaultEstimate;
+        _planPartial = planPartial;
         _timer = new Timer(_ => Tick(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(20));
     }
 
@@ -70,7 +82,9 @@ public sealed class Scheduler : IDisposable
         return (int)Math.Ceiling(targets * 1.25);
     }
 
-    private void Tick()
+    /// <summary>One scheduling evaluation. Internal for tests (the production timer
+    /// calls it every 20 s).</summary>
+    internal void Tick()
     {
         try
         {
@@ -107,18 +121,33 @@ public sealed class Scheduler : IDisposable
         var resetUtc = _quota.ResetUtc;
 
         // Reset the due-moment when the quota day rolled over.
-        if (_nextQuotaScanUtc > resetUtc) { _nextQuotaScanUtc = nowUtc; _quotaScanAnnounced = false; }
+        if (_nextQuotaScanUtc > resetUtc) { _nextQuotaScanUtc = nowUtc; _quotaScanAnnounced = false; _partialAnnounced = false; }
 
-        // Budget spent (or negative): no more scheduled scans today. The moment the
-        // quota resets we start fresh (handled by the reset check above + the due check).
+        // v2.2: the leftover budget can't fit a full scan -> priority partials.
+        // Each partial burns a slice of the leftover; the next tick re-plans with
+        // whatever remains, until even a single worthwhile slice doesn't fit.
         if (budgetLeft < est)
         {
-            if (!_quotaScanAnnounced)
+            var partial = _planPartial?.Invoke(Math.Max(0, budgetLeft));
+            if (partial == null)
             {
-                _quotaScanAnnounced = true;
-                Log.Info($"Quota pacing: daily budget spent ({used} of {(int)(settings.ApiDailyLimit * settings.QuotaTargetFraction):F0} target calls). No more scheduled scans until reset.");
+                if (!_quotaScanAnnounced)
+                {
+                    _quotaScanAnnounced = true;
+                    Log.Info($"Quota pacing: daily budget spent ({used} of {(int)(settings.ApiDailyLimit * settings.QuotaTargetFraction):F0} target calls). No more scheduled scans until reset.");
+                }
+                _nextQuotaScanUtc = resetUtc.AddMinutes(1);   // first scan of the new day
+                return;
             }
-            _nextQuotaScanUtc = resetUtc.AddMinutes(1);   // first scan of the new day
+            if (nowUtc < _nextQuotaScanUtc) return;
+            if (!_partialAnnounced)
+            {
+                _partialAnnounced = true;
+                Log.Info($"Quota pacing: only {budgetLeft} calls left - not enough for a full scan (~{est}). Switching to priority-ranked partial scans.");
+            }
+            _nextQuotaScanUtc = nowUtc + TimeSpan.FromMinutes(20);   // never hot-loop the API
+            Log.Info($"Priority partial scan triggered ({partial.TargetCount} top-yield targets, {budgetLeft} calls left today).");
+            _triggerScan(partial);
             return;
         }
 
@@ -138,7 +167,7 @@ public sealed class Scheduler : IDisposable
         _nextQuotaScanUtc = nowUtc + (interval < minInterval ? minInterval : interval);
 
         Log.Info($"Quota-paced scan triggered ({used}/{settings.ApiDailyLimit} calls used, ~{est} per scan, {scansLeft} scans left today).");
-        _triggerScan($"quota-paced {nowUtc:HH:mm}");
+        _triggerScan(new ScanRequest { Trigger = $"quota-paced {nowUtc:HH:mm}" });
     }
 
     // ---------------- fixed-times mode (legacy) ----------------
@@ -154,18 +183,22 @@ public sealed class Scheduler : IDisposable
                 if (due > _lastTickUtc.ToLocalTime() && due <= now && (now - due).TotalMinutes <= 120)
                 {
                     Log.Info($"Scheduled scan triggered ({t}).");
-                    _triggerScan($"scheduled {t}");
+                    _triggerScan(new ScanRequest { Trigger = $"scheduled {t}" });
                 }
                 // handle times just after midnight crossing from the previous day
                 var dueYesterday = due.AddDays(-1);
                 if (dueYesterday > _lastTickUtc.ToLocalTime() && dueYesterday <= now && (now - dueYesterday).TotalMinutes <= 120)
                 {
                     Log.Info($"Scheduled scan triggered ({t}, catch-up).");
-                    _triggerScan($"scheduled {t}");
+                    _triggerScan(new ScanRequest { Trigger = $"scheduled {t}" });
                 }
             }
         }
     }
+
+    /// <summary>Test seam: pretends the next due moment has arrived so the next Tick
+    /// fires immediately (production only reaches that state via real time).</summary>
+    internal void ForceNextDueNow() => _nextQuotaScanUtc = DateTime.UtcNow.AddMinutes(-1);
 
     /// <summary>Next automatic scan (local time), or null when nothing is scheduled.</summary>
     public DateTime? NextRunLocal()
@@ -176,8 +209,17 @@ public sealed class Scheduler : IDisposable
         if (settings.ScheduleByQuota && _quota != null)
         {
             _quota.DailyLimit = settings.ApiDailyLimit;
-            if (_quota.RemainingToTarget(settings.QuotaTargetFraction) < Math.Max(30, _estimateScanCost()))
+            var budgetLeft = _quota.RemainingToTarget(settings.QuotaTargetFraction);
+            var est = Math.Max(30, _estimateScanCost());
+            if (budgetLeft < est)
+            {
+                // Leftover budget runs as priority partials - the next partial window
+                // is the next tick after the due moment (or right now).
+                if (_planPartial != null && Math.Max(0, budgetLeft) >= ScanPlanner.MinPartialBudget)
+                    return _nextQuotaScanUtc < DateTime.UtcNow ? DateTime.UtcNow.AddMinutes(2).ToLocalTime()
+                        : _nextQuotaScanUtc.ToLocalTime();
                 return _quota.ResetUtc.ToLocalTime().AddMinutes(1);   // first scan after reset
+            }
             if (_nextQuotaScanUtc < DateTime.UtcNow) return DateTime.UtcNow.AddMinutes(2).ToLocalTime();
             return _nextQuotaScanUtc.ToLocalTime();
         }
@@ -205,11 +247,16 @@ public sealed class Scheduler : IDisposable
             _quota.DailyLimit = settings.ApiDailyLimit;
             var budgetLeft = _quota.RemainingToTarget(settings.QuotaTargetFraction);
             var est = Math.Max(30, _estimateScanCost());
-            if (budgetLeft < est)
-                return "Daily scan budget spent - waiting for the quota reset (midnight US Pacific).";
-            var scansLeft = Math.Max(1, (int)Math.Floor((double)budgetLeft / est));
             var resetIn = _quota.ResetUtc - DateTime.UtcNow;
-            return $"Quota-paced: {scansLeft} scan(s) left today, ~{est} calls each, spaced over {resetIn.Hours}h {resetIn.Minutes:00}m to reset.";
+            var resetTxt = $"{resetIn.Hours}h {resetIn.Minutes:00}m";
+            if (budgetLeft < est)
+            {
+                if (_planPartial != null && Math.Max(0, budgetLeft) >= ScanPlanner.MinPartialBudget)
+                    return $"Priority partials: {budgetLeft} calls left - too few for a full scan (~{est}), so scans run one at a time on the highest-yield targets until reset ({resetTxt}).";
+                return "Daily scan budget spent - waiting for the quota reset (midnight US Pacific).";
+            }
+            var scansLeft = Math.Max(1, (int)Math.Floor((double)budgetLeft / est));
+            return $"Quota-paced: {scansLeft} scan(s) left today, ~{est} calls each, spaced over {resetTxt} to reset.";
         }
         return "Fixed-time schedule: " + string.Join(", ", settings.ScanTimes);
     }

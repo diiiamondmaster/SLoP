@@ -78,6 +78,10 @@ public sealed class ScanService
     public void Cancel() => _cts?.Cancel();
 
     public bool RunIfIdle(string trigger, IEnumerable<GpuModel>? onlyModels = null)
+        => RunIfIdle(new ScanRequest { Trigger = trigger, GpuModels = onlyModels?.ToList() });
+
+    /// <summary>Launches any scan (full or partial subset) when idle.</summary>
+    public bool RunIfIdle(ScanRequest request)
     {
         lock (_runLock)
         {
@@ -86,7 +90,7 @@ public sealed class ScanService
         }
         _ = Task.Run(async () =>
         {
-            try { await RunScanAsync(trigger, onlyModels, CancellationTokenSourceFactory()); }
+            try { await RunScanAsync(request, CancellationTokenSourceFactory()); }
             catch (Exception ex) { Log.Error("Scan crashed", ex); }
             finally
             {
@@ -99,19 +103,23 @@ public sealed class ScanService
 
     private CancellationTokenSource CancellationTokenSourceFactory() => _cts = new CancellationTokenSource();
 
-    /// <summary>Scans the given models (or all enabled models when null). Call via RunIfIdle.</summary>
-    public async Task<ScanSummary> RunScanAsync(string trigger, IEnumerable<GpuModel>? onlyModels, CancellationTokenSource cts)
+    /// <summary>Legacy entry (tests): a full scan, optionally restricted to GPU models.</summary>
+    public Task<ScanSummary> RunScanAsync(string trigger, IEnumerable<GpuModel>? onlyModels, CancellationTokenSource cts)
+        => RunScanAsync(new ScanRequest { Trigger = trigger, GpuModels = onlyModels?.ToList() }, cts);
+
+    /// <summary>Runs the request's targets (null list = every enabled target of that
+    /// kind; a partial request carries explicit subsets chosen by the scan planner).
+    /// Call via RunIfIdle.</summary>
+    public async Task<ScanSummary> RunScanAsync(ScanRequest request, CancellationTokenSource cts)
     {
         var settings = _settingsProvider();
-        var models = onlyModels != null
-            ? onlyModels.ToList()
-            : settings.ScanGpus ? EnabledModels(settings).ToList() : new List<GpuModel>();
+        var models = request.GpuModels ?? (settings.ScanGpus ? EnabledModels(settings).ToList() : new List<GpuModel>());
         var scanGpus = models.Count > 0;
         // v2.2: RAM sweeps by scan GROUP (family x per-stick GB) - the search unit -
         // and every other part kind by series as before.
-        var ramGroups = settings.ScanRam ? PartsCatalog.RamGroups.ToList() : new List<RamScanGroup>();
-        var series = EnabledNonRamPartSeries(settings).ToList();
-        var cpus = EnabledCpuModels(settings).ToList();
+        var ramGroups = request.RamGroups ?? (settings.ScanRam ? PartsCatalog.RamGroups.ToList() : new List<RamScanGroup>());
+        var series = request.PartSeries ?? EnabledNonRamPartSeries(settings).ToList();
+        var cpus = request.CpuModels ?? EnabledCpuModels(settings).ToList();
         var scanCpus = cpus.Count > 0;
         var summary = new ScanSummary();
         if (models.Count == 0 && series.Count == 0 && cpus.Count == 0 && ramGroups.Count == 0)
@@ -163,9 +171,9 @@ public sealed class ScanService
         var partFilter = new PartListingFilter(BuildPartFilterOptions(settings));
         var cpuFilter = new CpuListingFilter(CpuCatalog.LoadDefault(), BuildCpuFilterOptions(settings));
 
-        var runId = _db.BeginRun(trigger);
+        var runId = _db.BeginRun(request.Trigger);
         var total = models.Count + ramGroups.Count + series.Count + cpus.Count;
-        Log.Info($"Scan started ({trigger}): {models.Count} GPU models, {ramGroups.Count} RAM groups, {series.Count} part series, {cpus.Count} CPUs.");
+        Log.Info($"Scan started ({request.Trigger}){(request.IsPartial ? " [PRIORITY PARTIAL]" : "")}: {models.Count} GPU models, {ramGroups.Count} RAM groups, {series.Count} part series, {cpus.Count} CPUs.");
         int done = 0;
         string? note = null;
         foreach (var model in models)
@@ -173,10 +181,14 @@ public sealed class ScanService
             if (ct.IsCancellationRequested) break;
             if (DayBudgetOut()) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
             Report(done, total, model.Name, "searching");
+            var callsBefore = client.ApiCallCount;
+            var prev = PreviousCleanTotals(new[] { model.Id });
             try
             {
                 var (clean, flagged, rawCount) = await FetchAndFilterAsync(client, filter, model, settings, ct);
                 Record(runId, model, clean, flagged, rawCount);
+                _db.UpdateTargetStats(model.Id, "gpu", (int)(client.ApiCallCount - callsBefore),
+                    CountChanged(clean.Select(c => (c.ItemId, (double)c.Total)), prev));
                 if (clean.Count == 0 && flagged.Count == 0)
                 {
                     summary.ModelsEmpty++;
@@ -210,10 +222,14 @@ public sealed class ScanService
             if (ct.IsCancellationRequested) break;
             if (DayBudgetOut()) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
             Report(done, total, g.Name, "searching");
+            var callsBefore = client.ApiCallCount;
+            var prev = PreviousCleanTotals(g.Series.Select(s => s.Id));
             try
             {
                 var (clean, flagged, _, rawCount) = await FetchAndFilterRamAsync(client, partFilter, g, settings, ct);
                 RecordPartList(runId, clean, flagged, rawCount);
+                _db.UpdateTargetStats(g.Id, "ram-group", (int)(client.ApiCallCount - callsBefore),
+                    CountChanged(clean.Select(p => (p.Candidate.ItemId, (double)p.Total)), prev));
                 if (clean.Count == 0 && flagged.Count == 0)
                 {
                     summary.ModelsEmpty++;
@@ -238,10 +254,14 @@ public sealed class ScanService
             if (ct.IsCancellationRequested) break;
             if (DayBudgetOut()) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
             Report(done, total, s.Name, "searching");
+            var callsBefore = client.ApiCallCount;
+            var prev = PreviousCleanTotals(new[] { s.Id });
             try
             {
                 var (clean, flagged, _, rawCount) = await FetchAndFilterPartAsync(client, partFilter, s, settings, ct);
                 RecordPartList(runId, clean, flagged, rawCount);
+                _db.UpdateTargetStats(s.Id, "part", (int)(client.ApiCallCount - callsBefore),
+                    CountChanged(clean.Select(p => (p.Candidate.ItemId, (double)p.Total)), prev));
                 if (clean.Count == 0 && flagged.Count == 0)
                 {
                     summary.ModelsEmpty++;
@@ -271,10 +291,14 @@ public sealed class ScanService
             if (ct.IsCancellationRequested) break;
             if (DayBudgetOut()) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
             Report(done, total, cpu.Name, "searching");
+            var callsBefore = client.ApiCallCount;
+            var prev = PreviousCleanTotals(new[] { cpu.Id });
             try
             {
                 var (clean, flagged, _, rawCount) = await FetchAndFilterCpuAsync(client, cpuFilter, cpu, settings, ct);
                 RecordCpu(runId, cpu, clean, flagged, rawCount);
+                _db.UpdateTargetStats(cpu.Id, "cpu", (int)(client.ApiCallCount - callsBefore),
+                    CountChanged(clean.Select(c => (c.ItemId, (double)c.Total)), prev));
                 if (clean.Count == 0 && flagged.Count == 0)
                 {
                     summary.ModelsEmpty++;
@@ -307,6 +331,33 @@ public sealed class ScanService
 
     private IEnumerable<GpuModel> EnabledModels(AppSettings settings) =>
         _catalog.Models.Where(m => !settings.DisabledModels.Contains(m.Id));
+
+    /// <summary>The target's latest clean listing totals (itemId -> total), captured
+    /// BEFORE the scan overwrites them - the "previous results" the per-target
+    /// change accounting compares against.</summary>
+    private Dictionary<string, double> PreviousCleanTotals(IEnumerable<string> targetIds)
+    {
+        var snap = _db.LatestSnapshotsBatch(targetIds, 10);
+        return snap.Values.SelectMany(v => v)
+            .Where(s => !s.IsFlagged)
+            .GroupBy(s => s.ItemId)
+            .ToDictionary(g => g.Key, g => g.First().Total);
+    }
+
+    /// <summary>How many of the current clean results CHANGED vs the previous scan:
+    /// a new listing counts, and so does a listing whose total moved (by more than 2%
+    /// or a dollar - rounding noise doesn't count). This is the numerator of the
+    /// priority yield (changes per API call) that ranks partial scans.</summary>
+    private static int CountChanged(IEnumerable<(string itemId, double total)> current, Dictionary<string, double> previous)
+    {
+        int changes = 0;
+        foreach (var (itemId, total) in current)
+        {
+            if (!previous.TryGetValue(itemId, out var prevTotal)) changes++;
+            else if (Math.Abs(total - prevTotal) > Math.Max(1.0, prevTotal * 0.02)) changes++;
+        }
+        return changes;
+    }
 
     private static IEnumerable<CpuModel> EnabledCpuModels(AppSettings settings) =>
         CpuCatalog.LoadDefault().Models.Where(m => !settings.DisabledModels.Contains(m.Id));
