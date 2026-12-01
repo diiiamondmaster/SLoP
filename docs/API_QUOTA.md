@@ -84,7 +84,7 @@ count: an item is single-item-fetched once in its lifetime, not once per scan. T
 first-ever scan on a fresh database is the expensive one (every cheapest listing is
 new).
 
-## Priority partial scans (v2.2)
+## Priority partial scans (v2.2, gated in v2.3)
 
 A full scan costs just over half the daily budget, so after one scheduled full scan
 the leftover cannot fit another full one. Since v2.2 the app does not idle until
@@ -98,6 +98,25 @@ one at a time** (20-minute floor between fires), until even a single worthwhile
 slice no longer fits. Never-scanned targets carry a modest explore bonus; quiet
 targets resurface through a staleness multiplier. The %-of-day usage target is
 untouched - partials only spend the leftover that previously went to waste.
+
+**The learning gate (v2.3, owner's spec):** the smart scanner is deliberately *not*
+allowed to act on thin data. Priority partials only engage after **10 or more
+complete whole scans** have been recorded (`scan_runs.is_partial = 0`, finished
+without an early-stop note). Before that the leftover budget simply waits for the
+quota reset, and the Scan page says so ("Priority partials activate after 10 whole
+scans (N so far)"). Partials themselves never count toward the 10 - only full,
+clean sweeps do. A run that stopped early on quota or was cancelled is not a whole
+scan either.
+
+## Manual scans always cover every category (v2.3)
+
+A manual "Run scan" (Scan page or the header button) sweeps **every enabled
+category regardless of the soft budget stop** - it only stops if the eBay hard
+daily limit itself is exhausted (every further call would error anyway). This is
+the fix for manual scans that came back with blank categories: they used to obey
+the same 97% soft stop as scheduled scans, so a manual run late in the quota day
+aborted partway and the categories after the stop were never scanned. Calls still
+count against the quota exactly the same; only the early-stop rule differs.
 
 ## Estimating scan cost
 

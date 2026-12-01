@@ -153,6 +153,22 @@ case before shipping.
 
 ---
 
+# v2.3 shipped notes
+
+**Shipped in v2.3** (owner round 3): the kick-listing feature (per-listing Kick
+button -> kicked.db, a standalone uploadable database, plus the permanent scan-side
+skip), the CPU lot fix (two-digit lots no longer anchor whole-lot prices onto single
+AM4 chips; recorded pollution scrubbed once), filterable chart pages (RAM/drives/PSU
+inherit the list-page filter row; GPU/CPU get brand/socket/VRAM filters), the
+List/Chart toggle persisting across category switches, manual scans that always
+cover every category (only the eBay hard limit stops them), and the smart-scanner
+learning gate (priority partials wait for 10 whole scans).
+
+The kicked.db database is the intended fuel for the next filter-tightening pass:
+every kick is a labeled false-negative the empirical validation loop can replay.
+
+---
+
 # v2.2 status and the road ahead (owner's direction, recorded 2026-12)
 
 **Shipped in v2.2:** RAM one-series-per-kit rework (per-stick x sticks x speed, ~420

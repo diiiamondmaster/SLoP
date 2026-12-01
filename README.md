@@ -17,6 +17,10 @@ no .NET install, no prerequisites.
 
 ![Drive Price History](docs/screenshots/drives-history.png)
 
+![CPU List](docs/screenshots/cpu-list.png)
+
+![CPU Price History](docs/screenshots/cpu-history.png)
+
 GPUScout scans eBay for the lowest-priced **working used** GPUs, tracks market prices
 over time, and ranks every card by price-to-performance using baked-in 3DMark Time Spy
 scores. Every listing gets one of three verdicts: **rejected** (broken/parts-only/
@@ -41,6 +45,32 @@ deals stay visible in the review queue.
 Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
+
+## New in v2.3
+
+- **Kick a bad listing.** Every listing row in the details drawer now has a **Kick**
+  button: the listing disappears from the list, from every price calculation, and
+  from all future scans - permanently. Kicked listings are recorded in **kicked.db**
+  (its own file in the data folder, see **[docs/KICKED_LISTINGS.md](docs/KICKED_LISTINGS.md)**),
+  which you can package and upload so the filter rules that let them through can be
+  analyzed and fixed.
+- **CPU lots can't anchor prices anymore.** "10x Ryzen", "lot of 12", "x10 CPUs"
+  and job lots are rejected outright (two-digit counts were previously missed, which
+  made whole-lot prices land on single AM4 chips); recorded polluted rows are
+  scrubbed once on upgrade, and lot snapshots can never show up as a "best deal".
+- **Charts are filterable.** The RAM/drive/PSU chart pages carry the same filter row
+  as their list pages (max sticks, capacity range, speed range / wattage range), and
+  the GPU/CPU chart pages get brand, socket and VRAM filters - the picker AND the
+  plotted set follow them. The **List/Chart toggle now stays on** when you switch
+  categories: flip to Chart once and every category lands on its chart.
+- **Manual scans are always complete.** A manual "Run scan" now runs every enabled
+  category regardless of the pacing budget - it only stops at the eBay hard daily
+  limit - instead of aborting partway and leaving blank categories late in the
+  quota day.
+- **The smart scanner learns before it acts.** Priority partial scans only engage
+  after **10 complete whole scans** have been recorded; before that the leftover
+  budget waits for the reset (previously it started partials on day one, on almost
+  no data).
 
 ## New in v2.2
 

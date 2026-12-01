@@ -308,6 +308,12 @@ Same three-verdict model, tuned per category against live scans:
   systems, coolers, "no CPU" motherboard listings, lots/matched pairs, and pick-list
   titles are rejected. Tray/OEM/pulled phrasing is deliberately NOT rejected - a tray
   pull is the same working silicon as a boxed chip (v2.1 removed those flags).
+  v2.3 lot coverage: two-digit lot sizes ("10x Ryzen", "lot of 12", "x10 CPUs",
+  "CPUs x10"), "job lot" and "wholesale" phrasings are rejected too - a 10-CPU lot
+  used to slip through the single-digit patterns and anchor its whole-lot price onto
+  a single AM4 chip, dragging that model's "best deal" down by ~10x. The recorded
+  history of such polluted rows is scrubbed once (epoch 6) and the CPU list never
+  picks a lot snapshot (or a lot-anchored price point) as the best deal again.
 - **Motherboards** (11 socket series): **working boards with I/O shield only** - dead/
   defective/untested boards, boards missing socket pins, accessories (shields, cables,
   brackets), OEM/proprietary boards (OptiPlex/ThinkCentre/XPC/ProLiant/PowerEdge...),
