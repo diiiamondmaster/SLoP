@@ -34,8 +34,10 @@ public class ApiQuotaTests : IDisposable
         Assert.Equal(420, _quota.UsedToday);
         // 80% target of a 5000 limit = 4000 calls.
         Assert.Equal(4000 - 420, _quota.RemainingToTarget(0.80));
-        // The burst cap is 10% of the daily limit minus the safety margin.
-        Assert.Equal(470, _quota.HourBurstCap);
+        // v2.1.1: no burst cap exists anymore - the day budget is the only gate, so
+        // even a 500-call rolling hour must never block anything.
+        for (int i = 0; i < 2000; i++) _quota.CountCall();
+        Assert.Equal(2420, _quota.UsedToday);
     }
 
     [Fact]
@@ -63,8 +65,8 @@ public class ApiQuotaTests : IDisposable
     {
         for (int i = 0; i < 470; i++) _quota.CountCall();
         Assert.Equal(470, _quota.UsedLastHour);
-        // Nothing else to assert cheaply - the window only shrinks with real time;
-        // the burst cap logic is covered by the scheduler tests.
+        // Nothing else to assert cheaply - the window only shrinks with real time.
+        // The counter is informational only since v2.1.1 (burst cap removed).
     }
 }
 

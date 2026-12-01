@@ -54,23 +54,19 @@ public sealed class ScanService
         Quota = quota;
     }
 
-    /// <summary>Shared API quota tracker (call counting + rolling-hour pacing).
-    /// Null in demo mode and unit tests - scanning runs unpaced.</summary>
+    /// <summary>Shared API quota tracker (call counting). Null in demo mode and unit
+    /// tests - scanning runs unpaced.</summary>
     public ApiQuota? Quota { get; }
 
-    /// <summary>Funnel every eBay request the scan makes into the quota tracker,
-    /// and keep the rolling-hour burst cap honest while the scan runs.</summary>
+    /// <summary>Funnel every eBay request the scan makes into the quota tracker
+    /// (call counting only since v2.1.1 - the day budget is the sole gate; the old
+    /// rolling-hour pacing waits were removed with the burst cap).</summary>
     private void HookQuota(EbayClient client)
     {
         if (Quota == null) return;
         Quota.DailyLimit = _settingsProvider().ApiDailyLimit;
         client.ApiCallObserver = Quota.CountCall;
     }
-
-    /// <summary>In-scan pacing: pauses between sweep targets when the rolling hour
-    /// presses the burst cap, so the scan spreads itself instead of collecting 429s.</summary>
-    private Task PaceAsync(CancellationToken ct)
-        => Quota?.PaceAsync(ct) ?? Task.CompletedTask;
 
     /// <summary>Hard stop: true when the day budget is fully spent - aborts the sweep
     /// (manual "run scan" still works; it simply respects the same accounting).</summary>
@@ -186,7 +182,6 @@ public sealed class ScanService
             }
             done++;
             Report(done, total, model.Name, "done");
-            await PaceAsync(ct);
             try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
         }
 
@@ -222,7 +217,6 @@ public sealed class ScanService
             }
             done++;
             Report(done, total, s.Name, "done");
-            await PaceAsync(ct);
             try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
         }
 
@@ -256,7 +250,6 @@ public sealed class ScanService
             }
             done++;
             Report(done, total, cpu.Name, "done");
-            await PaceAsync(ct);
             try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
         }
 

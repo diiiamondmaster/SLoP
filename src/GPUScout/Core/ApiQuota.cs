@@ -11,17 +11,19 @@ namespace GPUScout.Core;
 /// Verified limits (eBay "API Call Limits" documentation, developer.ebay.com):
 ///   - Browse API: 5,000 calls per day PER APPLICATION (not per user) on the default
 ///     keyset. Higher limits (25k/50k) come from eBay's free "Application Growth Check".
-///   - Up to 10% of the daily limit may be consumed within any hour (500 calls in a
-///     rolling 60-minute window on the default keyset). This burst cap is why a
-///     cold-cache scan can get throttled even with day budget to spare - and why a
-///     day of pure dev/testing can exhaust the whole quota in a few bursts.
+///
+/// v2.1.1: the 10%-per-hour burst cap and its in-scan pacing were REMOVED at the
+/// owner's direction. A single cold-cache scan costs just over half the daily budget,
+/// so honoring a 500-call rolling hour stretched one scan across ~5 hours while it
+/// completed in ~10 minutes of API time. The app now only gates on the DAILY budget:
+/// scans run at full speed, eBay-side 429 retries (handled by the client) are the
+/// safety net if the account is ever actually throttled, and the rolling-hour counter
+/// is kept purely as an informational readout.
 ///
 /// Every eBay HTTP request the app makes (search, single-item, item-group, token) is
 /// funnelled through <see cref="CountCall"/>. Counts persist to one small log table
 /// (batched, flushed every ~20 s and at scan end), so a restart never loses track.
-/// The quota day boundary is eBay's - midnight US Pacific. The same object paces
-/// in-flight scans: <see cref="PaceAsync"/> pauses the scan loop when the rolling
-/// hour approaches the burst cap instead of collecting 429 retries.
+/// The quota day boundary is eBay's - midnight US Pacific.
 /// </summary>
 public sealed class ApiQuota
 {
@@ -35,9 +37,6 @@ public sealed class ApiQuota
     private int _unflushed;             // calls not yet written to the log table
     private DateTime _dayStartUtc;      // UTC instant the current quota day started
     private DateTime _lastFlushUtc;
-
-    /// <summary>Safety margin kept under the 10%-per-hour burst cap (500 - 30).</summary>
-    private const int HourBurstMargin = 30;
 
     /// <summary>Flush buffered counts to disk at most this often (per scan, ~25 rows/day).</summary>
     private static readonly TimeSpan FlushEvery = TimeSpan.FromSeconds(20);
@@ -62,7 +61,8 @@ public sealed class ApiQuota
         get { lock (_sync) { RollDayIfNeeded(DateTime.UtcNow); return _usedToday; } }
     }
 
-    /// <summary>Calls inside the last rolling 60 minutes (burst-cap pressure).</summary>
+    /// <summary>Calls inside the last rolling 60 minutes (informational readout only
+    /// since v2.1.1 - nothing is throttled on it anymore).</summary>
     public int UsedLastHour
     {
         get { lock (_sync) { TrimHourWindow(DateTime.UtcNow); return _hourWindow.Count; } }
@@ -114,27 +114,6 @@ public sealed class ApiQuota
     public int RemainingToTarget(double targetFraction)
     {
         lock (_sync) { RollDayIfNeeded(DateTime.UtcNow); return (int)(DailyLimit * Math.Min(1.0, targetFraction)) - _usedToday; }
-    }
-
-    /// <summary>The rolling-hour burst cap: 10% of the daily limit, minus a safety margin.</summary>
-    public int HourBurstCap => Math.Max(20, DailyLimit / 10 - HourBurstMargin);
-
-    // ---------------- pacing ----------------
-
-    /// <summary>
-    /// In-scan pacing hook: call it between model/series fetches. When the rolling
-    /// hour presses the burst cap, waits (in bounded chunks, cancellation-aware)
-    /// until the oldest calls age out of the window, then returns. A cold-cache scan
-    /// thereby spreads itself across the hour instead of collecting 429 retries.
-    /// </summary>
-    public async Task PaceAsync(CancellationToken ct, TimeSpan? maxWait = null)
-    {
-        var deadline = DateTime.UtcNow + (maxWait ?? TimeSpan.FromMinutes(15));
-        while (DateTime.UtcNow < deadline)
-        {
-            lock (_sync) { TrimHourWindow(DateTime.UtcNow); if (_hourWindow.Count < HourBurstCap) return; }
-            await Task.Delay(TimeSpan.FromSeconds(20), ct);
-        }
     }
 
     // ---------------- persistence ----------------

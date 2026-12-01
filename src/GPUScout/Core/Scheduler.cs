@@ -8,15 +8,16 @@ namespace GPUScout.Core;
 /// Fires scans either at fixed local times (legacy mode) or - by default - paced by
 /// eBay API quota usage: the remaining call budget is divided as evenly as possible
 /// over the remaining quota-day, so scans spread out and the target fraction of the
-/// daily limit is spent exactly by reset time (verified limits: 5,000 calls/day per
-/// application, up to 10% of that within any rolling hour).
+/// daily limit is spent exactly by reset time (verified limit: 5,000 calls/day per
+/// application).
 ///
 /// Quota pacing math, re-evaluated every tick (self-correcting after manual scans):
 ///   budget     = dailyLimit x targetFraction - usedToday      (call budget left)
 ///   scansLeft  = budget / estimatedScanCost                    (>= 1, or "none today")
 ///   nextScan   = now + (resetUtc - now) / scansLeft           (even spacing)
-/// A scan also never fires while the rolling hour is pressing the burst cap - the
-/// in-scan pacing in <see cref="ApiQuota"/> keeps the rest of a scan under it.
+///
+/// v2.1.1: the 10%-per-hour burst cap gate is gone - scans run at full speed once
+/// due, and only the DAILY budget stops them.
 ///
 /// <see cref="AppSettings.ScheduledScansEnabled"/> is the manual off-switch: when
 /// false nothing fires on a schedule at all, leaving the whole quota for manual scans.
@@ -126,14 +127,6 @@ public sealed class Scheduler : IDisposable
         }
 
         if (nowUtc < _nextQuotaScanUtc) return;
-
-        // Never fire while the rolling hour presses the burst cap (10% of the daily
-        // limit): the next retry tick will catch the moment it clears.
-        if (_quota.UsedLastHour >= _quota.HourBurstCap - Math.Max(1, est / 10))
-        {
-            _nextQuotaScanUtc = nowUtc.AddMinutes(5);     // re-check in 5 minutes
-            return;
-        }
 
         // Fire the scan and re-derive the next due moment: remaining budget (minus the
         // scan we just launched) divided evenly over the remaining time to reset.

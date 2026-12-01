@@ -1,4 +1,4 @@
-# eBay API quota management (v2.1)
+# eBay API quota management (v2.1.1)
 
 GPUScout makes every eBay request against the Browse API, whose limits are published
 by eBay's "API Call Limits" documentation and verified against live behavior:
@@ -6,13 +6,19 @@ by eBay's "API Call Limits" documentation and verified against live behavior:
 | Limit | Value | Applies to |
 |-------|-------|-----------|
 | Daily calls | **5,000 per day, per application** (default keyset) | all Browse API calls combined (search, item, item-group) |
-| Burst cap | **10% of the daily limit within any hour** (500 calls / rolling hour by default) | the same combined count |
 | Reset | midnight **US Pacific** | the daily counter |
 
 The limits are per *application* (your App ID), not per user or per machine - two
 copies of the app running on the same keyset share one budget, and a day of
 development testing eats the same quota production scans do. This is why the app
 tracks usage in one place.
+
+**v2.1.1 change: the hourly burst cap is no longer enforced.** A full scan costs
+just over half the daily budget, and honoring a "10% per hour" rule stretched one
+scan across ~5 hours while its actual API time is ~10 minutes. The app now gates on
+the **daily budget only**: scans run at full speed, and the rolling-hour counter on
+the Scan page is informational. If eBay ever throttles the keyset anyway, the client's
+retry-with-backoff on HTTP 429 absorbs it.
 
 Raises to 25,000/50,000+ per day are available via eBay's free **Application Growth
 Check** (developer.ebay.com -> support). If you get one, raise the limit on the
@@ -42,10 +48,12 @@ Three cooperating pieces:
    80%** of the daily limit (recommended band 75-85%): with the default 5,000-call
    keyset and a typical ~550-call full scan, that leaves roughly two full manual scans
    of headroom at the end of the day.
-3. **In-scan pacing.** A scan that would blow the hourly burst cap (the cold-cache
-   first scan is the usual suspect) pauses between models until the rolling-hour
-   window drains, instead of collecting HTTP 429 retries (which burn quota twice).
-   If the day budget is fully spent, a scan in flight stops early with a log note.
+3. **The day-budget stop.** The only hard gate: while budget remains, a scan runs at
+   full speed. When the day budget is fully spent, a scan in flight stops early with a
+   log note, and the scheduler waits for the US-Pacific reset.
+
+   (v2.1 and earlier also paced scans under a "10% per rolling hour" burst cap with
+   multi-minute waits between targets; v2.1.1 removed it - see the note above.)
 
 ## The controls (Scan page)
 
@@ -74,14 +82,16 @@ A steady-state full scan (all categories enabled) is roughly:
 Verification caching in the database is what keeps the steady state near the search
 count: an item is single-item-fetched once in its lifetime, not once per scan. The
 first-ever scan on a fresh database is the expensive one (every cheapest listing is
-new), which is exactly what the in-scan pacing absorbs.
+new).
 
 ## Estimating scan cost
 
 The scheduler predicts the next scan's cost as the **median of the last five
 recorded scans** (`scan_runs.api_calls`); with no history yet it estimates from the
 enabled model/series count (targets x ~1.25). Every finished scan writes its real
-call count, so the prediction converges after the first day.
+call count, so the prediction converges after the first day. A single full scan is
+just over 50% of the default daily budget, so expect roughly one full scheduled scan
+per day plus headroom for manual runs.
 
 ## Practical notes
 
