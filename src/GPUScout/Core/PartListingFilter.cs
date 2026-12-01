@@ -111,7 +111,10 @@ public sealed class PartListingFilter
         // multi-item / pick-list / capacity-range listings (drives: multi-packs;
         // RAM pick lists are handled by the variation expansion instead)
         Rx(@"\bassorted\b|\bmixed lots?\b|\bwholesale lots?\b|bulk lots?"),
-        Rx(@"windows\s*(10|11|7|vista|xp)\b|windows\s*(pro|home)\b.*installed|installed windows"),
+        // OS-preinstalled drives: "Windows 11 Pro installed" AND the "Win 10/11 Pro
+        // Home" shorthand (v2.1 - that exact phrasing anchored the 1TB HDD bucket at
+        // $16 for six identical listings).
+        Rx(@"win\s*(?:10|11|7|vista|xp)\b|windows\s*(?:10|11|7|vista|xp)\b|windows\s*(pro|home)\b.*installed|installed windows"),
     };
 
     /// <summary>RAM-specific reject patterns.</summary>
@@ -119,6 +122,10 @@ public sealed class PartListingFilter
     {
         Rx(@"\blpddr\b|\bddr2\b|\bddr\b(?!r[345])"),                 // wrong generation / soldered
         Rx(@"ram coolers?\b|memory coolers?\b"),                       // heat-spreader products
+        // v2.1 (database replay): Intel Optane / DCPMM persistent-memory modules are
+        // NOT RAM - they only work in Xeon servers as PMem, and at $92 for "128GB"
+        // they dragged the DDR4 128GB bucket down by a factor of ~3.
+        Rx(@"\boptane\b|\bdcpmm\b|persistent\s+memory|\bpmem\b|3d\s*xpoint"),
         // Multi-packs of singles ("lot of 4 sticks" without kit semantics) can't be
         // attributed to one capacity either - they ride the variation path or drop.
         Rx(@"(?<![0-9a-z])([5-9]|[1-9]\d)\s*x\s*(?:\d+(?:\.\d+)?\s*(?:gb|tb)\b|sticks?\b|modules?\b)"),
@@ -127,7 +134,7 @@ public sealed class PartListingFilter
     /// <summary>Drive-specific reject patterns.</summary>
     private static readonly Regex[] DriveJunk =
     {
-        Rx(@"\bsas\b|\bscsi\b|\bfibre\b|\bsff-?8639\b|\bu\.?2\b"),     // enterprise interfaces
+        Rx(@"\b(?:nl-?|near[- ]line\s)?sas\b|\bscsi\b|\bfibre\b|\bsff-?8639\b|\bu\.?2\b"),     // enterprise interfaces (NLSAS included)
         Rx(@"\bmac ?book\b|\bsphoton\b|\bspolaris\b|\b655-\d{3,4}[a-z]?\b|\ba1[47]\d\d\b"),  // Apple blade SSDs
         Rx(@"\bsshd\b"),                                               // hybrids: neither clean bucket
         Rx(@"\bdasd\b|\bemc\b|\bnetapp\b|equallogic|compellent|\b3par\b"),  // storage-array pulls
@@ -281,7 +288,11 @@ public sealed class PartListingFilter
         }
 
         // ---- everything below only flags ----
+        // Sub-evaluators may have seeded their own flags (drive: 2.5-inch form factor,
+        // stated health band) - keep those first, then the generic review signals.
         var flags = new List<string>();
+        if (!string.IsNullOrWhiteSpace(part.FlagReason))
+            flags.AddRange(part.FlagReason.Split(';').Select(f => f.Trim()).Where(f => f.Length > 0));
         if (part.Total < _options.MinTotalUsd)
             flags.Add($"${part.Total:F2} total below ${_options.MinTotalUsd:F0} scam floor - click to check");
         foreach (var (rx, label) in FlagPatterns)
@@ -289,7 +300,7 @@ public sealed class PartListingFilter
         if (condId.Length == 0 && cond.Length > 0 && !cond.StartsWith("used") && !cond.Contains("occasion"))
             flags.Add($"condition: {l.Condition}");
         if (l.SellerFeedbackScore > 0 &&
-            l.SellerFeedbackPct is double pct && pct < _options.MinSellerFeedbackPct)
+            l.SellerFeedbackPct is double pct && pct > 0 && pct < _options.MinSellerFeedbackPct)
             flags.Add($"seller feedback {pct:0.#}% positive");
         if (l.Shipping is null)
             flags.Add("shipping cost not exposed by eBay API - excluded from stats (click to check)");
@@ -325,10 +336,24 @@ public sealed class PartListingFilter
         var gen = series.TypeId.Contains("ddr3") ? 3 : series.TypeId.Contains("ddr4") ? 4 : 5;
         if (p.DdrGeneration == 0 || p.WrongGeneration || p.DdrGeneration != gen) return null;
         // Laptop routing: SO-DIMM listings only ever belong to laptop families and
-        // desktop families only ever take unmarked (UDIMM) listings.
+        // desktop families only ever take unmarked (UDIMM) listings. Registered ECC
+        // families are full-height DIMMs, so laptop routing applies to them too.
         if (p.LaptopDimm != type.LaptopDimm) return null;
-        // ECC / registered / server wording: no families track those anymore.
-        if (p.EccOrServer) return null;
+
+        // ---- ECC routing (v2.1, user request: registered ECC back as its own series) ----
+        // Unbuffered ECC ("ECC unbuffered", "UDIMM ECC") fits neither side - reject.
+        if (p.UnbufferedEcc) return null;
+        if (type.RegisteredEcc)
+        {
+            // Reg ECC series take only registered/server/ECC-worded listings;
+            // "Non-ECC" wording is already excluded by the parser.
+            if (!p.RegisteredMention && !p.EccMention) return null;
+        }
+        else
+        {
+            // Consumer families stay pure: any ECC/registered/server wording routes out.
+            if (p.EccOrServer) return null;
+        }
         if (p.SpeedAmbiguous || p.SpeedMt == 0) return null;
         // Capacity: 0 = multi-option pick list -> variation expansion candidate, not a
         // clean listing (the search price is only the cheapest variant).
@@ -357,15 +382,30 @@ public sealed class PartListingFilter
 
     /// <summary>Motherboard junk: dead boards, accessories, OEM/laptop boards and
     /// combos. Kept separate from SharedJunk because motherboard titles legitimately
-    /// name CPUs, RAM and GPUs ("supports Ryzen 5000", "4x DIMM DDR4", "PCIe x16").</summary>
+    /// name CPUs, RAM and GPUs ("supports Ryzen 5000", "4x DIMM DDR4", "PCIe x16").
+    /// v2.1 (database replay): "DEFECTIVE" and "Missing Pin" boards reached the clean
+    /// list - the word list was missing them; combo listings with a NAMED CPU
+    /// ("+ Celeron G1820", "with Xeon E5-2687V2") and RAM amounts ("32GB") slipped
+    /// past patterns that only knew the literal words "cpu"/"ram".</summary>
     private static readonly Regex[] MoboJunk =
     {
         Rx(@"broken|bricked|\bfor parts\b|parts only|not working|non[- ]?working|\bdead\b|\bdied\b|\bblown\b|bent pins?|damaged|corroded|corrosion|leaking|shorted"),
-        Rx(@"no (display|post|video|boot)|won'?t (post|boot)|no power"),
+        Rx(@"\bdefective\b|\bfaulty\b|\bdoa\b|defect"),
+        Rx(@"no (display|post|video|boot|power|bios)|won'?t (post|boot|power)|not (posting|booting|working)"),
         Rx(@"\buntested\b"),   // working boards only (user spec)
-        Rx(@"fan (not working|dead|broken)|north ?bridge|south ?bridge|missing (cap|capacitor|mosfet)"),
+        Rx(@"fan (not working|dead|broken)|north ?bridge|south ?bridge|missing (cap|capacitor|mosfet|trace|pad)"),
+        Rx(@"missing (pins?|pin socket|cpu pin|socket pins?)|\bno pins?\b|cpu socket (damaged|bent|broken)"),
         Rx(@"\bcases?\b|case\s+only|\bpsu\b|power supply(?! controller)|\bgpu\s+only\b|\bcpu\s+only\b"),
         Rx(@"refurbished|renewed"),
+        // Combo bundles by component NAME, not just the literal word: "+ Celeron G1820",
+        // "with Intel Xeon E5-2687V2", "w/ CPU", "DDR3*4 32GB" (RAM included).
+        // "with" must be followed by a COMPONENT/CPU token - never the bare connector
+        // (a bare "motherboard with ..." also matched "with I/O shield", rejecting the
+        // exact listing shape the I/O-shield gate REQUIRES).
+        Rx(@"(?:motherboard|board|mainboard)?\s*(?:\+|with|w/|includes?|bundled with)\s*(?:intel\s+|amd\s+)?(?:xeon|celeron|pentium|ryzen|epyc|i[3579][- ]?\d)"),
+        Rx(@"motherboard\s*(?:\+|and|with|w/)\s*(?:cpu|processor|ram|memory|gpu|graphics|vga|psu|power supply|cooler|heatsink|dimm)"),
+        Rx(@"\b(?:8|16|32|64|128)\s*gb\b(?!\s*(?:ssd|hdd|nvme|drive|storage))(?=.*\b(?:ddr|ram|memory)\b)"),
+        Rx(@"(?:with|\+|and)\s*(?:\d+\s*gb\s+)?(?:ram|memory)\b(?=.*\b(?:ddr|dimms?)\b)"),
     };
 
     /// <summary>Good category markers for boards.</summary>
@@ -554,6 +594,13 @@ public sealed class PartListingFilter
         }
         if (!PartsCatalog.CapacityMatches(series.CapacityGb, p.CapacityGb)) return null;
 
+        // ---- v2.1 wear gates (database replay): stated health decimates the price ----
+        // A drive the seller admits is at 30-40% health is a worn-out data point; "Bad
+        // Health" wording outright. 40-70% stays visible but out of the stats.
+        if (p.HealthBad || p.HealthPct is >= 0 and < 40)
+            return new PartListing { Candidate = l, Series = series, CapacityGb = p.CapacityGb,
+                RejectReason = p.HealthPct is >= 0 and < 40 ? $"stated health {p.HealthPct}% - too worn to price" : "bad-health wording" };
+
         switch (series.TypeId)
         {
             case "hdd":
@@ -592,6 +639,14 @@ public sealed class PartListingFilter
         }
 
         var perGb = (double)l.Total / p.CapacityGb;
-        return new PartListing { Candidate = l, Series = series, CapacityGb = p.CapacityGb, AdjustedPerGb = perGb };
+        var part = new PartListing { Candidate = l, Series = series, CapacityGb = p.CapacityGb, AdjustedPerGb = perGb };
+
+        // Flags (visible, not counted): laptop-size 2.5" drives in the HDD buckets and
+        // moderately worn stated health.
+        var driveFlags = new List<string>();
+        if (series.TypeId == "hdd" && p.Is25Inch) driveFlags.Add("2.5-inch laptop-size HDD - 3.5-inch series");
+        if (p.HealthPct is >= 40 and < 70) driveFlags.Add($"stated health {p.HealthPct}%");
+        part.FlagReason = string.Join("; ", driveFlags);
+        return part;
     }
 }

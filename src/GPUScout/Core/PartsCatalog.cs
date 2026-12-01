@@ -42,6 +42,10 @@ public sealed class RamTypeDef
     public string Name { get; init; } = "";
     /// <summary>Laptop (SO-DIMM) section - RAM routing only, not a separate pipeline.</summary>
     public bool LaptopDimm { get; init; }
+    /// <summary>Registered ECC section (v2.1, user request): RDIMM / server pulls get
+    /// their own series so they stop polluting the consumer buckets (v1.7 removed them
+    /// entirely; the correct fix is separation, not deletion).</summary>
+    public bool RegisteredEcc { get; init; }
     /// <summary>Total kit capacity buckets tracked for this family, GB.</summary>
     public int[] CapacitiesGb { get; init; } = Array.Empty<int>();
     public int[] SearchFloorsUsd { get; init; } = Array.Empty<int>();
@@ -60,6 +64,7 @@ public sealed class RamTypeDef
         typeId.Contains("ddr5") ? 5 : typeId.Contains("ddr4") ? 4 : 3;
 
     public string QueryFor(int capacityGb) =>
+        RegisteredEcc ? $"{capacityGb}GB DDR{GenOf(Id)} ECC Registered" :
         LaptopDimm ? $"{capacityGb}GB DDR{GenOf(Id)} SODIMM" : $"{capacityGb}GB DDR{GenOf(Id)} RAM";
 }
 
@@ -132,6 +137,23 @@ public static class PartsCatalog
         new() { Id = "ddr5", Name = "DDR5", CapacitiesGb = new[] { 16, 24, 32, 48, 64, 96 },
                 SearchFloorsUsd = new[] { 18, 26, 30, 48, 60, 90 },
                 Speeds = new[] { 4800, 5200, 5600, 6000, 6400, 6800, 7200, 7600, 8000 },
+                BaseSpeedMt = 4800, SpeedWeight = 0.075, MinPerGb = 0.50, MaxPerGb = 25.0 },
+        // Registered ECC sections (v2.1, user request: "add the registered ECC category
+        // back to the regular size DIMMs"). Server pulls are cheap per GB and were BOTH
+        // polluting consumer buckets when v1.4 mixed them AND disappearing entirely in
+        // v1.7 - separate series is the stable end state. Unbuffered ECC stays excluded
+        // from both (rare, genuinely ambiguous).
+        new() { Id = "ddr3-reg", Name = "DDR3 Reg ECC", RegisteredEcc = true, CapacitiesGb = new[] { 4, 8, 16 },
+                SearchFloorsUsd = new[] { 3, 5, 10 },
+                Speeds = new[] { 800, 1066, 1333, 1600, 1866 },
+                BaseSpeedMt = 1333, SpeedWeight = 0.025, MinPerGb = 0.12, MaxPerGb = 10.0 },
+        new() { Id = "ddr4-reg", Name = "DDR4 Reg ECC", RegisteredEcc = true, CapacitiesGb = new[] { 8, 16, 32, 64 },
+                SearchFloorsUsd = new[] { 6, 10, 18, 34 },
+                Speeds = new[] { 2133, 2400, 2666, 2933, 3200 },
+                BaseSpeedMt = 2133, SpeedWeight = 0.05, MinPerGb = 0.15, MaxPerGb = 12.0 },
+        new() { Id = "ddr5-reg", Name = "DDR5 Reg ECC", RegisteredEcc = true, CapacitiesGb = new[] { 16, 32, 64 },
+                SearchFloorsUsd = new[] { 18, 32, 64 },
+                Speeds = new[] { 4800, 5200, 5600, 6400 },
                 BaseSpeedMt = 4800, SpeedWeight = 0.075, MinPerGb = 0.50, MaxPerGb = 25.0 },
         // Laptop sections: SO-DIMMs only, routed by form-factor markers in the title.
         new() { Id = "ddr4-sodimm", Name = "Laptop DDR4", LaptopDimm = true, CapacitiesGb = new[] { 4, 8, 16, 32 },
@@ -281,6 +303,9 @@ public static class PartsCatalog
     /// land in exactly one bucket and odd sizes (12GB) simply never match one.</summary>
     public static bool RamCapacityMatches(int bucketGb, double parsedGb) =>
         parsedGb >= bucketGb * 0.97 && parsedGb <= bucketGb * 1.03;
+
+    /// <summary>True when the RAM family is a Registered ECC section.</summary>
+    public static bool IsRegEcc(PartSeries s) => s.Kind == PartKind.Ram && RamType(s.TypeId)?.RegisteredEcc == true;
 
     /// <summary>Drive capacity bucket match with ~7% tolerance, so 480/500/512GB all land
     /// in the "512GB" bucket and 960/1000/1024GB in "1TB".</summary>

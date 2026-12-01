@@ -29,10 +29,18 @@ public class PartsCatalogTests
         Assert.Null(PartsCatalog.Find("ram-ddr4-3200"));
         Assert.Null(PartsCatalog.Find("ram-ddr5-6000"));
 
-        // The ECC families were removed entirely.
+        // The old speed-based ECC series ids are gone; v2.1 restores ECC as
+        // capacity-anchored REGISTERED sections (separate series, not mixed into the
+        // consumer buckets, and not deleted as v1.7 did).
         Assert.Null(PartsCatalog.Find("ram-ddr3-ecc-1333"));
         Assert.Null(PartsCatalog.Find("ram-ddr4-ecc-3200"));
         Assert.DoesNotContain(PartsCatalog.RamTypes, t => t.Id.Contains("ecc"));
+        Assert.NotNull(PartsCatalog.Find("ram-ddr3-reg-16gb"));
+        Assert.NotNull(PartsCatalog.Find("ram-ddr4-reg-32gb"));
+        Assert.NotNull(PartsCatalog.Find("ram-ddr5-reg-64gb"));
+        Assert.Equal(3, PartsCatalog.RamTypes.Count(t => t.RegisteredEcc));
+        Assert.All(PartsCatalog.RamTypes.Where(t => t.RegisteredEcc), t =>
+            Assert.True(t.QueryFor(t.CapacitiesGb[0]).Contains("ECC Registered")));
 
         // Every series id is unique and queries are capacity-anchored.
         Assert.Equal(PartsCatalog.All.Count, PartsCatalog.All.Select(s => s.Id).Distinct().Count());
@@ -42,7 +50,7 @@ public class PartsCatalogTests
         // the old Id[^1] produced "16GB DDRm SODIMM" and the search came back empty.
         Assert.All(PartsCatalog.RamTypes, t =>
         {
-            Assert.Matches(@"DDR[345] (SODIMM|RAM)", t.QueryFor(16));
+            Assert.Matches(@"DDR[345] (SODIMM|RAM|ECC Registered)", t.QueryFor(16));
         });
         Assert.Equal("16GB DDR4 SODIMM", PartsCatalog.RamType("ddr4-sodimm")!.QueryFor(16));
         Assert.Equal("32GB DDR4 RAM", PartsCatalog.RamType("ddr4")!.QueryFor(32));

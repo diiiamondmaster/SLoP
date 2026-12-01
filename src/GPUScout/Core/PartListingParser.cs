@@ -10,7 +10,17 @@ public sealed class RamParse
 {
     public int DdrGeneration;          // 3, 4 or 5 (0 = none found)
     public bool LaptopDimm;             // SO-DIMM / 204-260-262-pin / laptop / notebook / chromebook markers
-    public bool EccOrServer;            // ECC / registered / RDIMM / server wording (no ECC families tracked anymore)
+    /// <summary>Any ECC wording ("ECC", "PC4-21300E"); "Non-ECC" is excluded.
+    /// v2.1: ECC wording now ROUTES to the Registered ECC families instead of rejecting.</summary>
+    public bool EccMention;
+    /// <summary>Registered / server wording ("Registered", "RDIMM", "Reg Memory",
+    /// "D-R", PC4-21300R suffix, "server"). Routes to the Reg ECC families.</summary>
+    public bool RegisteredMention;
+    /// <summary>Unbuffered wording with ECC ("ECC unbuffered", "UDIMM ECC") - a rare
+    /// product that belongs to neither consumer nor registered series.</summary>
+    public bool UnbufferedEcc;
+    /// <summary>Legacy combined flag: true for any ECC/registered/server wording.</summary>
+    public bool EccOrServer;
     public bool WrongGeneration;       // DDR2 / LPDDR / DDR (ancient) tokens
     public int SpeedMt;                // 0 = unknown
     public bool SpeedAmbiguous;        // two different speeds in the title
@@ -37,6 +47,13 @@ public sealed class DriveParse
     public bool CapacityAmbiguous;     // multiple different capacities / pick lists
     public int Rpm;                    // stated spindle speed (7200, 5400...), 0 = unstated
     public int SataGbps;              // stated SATA link speed (6, 3, 1.5), 0 = unstated
+    /// <summary>Stated drive health percentage ("89% Health", "Low Health (40%)"),
+    /// -1 = unstated. v2.1: deeply worn drives are rejects, not data points.</summary>
+    public int HealthPct = -1;
+    /// <summary>Health wording that is a reject outright ("bad health", "failing").</summary>
+    public bool HealthBad;
+    /// <summary>2.5-inch form factor stated (HDD series: laptop-size drives).</summary>
+    public bool Is25Inch;
 }
 
 /// <summary>PSU attributes parsed from a listing title (v1.8).</summary>
@@ -87,11 +104,31 @@ public static class PartListingParser
         @"\bso\s?-?\s?dimm\b|\bsodimm\b|\b204\s*-?\s*pin\b|\b260\s*-?\s*pin\b|\b262\s*-?\s*pin\b" +
         @"|\blaptop\b|\blaptops\b|\bnotebook\b|\bchrome ?book\b|\bmac ?book\b|\bnote ?book\b|\bmini\s?-?\s?pc\b", O);
 
-    /// <summary>ECC / registered / server wording. "Non-ECC" (consumer phrasing) is
-    /// excluded by the lookbehind - the redundant dotted "E.C.C." form is left out
-    /// deliberately (it matched plain "ECC" without the non-guard).</summary>
-    private static readonly Regex EccServerRx = new(
-        @"(?<!non[-\s])ecc\b|\brdimm\b|\blrdimm\b|\bregistered\b|\bunbuffered\b|\bserver\b|\bpc3l?-?\d{4,5}r\b|\bpc4l?-?\d{4,5}r\b|\bpc5l?-?\d{4,5}r\b", O);
+    /// <summary>v2.1 ECC routing regexes (replaced the old combined EccServerRx, which
+    /// only produced a single reject flag and could not tell registered from
+    /// unbuffered ECC). Grounded in the v2.0 database replay:
+    ///   - "593913-B21 HP 8GB D-R x4 PC3-10600 DDR3-1333 Reg Memory" leaked CLEAN into
+    ///     ram-ddr3-8gb ("Reg" / "D-R" were not in any pattern);
+    ///   - "Hynix 16GB PC3-14900 HMT42GR7BFR4C-RD" (the R in HMT4xG R = registered)
+    ///     leaked into ram-ddr3-16gb;
+    ///   - "Samsung Desktop 32GB M393A2G40DB0" (M393 = Samsung registered-ECC server
+    ///     prefix) leaked into ram-ddr4-32gb at $124.99.
+    /// Suffix letters on the PCx speed code: R = registered, E = ECC unbuffered,
+    /// U = unbuffered non-ECC (consumer).</summary>
+    private static readonly Regex EccWordRx = new(@"(?<!non[-\s])ecc\b", O);
+    private static readonly Regex PcEccSuffixRx = new(@"\bpc[345]l?-?\d{4,5}e\b", O);
+    private static readonly Regex UnbufferedRx = new(@"\bunbuffered\b|\budimm\b", O);
+    private static readonly Regex PcUnbufferedSuffixRx = new(@"\bpc[345]l?-?\d{4,5}u\b", O);
+    /// <summary>Registered/server wording, including seller shorthands and the
+    /// manufacturer part-number prefixes that mark registered DIMMs.</summary>
+    private static readonly Regex RegisteredRx = new(
+        @"\brdimm\b|\br-dimm\b|\blrdimm\b|\bregistered\b|\breg\b|\bd\s?-\s?r\b|\br\s?-\s?d\b|\bserver\b", O);
+    private static readonly Regex PcRegSuffixRx = new(@"\bpc[345]l?-?\d{4,5}r\b", O);
+    /// <summary>Samsung M393* (registered ECC server DIMMs) vs M391/M392 (unbuffered
+    /// ECC / consumer-ish); Hynix HMT4xG{R|U}: the letter right after the G position
+    /// is the register flag (HMT42GR7... = registered, HMT451U6... = unbuffered).</summary>
+    private static readonly Regex SamsungRegRx = new(@"\bm393[a-z0-9]", O);
+    private static readonly Regex HynixRegRx = new(@"\bhmt4\dg[ru]", O);
 
     /// <summary>"DDR4-3200", "3200MHz", "6000 MT/s", "PC4-25600", "PC5-6000", "DDR4-25600".</summary>
     private static readonly Regex SpeedDdrRx = new(@"\bddr\s?[345]l?\s?-?\s?(\d{4})\b", O);
@@ -118,7 +155,13 @@ public static class PartListingParser
     private static readonly Regex KitCountOnlyRx = new(
         @"\bkit\s+of\s+([1-8])\b|\blot\s+of\s+([1-8])\b|\b([1-8])\s*sticks?\b|\b([1-8])\s*modules?\b|\b(single|only\s+one|one|solo)\s+stick\b|\bdual\s*(channel)?\s*kit\b|\bpair\b|\bquad\b", O);
     private static readonly Regex CapacityGbRx = new(@"\b(\d+(?:\.\d+)?)\s*gb\b", O);
-    private static readonly Regex NumbersBeforeUnitRx = new(@"\b\d{2,4}[\s,/-]+\d{2,4}\s+(?:gb|tb)\b|\b\d{2,4}\s+(?:gb|tb)\s*[-/]\s*(?:gb|tb)\b|\bgb\s*[-/]\s*tb\b|\bup\s*to\s+\d", O);
+    /// <summary>Capacity-range / multi-capacity shapes: "80GB-3000GB" (no spaces),
+    /// "1TB/2TB", "80GB to 2TB", "128 256 512GB 1TB", "up to 2TB". v2.1: the no-space
+    /// "GB-GB" range form leaked through ("choice 80GB-3000GB").</summary>
+    private static readonly Regex NumbersBeforeUnitRx = new(
+        @"\b\d+(?:\.\d+)?\s*(?:gb|tb)\s*[-/]\s*\d+(?:\.\d+)?\s*(?:gb|tb)?\b" +
+        @"|\b\d{2,4}[\s,/-]+\d{2,4}\s+(?:gb|tb)\b|\b\d{2,4}\s+(?:gb|tb)\s*[-/]\s*(?:gb|tb)\b|\bgb\s*[-/]\s*tb\b" +
+        @"|\bup\s*to\s+\d|\b\d+\s*(?:gb|tb)\s+to\s+\d+", O);
 
     /// <summary>Parses a RAM title. When <paramref name="variantLabel"/> is given
     /// (an expanded multi-variation selection, e.g. "32GB (2x16GB)"), its capacity
@@ -134,7 +177,18 @@ public static class PartListingParser
             r.DdrGeneration = int.Parse(genMatch.Groups[1].Value is { Length: > 0 } a ? a : genMatch.Groups[2].Value);
         r.WrongGeneration = WrongGenRx.IsMatch(t);
         r.LaptopDimm = LaptopDimmRx.IsMatch(t);
-        r.EccOrServer = EccServerRx.IsMatch(t);
+
+        // ---- ECC / registered routing (v2.1) ----
+        // ECC word (with the PCx-#####E unbuffered-ECC speed-code suffix);
+        // registered wording (incl. "D-R"/"Reg" shorthands, PCx-#####R suffix,
+        // Samsung M393* / Hynix HMT4xGR server part numbers);
+        // unbuffered-ECC = unbuffered wording AND ECC word (fits neither side).
+        r.EccMention = EccWordRx.IsMatch(t) || PcEccSuffixRx.IsMatch(t);
+        r.RegisteredMention = RegisteredRx.IsMatch(t) || PcRegSuffixRx.IsMatch(t) ||
+                              SamsungRegRx.IsMatch(t) || HynixRegRx.IsMatch(t);
+        var unbufferedWord = UnbufferedRx.IsMatch(t) || PcUnbufferedSuffixRx.IsMatch(t);
+        r.UnbufferedEcc = r.EccMention && unbufferedWord;
+        r.EccOrServer = r.EccMention || r.RegisteredMention || r.UnbufferedEcc;
 
         // Speed: collect every explicit speed token, snap each to the family's
         // standard speeds; two different snapped values = ambiguous title.
@@ -249,12 +303,37 @@ public static class PartListingParser
     private static readonly Regex NvmeRx = new(@"\bnvme\b|\bpci-?e\b|\bpcie\b|\bm\.?\s?2\b|\bngff\b", O);
     private static readonly Regex M2Rx = new(@"\bm\.?\s?2\b|\bngff\b", O);
     private static readonly Regex SataRx = new(@"\bsata\b|\b2\.5\s*(?:inch|""|''|in\b)", O);
-    private static readonly Regex SasRx = new(@"\bsas\b|\bscsi\b|\bfibre\b|\bsff-?8639\b", O);
+    /// <summary>SAS and Near-Line SAS ("NLSAS", "NL-SAS") - the Dell enterprise pulls
+    /// that leak into SATA queries. v2.1: the NL- prefix forms were missing.</summary>
+    private static readonly Regex SasRx = new(@"\b(?:nl-?|near[- ]line\s)?sas\b|\bscsi\b|\bfibre\b|\bsff-?8639\b", O);
     private static readonly Regex AppleBladeRx = new(@"\bmac ?book\b|\bsphoton\b|\bspolaris\b|\b655-\d{3,4}[a-z]?\b|\ba1[47]\d\d\b|\baplesd\b|apple\s*(proprietary|blade)", O);
 
-    private static readonly Regex Gen5Rx = new(@"\bgen\.?\s*5\b|\bpcie\s*(?:gen\s*)?5\b|\bpci-?e\s*[- ]?5\.?0?\b|\b5\.0\s*x\s*4\b", O);
-    private static readonly Regex Gen4Rx = new(@"\bgen\.?\s*4\b|\bpcie\s*(?:gen\s*)?4\b|\bpci-?e\s*[- ]?4\.?0?\b|\b4\.0\s*x\s*4\b", O);
-    private static readonly Regex Gen3Rx = new(@"\bgen\.?\s*3\b|\bpcie\s*(?:gen\s*)?3\b|\bpci-?e\s*[- ]?3\.?0?\b|\b3\.0\s*x\s*4\b", O);
+    /// <summary>PCIe generation tokens, ANCHORED to storage context (v2.1 fix). A bare
+    /// "Gen 5" in "Lenovo X1 Carbon Gen 5 ... SSD" is the LAPTOP's generation, not the
+    /// drive's - the old parser took it as PCIe Gen5 and let a $155 Gen3 pull anchor the
+    /// Gen5 price bucket. Anchored forms: "PCIe Gen5"/"PCIe 5.0"/"PCI-E 4.0",
+    /// "Gen4 x4", "5.0 x4", and Gen N immediately before/after an SSD-context word.</summary>
+    private static readonly Regex[] GenAnchoredRx =
+    {
+        new(@"\bpcie\s*(?:gen\.?\s*)?([345])(?:\.0)?\b", O),
+        new(@"\bpci-?e\s*[- ]?([345])\.0\b", O),
+        new(@"\bgen\.?\s*([345])\b(?=\s*(?:x\s*[2-8]\b|ssd\b|nvme\b|m\.?\s?2\b|2280\b))", O),
+        new(@"(?<=\bnvme\s)gen\.?\s*([345])\b", O),
+        new(@"(?<=\bssd\s)gen\.?\s*([345])\b", O),
+        new(@"\b([345])\.0\s*x\s*[2-8]\b", O),
+    };
+
+    /// <summary>Laptop/product-generation phrasings ("X1 Carbon Gen 5", "ThinkPad T14
+    /// Gen 3") - neutralized before gen matching so they can never read as PCIe gens.</summary>
+    private static readonly Regex LaptopGenRx = new(
+        @"\b(?:carbon|thinkpad|thinkbook|latitude|elitebook|precision|zbook|probook|yoga|zenbook|vivobook|ideapad|blade|legion|victus)\s+gen\.?\s*\d{1,2}\b|\bgen\.?\s*\d{1,2}\b(?=\s*(?:thinkpad|carbon|laptop|notebook|chromebook))", O);
+
+    /// <summary>Stated drive health (v2.1): "89% Health", "Health 90%", "Low Health
+    /// (40%)", "30-39% Health". The lowest stated number is the conservative read.</summary>
+    private static readonly Regex HealthRx = new(@"(\d{1,3})\s*%\s*(?:\bof\s+)?\s*health\b|health\b[^.;]{0,10}?(\d{1,3})\s*%", O);
+    private static readonly Regex HealthBadRx = new(@"\b(bad|failing|critical|poor)\s+health\b|health\s+\b(bad|failing|critical)\b", O);
+
+    private static readonly Regex Is25InchRx = new(@"\b2\.5\s*(?:inch|""|''|in\b|-\s?inch)", O);
 
     private static readonly Regex CapTbRx = new(@"\b(\d+(?:\.\d+)?)\s*tbs?\b", O);
     private static readonly Regex CapGbRx = new(@"\b(\d+(?:\.\d+)?)\s*gbs?\b", O);
@@ -271,45 +350,58 @@ public static class PartListingParser
     public static DriveParse ParseDrive(string title, string variantLabel = "")
     {
         var d = new DriveParse();
-        d.IsSsd = SsdRx.IsMatch(title);
-        d.IsHdd = HddRx.IsMatch(title);
-        d.IsNvme = NvmeRx.IsMatch(title);
-        d.IsM2Sata = M2Rx.IsMatch(title) && SataRx.IsMatch(title) && !NvmeNoM2(title);
-        d.IsSata = SataRx.IsMatch(title);
-        d.IsSas = SasRx.IsMatch(title);
-        d.AppleProprietary = AppleBladeRx.IsMatch(title);
+        // Laptop generations neutralized first ("X1 Carbon Gen 5" - the laptop's gen).
+        var t = LaptopGenRx.Replace(title, " ");
+        d.IsSsd = SsdRx.IsMatch(t);
+        d.IsHdd = HddRx.IsMatch(t);
+        d.IsNvme = NvmeRx.IsMatch(t);
+        d.IsM2Sata = M2Rx.IsMatch(t) && SataRx.IsMatch(t) && !NvmeNoM2(t);
+        d.IsSata = SataRx.IsMatch(t);
+        d.IsSas = SasRx.IsMatch(t);
+        d.Is25Inch = Is25InchRx.IsMatch(t);
+        d.AppleProprietary = AppleBladeRx.IsMatch(t);
 
-        var g5 = Gen5Rx.IsMatch(title);
-        var g4 = Gen4Rx.IsMatch(title);
-        var g3 = Gen3Rx.IsMatch(title);
-        int gens = (g5 ? 1 : 0) + (g4 ? 1 : 0) + (g3 ? 1 : 0);
-        if (gens > 1) d.GenConflict = true;
-        else d.PcieGen = g5 ? 5 : g4 ? 4 : g3 ? 3 : 0;
+        // PCIe generation from ANCHORED tokens only (see GenAnchoredRx docs).
+        var gens = new HashSet<int>();
+        foreach (var rx in GenAnchoredRx)
+            foreach (Match m in rx.Matches(t))
+                gens.Add(int.Parse(m.Groups[1].Value));
+        if (gens.Count > 1) d.GenConflict = true;
+        else d.PcieGen = gens.Count == 1 ? gens.First() : 0;
 
-        var modelGens = DriveGenModels.Table.Where(t => t.rx.IsMatch(title)).Select(t => t.gen).Distinct().ToList();
+        var modelGens = DriveGenModels.Table.Where(x => x.rx.IsMatch(t)).Select(x => x.gen).Distinct().ToList();
         if (modelGens.Count > 1) d.ModelGenConflict = true;
         else d.ModelGen = modelGens.Count == 1 ? modelGens[0] : 0;
 
+        // Drive health: the LOWEST stated percentage is the drive's real condition.
+        foreach (Match m in HealthRx.Matches(t))
+        {
+            var raw = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
+            if (int.TryParse(raw, out var hp) && hp >= 0 && hp <= 100)
+                d.HealthPct = d.HealthPct < 0 ? hp : Math.Min(d.HealthPct, hp);
+        }
+        d.HealthBad = HealthBadRx.IsMatch(t);
+
         // Spindle speed (SATA HDDs): "7.2K"=7200, "5.4K"/"5400 RPM"=5400, "15K"=15000.
-        var mRpm = RpmRx.Match(title);
+        var mRpm = RpmRx.Match(t);
         if (mRpm.Success)
         {
             if (mRpm.Groups[1].Success) d.Rpm = (int)Math.Round(double.Parse(mRpm.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) * 1000);
             else d.Rpm = int.Parse(mRpm.Groups[2].Value);
         }
         // SATA link speed: only meaningful when explicitly stated.
-        if (Sata15Rx.IsMatch(title)) d.SataGbps = 15;      // 1.5 Gbps (SATA I)
-        else if (Sata3Rx.IsMatch(title)) d.SataGbps = 3;   // 3 Gbps (SATA II)
-        else if (Sata6Rx.IsMatch(title)) d.SataGbps = 6;   // 6 Gbps (SATA III)
+        if (Sata15Rx.IsMatch(t)) d.SataGbps = 15;      // 1.5 Gbps (SATA I)
+        else if (Sata3Rx.IsMatch(t)) d.SataGbps = 3;   // 3 Gbps (SATA II)
+        else if (Sata6Rx.IsMatch(t)) d.SataGbps = 6;   // 6 Gbps (SATA III)
 
         // Capacity: TB tokens first, then GB; several distinct values = pick list.
         var caps = new List<double>();
-        foreach (Match m in CapTbRx.Matches(title))
+        foreach (Match m in CapTbRx.Matches(t))
         {
             var v = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) * 1000;
             if (v >= 100 && v <= 16000) caps.Add(v);
         }
-        foreach (Match m in CapGbRx.Matches(title))
+        foreach (Match m in CapGbRx.Matches(t))
         {
             var v = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
             if (v >= 64 && v <= 16000) caps.Add(v);
@@ -317,7 +409,7 @@ public static class PartListingParser
         var distinct = caps.Distinct().ToList();
         if (distinct.Count > 1) d.CapacityAmbiguous = true;
         else d.CapacityGb = distinct.Count == 1 ? distinct[0] : 0;
-        if (NumbersBeforeUnitRx.IsMatch(title)) d.CapacityAmbiguous = true;
+        if (NumbersBeforeUnitRx.IsMatch(t)) d.CapacityAmbiguous = true;
 
         // A variant label ("256GB") overrides the ambiguous parent title.
         if (!string.IsNullOrWhiteSpace(variantLabel))

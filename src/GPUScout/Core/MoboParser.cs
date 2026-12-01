@@ -51,10 +51,21 @@ public static partial class MoboParser
         @"\bno\s+i\s*[/]?\s*o\s*[/]?\s*shield\b|\bio\s+shield\b[^.]{0,20}(?:missing|not included|excluded)|\bmissing\s+io|shield\s+not\s+included|\bno\s+shield\b|\bno\s+back\s?plate\b", O);
     private static readonly Regex ShieldIncludedRx = new(
         @"\bio\s+shield\b[^.]{0,24}(?<!not\s)(?:included|yes)|with\s+io\s+shield|\bio\s+shield\s+(?<!not\s)included", O);
+    /// <summary>v2.1 (database replay): OEM/proprietary board tokens - ThinkServer system
+    /// pulls, Shuttle XPC barebones boards, Oracle server system boards.</summary>
     private static readonly Regex OemRx = new(
-        @"\bdell\b|\bhp\b|\blenovo\b|\bacer\b|\bemachines\b|optiplex|prodesk|elitedesk|elitedesk|thinkcentre|thinkstation|precision\s+(?:t|3[0-9]|5[0-9]|7[0-9])|pavilion|inspiron|vostro|ideacentre|\blaptop\b|\bnotebook\b|chrome ?book|all[- ]in[- ]?one|\baio\b|mac ?book|imac|mac ?mini|proprietary|\bsff\b|\busff\b|micro[\s-]?(?:pc|form)", O);
+        @"\bdell\b|\bhp\b|\bhpe\b|proliant|poweredge|\blenovo\b|\bacer\b|\bemachines\b|optiplex|prodesk|elitedesk|thinkcentre|thinkstation|thinkserver|thinksystem|precision\s+(?:t|3[0-9]|5[0-9]|7[0-9])|pavilion|inspiron|vostro|ideacentre|\blaptop\b|\bnotebook\b|chrome ?book|all[- ]in[- ]?one|\baio\b|mac ?book|imac|mac ?mini|proprietary|\bsff\b|\busff\b|micro[\s-]?(?:pc|form)|\bxpc\b|\bshuttle\b|oracle\s+x\d", O);
+    /// <summary>v2.1: combos joined by component NAME as well as the literal words -
+    /// "+ Celeron G1820", "with Intel Xeon E5-2687V2", "w/ CPU i3-2100" all reached
+    /// the clean list because the old pattern only knew the words cpu/ram/psu.
+    /// "supports/compatible ..." phrasing after the CPU name is compatibility talk,
+    /// not a bundle, and stays allowed.</summary>
     private static readonly Regex ComboRx = new(
-        @"motherboard\s*(?:\+|and|with)\s*(?:cpu|ram|memory|gpu|psu|cooler)|(?:cpu|ram|memory|gpu|psu)\s*(?:\+|and|with)\s*(?:motherboard|board)|\bbundle\b|\bcombo\b|\btested bundle\b|complete\s+build|ready\s+to\s+go\s+build", O);
+        @"motherboard\s*(?:\+|and|with|w/)\s*(?:cpu|ram|memory|gpu|psu|cooler|intel|amd|xeon|ryzen|celeron|pentium|i[3579][- ]?\d)" +
+        @"|(?:cpu|ram|memory|gpu|psu)\s*(?:\+|and|with)\s*(?:motherboard|board)" +
+        @"|\b(?:with|w/|\+)\s+(?:intel\s+|amd\s+)?(?:xeon|ryzen|celeron|pentium|epyc)\b(?!\s+(?:support|compatib|readiness))" +
+        @"|\b(?:with|w/|\+)\s+(?:intel\s+|amd\s+)?i[3579][- ]\d{3,4}[a-z]?\b" +
+        @"|\bbundle\b|\bcombo\b|\btested bundle\b|complete\s+build|ready\s+to\s+go\s+build", O);
     private static readonly Regex AccessoryRx = new(
         @"\bio\s+shield\s+only\b|shield\s+only|replacement\s+(?:io\s+)?shield|back\s?plate\s+only|\bcables?\b|standoffs?|mounting\s+kit|screw\s+kit|heat ?sink\s+kit|\bbattery\b|cmos\s+battery|brace|front\s+panel|q-?connector|replacement\s+(?:bracket|plate)", O);
 

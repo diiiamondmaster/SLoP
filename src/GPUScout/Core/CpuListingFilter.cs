@@ -35,7 +35,10 @@ public sealed class CpuListingFilter
         Rx(@"\buntested\b"),   // CPUs are judged like PSUs: working ones only
         Rx(@"pour\s*pi[eè]ces|bris[eé]s?\b|d[eé]fectueux"),
         // not the CPU itself
-        Rx(@"\bfan\b|\bcooler\b|\bcoolers?\b|heatsinks?|heat\s?sink|\bwraith\b|stock cooler|\bfan only\b|no cpu\b|cpu not included|processor not included"),
+        Rx(@"\bfan\b|\bcooler\b|\bcoolers?\b|heatsinks?|heat\s?sink|\bwraith\b|stock cooler|\bfan only\b|\bno cpu\b|cpu not included|processor not included"),
+        // v2.1 (database replay): "Intel Xeon E5-1650 ... 6 Core No proc included" -
+        // a listing for a motherboard/system WITHOUT the processor reached the clean list.
+        Rx(@"\bno\s+(?:proc|cpu|processor|chip)\b|(?:proc|cpu|processor|chip)\s+not\s+included"),
         Rx(@"fan only|cooler only|cooling kit|\bno processor\b|\bnaked\b"),
         Rx(@"motherboard|mainboard|\bcpu\s+holder\b|socket cover|socket protector|protection cap|dust cover"),
         Rx(@"\bdigital\b|e-?delivery|activation code|voucher|gift card|\bnft\b|crypto"),
@@ -45,7 +48,9 @@ public sealed class CpuListingFilter
         // laptop / mobile chips
         Rx(@"\blaptop\b|\bnotebook\b|\bmobile\b|chrome ?book|\bQM\b|\bHQ\b|\bMQ\b|\bU\b\s+processor|\bMX\b"),
         // lots (per-CPU price can't be attributed; same-model pairs are rejected like GPU lots)
-        Rx(@"\bpair of\b|lot of \d|\b[2-9]\s*x\s*(?:\d{3,5}\s*[a-z]*|cpu|processor|xeon|ryzen)|matched pair|wholesale"),
+        // v2.1: "Matching pair", "Lot 2 HP Intel ...", "Lot of (2)", "4x Lot" all
+        // reached the clean list and dragged per-chip prices down by 2-4x.
+        Rx(@"\bpair of\b|\b(?:matched|matching) pairs?\b|\blot\s+(?:of\s+)?\(?\d\)?\b|\b[2-9]\s*x\b|wholesale"),
         // whole systems
         Rx(@"gaming (pc|desktop|computer|rig)|desktop pc\b|custom pc|pre[- ]?built|\bworkstation\b|all[- ]in[- ]?one|thin client"),
         Rx(@"windows\s*(10|11|7)\b.*installed|installed windows|with windows"),
@@ -53,14 +58,15 @@ public sealed class CpuListingFilter
         Rx(@"you (choose|pick)|pick \d|\bchoose \d\b|select \d+ cpus"),
     };
 
+    /// <summary>Flags that review but never hide. v2.1: "tray CPU" and "OEM chip" are
+    /// GONE - a tray/OEM chip is the same working silicon as a boxed retail unit (the
+    /// used market is overwhelmingly tray pulls), and the flags excluded ~36 listings
+    /// per scan from the stats for no reason. Same for "pulled from a system".</summary>
     private static readonly (Regex rx, string label)[] FlagPatterns =
     {
         (Rx(@"\bas[- ]?is\b"), "sold as-is"),
-        (Rx(@"\bpulled\b|\bpull\b"), "pulled from a system"),
         (Rx(@"renewed|refurbished|recertified"), "refurbished/renewed wording"),
         (Rx(@"\bgrade [abc]\b|\bheavy use\b|\bwell used\b"), "cosmetic grade wording"),
-        (Rx(@"\btray\b"), "tray CPU (no box)"),
-        (Rx(@"\bOEM\b"), "OEM chip"),
     };
 
     private static readonly HashSet<string> UsedTierConditionIds = new() { "3000", "4000", "5000", "6000" };

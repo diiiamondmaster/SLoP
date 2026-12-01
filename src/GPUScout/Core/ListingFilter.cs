@@ -102,6 +102,15 @@ public sealed class ListingFilter
         @"all[- ]?in[- ]?one(?!\s*(liquid|water|cool|hybrid))|\baio\b(?!\s*(liquid|water|cooler|hybrid))|pavilion (gaming )?(laptop|15|17|aio)",
         @"\bcmp\b|\b(30|40|50|90)hx\b|cmp ?170|\binstinct\b",      // NVIDIA CMP / AMD Instinct (not consumer cards)
         @"\bp10[246]\b",                                // P102/P104/P106 mining cards
+        // v2.1 (from the v2.0 database replay): Dell Precision mobile-GPU modules -
+        // "Dell Precision 7670 ... RTX 3080 Ti DGFF" reached the clean list as a
+        // $310 "3080 Ti" that is actually a laptop module. 7x00 Precision numbers are
+        // laptops (towers carry a T prefix), DGFF is Dell's mobile GPU form factor,
+        // and A-series workstation GPUs ride the same listings.
+        @"\bdgff\b|\bdell\s+(mobile|laptop)\s+(gpu|graphics|module)\b|precision\s*7\d{2}\b|mobile\s+workstation\b",
+        // v2.1: bare "parts" as a noun ("... Ventus 3X 12GB Graphics PARTS") - a
+        // real card listing never calls itself parts.
+        @"(?<!\bfor\s)\bparts\b(?!\s+and\s+(accessories|screws)|\s+included)",
         @"\bryzen\b|\bxeon\b|\bcpu\b|\bi[3579][\s-]*\d{3,5}[a-z]{0,2}\b",
         @"\bxbox\b|playstation|trade for|will trade|trade only|for trade\b|up for trade",
         @"be ?suitable|\bsuitable for\b|besuitable",
@@ -153,7 +162,7 @@ public sealed class ListingFilter
     /// settings list written by an older build can be upgraded underneath the user's own
     /// custom entries (see AppSettings.UpgradeSavedExclusions).
     /// 0 = v1.0.x (no stamp existed), 1 = v1.1/v1.2, 2 = this build.</summary>
-    public const int DefaultsVersion = 3;
+    public const int DefaultsVersion = 4;
 
     /// <summary>Union of every pattern that has EVER been part of the default exclusion
     /// list (v1.0.1, v1.1, v1.2). A saved list entry found in here is a default (possibly
@@ -301,7 +310,9 @@ public sealed class ListingFilter
         (new Regex(@"\bheatsink\b|missing .*shroud|\bio bracket\b|missing (bracket|io)", RxOpts), "cooler part mention"),
         (new Regex(@"\bbrackets?\b", RxOpts), "bracket mention"),
         (new Regex(@"water ?-?block", RxOpts), "waterblock (maybe block-only)"), // "for X" form is rejected below
-        (new Regex(@"water ?cooled|custom loop|ekwb|bykski|barrow|distro plate|waterblocked", RxOpts), "watercooled build"),
+        (new Regex(@"water ?cooled|custom loop|ekwb|bykski|barrow|distro plate|waterblocked|waterforce|hydro ?copper|hydrocopper", RxOpts), "watercooled build"),
+        (new Regex(@"fan\s+(repaired|replaced|reseated)|repaired fan", RxOpts), "repaired fan"),
+        (new Regex(@"loose shroud|shroud\s+(loose|damaged|broken|missing)|missing shroud", RxOpts), "shroud damage wording"),
         (new Regex(@"renewed|refurbished", RxOpts), "refurbished/renewed wording"),
         (new Regex(@"\bfor parts\b", RxOpts), "parts wording"),
         (new Regex(@"quality assurance", RxOpts), "mass-listed clone wording"),
@@ -637,7 +648,7 @@ public sealed class ListingFilter
         //     sales is perfectly fine (eBay buyer protection refunds misrepresented
         //     items), and new-seller flags were hiding real deals.
         if (l.SellerFeedbackScore > 0 &&
-            l.SellerFeedbackPct is double pct && pct < Options.MinSellerFeedbackPct)
+            l.SellerFeedbackPct is double pct && pct > 0 && pct < Options.MinSellerFeedbackPct)
             flags.Add($"seller feedback {pct:0.#}% positive");
 
         // 14. Price sanity - flagged for review, never hidden (deals must stay visible).
@@ -772,7 +783,13 @@ public sealed class ListingFilter
         var distinctOthers = new List<(int pos, int len, GpuModel model)>();
         foreach (var g in others.GroupBy(o => o.model.Id).Select(gr => gr.OrderBy(o => o.pos).First()))
         {
-            if (g.pos < first.pos + first.len + 2 && g.pos + g.len > first.pos - 2)
+            // v2.1 fix (pick-list leak): STRICT text overlap - the old +/-2 slop merged
+            // "RTX 3060 3080 3070" into one big blob because the mentions sit 1 space
+            // apart, so every other model was dropped as an "overlapping sibling" and
+            // the pick-list never fired. Mentions must share actual characters to count
+            // as one reference ("3080" inside "3080 Ti"); a space between them is TWO
+            // references, which is the whole point of this gate.
+            if (g.pos < first.pos + first.len && g.pos + g.len > first.pos)
                 continue;                                   // overlaps the target's match
             if (ModelFamily(g.model) == ModelFamily(target))
                 continue;                                   // sibling variant of the same card (RX 570 vs RX 570 8GB)
