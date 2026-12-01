@@ -107,6 +107,10 @@ public partial class PartsListPage : UserControl
 {
     private PartKind _kind = PartKind.Ram;
     private bool _ready;
+
+    /// <summary>Raised when an async RefreshData finishes rebinding the grid - the
+    /// window re-reads the page subtitle then (row counts arrive AFTER the switch).</summary>
+    public event Action? DataLoaded;
     private List<PartsRow> _all = new();
     private List<PartsRow> _visible = new();
     private PartsRow? _selected;
@@ -282,6 +286,7 @@ public partial class PartsListPage : UserControl
             if (gen != _refreshGen) return;
             _all = rows;
             Rebuild();
+            DataLoaded?.Invoke();
         }
     }
 
@@ -291,7 +296,7 @@ public partial class PartsListPage : UserControl
         var withData = _all.Count(r => r.Point != null);
         var kindName = _kind switch
         {
-            PartKind.Ram => "RAM series",
+            PartKind.Ram => "RAM kit configs",
             PartKind.Psu => "PSU wattages",
             PartKind.Motherboard => "sockets",
             _ => "drive buckets",

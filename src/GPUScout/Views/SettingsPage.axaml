@@ -58,20 +58,18 @@
           </Grid>
           <Border Classes="hsep"/>
 
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-              <TextBlock Text="Categories to scan" FontSize="12.5"/>
-              <TextBlock Text="turn a category off to save eBay API quota" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-              <CheckBox x:Name="ChkScanGpus" Content="GPUs"/>
-              <CheckBox x:Name="ChkScanRam" Content="RAM"/>
-              <CheckBox x:Name="ChkScanDrives" Content="Drives"/>
-              <CheckBox x:Name="ChkScanPsus" Content="PSUs"/>
-              <CheckBox x:Name="ChkScanCpus" Content="CPUs"/>
-              <CheckBox x:Name="ChkScanMobos" Content="Boards"/>
-            </StackPanel>
-          </Grid>
+          <StackPanel Spacing="4">
+            <TextBlock Text="Categories to scan" FontSize="12.5"/>
+            <TextBlock Text="turn a category off to save eBay API quota" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+            <WrapPanel Margin="0,4,0,0">
+              <CheckBox x:Name="ChkScanGpus" Content="GPUs" Margin="0,0,16,4"/>
+              <CheckBox x:Name="ChkScanRam" Content="RAM" Margin="0,0,16,4"/>
+              <CheckBox x:Name="ChkScanDrives" Content="Drives" Margin="0,0,16,4"/>
+              <CheckBox x:Name="ChkScanPsus" Content="PSUs" Margin="0,0,16,4"/>
+              <CheckBox x:Name="ChkScanCpus" Content="CPUs" Margin="0,0,16,4"/>
+              <CheckBox x:Name="ChkScanMobos" Content="Boards" Margin="0,0,0,4"/>
+            </WrapPanel>
+          </StackPanel>
           <Border Classes="hsep"/>
 
           <Grid ColumnDefinitions="*,Auto">

@@ -60,6 +60,9 @@ public partial class PriceHistoryPage : UserControl
 
         ModelSearch.TextChanged += (_, _) => RebuildModelList();
         BtnResetZoom.Click += (_, _) => Chart.ResetView();
+        // The preset pills are relabeled per mode (GPU mode: GPU generations; CPU mode:
+        // sockets - the old static '30-series'/'RX 6000' labels on the CPU page were
+        // nonsense). Wired here once; the label update happens in RefreshData/ApplyMode.
         PresetAll30.Click += (_, _) => Preset(CpuMode ? "LGA 1200" : "GeForce RTX 30");
         PresetAll40.Click += (_, _) => Preset(CpuMode ? "LGA 1700" : "GeForce RTX 40");
         PresetRx6000.Click += (_, _) => Preset(CpuMode ? "AM4" : "Radeon RX 6000");
@@ -74,6 +77,7 @@ public partial class PriceHistoryPage : UserControl
         BtnClearAll.Click += (_, _) => Preset(null);
         foreach (var c in PriceChart.Palette)
             _palette[c] = new SolidColorBrush(Color.Parse(c));
+        ApplyMode();
     }
 
     private int _days = 30;
@@ -87,8 +91,33 @@ public partial class PriceHistoryPage : UserControl
         ReloadChart();
     }
 
+    /// <summary>Mode-dependent texts: page caption, chart title, search watermark and
+    /// the preset pill labels (the XAML ships with the GPU-mode defaults).</summary>
+    private void ApplyMode()
+    {
+        // The pill buttons live in the XAML with GPU labels; CPU mode relabels them to
+        // the sockets they actually select.
+        if (CpuMode)
+        {
+            PresetAll30.Content = "LGA 1200";
+            PresetAll40.Content = "LGA 1700";
+            PresetRx6000.Content = "AM4";
+            PresetRx7000.Content = "AM5";
+            ModelSearch.Watermark = "Filter CPUs...";
+        }
+        else
+        {
+            PresetAll30.Content = "30-series";
+            PresetAll40.Content = "40-series";
+            PresetRx6000.Content = "RX 6000";
+            PresetRx7000.Content = "RX 7000";
+            ModelSearch.Watermark = "Filter models...";
+        }
+    }
+
     public void RefreshData()
     {
+        ApplyMode();
         var selected = CpuMode ? AppServices.Settings.ChartCpuModels : AppServices.Settings.ChartModels;
         if (CpuMode)
         {
@@ -212,18 +241,25 @@ public partial class PriceHistoryPage : UserControl
             _legend.Clear();
             foreach (var id in checkedModels)
             {
-                var model = AppServices.Catalog.Find(id);
-                if (model == null) continue;
+                // v2.2 fix: CPU mode must resolve ids against the CPU catalog - the old
+                // GPU-catalog lookup never matched, so the CPU price history chart
+                // silently plotted nothing.
+                string modelName;
+                if (CpuMode)
+                    modelName = Core.CpuCatalog.LoadDefault().Models.FirstOrDefault(m => m.Id == id)?.Name ?? "";
+                else
+                    modelName = AppServices.Catalog.Find(id)?.Name ?? "";
+                if (modelName.Length == 0) continue;
                 var pts = history.Where(p => p.ModelId == id).OrderBy(p => p.Ts).ToList();
                 if (pts.Count == 0) continue;
                 var colorIdx = _series.Count % PriceChart.Palette.Length;
                 var brush = _palette[PriceChart.Palette[colorIdx]];
-                var s = new ChartSeries { Name = model.Name, Brush = brush };
+                var s = new ChartSeries { Name = modelName, Brush = brush };
                 foreach (var p in pts) s.Points.Add((p.Ts.ToLocalTime(), p.AvgLow3));
                 _series[id] = s;
                 _legend.Add(new LegendItem
                 {
-                    Label = $"{model.Name}  \u00B7  ${s.Latest:F2}",
+                    Label = $"{modelName}  \u00B7  ${s.Latest:F2}",
                     Brush = brush,
                     TextBrush = new SolidColorBrush(Color.Parse("#FFC9CCD6")),
                     ModelId = id,

@@ -75,6 +75,10 @@ public sealed class ListingDisplay
 
 public partial class DealsPage : UserControl
 {
+
+    /// <summary>Raised when an async RefreshData finishes rebinding the grid - the
+    /// window re-reads the page subtitle then (row counts arrive AFTER the switch).</summary>
+    public event Action? DataLoaded;
     private List<DealsRow> _all = new();
     private List<DealsRow> _visible = new();
     private DealsRow? _selected;
@@ -221,6 +225,7 @@ public partial class DealsPage : UserControl
             if (gen != _refreshGen) return;
             _all = rows;
             Rebuild();
+            DataLoaded?.Invoke();
         }
     }
 

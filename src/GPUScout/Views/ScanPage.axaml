@@ -15,7 +15,7 @@
               <TextBlock x:Name="ScanStateText" Text="Idle" FontSize="11.5" Foreground="{StaticResource App.Dim}"/>
             </Border>
           </StackPanel>
-          <TextBlock Text="Scans every enabled GPU model, RAM series and drive bucket on eBay, filters out junk and miss-listings, and records the lowest clean prices. The header button does the same thing."
+          <TextBlock Text="Scans every enabled GPU model, RAM group, drive bucket, PSU wattage, board socket and CPU on eBay, filters out junk and miss-listings, and records the lowest clean prices. When the daily API budget can no longer fit a full scan, the leftover runs priority partial scans of the highest-yield targets. The header button does the same thing."
                      Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>
           <StackPanel Orientation="Horizontal" Spacing="10">
             <Button x:Name="BtnRun" Classes="accent big">

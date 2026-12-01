@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using GPUScout.Core;
@@ -26,7 +27,14 @@ public partial class MainWindow : Window
     /// ONE registry drives page switching - visibility, active nav state and the
     /// header title - so a page can never again ship while missing from the
     /// visibility flip).</summary>
-    private (Control page, Button nav, string title)[] _navPages = Array.Empty<(Control, Button, string)>();
+    private (Control page, Button nav, string title)[] _navPages = Array.Empty<(Control page, Button nav, string title)>();
+
+    /// <summary>Category navigation (v2.2): every part category owns a (nav button,
+    /// list page, history page) triple - the nav shows the list, the header's
+    /// List/Chart segment flips between them.</summary>
+    private (Button nav, Control list, Control chart)[] _categories = Array.Empty<(Button, Control, Control)>();
+    /// <summary>The active category's pair, or null on Scan/Settings pages.</summary>
+    private (Control list, Control chart)? _activePair;
 
     public MainWindow()
     {
@@ -50,37 +58,62 @@ public partial class MainWindow : Window
 
         _navPages = new (Control page, Button nav, string title)[]
         {
-            (DealsPage, NavDeals, "GPU deal list"),
-            (HistoryPage, NavHistory, "GPU price history"),
-            (RamListPage, NavRamList, "RAM list"),
-            (RamHistoryPage, NavRamHistory, "RAM price history"),
-            (DrivesListPage, NavDrivesList, "Drive list"),
-            (DrivesHistoryPage, NavDrivesHistory, "Drive price history"),
-            (PsuListPage, NavPsuList, "PSU list"),
-            (PsuHistoryPage, NavPsuHistory, "PSU price history"),
-            (CpuListPage, NavCpuList, "CPU list"),
-            (CpuHistoryPage, NavCpuHistory, "CPU price history"),
-            (MoboListPage, NavMoboList, "Board list"),
-            (MoboHistoryPage, NavMoboHistory, "Board price history"),
+            (DealsPage, NavGpu, "GPUs"),
+            (HistoryPage, NavGpu, "GPU price history"),
+            (RamListPage, NavMemory, "Memory (RAM)"),
+            (RamHistoryPage, NavMemory, "RAM price history"),
+            (DrivesListPage, NavStorage, "Storage"),
+            (DrivesHistoryPage, NavStorage, "Drive price history"),
+            (PsuListPage, NavPower, "Power"),
+            (PsuHistoryPage, NavPower, "PSU price history"),
+            (CpuListPage, NavCpu, "CPUs"),
+            (CpuHistoryPage, NavCpu, "CPU price history"),
+            (MoboListPage, NavBoards, "Motherboards"),
+            (MoboHistoryPage, NavBoards, "Board price history"),
             (ScanPage, NavScan, "Scan & activity"),
             (SettingsPage, NavSettings, "Settings"),
         };
 
-        // ---- navigation ----
-        NavDeals.Click += (_, _) => ShowPage(DealsPage, NavDeals);
-        NavHistory.Click += (_, _) => ShowPage(HistoryPage, NavHistory);
-        NavRamList.Click += (_, _) => ShowPage(RamListPage, NavRamList);
-        NavRamHistory.Click += (_, _) => ShowPage(RamHistoryPage, NavRamHistory);
-        NavDrivesList.Click += (_, _) => ShowPage(DrivesListPage, NavDrivesList);
-        NavDrivesHistory.Click += (_, _) => ShowPage(DrivesHistoryPage, NavDrivesHistory);
-        NavPsuList.Click += (_, _) => ShowPage(PsuListPage, NavPsuList);
-        NavPsuHistory.Click += (_, _) => ShowPage(PsuHistoryPage, NavPsuHistory);
-        NavCpuList.Click += (_, _) => ShowPage(CpuListPage, NavCpuList);
-        NavCpuHistory.Click += (_, _) => ShowPage(CpuHistoryPage, NavCpuHistory);
-        NavMoboList.Click += (_, _) => ShowPage(MoboListPage, NavMoboList);
-        NavMoboHistory.Click += (_, _) => ShowPage(MoboHistoryPage, NavMoboHistory);
+        // ---- navigation: ONE nav entry per category; the List/Chart toggle in the
+        // header switches between the category's list page and its history chart ----
+        _categories = new (Button nav, Control list, Control chart)[]
+        {
+            (NavGpu, DealsPage, HistoryPage),
+            (NavMemory, RamListPage, RamHistoryPage),
+            (NavStorage, DrivesListPage, DrivesHistoryPage),
+            (NavPower, PsuListPage, PsuHistoryPage),
+            (NavCpu, CpuListPage, CpuHistoryPage),
+            (NavBoards, MoboListPage, MoboHistoryPage),
+        };
+        NavGpu.Click += (_, _) => ShowCategory(NavGpu);
+        NavMemory.Click += (_, _) => ShowCategory(NavMemory);
+        NavStorage.Click += (_, _) => ShowCategory(NavStorage);
+        NavPower.Click += (_, _) => ShowCategory(NavPower);
+        NavCpu.Click += (_, _) => ShowCategory(NavCpu);
+        NavBoards.Click += (_, _) => ShowCategory(NavBoards);
         NavScan.Click += (_, _) => ShowPage(ScanPage, NavScan);
         NavSettings.Click += (_, _) => ShowPage(SettingsPage, NavSettings);
+
+        // Subtitles re-read once the async page loads complete (the row counts the
+        // summary shows arrive after the page switch, not before it).
+        DealsPage.DataLoaded += UpdatePageSubtitle;
+        RamListPage.DataLoaded += UpdatePageSubtitle;
+        DrivesListPage.DataLoaded += UpdatePageSubtitle;
+        PsuListPage.DataLoaded += UpdatePageSubtitle;
+        CpuListPage.DataLoaded += UpdatePageSubtitle;
+        MoboListPage.DataLoaded += UpdatePageSubtitle;
+
+        void Segment(ToggleButton b, ToggleButton other, Action<bool> apply)
+        {
+            b.IsCheckedChanged += (_, _) =>
+            {
+                if (b.IsChecked != true) return;
+                other.IsChecked = false;
+                apply(true);
+            };
+        }
+        Segment(SegList, SegChart, _ => ShowView(list: true));
+        Segment(SegChart, SegList, _ => ShowView(list: false));
 
         BtnScanNowTop.Click += (_, _) =>
         {
@@ -121,7 +154,7 @@ public partial class MainWindow : Window
         // every data page starts stale: the first ShowPage(DealsPage) below refreshes
         // the deal list, and any other page loads the first time it is opened.
         foreach (var page in AllDataPages()) _dirtyPages.Add(page);
-        ShowPage(DealsPage, NavDeals);
+        ShowCategory(NavGpu);
 
         if (StartupOptions.ScreenshotDir != null)
         {
@@ -183,6 +216,35 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(page, MoboHistoryPage)) MoboHistoryPage.RefreshData();
     }
 
+    /// <summary>Navigates to a category: nav highlight, list page visible, the header
+    /// toggle appears with "List" active.</summary>
+    private void ShowCategory(Button nav)
+    {
+        var pair = _categories.First(c => ReferenceEquals(c.nav, nav));
+        _activePair = (pair.list, pair.chart);
+        ShowPage(pair.list, nav);
+        UpdateViewToggle();
+    }
+
+    /// <summary>Flips the active category between its list and chart pages.</summary>
+    private void ShowView(bool list)
+    {
+        if (_activePair is not { } pair) return;
+        var nav = _categories.First(c => ReferenceEquals(c.list, pair.list)).nav;
+        ShowPage(list ? pair.list : pair.chart, nav);
+    }
+
+    /// <summary>Sets the header List/Chart segment for the active page (hidden on
+    /// Scan/Settings, which have no chart counterpart).</summary>
+    private void UpdateViewToggle()
+    {
+        var isList = _activePage != null && _activePair is { } pair && ReferenceEquals(_activePage, pair.list);
+        var isChart = _activePage != null && _activePair is { } pair2 && ReferenceEquals(_activePage, pair2.chart);
+        ViewToggle.IsVisible = _activePair != null;
+        SegList.IsChecked = isList;
+        SegChart.IsChecked = isChart;
+    }
+
     private void ShowPage(Control page, Button nav)
     {
         // v2.0.1 fix: this used to flip IsVisible for the six v1.6-era pages only, so
@@ -201,6 +263,7 @@ public partial class MainWindow : Window
         foreach (var (p, _, title) in _navPages)
             if (ReferenceEquals(p, page)) PageTitle.Text = title;
         UpdatePageSubtitle();
+        UpdateViewToggle();
 
         // pull fresh data only if this page went stale (see _dirtyPages)
         RefreshIfShown(page);
@@ -215,7 +278,7 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(_activePage, RamListPage))
             PageSubtitle.Text = RamListPage.SummaryText();
         else if (ReferenceEquals(_activePage, RamHistoryPage))
-            PageSubtitle.Text = "Average price of the 3 best clean kits per capacity series, shipping included";
+            PageSubtitle.Text = "One series per exact kit config (2x8GB 3200 is its own line) - average price of its 3 best clean listings, shipping included";
         else if (ReferenceEquals(_activePage, DrivesListPage))
             PageSubtitle.Text = DrivesListPage.SummaryText();
         else if (ReferenceEquals(_activePage, DrivesHistoryPage))
@@ -260,7 +323,7 @@ public partial class MainWindow : Window
         {
             var stats = AppServices.Database.Stats();
             FooterInfo.Text =
-                $"{stats.points:N0} price points | {stats.runs:N0} scans | {stats.sizeBytes / 1024.0 / 1024.0:F1} MB database | {AppServices.Catalog.Models.Count} GPU models | {Core.PartsCatalog.RamSeries.Count()} RAM series | {Core.PartsCatalog.DriveSeries.Count()} drive buckets";
+                $"{stats.points:N0} price points | {stats.runs:N0} scans | {stats.sizeBytes / 1024.0 / 1024.0:F1} MB database | {AppServices.Catalog.Models.Count} GPU models | {Core.PartsCatalog.RamSeries.Count()} RAM kit configs | {Core.PartsCatalog.DriveSeries.Count()} drive buckets";
         }
         catch { }
     }
@@ -336,54 +399,63 @@ public partial class MainWindow : Window
             // dirty, so they showed NOTHING even with a fully scanned database.
             var shown = new Dictionary<string, bool>();
 
-            ShowPage(DealsPage, NavDeals);
+            // v2.2: the walk uses the PRODUCTION paths a user takes - ShowCategory
+            // (one nav entry per category) and the header List/Chart toggle for the
+            // history pages.
+            ShowCategory(NavGpu);
             shown["gpu-deals"] = DealsPage.IsVisible;
             await Dwell("01-gpu-deals");
 
             DealsPage.SelectFirstRow();
             await Dwell("02-gpu-deals-details");
 
-            ShowPage(HistoryPage, NavHistory);
+            ShowView(list: false);
             await Dwell("03-gpu-history");
+            ShowView(list: true);
 
-            ShowPage(RamListPage, NavRamList);
+            ShowCategory(NavMemory);
             shown["ram-list"] = RamListPage.IsVisible;
             await Dwell("04-ram-list");
 
             RamListPage.SelectFirstRow();
             await Dwell("05-ram-list-details");
 
-            ShowPage(RamHistoryPage, NavRamHistory);
+            ShowView(list: false);
             await Dwell("06-ram-history");
+            ShowView(list: true);
 
-            ShowPage(DrivesListPage, NavDrivesList);
+            ShowCategory(NavStorage);
             shown["drives-list"] = DrivesListPage.IsVisible;
             await Dwell("07-drives-list");
 
-            ShowPage(DrivesHistoryPage, NavDrivesHistory);
+            ShowView(list: false);
             await Dwell("08-drives-history");
+            ShowView(list: true);
 
             // v2.0.1: PSU/CPU/board pages - the pages that shipped broken in v2.0.0.
-            ShowPage(PsuListPage, NavPsuList);
+            ShowCategory(NavPower);
             shown["psu-list"] = PsuListPage.IsVisible;
             await Dwell("09-psu-list");
 
-            ShowPage(PsuHistoryPage, NavPsuHistory);
+            ShowView(list: false);
             await Dwell("10-psu-history");
+            ShowView(list: true);
 
-            ShowPage(CpuListPage, NavCpuList);
+            ShowCategory(NavCpu);
             shown["cpu-list"] = CpuListPage.IsVisible;
             await Dwell("11-cpu-list");
 
-            ShowPage(CpuHistoryPage, NavCpuHistory);
+            ShowView(list: false);
             await Dwell("12-cpu-history");
+            ShowView(list: true);
 
-            ShowPage(MoboListPage, NavMoboList);
+            ShowCategory(NavBoards);
             shown["mobo-list"] = MoboListPage.IsVisible;
             await Dwell("13-mobo-list");
 
-            ShowPage(MoboHistoryPage, NavMoboHistory);
+            ShowView(list: false);
             await Dwell("14-mobo-history");
+            ShowView(list: true);
 
             ShowPage(ScanPage, NavScan);
             await Dwell("15-scan");

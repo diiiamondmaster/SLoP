@@ -13,7 +13,7 @@
     <!-- ================= header ================= -->
     <Border Grid.Row="0" Background="{StaticResource App.Panel}" BorderBrush="{StaticResource App.BorderSoft}"
             BorderThickness="0,0,0,1" Padding="20,0,16,0" Height="56">
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
 
         <!-- page title + subtitle -->
         <StackPanel Grid.Column="0" Orientation="Vertical" VerticalAlignment="Center" Spacing="1">
@@ -22,8 +22,18 @@
                      TextTrimming="CharacterEllipsis" MaxWidth="560"/>
         </StackPanel>
 
+        <!-- List / Chart view toggle: shown whenever the active category has both a
+             list page and a price-history page (one nav entry per category keeps the
+             rail short; the toggle replaces the old second nav button per category). -->
+        <Border x:Name="ViewToggle" Grid.Column="1" Classes="seggroup" VerticalAlignment="Center" Margin="0,0,10,0" IsVisible="False">
+          <StackPanel Orientation="Horizontal">
+            <ToggleButton x:Name="SegList" Classes="seg" Content="List" IsChecked="True" ToolTip.Tip="The searchable list of tracked items"/>
+            <ToggleButton x:Name="SegChart" Classes="seg" Content="Chart" ToolTip.Tip="The price history chart"/>
+          </StackPanel>
+        </Border>
+
         <!-- scan status -->
-        <Border Grid.Column="1" Background="#FF14161C" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
+        <Border Grid.Column="2" Background="#FF14161C" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
                 CornerRadius="8" Padding="10,5" Margin="0,0,10,0" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource App.Good}" VerticalAlignment="Center"/>
@@ -33,11 +43,11 @@
           </StackPanel>
         </Border>
 
-        <Button Grid.Column="2" x:Name="BtnCheckUpdate" Classes="ghost" ToolTip.Tip="Check for a newer version"
+        <Button Grid.Column="3" x:Name="BtnCheckUpdate" Classes="ghost" ToolTip.Tip="Check for a newer version"
                 VerticalAlignment="Center" Margin="0,0,6,0" Padding="8">
           <Path Classes="ticon" Data="{StaticResource Icon.Download}" Stroke="{StaticResource App.Dim}" Width="16" Height="16"/>
         </Button>
-        <Button Grid.Column="3" x:Name="BtnScanNowTop" Classes="accent big" VerticalAlignment="Center">
+        <Button Grid.Column="4" x:Name="BtnScanNowTop" Classes="accent big" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Path Classes="ticon" Data="{StaticResource Icon.Scan}" Stroke="{StaticResource App.AccentText}" Width="15" Height="15"/>
             <TextBlock Text="Scan now" FontWeight="SemiBold"/>
@@ -68,91 +78,45 @@
             </Border>
           </StackPanel>
 
-          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Margin="10,4,10,0">
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="10,4,10,0">
             <StackPanel>
-              <TextBlock Classes="navlabel" Text="GPU"/>
-              <Button x:Name="NavDeals" Classes="nav">
-                <StackPanel Orientation="Horizontal" Spacing="11">
-                  <Path Classes="ticon" Data="{StaticResource Icon.Deals}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="Deal list"/>
-                </StackPanel>
-              </Button>
-              <Button x:Name="NavHistory" Classes="nav">
-                <StackPanel Orientation="Horizontal" Spacing="11">
-                  <Path Classes="ticon" Data="{StaticResource Icon.History}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="Price history"/>
-                </StackPanel>
-              </Button>
-
-              <TextBlock Classes="navlabel" Text="MEMORY"/>
-              <Button x:Name="NavRamList" Classes="nav">
-                <StackPanel Orientation="Horizontal" Spacing="11">
-                  <Path Classes="ticon" Data="{StaticResource Icon.Ram}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="RAM list"/>
-                </StackPanel>
-              </Button>
-              <Button x:Name="NavRamHistory" Classes="nav">
-                <StackPanel Orientation="Horizontal" Spacing="11">
-                  <Path Classes="ticon" Data="{StaticResource Icon.History}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="RAM history"/>
-                </StackPanel>
-              </Button>
-
-              <TextBlock Classes="navlabel" Text="STORAGE"/>
-              <Button x:Name="NavDrivesList" Classes="nav">
-                <StackPanel Orientation="Horizontal" Spacing="11">
-                  <Path Classes="ticon" Data="{StaticResource Icon.Drive}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="Drive list"/>
-                </StackPanel>
-              </Button>
-              <Button x:Name="NavDrivesHistory" Classes="nav">
-                <StackPanel Orientation="Horizontal" Spacing="11">
-                  <Path Classes="ticon" Data="{StaticResource Icon.History}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="Drive history"/>
-                </StackPanel>
-              </Button>
-
-              <TextBlock Classes="navlabel" Text="POWER"/>
-              <Button x:Name="NavPsuList" Classes="nav">
-                <StackPanel Orientation="Horizontal" Spacing="11">
-                  <Path Classes="ticon" Data="{StaticResource Icon.Psu}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="PSU list"/>
-                </StackPanel>
-              </Button>
-              <Button x:Name="NavPsuHistory" Classes="nav">
-                <StackPanel Orientation="Horizontal" Spacing="11">
-                  <Path Classes="ticon" Data="{StaticResource Icon.History}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="PSU history"/>
-                </StackPanel>
-              </Button>
-
-              <TextBlock Classes="navlabel" Text="CPU"/>
-              <Button x:Name="NavCpuList" Classes="nav">
-                <StackPanel Orientation="Horizontal" Spacing="11">
-                  <Path Classes="ticon" Data="{StaticResource Icon.Cpu}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="CPU list"/>
-                </StackPanel>
-              </Button>
-              <Button x:Name="NavCpuHistory" Classes="nav">
-                <StackPanel Orientation="Horizontal" Spacing="11">
-                  <Path Classes="ticon" Data="{StaticResource Icon.History}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="CPU history"/>
-                </StackPanel>
-              </Button>
-
-              <TextBlock Classes="navlabel" Text="MOTHERBOARDS"/>
-              <Button x:Name="NavMoboList" Classes="nav">
-                <StackPanel Orientation="Horizontal" Spacing="11">
-                  <Path Classes="ticon" Data="{StaticResource Icon.Mobo}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="Board list"/>
-                </StackPanel>
-              </Button>
-              <Button x:Name="NavMoboHistory" Classes="nav">
-                <StackPanel Orientation="Horizontal" Spacing="11">
-                  <Path Classes="ticon" Data="{StaticResource Icon.History}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                  <TextBlock Text="Board history"/>
-                </StackPanel>
-              </Button>
+              <TextBlock Classes="navlabel" Text="PARTS"/>
+            <Button x:Name="NavGpu" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Deals}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="GPUs"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavMemory" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Ram}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Memory (RAM)"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavStorage" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Drive}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Storage"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavPower" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Psu}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Power"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavCpu" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Cpu}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="CPUs"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavBoards" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Mobo}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Motherboards"/>
+              </StackPanel>
+            </Button>
 
               <TextBlock Classes="navlabel" Text="SYSTEM"/>
               <Button x:Name="NavScan" Classes="nav">
@@ -167,6 +131,21 @@
                   <TextBlock Text="Settings"/>
                 </StackPanel>
               </Button>
+
+              <!-- The direction GPUScout is heading (kept visible on purpose):
+                   more part categories (coolers, cases, monitors, cables, small parts)
+                   and then combo pickers and a full build wizard on top of the price
+                   data. One compact caption - the categories each get their own rail
+                   section when they actually ship. -->
+              <Border Background="#FF101116" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="0,1,0,0"
+                      Padding="14,10,14,12" Margin="0,8,0,0">
+                <StackPanel Orientation="Vertical" Spacing="2">
+                  <TextBlock Text="ON THE ROADMAP" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource App.Faint}"
+                             LetterSpacing="0.8" ToolTip.Tip="Categories and tools planned next - not built yet"/>
+                  <TextBlock Text="Coolers &#183; cases &amp; monitors &#183; small parts" FontSize="10.5" Foreground="#FF555963" TextWrapping="Wrap"/>
+                  <TextBlock Text="Combo finder &#183; build wizard" FontSize="10.5" Foreground="#FF555963" TextWrapping="Wrap"/>
+                </StackPanel>
+              </Border>
             </StackPanel>
           </ScrollViewer>
 

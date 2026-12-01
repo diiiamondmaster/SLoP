@@ -13,6 +13,10 @@ public static class DemoDataSeeder
     public static void SeedHistoryIfNeeded(Core.Db db, Core.GpuCatalog catalog)
     {
         if (db.Stats().points > 0) return;
+        // One real scan run for the seeded history so the footer's scan count and the
+        // "Last scan" readout make sense in demo mode (RunId=0 rows matched no run, so
+        // the footer said "0 scans" right after "Last scan: just now").
+        var seedRun = db.BeginRun("demo history seed");
         var days = 21;
         foreach (var m in catalog.Models)
         {
@@ -26,9 +30,9 @@ public static class DemoDataSeeder
                     var ts = day.AddHours(hour).ToUniversalTime();
                     var noise = 1 + (Rnd.NextDouble() - 0.5) * 0.05;
                     var price = basePrice * Math.Exp(trend * (days - d)) * noise;
-                    db.InsertPricePoint(0, new Core.PricePoint
+                    db.InsertPricePoint(seedRun, new Core.PricePoint
                     {
-                        RunId = 0,
+                        RunId = seedRun,
                         ModelId = m.Id,
                         Ts = ts,
                         AvgLow3 = Math.Round(price, 2),
@@ -94,7 +98,12 @@ public static class DemoDataSeeder
             db.InsertSnapshots(0, m.Id, DateTime.UtcNow, rows);
         }
         Core.Log.Info($"Demo mode: seeded {catalog.Models.Count} models x {days + 1} days of price history.");
-        SeedPartsHistory(db);
+        SeedPartsHistory(db, seedRun);
+        // v2.2 fix: the CPU catalog was seeded into NOTHING (SeedCpuHistory was dead
+        // code), so the demo CPU list showed every price as "-" and the CPU history
+        // chart stayed empty no matter what was selected.
+        SeedCpuHistory(db, Core.CpuCatalog.LoadDefault().Models, seedRun);
+        db.FinishRun(seedRun, catalog.Models.Count + 1, 0, 0, "demo seed");
     }
 
     // ---- parts (RAM / drives) demo data ----
@@ -189,7 +198,7 @@ public static class DemoDataSeeder
     }
 
     /// <summary>Seeds synthetic history + snapshots for every RAM/drive series (demo mode).</summary>
-    public static void SeedPartsHistory(Core.Db db)
+    public static void SeedPartsHistory(Core.Db db, long runId = 0)
     {
         var days = 21;
         foreach (var s in PartsCatalog.All)
@@ -244,7 +253,7 @@ public static class DemoDataSeeder
                 SpeedMt = isRam ? ramSpeed : null,
                 PerGb = Math.Round((isRam ? baseVal * capGb : baseVal) * 0.3 / capGb, 3),
             });
-            db.InsertSnapshots(0, s.Id, DateTime.UtcNow, rows);
+            db.InsertSnapshots(runId, s.Id, DateTime.UtcNow, rows);
 
             // History: one point per day (past days get random-walk values), and the
             // newest point mirrors the snapshots so the grid and details pane agree.
@@ -258,9 +267,9 @@ public static class DemoDataSeeder
                     var val = baseVal * Math.Exp(trend * (days - d)) * (1 + (Rnd.NextDouble() - 0.5) * 0.05);
                     var low1 = rows[0];
                     var useSnapshots = d == 0;
-                    db.InsertPricePoint(0, new Core.PricePoint
+                    db.InsertPricePoint(runId, new Core.PricePoint
                     {
-                        RunId = 0, ModelId = s.Id, Ts = ts,
+                        RunId = runId, ModelId = s.Id, Ts = ts,
                         AvgLow3 = useSnapshots
                             ? (isRam ? Math.Round(rows.Average(r => r.Total / capGb), 3) : Math.Round(rows.Average(r => r.Total), 2))
                             : Math.Round(val, isRam ? 3 : 2),
@@ -283,10 +292,9 @@ public static class DemoDataSeeder
     }
 
     /// <summary>Seeds synthetic history for CPU models (demo mode).</summary>
-    public static void SeedCpuHistory(Core.Db db, IReadOnlyList<Core.CpuModel> cpus)
+    public static void SeedCpuHistory(Core.Db db, IReadOnlyList<Core.CpuModel> cpus, long runId = 0)
     {
         var days = 21;
-        var runId = db.BeginRun("demo cpu scan");
         foreach (var m in cpus)
         {
             var baseVal = CpuBasePrice(m);
@@ -325,7 +333,6 @@ public static class DemoDataSeeder
                 }
             }
         }
-        db.FinishRun(runId, cpus.Count, 0, 0, "demo cpus");
         Core.Log.Info($"Demo mode: seeded {cpus.Count} CPU models with price history.");
     }
 

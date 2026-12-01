@@ -107,21 +107,15 @@ public partial class PartsHistoryPage : UserControl
             {
                 ("Intel LGA 115x", new[] { "LGA 1155", "LGA 1150", "LGA 1200" }),
                 ("LGA 1700/1851", new[] { "LGA 1700", "LGA 1851" }),
-                ("X79/X99/3647", new[] { "LGA 2011 (X79)", "LGA 2011-3 (X99)", "LGA 3647" }),
+                ("X79/X99/3647", new[] { "LGA 2011", "LGA 2011-3", "LGA 3647" }),
                 ("AMD AM4/AM5", new[] { "AM4", "AM5" }),
-                ("sTR4", new[] { "sTR4 (X399)" }),
+                ("sTR4", new[] { "sTR4" }),
             };
             foreach (var g in groups)
             {
                 var pill = new Button { Content = g.label, Classes = { "pill" }, Margin = new Avalonia.Thickness(0, 0, 6, 4) };
                 var sockets = g.sockets;
-                pill.Click += (_, _) =>
-                {
-                    foreach (var s in _series) s.Checked = sockets.Contains(s.Family);
-                    RefreshCheckStates();
-                    SaveSelection();
-                    ReloadChart();
-                };
+                pill.Click += (_, _) => PresetSockets(sockets);
                 PresetPanel.Children.Add(pill);
             }
         }
@@ -198,13 +192,27 @@ public partial class PartsHistoryPage : UserControl
             {
                 Id = s.Id,
                 Name = s.Name,
-                Family = s.TypeName,
+                // v2.2 fix: the picker groups AND the preset pills match on Family.
+                // For motherboards that must be the SOCKET (CapacityLabel) - the old
+                // TypeName ("Motherboard" for every board) matched nothing, so the
+                // platform pills silently selected an empty set.
+                Family = s.Kind == PartKind.Motherboard ? s.CapacityLabel : s.TypeName,
                 Checked = saved.Count > 0
                     ? saved.Contains(s.Id)
                     : defaults.Contains(s.Id),
             })
             .ToList();
         RebuildSeriesList();
+        ReloadChart();
+    }
+
+    /// <summary>Checks every series whose Family (socket) is in the set - the
+    /// board platform pills.</summary>
+    private void PresetSockets(string[] sockets)
+    {
+        foreach (var s in _series) s.Checked = sockets.Contains(s.Family);
+        RefreshCheckStates();
+        SaveSelection();
         ReloadChart();
     }
 

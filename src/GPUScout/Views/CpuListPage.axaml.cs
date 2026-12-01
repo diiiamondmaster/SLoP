@@ -65,6 +65,10 @@ public sealed class CpuRow
 
 public partial class CpuListPage : UserControl
 {
+
+    /// <summary>Raised when an async RefreshData finishes rebinding the grid - the
+    /// window re-reads the page subtitle then (row counts arrive AFTER the switch).</summary>
+    public event Action? DataLoaded;
     private readonly IReadOnlyList<CpuModel> _catalog = Core.CpuCatalog.LoadDefault().Models;
     private List<CpuRow> _all = new();
     private List<CpuRow> _visible = new();
@@ -159,6 +163,7 @@ public partial class CpuListPage : UserControl
             if (gen != _refreshGen) return;
             _all = rows;
             Rebuild();
+            DataLoaded?.Invoke();
         }
     }
 

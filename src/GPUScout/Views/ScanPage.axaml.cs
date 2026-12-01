@@ -9,6 +9,10 @@ namespace GPUScout.Views;
 public partial class ScanPage : UserControl
 {
     private bool _uiReady;
+    /// <summary>True while RefreshState is writing control values programmatically -
+    /// the toggle handlers must not log "resumed"/"quota-paced" again for every
+    /// refresh (the log showed each mode change twice after every scan).</summary>
+    private bool _syncingControls;
 
     public ScanPage()
     {
@@ -24,7 +28,7 @@ public partial class ScanPage : UserControl
         // v2.1 quota controls
         AutoScanToggle.IsCheckedChanged += (_, _) =>
         {
-            if (!_uiReady) return;
+            if (!_uiReady || _syncingControls) return;
             AppServices.Settings.ScheduledScansEnabled = AutoScanToggle.IsChecked == true;
             AppServices.Settings.Save();
             Log.Info(AppServices.Settings.ScheduledScansEnabled
@@ -34,7 +38,7 @@ public partial class ScanPage : UserControl
         };
         QuotaModeToggle.IsCheckedChanged += (_, _) =>
         {
-            if (!_uiReady) return;
+            if (!_uiReady || _syncingControls) return;
             AppServices.Settings.ScheduleByQuota = QuotaModeToggle.IsChecked == true;
             AppServices.Settings.Save();
             Log.Info(AppServices.Settings.ScheduleByQuota
@@ -48,7 +52,7 @@ public partial class ScanPage : UserControl
         };
         TargetSlider.LostFocus += (_, _) =>
         {
-            if (!_uiReady) return;
+            if (!_uiReady || _syncingControls) return;
             AppServices.Settings.QuotaTargetFraction = TargetSlider.Value / 100.0;
             AppServices.Settings.Save();
             RefreshState();
@@ -107,8 +111,10 @@ public partial class ScanPage : UserControl
         HighlightActivePreset();
 
         // v2.1 quota panel state
+        _syncingControls = true;
         AutoScanToggle.IsChecked = AppServices.Settings.ScheduledScansEnabled;
         QuotaModeToggle.IsChecked = AppServices.Settings.ScheduleByQuota;
+        _syncingControls = false;
         TargetSlider.Value = AppServices.Settings.QuotaTargetFraction * 100;
         TargetText.Text = $"{(int)TargetSlider.Value}%";
         LimitInput.Value = AppServices.Settings.ApiDailyLimit;
