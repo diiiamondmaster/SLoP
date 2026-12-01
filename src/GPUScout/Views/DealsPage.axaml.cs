@@ -68,6 +68,9 @@ public sealed class ListingDisplay
     public string FlagText => IsFlagged ? "Review: " + Flag : "";
     public string Flag { get; set; } = "";
     public string FeedbackText { get; set; } = "";
+    /// <summary>The underlying snapshot (v2.3) - carries everything the Kick action
+    /// needs (item id, full listing fields) to record it in kicked.db.</summary>
+    public ListingSnapshotRow? Snapshot { get; set; }
     public IBrush RankBrush => IsFlagged ? FlagBrushValue : WarnBrushValue;
     private static readonly IBrush FlagBrushValue = new SolidColorBrush(Color.Parse("#FFFBBF24"));
     private static readonly IBrush WarnBrushValue = new SolidColorBrush(Color.Parse("#FF70747F"));
@@ -365,6 +368,7 @@ public partial class DealsPage : UserControl
                 IsFlagged = s.IsFlagged,
                 Flag = s.Flag,
                 FeedbackText = string.IsNullOrEmpty(s.Seller) ? "" : $"{s.Seller}",
+                Snapshot = s,
             }).ToList();
     }
 
@@ -378,6 +382,18 @@ public partial class DealsPage : UserControl
                 Grid.SelectedItem = item;
                 break;
             }
+        }
+    }
+
+    /// <summary>v2.3: manually kick one listing - gone from the list, the calculations
+    /// and future scans, recorded in kicked.db for offline analysis.</summary>
+    private void OnKickListing(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: ListingDisplay { Snapshot: { } snap } })
+        {
+            ListingKick.Kick(snap, "GPU", _selected?.Model.Id ?? "", _selected?.Model.Name ?? "");
+            RefreshData();
+            if (_selected != null) RebuildListings(_selected.Model.Id);
         }
     }
 

@@ -95,6 +95,9 @@ public sealed class PartListingDisplay
     public string Url { get; set; } = "";
     public bool IsFlagged { get; set; }
     public string FlagText { get; set; } = "";
+    /// <summary>The underlying snapshot (v2.3) - carries everything the Kick action
+    /// needs to record the listing in kicked.db.</summary>
+    public ListingSnapshotRow? Snapshot { get; set; }
     public IBrush RankBrush => IsFlagged ? FlagBrushValue : DimBrushValue;
     private static readonly IBrush FlagBrushValue = new SolidColorBrush(Color.Parse("#FFFBBF24"));
     private static readonly IBrush DimBrushValue = new SolidColorBrush(Color.Parse("#FF70747F"));
@@ -474,6 +477,7 @@ public partial class PartsListPage : UserControl
                     Url = s.Url,
                     IsFlagged = s.IsFlagged,
                     FlagText = s.IsFlagged ? "Review: " + s.Flag : "",
+                    Snapshot = s,
                 };
             }).ToList();
     }
@@ -502,6 +506,27 @@ public partial class PartsListPage : UserControl
                 Grid.SelectedItem = item;
                 break;
             }
+        }
+    }
+
+    /// <summary>v2.3: manually kick one listing - gone from the list, the calculations
+    /// and future scans, recorded in kicked.db for offline analysis.</summary>
+    private void OnKickListing(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: PartListingDisplay { Snapshot: { } snap } })
+        {
+            var kindLabel = _kind switch
+            {
+                PartKind.Ram => "RAM",
+                PartKind.Drive => "Drive",
+                PartKind.Psu => "PSU",
+                PartKind.Motherboard => "Board",
+                _ => "Part",
+            };
+            var series = _selected?.Series;
+            ListingKick.Kick(snap, kindLabel, series?.Id ?? "", series?.Name ?? "");
+            RefreshData();
+            if (series != null) RebuildListings(series.Id);
         }
     }
 }

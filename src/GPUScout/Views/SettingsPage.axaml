@@ -223,6 +223,14 @@
             <Button x:Name="BtnBackup" Content="Back up database now" Classes="small"/>
             <Button x:Name="BtnVacuum" Content="Compact database" Classes="small"/>
           </StackPanel>
+          <!-- v2.3: kicked listings - their own SQLite file, packageable/uploadable
+               for offline filter analysis. -->
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Path Classes="ticon" Data="{StaticResource Icon.Db}" Stroke="{StaticResource App.Warn}" Width="13" Height="13" VerticalAlignment="Center"/>
+            <TextBlock x:Name="KickedText" Text="" Foreground="{StaticResource App.Dim}" FontSize="12.5" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <Button x:Name="BtnOpenKickedFolder" Content="Open kicked.db folder" Classes="small"/>
+            <Button x:Name="BtnClearKicked" Content="Clear kicked list" Classes="ghost small"/>
+          </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="10">
             <Button x:Name="BtnResetHistory" Content="Reset price history" Classes="danger small"/>
             <TextBlock x:Name="ResetHistoryNote" Text="Deletes all recorded prices and listings (settings are kept) - useful after a filter overhaul. A backup is written first."

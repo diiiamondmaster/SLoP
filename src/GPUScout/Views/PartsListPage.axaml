@@ -198,7 +198,7 @@
               <DataTemplate>
                 <Border Background="#FF12141A" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
                         CornerRadius="8" Padding="12,7" Margin="0,0,0,6">
-                  <Grid ColumnDefinitions="34,*,210,74" MinHeight="34">
+                  <Grid ColumnDefinitions="34,*,210,118" MinHeight="34">
                     <TextBlock Grid.Column="0" Text="{Binding RankText}" Foreground="{Binding RankBrush}" FontWeight="Bold"
                                VerticalAlignment="Center" FontSize="12.5"/>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
@@ -211,8 +211,10 @@
                       <TextBlock Text="{Binding ValueText}" FontSize="10.5" Foreground="{StaticResource App.Faint}"
                                  TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
-                    <Button Grid.Column="3" Content="Open" Classes="small" Click="OnOpenListing"
-                            HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="Open" Classes="small" Click="OnOpenListing"/>
+                        <Button Content="Kick" Classes="ghost small" Click="OnKickListing" ToolTip.Tip="Remove this listing from the list, all calculations and future scans - recorded in kicked.db for analysis"/>
+                    </StackPanel>
                   </Grid>
                 </Border>
               </DataTemplate>

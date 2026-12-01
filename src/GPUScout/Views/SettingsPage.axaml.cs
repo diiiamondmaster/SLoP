@@ -39,6 +39,13 @@ public partial class SettingsPage : UserControl
         BtnDisableAll.Click += (_, _) => { foreach (var m in _models) m.Checked = false; RebuildModelList(); UpdateModelsCount(); };
         BtnSaveModels.Click += (_, _) => SaveModels();
         BtnOpenFolder.Click += (_, _) => MainWindow.OpenFolder(AppSettings.SettingsDir);
+        BtnOpenKickedFolder.Click += (_, _) => MainWindow.OpenFolder(System.IO.Path.GetDirectoryName(AppServices.KickedDbPath)!);
+        BtnClearKicked.Click += (_, _) =>
+        {
+            AppServices.Kicked.Clear();
+            Core.Log.Info("Kicked list cleared - those listings will be considered by future scans again.");
+            LoadDataStats();
+        };
         BtnBackup.Click += (_, _) => Backup();
         BtnVacuum.Click += (_, _) => { AppServices.Database.Vacuum(); LoadDataStats(); };
         BtnResetHistory.Click += (_, _) => ResetHistory();
@@ -105,6 +112,9 @@ public partial class SettingsPage : UserControl
     {
         var (points, runs, size) = AppServices.Database.Stats();
         DataStats.Text = $"{points:N0} price points across {runs:N0} scans. Database: {size / 1024.0 / 1024.0:F1} MB at {AppServices.Database.Path}";
+        KickedText.Text = AppServices.Kicked.Count == 0
+            ? "No listings kicked yet - use the Kick button next to any listing to remove it everywhere and record it in kicked.db."
+            : $"{AppServices.Kicked.Count:N0} kicked listings recorded in kicked.db (never scanned, listed or counted again).";
     }
 
     private void SaveKeys()

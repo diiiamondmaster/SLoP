@@ -22,12 +22,13 @@ public sealed class CpuRow
     public string Socket => Model.Socket;
     public string Brand => Model.Brand;
 
-    public double BestTotal => BestLive?.Total ?? Point?.Low1Total ?? double.MaxValue;
+    public double BestTotal => BestLive?.Total
+        ?? (Point != null && !Point.Low1IsLot ? Point.Low1Total : double.MaxValue);
     public string BestTotalText => BestLive is { } b ? $"${b.Total:F2}"
-        : Point == null ? "-" : $"${Point.Low1Total:F2}";
+        : Point == null ? "-" : (Point.Low1IsLot ? "lot" : $"${Point.Low1Total:F2}");
     public string ShipInlineText => BestLive is { } s
         ? (s.Ship <= 0 ? "+free " : $"+${s.Ship:F2} ")
-        : Point == null ? "" : (Point.Low1Ship <= 0 ? "+free " : $"+${Point.Low1Ship:F2} ");
+        : (Point == null || Point.Low1IsLot) ? "" : (Point.Low1Ship <= 0 ? "+free " : $"+${Point.Low1Ship:F2} ");
 
     /// <summary>Price-to-performance, multi-core: PassMark CPU Mark per dollar of trend avg.</summary>
     public double MultiPerDollar => Point != null && Point.AvgLow3 > 0 ? Model.PassmarkMulti / Point.AvgLow3 : double.MinValue;
@@ -155,7 +156,7 @@ public partial class CpuListPage : UserControl
                         WeekAgo = weekAgo.TryGetValue(m.Id, out var w) ? w : null,
                     };
                     r.BestLive = snaps.TryGetValue(m.Id, out var list)
-                        ? list.Where(s => !s.IsFlagged && IsLive(s, soon)).OrderBy(s => s.Total).FirstOrDefault()
+                        ? list.Where(s => !s.IsFlagged && s.LotCount <= 1 && IsLive(s, soon)).OrderBy(s => s.Total).FirstOrDefault()
                         : null;
                     return r;
                 }).ToList();
@@ -277,6 +278,7 @@ public partial class CpuListPage : UserControl
                 IsFlagged = s.IsFlagged,
                 Flag = s.Flag,
                 FeedbackText = string.IsNullOrEmpty(s.Seller) ? "" : $"{s.Seller}",
+                Snapshot = s,
             }).ToList();
     }
 
@@ -303,6 +305,18 @@ public partial class CpuListPage : UserControl
                 Grid.SelectedItem = item;
                 break;
             }
+        }
+    }
+
+    /// <summary>v2.3: manually kick one listing - gone from the list, the calculations
+    /// and future scans, recorded in kicked.db for offline analysis.</summary>
+    private void OnKickListing(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: ListingDisplay { Snapshot: { } snap } })
+        {
+            ListingKick.Kick(snap, "CPU", _selected?.Model.Id ?? "", _selected?.Model.Name ?? "");
+            RefreshData();
+            if (_selected != null) RebuildListings(_selected.Model.Id);
         }
     }
 }
