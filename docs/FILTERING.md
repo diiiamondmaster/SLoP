@@ -240,11 +240,21 @@ model numbers...). Clean history is untouched; no manual reset is needed. A full
 remains available in **Settings -> Data -> Reset price history**.
 
 
-## RAM and drive listings (v1.4.0)
+## RAM and drive listings (v1.4.0, RAM series reworked in v2.2)
 
-The RAM Tracker (31 DDR speed series) and Drives Tracker (21 capacity buckets) run
-through their own filter built on the same three-verdict model, with every rule
-validated against live eBay search results (46 probe queries, ~2,700 raw listings).
+The RAM Tracker and Drives Tracker run through their own filter built on the same
+three-verdict model, with every rule validated against live eBay search results
+(46 probe queries, ~2,700 raw listings).
+
+**RAM series dimension (v2.2):** a RAM series is one **exact kit configuration** -
+(family x per-stick GB x stick count x speed). "DDR4 2x8GB 3200" is a different row
+with a different price history from "DDR4 1x8GB 3200" and from "DDR4 2x8GB 2666".
+The SCAN unit is coarser on purpose: one search per (family x per-stick GB) - the
+query "8GB DDR4 RAM" returns every kit built from 8GB sticks, and the title parser
+attributes each listing to the exact (sticks x speed) series it sells. That keeps
+the API cost flat (~26 RAM searches) while the catalog tracks ~420 kit configs.
+The parsed per-stick size must match the search group (fuzzy noise of other sizes
+drops), and a kit whose stick count is not tracked for the family drops as well.
 
 **RAM - a listing must state, unambiguously:**
 - The DDR generation (`DDR4`, `DDR3L`, `PC4-...`). LPDDR (soldered) and DDR2 are rejected.

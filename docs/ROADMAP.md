@@ -150,3 +150,33 @@ listings, plus whatever the fresh sweeps surface). Approach: run a full sweep on
 the quota resets, mine the flagged/rejected queues for false positives and false
 negatives, tighten the specific rules that fail, and add regression tests for each
 case before shipping.
+
+---
+
+# v2.2 status and the road ahead (owner's direction, recorded 2026-12)
+
+**Shipped in v2.2:** RAM one-series-per-kit rework (per-stick x sticks x speed, ~420
+kit configs, capacity/speed/sticks range filters, $/GB default sort), priority-ranked
+partial scans driven by per-target results-changed-per-call accounting, and the UI
+overhaul (CPU history chart fix, category nav with a List/Chart toggle, fixed chart
+presets, demo CPU data).
+
+**The direction the owner has stated for what comes next** (kept here so future
+work stays pointed the same way):
+
+1. **More categories, same pipeline**: CPU coolers (air + used AiOs), wifi cards /
+   adapters, monitors, cables, thermal paste, and the rest of the small parts that a
+   build needs. Same pattern per category: search unit, parser, filter framework
+   (docs/FILTERING.md), list + history pages.
+2. **Multi-site scraping** beyond eBay, added gradually alongside the eBay tracker.
+3. **Logic tools on the collected data**: pick-your-combo (CPU + motherboard + RAM
+   kit best price-to-performance; or any subset), smarter per-category performance
+   metrics - especially CPU value metrics - WITHOUT a naive bottleneck calculator for
+   CPU/GPU pairing.
+4. **The build wizard (the magnum opus)**: select budget + priorities on sliders,
+   get the mathematically best builds from the local price data, presented cleanly.
+5. **Eventually: Linux build and a hosted web version** to share with others.
+
+The nav rail carries a compact "ON THE ROADMAP" caption for exactly this list, so
+the app itself shows where it is going; each item gets its own rail section when it
+actually ships.

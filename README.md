@@ -42,6 +42,22 @@ Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated de
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v2.2
+
+- **RAM: one series per exact kit.** A DDR4 2x8GB 3200 kit is its own row with its own
+  price history, distinct from a single 8GB stick and from a 2x8GB 2666 kit. Filter by
+  **max sticks, total capacity range and speed range**, default sort **$/GB**. The scan
+  still costs the same API budget: one search per stick size covers every kit built
+  from it.
+- **Priority partial scans.** GPUScout now records, per scan target, how many results
+  *changed* per API call spent. Once the daily budget can't fit another full scan, the
+  leftover runs **partial scans of the highest-yield targets**, one at a time, until
+  reset - the %-of-day usage target is untouched.
+- **UI rework.** The CPU price-history chart (which silently plotted nothing), wrong
+  chart presets and dead motherboard platform filters are fixed; the nav is one entry
+  per category with a **List / Chart** toggle; the roadmap (coolers, cases, monitors,
+  small parts, combo finder, build wizard) is visible in the rail.
+
 ## What it does
 
 Every category gets **two pages**: a clean, filterable mega list of the lowest prices,
@@ -67,24 +83,22 @@ opens that exact selection on eBay.
   or screws is just a card; backplates sold *as the product* are still rejected.
   Localized conditions (French Canadian "D'occasion") are judged by eBay's condition
   id, not the display string, so cross-border used listings count as used.
-- **RAM List** - capacity is the series, speed is a filter behind it (v1.7 rework,
-  v2.1 restored registered ECC):
-  **DDR4 8/16/32/64/128GB, DDR5 16/24/32/48/64/96GB, DDR3 4/8/16GB**, plus
-  **Registered ECC sections - DDR3 Reg ECC 4/8/16GB, DDR4 Reg ECC 8/16/32/64GB,
-  DDR5 Reg ECC 16/32/64GB** - and two laptop sections - **Laptop DDR4 (SO-DIMM)
-  4/8/16/32GB** and **Laptop DDR5 (SO-DIMM) 8/16/32/48/64GB**. SO-DIMM /
-  204-260-262-pin / laptop / notebook / chromebook markers route a listing to the
-  laptop section, so the desktop sections contain exactly zero laptop DIMMs (and
-  vice versa). ECC / registered / RDIMM / "D-R" / "Reg Memory" wording - and server
-  part-number prefixes (Samsung M393, Hynix HMT4xGR) - ROUTE a listing to the
-  Registered ECC sections instead of polluting the consumer buckets; unbuffered ECC
-  ("ECC UDIMM", PC4-21300E) fits neither side and is the only RAM rejected outright.
-  Columns, in order: **price, total capacity, number of sticks, then speed**. A
-  **Max sticks** filter recomputes the best listing for your slot count (1 / 2 / 4 /
-  8 - a 2-slot buyer never sees a 4-stick kit as their best deal), and the speed
-  sub-filter narrows within a capacity. Single sticks out of bigger kits ("16GB
-  stick from a 32GB kit", "(1 STICK ONLY) 32GB (2x16GB)") are attributed to the
-  sticks actually being sold.
+- **RAM List** - one series per **exact kit configuration** (v2.2 rework: a 2x8GB
+  3200 kit is its own row, distinct from a single 8GB stick and from a 2x8GB 2666 kit).
+  8 RAM families - **DDR3, DDR4, DDR5**, three **Registered ECC sections** (server
+  pulls get their own cheap-per-GB market instead of polluting consumer buckets), and
+  two laptop **SO-DIMM** sections - crossed with per-stick capacities, stick counts
+  (1 / 2 / 4 / 8) and speeds: ~420 tracked kit configs, each with its own price
+  history. Filters: **max sticks** (hide kits bigger than your slot count), **min/max
+  total capacity (GB)**, **min/max speed (MT/s)**; default sort **$/GB**. Single
+  sticks out of bigger kits ("16GB stick from a 32GB kit", "(1 STICK ONLY) 32GB
+  (2x16GB)") are attributed to the sticks actually being sold; SO-DIMM / pin-count /
+  laptop markers route listings to the laptop sections; ECC / registered / RDIMM /
+  "D-R" / "Reg Memory" wording and server part-number prefixes (Samsung M393, Hynix
+  HMT4xGR) route to the Registered ECC sections; unbuffered ECC fits neither side
+  and is the only RAM rejected outright. The scan stays cheap: one search per
+  (family x per-stick GB) returns every kit built from that stick size, and the title
+  parser attributes each listing to the exact series it sells.
 - **Drive List** - 25 buckets: SATA HDDs (500GB through 6TB), and 2.5" SATA SSDs,
   M.2 SATA, NVMe Gen3 / Gen4 (each 256GB / 512GB / 1TB / 2TB) plus NVMe Gen5 (512GB+,
   the smallest Gen5 drives made). Ranked by **$/TB** within each capacity bucket

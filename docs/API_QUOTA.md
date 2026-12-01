@@ -84,6 +84,21 @@ count: an item is single-item-fetched once in its lifetime, not once per scan. T
 first-ever scan on a fresh database is the expensive one (every cheapest listing is
 new).
 
+## Priority partial scans (v2.2)
+
+A full scan costs just over half the daily budget, so after one scheduled full scan
+the leftover cannot fit another full one. Since v2.2 the app does not idle until
+reset: every scan records, **per target** (GPU model, RAM search group, drive/PSU/
+board series, CPU), how many API calls it spent and how many **results changed** -
+new listings plus price moves over 2%, measured against the previous scan's
+snapshots (`target_stats` table). That gives every target a **yield** (changes per
+call). When the leftover budget can't fit a full scan, the scheduler asks the
+`ScanPlanner` to pack the highest-yield targets into it and fires **partial scans,
+one at a time** (20-minute floor between fires), until even a single worthwhile
+slice no longer fits. Never-scanned targets carry a modest explore bonus; quiet
+targets resurface through a staleness multiplier. The %-of-day usage target is
+untouched - partials only spend the leftover that previously went to waste.
+
 ## Estimating scan cost
 
 The scheduler predicts the next scan's cost as the **median of the last five
@@ -91,7 +106,7 @@ recorded scans** (`scan_runs.api_calls`); with no history yet it estimates from 
 enabled model/series count (targets x ~1.25). Every finished scan writes its real
 call count, so the prediction converges after the first day. A single full scan is
 just over 50% of the default daily budget, so expect roughly one full scheduled scan
-per day plus headroom for manual runs.
+per day, then priority partials on the leftover.
 
 ## Practical notes
 
