@@ -43,16 +43,22 @@ public sealed class PartsRow
         _ => "",
     };
 
-    /// <summary>Best listing's total capacity (RAM: kit total; drives: bucket).</summary>
-    public double KitGb => Best?.CapacityGb ?? (IsRam ? 0 : Series.CapacityGb);
-    public string SticksText => !IsRam ? "-" : Best?.Sticks is { } s ? (s == 1 ? "1" : $"{s}x") : "-";
-    public string SpeedText => !IsRam ? "-" : Best?.SpeedMt is { } m and > 0 ? m.ToString() : "-";
-    public string CapText => Best?.CapacityGb is { } gb and > 0
-        ? FormatCap(gb)
-        : (IsRam ? "-" : FormatCap(Series.CapacityGb));
+    /// <summary>Total capacity: RAM rows are one exact kit config now (v2.2), so the
+    /// series itself carries sticks/speed/capacity - the best listing only fills in
+    /// the price. Drives keep the bucket on the series as before.</summary>
+    public double KitGb => IsRam ? Series.CapacityGb : (Best?.CapacityGb ?? Series.CapacityGb);
+    public string SticksText => !IsRam ? "-" : Series.Sticks == 1 ? "1" : $"{Series.Sticks}x";
+    public string SpeedText => !IsRam ? "-" : Series.SpeedMt.ToString();
+    public string CapText => IsRam ? FormatCap(Series.CapacityGb)
+        : (Best?.CapacityGb is { } gb and > 0 ? FormatCap(gb) : FormatCap(Series.CapacityGb));
 
     private static string FormatCap(double gb) => gb >= 1000 ? $"{gb / 1000.0:0.#} TB" : $"{gb:0} GB";
 
+    /// <summary>RAM only: best listing's $/GB - the RAM list's default sort (user spec).</summary>
+    public double PerGbValue => IsRam
+        ? (Best?.PerGb ?? Point?.Low1PerGb ?? double.MaxValue)
+        : double.MaxValue;
+    public string PerGbText => PerGbValue is double.MaxValue ? "-" : $"${PerGbValue:F2}";
     /// <summary>Drives only: best listing's $/TB. RAM rows never surface this (v1.6+).</summary>
     public double PerTb => !IsRam && (Best?.PerGb ?? Point?.Low1PerGb) is { } v
         ? Core.PartsCatalog.PerTb(v) : double.MaxValue;
@@ -121,8 +127,22 @@ public partial class PartsListPage : UserControl
         ComboSub.SelectionChanged += (_, _) => Rebuild();
         ComboMaxSticks.SelectionChanged += (_, _) => Rebuild();
         MaxPerTb.TextChanged += (_, _) => { _searchDebounce.Start(); };
+        MinCap.TextChanged += (_, _) => { _searchDebounce.Start(); };
+        MaxCap.TextChanged += (_, _) => { _searchDebounce.Start(); };
+        MinSpeed.TextChanged += (_, _) => { _searchDebounce.Start(); };
+        MaxSpeed.TextChanged += (_, _) => { _searchDebounce.Start(); };
         _searchDebounce.Tick += (_, _) => { _searchDebounce.Stop(); Rebuild(); };
         SearchBox.TextChanged += (_, _) => { _searchDebounce.Start(); };
+        FilterReset.Click += (_, _) =>
+        {
+            SearchBox.Text = "";
+            ComboMaxSticks.SelectedIndex = 0;
+            MinCap.Text = ""; MaxCap.Text = "";
+            MinSpeed.Text = ""; MaxSpeed.Text = "";
+            MaxPerTb.Text = "";
+            RebuildSubFilter();
+            Rebuild();
+        };
         ChkShowFlagged.IsCheckedChanged += (_, _) =>
         {
             if (_selected != null) RebuildListings(_selected.Series.Id);
@@ -146,14 +166,18 @@ public partial class PartsListPage : UserControl
         var psu = kind == PartKind.Psu;
         var mobo = kind == PartKind.Motherboard;
         TypeLabel.Text = ram ? "RAM type" : psu ? "Form" : mobo ? "Category" : "Category";
-        SubLabel.Text = ram ? "Speed" : psu ? "Wattage" : mobo ? "Form factor" : "Capacity";
+        SubLabel.Text = psu ? "Wattage" : mobo ? "Form factor" : "Capacity";
         SticksPanel.IsVisible = ram;
+        CapacityPanel.IsVisible = ram;
+        SpeedPanel.IsVisible = ram;
+        SubPanel.IsVisible = !ram;
         PerTbPanel.IsVisible = !ram && !psu && !mobo;
         Column("$/TB").IsVisible = !ram && !psu && !mobo;
+        Column("$/GB").IsVisible = ram;
         Column("Capacity").IsVisible = !psu && !mobo;
         Column("Sticks").IsVisible = ram;
         Column("Speed").IsVisible = ram;
-        SearchBox.Watermark = ram ? "Search DDR4, 32GB, Samsung..."
+        SearchBox.Watermark = ram ? "Search DDR4, 2x8GB, 3200, Samsung..."
             : psu ? "Search 650W, Corsair, EVGA..."
             : mobo ? "Search LGA 1700, Z690, ASUS..."
             : "Search NVMe, 1TB, Samsung...";
@@ -182,6 +206,8 @@ public partial class PartsListPage : UserControl
             ComboType.SelectedIndex = ram ? Array.FindIndex(Core.PartsCatalog.RamTypes, t => t.Id == "ddr4")
                                           : Array.FindIndex(Core.PartsCatalog.DriveTypes, t => t.Id == "nvme4");
         }
+        SortHint.Text = ram ? "Sorted by $/GB (best value first) - click a column header to re-sort"
+            : "Lowest price first - click a column header to re-sort";
         _ready = true;
         RebuildSubFilter();
     }
@@ -198,14 +224,7 @@ public partial class PartsListPage : UserControl
         var id = SelectedTypeId;
         ComboSub.Items.Clear();
         ComboSub.Items.Add(new ComboBoxItem { Content = "All" });
-        if (_kind == PartKind.Ram)
-        {
-            var t = Core.PartsCatalog.RamType(id ?? "");
-            if (t != null)
-                foreach (var s in t.Speeds)
-                    ComboSub.Items.Add(new ComboBoxItem { Content = s.ToString() });
-        }
-        else if (_kind == PartKind.Psu)
+        if (_kind == PartKind.Psu)
         {
             var t = Core.PartsCatalog.PsuType(id ?? "");
             if (t != null)
@@ -280,20 +299,15 @@ public partial class PartsListPage : UserControl
         return $"{_all.Count} {kindName} tracked | {withData} with a live listing";
     }
 
-    /// <summary>Picks the best snapshot for a row against the RAM stick/speed filters
-    /// (and the motherboard form-factor sub-filter - same idea, ITX/EATX later).</summary>
-    private static ListingSnapshotRow? PickBest(PartsRow r, int maxSticks, int? speedMt, string? formFactor)
+    /// <summary>Picks the best snapshot for a row: the cheapest clean LIVE listing
+    /// (v2.2 RAM: the row's series IS one exact kit config, so there is no pool
+    /// filtering left - sticks/speed/capacity are properties of the row itself;
+    /// the max-sticks/capacity/speed filters hide whole ROWS instead).</summary>
+    private static ListingSnapshotRow? PickBest(PartsRow r, string? formFactor)
     {
         IEnumerable<ListingSnapshotRow> live = r.Snapshots.Where(s => !s.IsFlagged && IsLive(s));
-        if (r.IsRam)
-        {
-            if (maxSticks > 0) live = live.Where(s => s.Sticks is null || s.Sticks <= maxSticks);
-            if (speedMt is { } sm) live = live.Where(s => s.SpeedMt == sm);
-        }
-        else if (r.Series.Kind == PartKind.Motherboard && formFactor is { Length: > 0 } ff)
-        {
+        if (r.Series.Kind == PartKind.Motherboard && formFactor is { Length: > 0 } ff)
             live = live.Where(s => s.FormFactor == ff);
-        }
         return live.OrderBy(s => s.Total).FirstOrDefault()
                // no live listing: fall back to the cheapest clean snapshot at all
                ?? r.Snapshots.Where(s => !s.IsFlagged).OrderBy(s => s.Total).FirstOrDefault();
@@ -312,12 +326,22 @@ public partial class PartsListPage : UserControl
         if (typeId == null || s.TypeId != typeId) return false;
         var sub = SelectedSub;
         // Drives/PSUs: the sub combo narrows the capacity/wattage buckets (the series
-        // dimension). RAM: capacity is the series; the sub combo is the SPEED behind
-        // it - the row stays visible and its best listing is recomputed instead.
+        // dimension). RAM hides the sub combo entirely (v2.2 - the ranges below are it).
         if (!string.IsNullOrEmpty(sub) && sub != "All" && _kind is PartKind.Drive or PartKind.Psu)
         {
             if (s.CapacityLabel != sub) return false;
         }
+
+        if (_kind == PartKind.Ram)
+        {
+            // user spec v2.2: max sticks, min/max total capacity, min/max speed
+            if (MaxSticks > 0 && s.Sticks > MaxSticks) return false;
+            if (GbFilter(MinCap, s.CapacityGb, fromBelow: true)) return false;
+            if (GbFilter(MaxCap, s.CapacityGb, fromBelow: false)) return false;
+            if (MtFilter(MinSpeed, s.SpeedMt, fromBelow: true)) return false;
+            if (MtFilter(MaxSpeed, s.SpeedMt, fromBelow: false)) return false;
+        }
+
         // free-text search: series name or the best listing's title (brand, model...)
         var q = (SearchBox.Text ?? "").Trim().ToLowerInvariant();
         if (q.Length > 0)
@@ -337,20 +361,38 @@ public partial class PartsListPage : UserControl
         return true;
     }
 
+    /// <summary>True when the value falls outside the [min,max] bound of a GB box.</summary>
+    private static bool GbFilter(TextBox box, double valueGb, bool fromBelow)
+    {
+        var text = (box.Text ?? "").Trim().TrimStart('$').Replace("GB", "").Trim();
+        if (text.Length == 0 || !double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var bound))
+            return false;
+        return fromBelow ? valueGb < bound : valueGb > bound;
+    }
+
+    /// <summary>True when the value falls outside the [min,max] bound of an MT/s box.</summary>
+    private static bool MtFilter(TextBox box, int valueMt, bool fromBelow)
+    {
+        var text = (box.Text ?? "").Trim().Replace("mt", "").Replace("/", "").Trim();
+        if (text.Length == 0 || !double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var bound))
+            return false;
+        return fromBelow ? valueMt < bound : valueMt > bound;
+    }
+
     private void Rebuild()
     {
         if (!_ready) return;
-        int? speed = null;
-        if (_kind == PartKind.Ram && int.TryParse(SelectedSub, out var sm) && SelectedSub != "All")
-            speed = sm;
         string? form = _kind == PartKind.Motherboard && SelectedSub is "ATX" or "mATX" ? SelectedSub : null;
         foreach (var r in _all)
-            r.Best = PickBest(r, MaxSticks, speed, form);
+            r.Best = PickBest(r, form);
 
         var list = _all.Where(SeriesMatches).ToList();
-        // Lowest price first: the list shows the lowest clean listing, so that is also
-        // its default order; unpriced rows sink to the bottom.
-        list.Sort((a, b) => a.BestTotal.CompareTo(b.BestTotal));
+        // Default order (user spec v2.2): RAM by $/GB ascending (best value first),
+        // everything else by lowest price; unpriced rows sink to the bottom.
+        if (_kind == PartKind.Ram)
+            list.Sort((a, b) => a.PerGbValue.CompareTo(b.PerGbValue));
+        else
+            list.Sort((a, b) => a.BestTotal.CompareTo(b.BestTotal));
         _visible = list;
         Grid.ItemsSource = list;
         UpdateSummary();
@@ -364,12 +406,14 @@ public partial class PartsListPage : UserControl
     private void UpdateSummary()
     {
         CountText.Text = $"{_visible.Count} of {_all.Count} series";
-        var best = _visible.Where(r => r.Best != null).OrderBy(r => r.BestTotal).FirstOrDefault();
-        BestValueText.Text = best == null
-            ? "no live listings match"
-            : _kind == PartKind.Ram
-                ? $"cheapest: {best.Series.Name} - ${best.BestTotal:F2}"
-                : $"best value: {best.Series.Name} - ${best.PerTb:N0}/TB";
+        var best = _visible.Where(r => r.Best != null);
+        BestValueText.Text = _kind == PartKind.Ram
+            ? best.OrderBy(r => r.PerGbValue).FirstOrDefault() is { } bv
+                ? $"best value: {bv.Series.Name} - ${bv.PerGbValue:F2}/GB"
+                : "no live listings match"
+            : best.OrderBy(r => r.BestTotal).FirstOrDefault() is { } bl
+                ? $"best value: {bl.Series.Name} - ${bl.PerTb:N0}/TB"
+                : "no live listings match";
     }
 
     private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)

@@ -43,6 +43,8 @@ public sealed class ScanService
     public static Func<IEnumerable<GpuModel>, (int ok, int empty, int err)>? DemoScanOverride;
     /// <summary>When set (demo mode), replaces the parts scan with a synthetic one.</summary>
     public static Func<IEnumerable<PartSeries>, (int ok, int empty, int err)>? DemoPartsScanOverride;
+    /// <summary>When set (demo mode), replaces the RAM group scan with a synthetic one.</summary>
+    public static Func<IEnumerable<RamScanGroup>, (int ok, int empty, int err)>? DemoRamScanOverride;
     /// <summary>When set (demo mode), replaces the CPU scan with a synthetic one.</summary>
     public static Func<IEnumerable<CpuModel>, (int ok, int empty, int err)>? DemoCpuScanOverride;
 
@@ -105,11 +107,14 @@ public sealed class ScanService
             ? onlyModels.ToList()
             : settings.ScanGpus ? EnabledModels(settings).ToList() : new List<GpuModel>();
         var scanGpus = models.Count > 0;
-        var series = EnabledPartSeries(settings).ToList();
+        // v2.2: RAM sweeps by scan GROUP (family x per-stick GB) - the search unit -
+        // and every other part kind by series as before.
+        var ramGroups = settings.ScanRam ? PartsCatalog.RamGroups.ToList() : new List<RamScanGroup>();
+        var series = EnabledNonRamPartSeries(settings).ToList();
         var cpus = EnabledCpuModels(settings).ToList();
         var scanCpus = cpus.Count > 0;
         var summary = new ScanSummary();
-        if (models.Count == 0 && series.Count == 0 && cpus.Count == 0)
+        if (models.Count == 0 && series.Count == 0 && cpus.Count == 0 && ramGroups.Count == 0)
         {
             Log.Warn("Scan requested but no models, part series or CPUs are enabled.");
             return summary;
@@ -118,10 +123,17 @@ public sealed class ScanService
         // Demo mode: no network, synthesize results so the whole flow is testable offline.
         if (DemoScanOverride != null)
         {
-            Report(0, models.Count + series.Count + cpus.Count, "demo scan", "searching");
+            var totalTargets = models.Count + ramGroups.Count + series.Count + cpus.Count;
+            Report(0, totalTargets, "demo scan", "searching");
             var (ok, empty, _) = DemoScanOverride(models);
             summary.ModelsOk = ok;
             summary.ModelsEmpty = empty;
+            if (DemoRamScanOverride != null && ramGroups.Count > 0)
+            {
+                var (rok, rempty, _) = DemoRamScanOverride(ramGroups);
+                summary.ModelsOk += rok;
+                summary.ModelsEmpty += rempty;
+            }
             if (DemoPartsScanOverride != null && series.Count > 0)
             {
                 var (pok, pempty, _) = DemoPartsScanOverride(series);
@@ -134,7 +146,7 @@ public sealed class ScanService
                 summary.ModelsOk += cok;
                 summary.ModelsEmpty += cempty;
             }
-            Report(models.Count + series.Count + cpus.Count, models.Count + series.Count + cpus.Count, "", "finished", isFinished: true);
+            Report(totalTargets, totalTargets, "", "finished", isFinished: true);
             return summary;
         }
 
@@ -152,8 +164,8 @@ public sealed class ScanService
         var cpuFilter = new CpuListingFilter(CpuCatalog.LoadDefault(), BuildCpuFilterOptions(settings));
 
         var runId = _db.BeginRun(trigger);
-        var total = models.Count + series.Count + cpus.Count;
-        Log.Info($"Scan started ({trigger}): {models.Count} GPU models, {series.Count} part series, {cpus.Count} CPUs.");
+        var total = models.Count + ramGroups.Count + series.Count + cpus.Count;
+        Log.Info($"Scan started ({trigger}): {models.Count} GPU models, {ramGroups.Count} RAM groups, {series.Count} part series, {cpus.Count} CPUs.");
         int done = 0;
         string? note = null;
         foreach (var model in models)
@@ -191,6 +203,36 @@ public sealed class ScanService
             try { await Task.Delay(400, ct); } catch (OperationCanceledException) { }
         }
 
+        // ---- RAM: one search per (family x per-stick GB) group; each search's
+        // listings are attributed to the exact (sticks x speed) series it sells ----
+        foreach (var g in ramGroups)
+        {
+            if (ct.IsCancellationRequested) break;
+            if (DayBudgetOut()) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
+            Report(done, total, g.Name, "searching");
+            try
+            {
+                var (clean, flagged, _, rawCount) = await FetchAndFilterRamAsync(client, partFilter, g, settings, ct);
+                RecordPartList(runId, clean, flagged, rawCount);
+                if (clean.Count == 0 && flagged.Count == 0)
+                {
+                    summary.ModelsEmpty++;
+                }
+                else summary.ModelsOk++;
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex)
+            {
+                summary.ModelsErr++;
+                var msg = $"{g.Name}: {ex.Message}";
+                summary.Errors.Add(msg);
+                Log.Error($"  {msg}");
+            }
+            done++;
+            Report(done, total, g.Name, "done");
+            try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
+        }
+
         foreach (var s in series)
         {
             if (ct.IsCancellationRequested) break;
@@ -199,7 +241,7 @@ public sealed class ScanService
             try
             {
                 var (clean, flagged, _, rawCount) = await FetchAndFilterPartAsync(client, partFilter, s, settings, ct);
-                RecordPart(runId, s, clean, flagged, rawCount);
+                RecordPartList(runId, clean, flagged, rawCount);
                 if (clean.Count == 0 && flagged.Count == 0)
                 {
                     summary.ModelsEmpty++;
@@ -269,10 +311,11 @@ public sealed class ScanService
     private static IEnumerable<CpuModel> EnabledCpuModels(AppSettings settings) =>
         CpuCatalog.LoadDefault().Models.Where(m => !settings.DisabledModels.Contains(m.Id));
 
-    private static IEnumerable<PartSeries> EnabledPartSeries(AppSettings settings) =>
+    /// <summary>Non-RAM part series enabled for scanning (drives, PSUs, boards).
+    /// RAM is swept by <see cref="PartsCatalog.RamGroups"/>, not by series (v2.2).</summary>
+    private static IEnumerable<PartSeries> EnabledNonRamPartSeries(AppSettings settings) =>
         PartsCatalog.All.Where(s => s.Kind switch
         {
-            PartKind.Ram => settings.ScanRam,
             PartKind.Drive => settings.ScanDrives,
             PartKind.Psu => settings.ScanPsus,
             PartKind.Motherboard => settings.ScanMotherboards,
@@ -455,14 +498,17 @@ public sealed class ScanService
 
     private static string TruncFlags(string f) => f.Length <= 160 ? f : f[..157] + "...";
 
-    // ---------------- parts (RAM / drives) ----------------
+    // ---------------- parts (RAM groups / drives / PSUs / boards) ----------------
 
-    /// <summary>Value order within a part series: RAM ranks by speed-weighted $/GB
-    /// (capacity per dollar dominates), drives by total price (same capacity bucket).</summary>
-    private static void SortParts(PartSeries series, List<PartListing> list)
+    /// <summary>Value order within a part list: RAM ranks by plain $/GB (v2.2: speed
+    /// is a series dimension now, so $/GB inside one series is apples-to-apples - the
+    /// old speed-weighted adjustment is gone), drives/PSUs/boards by total price.</summary>
+    private static void SortPartList(List<PartListing> list)
     {
-        if (series.Kind == PartKind.Ram) list.Sort((a, b) => a.AdjustedPerGb.CompareTo(b.AdjustedPerGb));
-        else list.Sort((a, b) => a.Total.CompareTo(b.Total));
+        if (list.Count > 0 && list[0].Series.Kind == PartKind.Ram)
+            list.Sort((a, b) => a.PerGb.CompareTo(b.PerGb));
+        else
+            list.Sort((a, b) => a.Total.CompareTo(b.Total));
     }
     /// <summary>Median of the series' recent clean averages (30 days), or null without history.</summary>
     private double? PartMarketMedian(PartSeries series)
@@ -475,6 +521,52 @@ public sealed class ScanService
         return median > 0 ? median : null;
     }
 
+    /// <summary>RAM sweep (v2.2): one search per (family x per-stick GB) group; each
+    /// result is attributed to the exact (sticks x speed) series inside the group, so
+    /// one search feeds every kit built from that stick size. Market medians for the
+    /// suspicious-price flag resolve lazily per attributed series.</summary>
+    private async Task<(List<PartListing> clean, List<PartListing> flagged, List<PartListing> variants, int rawCount)> FetchAndFilterRamAsync(
+        EbayClient client, PartListingFilter filter, RamScanGroup group, AppSettings settings, CancellationToken ct)
+    {
+        var clean = new List<PartListing>();
+        var flagged = new List<PartListing>();
+        var variants = new List<PartListing>();
+        var seen = new HashSet<string>();
+        int rawCount = 0;
+
+        var medians = new Dictionary<string, double?>();
+        double? MedianOf(string seriesId)
+        {
+            if (medians.TryGetValue(seriesId, out var m)) return m;
+            medians[seriesId] = PartMarketMedian(PartsCatalog.Find(seriesId) ?? group.Series[0]);
+            return medians[seriesId];
+        }
+
+        for (int page = 0; page < 3; page++)
+        {
+            var batch = await client.SearchAsync(group.SearchQuery, group.SearchFloorUsd, settings.ZipCode,
+                settings.UsOnlyItems ? "US" : null, limit: 100, offset: page * 100, ct: ct);
+            rawCount += batch.Count;
+            foreach (var l in batch)
+            {
+                if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
+                var part = filter.Evaluate(group, l, MedianOf);
+                if (part == null || part.RejectReason != null) continue;   // other series / certain junk
+                if (part.IsVariantCandidate) { variants.Add(part); continue; }  // drop-down listing
+                if (part.FlagReason.Length == 0) clean.Add(part);
+                else { part.FlagReason = TruncFlags(part.FlagReason); flagged.Add(part); }
+            }
+            // Enough across the group and some review candidates -> stop paginating.
+            if (clean.Count >= 8 && flagged.Count >= 2 || batch.Count < 100) break;
+            if (ct.IsCancellationRequested) break;
+        }
+        SortPartList(clean);
+        SortPartList(flagged);
+
+        await DeepVerifyPartsAsync(client, c => filter.Evaluate(group, c, MedianOf), clean, flagged, variants, ct);
+        return (clean, flagged, variants, rawCount);
+    }
+
     private async Task<(List<PartListing> clean, List<PartListing> flagged, List<PartListing> variants, int rawCount)> FetchAndFilterPartAsync(
         EbayClient client, PartListingFilter filter, PartSeries series, AppSettings settings, CancellationToken ct)
     {
@@ -485,9 +577,6 @@ public sealed class ScanService
         var seen = new HashSet<string>();
         int rawCount = 0;
 
-        // Up to three pages (v1.7): capacity-based RAM queries ("32GB DDR4 RAM") return a
-        // lot of fuzzy-matched wrong-capacity noise before the real kits appear, so the
-        // sweep needs more depth than the old speed-based queries did.
         for (int page = 0; page < 3; page++)
         {
             var batch = await client.SearchAsync(series.SearchQuery, series.SearchFloorUsd, settings.ZipCode,
@@ -505,10 +594,10 @@ public sealed class ScanService
             if (clean.Count >= 8 && flagged.Count >= 2 || batch.Count < 100) break;
             if (ct.IsCancellationRequested) break;
         }
-        SortParts(series, clean);
-        SortParts(series, flagged);
+        SortPartList(clean);
+        SortPartList(flagged);
 
-        await DeepVerifyPartsAsync(client, filter, series, clean, flagged, variants, ct);
+        await DeepVerifyPartsAsync(client, c => filter.Evaluate(series, c, median), clean, flagged, variants, ct);
         return (clean, flagged, variants, rawCount);
     }
 
@@ -524,10 +613,9 @@ public sealed class ScanService
     /// each selection counts as its own item that links to the same listing. Group
     /// expansions are cached per scan run; the per-item verdict cache also remembers
     /// which items ARE variation roots so later scans skip straight to the expansion.</summary>
-    private async Task DeepVerifyPartsAsync(EbayClient client, PartListingFilter filter, PartSeries series,
+    private async Task DeepVerifyPartsAsync(EbayClient client, Func<ListingCandidate, PartListing?> evaluate,
         List<PartListing> clean, List<PartListing> flagged, List<PartListing> variants, CancellationToken ct)
     {
-        var median = PartMarketMedian(series);
         var toRemove = new List<PartListing>();
         var toPromote = new List<PartListing>();
 
@@ -586,7 +674,7 @@ public sealed class ScanService
                     foreach (var g in groupVariants)
                     {
                         var vc = VariantCandidate(l, g);
-                        var vp = filter.Evaluate(series, vc, median);
+                        var vp = evaluate(vc);
                         if (vp == null || vp.RejectReason != null) continue;   // other capacity / junk variant
                         if (vp.IsVariantCandidate) continue;                     // label still ambiguous
                         if (vp.FlagReason.Length == 0) clean.Add(vp);
@@ -615,10 +703,9 @@ public sealed class ScanService
             if (l.Shipping is null && shipInfo is >= 0 and double ship)
             {
                 l.Shipping = (decimal)ship;
-                var again = filter.Evaluate(series, l, median);
+                var again = evaluate(l);
                 if (again == null || again.RejectReason != null) { toRemove.Add(p); continue; }
                 p.FlagReason = TruncFlags(again.FlagReason);
-                p.AdjustedPerGb = again.AdjustedPerGb;   // re-ranked with the real total
                 if (again.FlagReason.Length == 0) { toPromote.Add(p); continue; }
             }
 
@@ -632,8 +719,8 @@ public sealed class ScanService
 
         foreach (var p in toRemove) { clean.Remove(p); flagged.Remove(p); }
         foreach (var p in toPromote) if (flagged.Remove(p)) clean.Add(p);
-        SortParts(series, clean);
-        SortParts(series, flagged);
+        SortPartList(clean);
+        SortPartList(flagged);
     }
 
     /// <summary>Builds a ListingCandidate for one selection of a multi-variation
@@ -658,59 +745,61 @@ public sealed class ScanService
         IsVariant = true,
     };
 
-    private void RecordPart(long runId, PartSeries series, List<PartListing> clean, List<PartListing> flagged, int rawCount)
+    /// <summary>Records the scan results for one search (RAM group or part series):
+    /// snapshots + a price point for EVERY fine series the results attributed to
+    /// (v2.2: one RAM search feeds many (sticks x speed) series, each gets its own
+    /// price point and its own snapshot pool).</summary>
+    private void RecordPartList(long runId, List<PartListing> clean, List<PartListing> flagged, int rawCount)
     {
         var now = DateTime.UtcNow;
-        // RAM keeps 12 clean snapshots: the max-sticks and speed sub-filters pick the
-        // best listing that matches from this pool, and the cheapest 5 alone can be
-        // all 4-stick kits (or all single sticks) - not enough to filter on.
-        var cleanKeep = series.Kind == PartKind.Ram ? 12 : 6;
-        var snapshotRows = clean.Take(cleanKeep).Select((p, i) => PartRow(p, i + 1, "")).ToList();
-        snapshotRows.AddRange(flagged.Take(5).Select((p, i) => PartRow(p, 100 + i + 1, p.FlagReason)));
-        if (snapshotRows.Count > 0)
-            _db.InsertSnapshots(runId, series.Id, now, snapshotRows);
-
-        if (clean.Count == 0)
+        var touched = clean.Select(p => p.Series).Concat(flagged.Select(p => p.Series)).Distinct().ToList();
+        foreach (var series in touched)
         {
-            if (flagged.Count > 0)
-                Log.Info($"  {series.Name}: 0 clean, {flagged.Count} flagged for review (best ${BestText(flagged[0])}: {TruncFlags(flagged[0].FlagReason)}).");
-            return;
+            var cleanS = clean.Where(p => p.Series == series).ToList();
+            var flaggedS = flagged.Where(p => p.Series == series).ToList();
+
+            // 6 clean snapshots per series is plenty now that a series IS one exact
+            // kit config (v1.7 kept 12 because speed/sticks were pool sub-filters).
+            var snapshotRows = cleanS.Take(6).Select((p, i) => PartRow(p, i + 1, "")).ToList();
+            snapshotRows.AddRange(flaggedS.Take(5).Select((p, i) => PartRow(p, 100 + i + 1, p.FlagReason)));
+            if (snapshotRows.Count > 0)
+                _db.InsertSnapshots(runId, series.Id, now, snapshotRows);
+
+            if (cleanS.Count == 0) continue;
+
+            // RAM charts track $/GB (kit totals vary across series); drive charts
+            // track total price. Both average the lowest 3 clean listings, exactly
+            // like the GPU pipeline; RAM rows also carry the dollar average
+            // (avg_low3_total) so the price history chart can plot dollars.
+            var top = cleanS.Take(3).ToList();
+            var avgLow3 = series.Kind == PartKind.Ram
+                ? top.Average(p => p.PerGb)
+                : top.Average(p => (double)p.Total);
+            var avgLow3Total = series.Kind == PartKind.Ram ? (double?)top.Average(p => p.Total) : null;
+            var low1 = top[0];
+            _db.InsertPricePoint(runId, new PricePoint
+            {
+                RunId = runId,
+                ModelId = series.Id,
+                Ts = now,
+                AvgLow3 = avgLow3,
+                Low1Price = (double)low1.Candidate.Price,
+                Low1Ship = (double)(low1.Candidate.Shipping ?? 0m),
+                Low1Total = (double)low1.Candidate.Total,
+                Low1ItemId = low1.Candidate.ItemId,
+                Low1Title = low1.Candidate.Title,
+                Low1Url = low1.Candidate.Url,
+                Low1Seller = low1.Candidate.Seller,
+                Low1Condition = low1.Candidate.Condition,
+                Low1End = low1.Candidate.ItemEndDate,
+                ListingsFound = rawCount,
+                ListingsValid = cleanS.Count,
+                Low1PerGb = series.Kind is PartKind.Ram or PartKind.Drive ? low1.PerGb : null,
+                AvgLow3Total = avgLow3Total,
+            });
+            Log.Info($"  {series.Name}: avg(lowest {top.Count}) {(series.Kind == PartKind.Ram ? $"${avgLow3:F3}/GB" : $"${avgLow3:F2}")} | lowest {BestText(low1)}" +
+                     (flaggedS.Count > 0 ? $" | {flaggedS.Count} flagged" : ""));
         }
-
-        // RAM charts track $/GB (capacities vary inside a speed series); drive charts
-        // track total price (capacity is fixed inside a bucket). Both average the
-        // lowest 3 clean listings, exactly like the GPU pipeline. Since v1.6 RAM rows
-        // also carry that average in plain dollars (avg_low3_total) so the price
-        // history chart can plot it without the $/TB unit the lists no longer use.
-        var top = clean.Take(3).ToList();
-        var avgLow3 = series.Kind == PartKind.Ram
-            ? top.Average(p => p.PerGb)
-            : top.Average(p => (double)p.Total);
-        var avgLow3Total = series.Kind == PartKind.Ram ? (double?)top.Average(p => p.Total) : null;
-        var low1 = top[0];
-        _db.InsertPricePoint(runId, new PricePoint
-        {
-            RunId = runId,
-            ModelId = series.Id,
-            Ts = now,
-            AvgLow3 = avgLow3,
-            Low1Price = (double)low1.Candidate.Price,
-            Low1Ship = (double)(low1.Candidate.Shipping ?? 0m),
-            Low1Total = (double)low1.Candidate.Total,
-            Low1ItemId = low1.Candidate.ItemId,
-            Low1Title = low1.Candidate.Title,
-            Low1Url = low1.Candidate.Url,
-            Low1Seller = low1.Candidate.Seller,
-            Low1Condition = low1.Candidate.Condition,
-            Low1End = low1.Candidate.ItemEndDate,
-            ListingsFound = rawCount,
-            ListingsValid = clean.Count,
-            Low1PerGb = series.Kind is PartKind.Ram or PartKind.Drive ? low1.PerGb : null,
-            AvgLow3Total = avgLow3Total,
-        });
-        Log.Info($"  {series.Name}: avg(lowest {top.Count}) {(series.Kind == PartKind.Ram ? $"${avgLow3:F3}/GB" : $"${avgLow3:F2}")} | lowest {BestText(low1)}" +
-                 (flagged.Count > 0 ? $" | {flagged.Count} flagged" : "") +
-                 $" ({TruncTitle(low1.Candidate.Title)})");
     }
 
     private static string BestText(PartListing p) => p.Series.Kind switch
@@ -734,7 +823,7 @@ public sealed class ScanService
         Sticks = p.Series.Kind == PartKind.Ram ? p.Sticks : null,
         SpeedMt = p.Series.Kind == PartKind.Ram ? p.SpeedMt : null,
         PerGb = p.Series.Kind is PartKind.Ram or PartKind.Drive ? p.PerGb : null,
-        AdjPerGb = p.Series.Kind == PartKind.Ram ? p.AdjustedPerGb : null,
+        AdjPerGb = null,
     };
 
     private void Record(long runId, GpuModel model, List<ListingCandidate> clean, List<ListingCandidate> flagged, int rawCount)

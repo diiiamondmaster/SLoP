@@ -473,6 +473,35 @@ public sealed class Db : IDisposable
         }
     }
 
+    /// <summary>Bulk insert of price points in ONE transaction (demo-mode history
+    /// seeding writes tens of thousands of rows - one connection per row took ~30 s).</summary>
+    public void InsertPricePoints(IReadOnlyList<PricePoint> points)
+    {
+        if (points.Count == 0) return;
+        lock (_lock)
+        using (var c = Open())
+        using (var tx = c.BeginTransaction())
+        {
+            using var cmd = c.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                INSERT INTO price_points(run_id, model_id, ts, avg_low3,
+                  low1_price, low1_ship, low1_total, low1_item_id, low1_title, low1_url,
+                  low1_seller, low1_condition, low1_end, low1_lot, listings_found, listings_valid, low1_per_gb,
+                  avg_low3_total)
+                VALUES(@run, @mid, @ts, @avg,
+                  @p1, @s1, @t1, @i1, @ti, @u1, @se, @co, @en, @lot, @lf, @lv, @lpgb, @avg3t);
+                """;
+            foreach (var p in points)
+            {
+                cmd.Parameters.Clear();
+                FillPoint(cmd, p.RunId, p);
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+    }
+
     private static void FillPoint(SqliteCommand cmd, long runId, PricePoint p)
     {
         cmd.Parameters.AddWithValue("@run", runId);

@@ -158,7 +158,12 @@ public partial class PartsHistoryPage : UserControl
 
     private static string[] DefaultSelection(PartKind kind) => kind switch
     {
-        PartKind.Ram => new[] { "ram-ddr4-32gb", "ram-ddr4-16gb", "ram-ddr5-32gb", "ram-ddr5-48gb" },
+        // v2.2 RAM series: (family x per-stick x sticks x speed) ids
+        PartKind.Ram => new[]
+        {
+            "ram-ddr4-8gbx1-3200", "ram-ddr4-8gbx2-3200", "ram-ddr4-16gbx2-3200",
+            "ram-ddr5-16gbx2-6000", "ram-ddr5-24gbx2-6000",
+        },
         PartKind.Psu => new[] { "psu-650w", "psu-750w", "psu-850w" },
         PartKind.Motherboard => new[] { "mobo-lga-1700", "mobo-lga-1200", "mobo-am4", "mobo-am5" },
         _ => new[] { "drv-nvme4-1tb", "drv-nvme4-2tb", "drv-hdd-2tb", "drv-sata-ssd-1tb" },
@@ -183,6 +188,11 @@ public partial class PartsHistoryPage : UserControl
         if (!_ready) return;
         var saved = SavedSelection();
         var defaults = DefaultSelection(_kind);
+        var validIds = CatalogOfKind.Select(s => s.Id).ToHashSet();
+        // A saved selection full of stale ids (e.g. pre-v2.2 RAM series ids) would
+        // otherwise check nothing and leave the chart blank - drop the dead ids and
+        // fall back to the defaults when nothing survives.
+        saved = saved.Where(validIds.Contains).ToList();
         _series = CatalogOfKind
             .Select(s => new SeriesCheckItem
             {

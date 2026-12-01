@@ -17,7 +17,10 @@ public sealed class PartFilterOptions
     public decimal MinTotalUsd { get; set; } = 4m;
 }
 
-/// <summary>A RAM or drive listing with its parsed attributes and computed values.</summary>
+/// <summary>A RAM or drive listing with its parsed attributes and computed values.
+/// v2.2: for RAM, <see cref="Series"/> is the fine-grained series the listing was
+/// attributed to (per-stick x sticks x speed), so the listing's Sticks / SpeedMt /
+/// CapacityGb always mirror the series.</summary>
 public sealed class PartListing
 {
     public required ListingCandidate Candidate { get; init; }
@@ -39,8 +42,6 @@ public sealed class PartListing
     public decimal Total => Candidate.Total;
     /// <summary>Raw dollars per gigabyte (price + shipping).</summary>
     public double PerGb => CapacityGb > 0 ? (double)Candidate.Total / CapacityGb : double.MaxValue;
-    /// <summary>Speed-weighted $/GB (RAM only; equal to PerGb for drives).</summary>
-    public double AdjustedPerGb { get; set; }
     /// <summary>Motherboards only: ATX / MicroATX from the title.</summary>
     public string FormFactor { get; set; } = "";
     public string? RejectReason { get; set; }
@@ -268,10 +269,54 @@ public sealed class PartListingFilter
             if (rx.IsMatch(title)) return null;
 
         PartListing? part = series.Kind == PartKind.Ram
-            ? EvaluateRam(series, l, title)
+            ? EvaluateRam(PartsCatalog.RamGroups.First(g => g.TypeId == series.TypeId && g.PerStickGb == series.PerStickGb), l, title)
             : EvaluateDrive(series, l, title);
         if (part == null) return null;
 
+        return FinishEvaluation(part, title, condId, cond, marketMedianPerUnit);
+    }
+
+    /// <summary>RAM evaluation, group-based (v2.2): the scan sweeps one search per
+    /// (family x per-stick GB), and this evaluation attributes each listing to the
+    /// exact (sticks x speed) series inside that group. The market median for the
+    /// suspicious-price flag is resolved per attributed series via
+    /// <paramref name="medianBySeriesId"/> (lazy, one SQLite lookup per new series).</summary>
+    public PartListing? Evaluate(RamScanGroup group, ListingCandidate l, Func<string, double?> medianBySeriesId)
+    {
+        var title = l.Title ?? "";
+        if (string.IsNullOrWhiteSpace(title)) return null;
+        if (!string.IsNullOrEmpty(l.Currency) && !l.Currency.Equals("USD", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        // Condition by id (localized display strings are unreliable: "D'occasion").
+        var cond = (l.Condition ?? "").ToLowerInvariant();
+        var condId = l.ConditionId ?? "";
+        if (condId.Length > 0)
+        {
+            if (!UsedTierConditionIds.Contains(condId)) return null;
+        }
+        else
+        {
+            if (cond.Contains("parts") || cond.Contains("not working") || cond.Contains("pièces")) return null;
+            if (Regex.IsMatch(cond, @"(?<!like )\bnew\b|neuf")) return null;
+        }
+
+        if (IsJunkCategory(l.PrimaryCategory)) return null;
+
+        foreach (var rx in SharedJunk) if (rx.IsMatch(title)) return null;
+        foreach (var rx in RamJunk) if (rx.IsMatch(title)) return null;
+
+        var part = EvaluateRam(group, l, title);
+        if (part == null) return null;
+
+        // The suspicious-price median is per attributed series (its own history).
+        var medianPerGb = part.IsVariantCandidate ? null : medianBySeriesId(part.Series.Id);
+        return FinishEvaluation(part, title, condId, cond, medianPerGb);
+    }
+
+    /// <summary>Shared tail: sanity bounds + the review-flag assembly.</summary>
+    private PartListing? FinishEvaluation(PartListing part, string title, string condId, string cond, double? marketMedianPerUnit)
+    {
         if (part.RejectReason != null) return part;     // e.g. unsupported kit size
 
         // Multi-variation candidates (capacity not attributable from the title) skip
@@ -280,7 +325,7 @@ public sealed class PartListingFilter
 
         // Price sanity: $/GB bounds are the scam floor AND the typo ceiling.
         var perGb = part.PerGb;
-        var (minPerGb, maxPerGb) = Bounds(series);
+        var (minPerGb, maxPerGb) = Bounds(part.Series);
         if (perGb < minPerGb || perGb > maxPerGb)
         {
             part.RejectReason = $"${perGb:F3}/GB outside sanity range ${minPerGb:F3}-${maxPerGb:F2}/GB";
@@ -298,15 +343,15 @@ public sealed class PartListingFilter
         foreach (var (rx, label) in FlagPatterns)
             if (rx.IsMatch(title)) { flags.Add(label); break; }
         if (condId.Length == 0 && cond.Length > 0 && !cond.StartsWith("used") && !cond.Contains("occasion"))
-            flags.Add($"condition: {l.Condition}");
-        if (l.SellerFeedbackScore > 0 &&
-            l.SellerFeedbackPct is double pct && pct > 0 && pct < _options.MinSellerFeedbackPct)
+            flags.Add($"condition: {part.Candidate.Condition}");
+        if (part.Candidate.SellerFeedbackScore > 0 &&
+            part.Candidate.SellerFeedbackPct is double pct && pct > 0 && pct < _options.MinSellerFeedbackPct)
             flags.Add($"seller feedback {pct:0.#}% positive");
-        if (l.Shipping is null)
+        if (part.Candidate.Shipping is null)
             flags.Add("shipping cost not exposed by eBay API - excluded from stats (click to check)");
-        if (marketMedianPerUnit is > 0 && MedianUnit(series, part) is { } unit &&
+        if (marketMedianPerUnit is > 0 && MedianUnit(part.Series, part) is { } unit &&
             unit < _options.SuspiciousMarketFraction * marketMedianPerUnit)
-            flags.Add($"{UnitLabel(series)} {unit:F2} = {(int)(100 * unit / marketMedianPerUnit)}% of market median");
+            flags.Add($"{UnitLabel(part.Series)} {unit:F2} = {(int)(100 * unit / marketMedianPerUnit)}% of market median");
 
         part.FlagReason = string.Join("; ", flags);
         return part;
@@ -328,12 +373,16 @@ public sealed class PartListingFilter
 
     // ---------------- RAM ----------------
 
-    private PartListing? EvaluateRam(PartSeries series, ListingCandidate l, string title)
+    /// <summary>RAM attribution (v2.2): parse the title, route by family (generation /
+    /// laptop / ECC), then attribute to the exact (sticks x speed) series inside the
+    /// scan group. A listing whose per-stick size belongs to another group (fuzzy
+    /// search noise) returns null - that other group's search is its home.</summary>
+    private PartListing? EvaluateRam(RamScanGroup group, ListingCandidate l, string title)
     {
-        var type = PartsCatalog.RamType(series.TypeId)!;
+        var type = PartsCatalog.RamType(group.TypeId)!;
         var p = PartListingParser.ParseRam(title, l.VariantLabel);
 
-        var gen = series.TypeId.Contains("ddr3") ? 3 : series.TypeId.Contains("ddr4") ? 4 : 5;
+        var gen = group.TypeId.Contains("ddr3") ? 3 : group.TypeId.Contains("ddr4") ? 4 : 5;
         if (p.DdrGeneration == 0 || p.WrongGeneration || p.DdrGeneration != gen) return null;
         // Laptop routing: SO-DIMM listings only ever belong to laptop families and
         // desktop families only ever take unmarked (UDIMM) listings. Registered ECC
@@ -361,20 +410,27 @@ public sealed class PartListingFilter
         {
             return new PartListing
             {
-                Candidate = l, Series = series, CapacityGb = 0, Sticks = 1, SpeedMt = 0,
-                AdjustedPerGb = double.MaxValue, IsVariantCandidate = true,
+                Candidate = l, Series = group.Series[0], CapacityGb = 0, Sticks = 1, SpeedMt = 0,
+                IsVariantCandidate = true,
                 RejectReason = null,
                 FlagReason = "multi-capacity listing (drop-down) - priced per selection, not per kit",
             };
         }
-        if (!PartsCatalog.RamCapacityMatches(series.CapacityGb, p.TotalGb)) return null;
         if (p.Sticks is not (1 or 2 or 4 or 8)) return null;     // 3/6-stick kits unsupported
+
+        // Per-stick size: the listing must be built from THIS group's stick size
+        // (the group's per-stick search also returns fuzzy noise of other sizes).
+        var perStickGb = p.TotalGb / p.Sticks;
+        if (!PartsCatalog.RamPerStickMatches(group.PerStickGb, perStickGb)) return null;
+
+        // Attribute to the exact (sticks x speed) series of this group.
+        var series = group.Series.FirstOrDefault(s => s.Sticks == p.Sticks && s.SpeedMt == p.SpeedMt);
+        if (series == null) return null;      // kit count not tracked for this family
 
         var perGb = (double)l.Total / p.TotalGb;
         return new PartListing
         {
             Candidate = l, Series = series, CapacityGb = p.TotalGb, Sticks = p.Sticks, SpeedMt = p.SpeedMt,
-            AdjustedPerGb = PartsCatalog.AdjustedPerGb(type, p.SpeedMt, perGb),
         };
     }
 
@@ -450,7 +506,6 @@ public sealed class PartListingFilter
         var part = new PartListing
         {
             Candidate = l, Series = series, CapacityGb = 0,
-            AdjustedPerGb = (double)l.Total,
             FormFactor = p.FormFactor,
         };
 
@@ -539,7 +594,7 @@ public sealed class PartListingFilter
             return new PartListing
             {
                 Candidate = l, Series = series, CapacityGb = 0,
-                AdjustedPerGb = double.MaxValue, IsVariantCandidate = true,
+                IsVariantCandidate = true,
                 FlagReason = "multi-wattage listing (drop-down) - priced per selection, not per unit",
             };
         }
@@ -551,7 +606,6 @@ public sealed class PartListingFilter
         var part = new PartListing
         {
             Candidate = l, Series = series, CapacityGb = 0,
-            AdjustedPerGb = (double)l.Total,
         };
 
         // Sanity: a 650W name-brand unit for $3 or for $900 is not a real data point.
@@ -586,7 +640,7 @@ public sealed class PartListingFilter
                 return new PartListing
                 {
                     Candidate = l, Series = series, CapacityGb = 0,
-                    AdjustedPerGb = double.MaxValue, IsVariantCandidate = true,
+                    IsVariantCandidate = true,
                     FlagReason = "multi-capacity listing (drop-down) - priced per selection, not per drive",
                 };
             }
@@ -639,7 +693,7 @@ public sealed class PartListingFilter
         }
 
         var perGb = (double)l.Total / p.CapacityGb;
-        var part = new PartListing { Candidate = l, Series = series, CapacityGb = p.CapacityGb, AdjustedPerGb = perGb };
+        var part = new PartListing { Candidate = l, Series = series, CapacityGb = p.CapacityGb };
 
         // Flags (visible, not counted): laptop-size 2.5" drives in the HDD buckets and
         // moderately worn stated health.

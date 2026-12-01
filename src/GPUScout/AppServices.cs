@@ -27,6 +27,7 @@ public static class AppServices
         if (demoMode)
         {
             Core.ScanService.DemoScanOverride = models => DemoDataSeeder.SimulateScan(Database, Catalog, models.ToList());
+            Core.ScanService.DemoRamScanOverride = groups => DemoDataSeeder.SimulateRamGroupScan(Database, groups.ToList());
             Core.ScanService.DemoPartsScanOverride = series => DemoDataSeeder.SimulatePartsScan(Database, series.ToList());
             Core.ScanService.DemoCpuScanOverride = cpus => DemoDataSeeder.SimulateCpuScan(Database, cpus.ToList());
             DemoDataSeeder.SeedHistoryIfNeeded(Database, Catalog);
@@ -53,7 +54,9 @@ public static class AppServices
         // series was split (Maxwell vs Xp) and the old titan-x-pascal rows recorded
         // Maxwell listings under a Pascal score - orphans are deleted outright.
         // Runs in the background; never blocks startup.
-        var scrubEpoch = 4;   // bump whenever the filter or catalog gets materially stricter/renamed
+        var scrubEpoch = 5;   // v2.2: RAM series ids changed shape (ram-ddr4-32gb -> ram-ddr4-8gbx2-3200);
+                             // old-format rows are orphans now and get deleted by DeleteRowsForUnknownModels
+                             // (this also covers the v1.4 Titan split + gutted-card epochs below)
         if (!demoMode && Settings.HistoryScrubVersion < scrubEpoch)
         {
             var filter = new Core.ListingFilter(Catalog, Core.ScanService.BuildFilterOptions(Settings));
@@ -94,9 +97,11 @@ public static class AppServices
         var s = Settings;
         int targets = 0;
         if (s.ScanGpus) targets += Catalog.Models.Count(m => !s.DisabledModels.Contains(m.Id));
+        // RAM sweeps by scan GROUP (26 searches), not by the ~420 fine series (v2.2).
+        if (s.ScanRam) targets += Core.PartsCatalog.RamGroups.Count;
         targets += Core.PartsCatalog.All.Count(x => x.Kind switch
         {
-            Core.PartKind.Ram => s.ScanRam,
+            Core.PartKind.Ram => false,
             Core.PartKind.Drive => s.ScanDrives,
             Core.PartKind.Psu => s.ScanPsus,
             Core.PartKind.Motherboard => s.ScanMotherboards,

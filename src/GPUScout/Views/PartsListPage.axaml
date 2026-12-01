@@ -17,17 +17,21 @@
           <TextBlock x:Name="TypeLabel" Text="RAM type" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
           <ComboBox x:Name="ComboType" MinWidth="140" SelectedIndex="0"/>
         </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
-          <TextBlock x:Name="SubLabel" Text="Speed" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+        <!-- non-RAM kinds: the sub-combo narrows the series dimension (drive capacity,
+             PSU wattage, board form factor). RAM hides it - sticks/capacity/speed are
+             series dimensions now, covered by the range filters below (v2.2). -->
+        <StackPanel x:Name="SubPanel" Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+          <TextBlock x:Name="SubLabel" Text="Capacity" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
           <ComboBox x:Name="ComboSub" MinWidth="106" SelectedIndex="0">
             <ComboBoxItem Content="All"/>
           </ComboBox>
         </StackPanel>
-        <!-- RAM: how many slots the buyer has to fill - the best listing is recomputed
-             against it (a 2-slot buyer never sees 4-stick kits as their best deal). -->
+
+        <!-- RAM filters (user spec, v2.2): max sticks + capacity range + speed range,
+             plain and obvious - the series themselves are exact kit configs. -->
         <StackPanel x:Name="SticksPanel" Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
           <TextBlock Text="Max sticks" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
-                     ToolTip.Tip="Best listing is recomputed against this - pick how many RAM slots you are filling"/>
+                     ToolTip.Tip="How many RAM slots you are filling - kits with more sticks than this are hidden"/>
           <ComboBox x:Name="ComboMaxSticks" MinWidth="72" SelectedIndex="0">
             <ComboBoxItem Content="any"/>
             <ComboBoxItem Content="1"/>
@@ -35,6 +39,20 @@
             <ComboBoxItem Content="4"/>
             <ComboBoxItem Content="8"/>
           </ComboBox>
+        </StackPanel>
+        <StackPanel x:Name="CapacityPanel" Orientation="Horizontal" Spacing="5" Margin="0,0,12,6" VerticalAlignment="Center">
+          <TextBlock Text="Capacity" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
+                     ToolTip.Tip="Total kit capacity range in GB - what you end up with installed"/>
+          <TextBox x:Name="MinCap" Width="56" Watermark="min GB"/>
+          <TextBlock Text="-" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
+          <TextBox x:Name="MaxCap" Width="56" Watermark="max GB"/>
+        </StackPanel>
+        <StackPanel x:Name="SpeedPanel" Orientation="Horizontal" Spacing="5" Margin="0,0,12,6" VerticalAlignment="Center">
+          <TextBlock Text="Speed" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
+                     ToolTip.Tip="MT/s range - every listing in a series runs at this exact speed"/>
+          <TextBox x:Name="MinSpeed" Width="56" Watermark="min"/>
+          <TextBlock Text="-" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
+          <TextBox x:Name="MaxSpeed" Width="56" Watermark="max"/>
         </StackPanel>
         <StackPanel x:Name="PerTbPanel" Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
           <TextBlock Text="Max $/TB" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
@@ -100,6 +118,16 @@
           </DataGridTemplateColumn>
           <DataGridTextColumn Header="Sticks" Binding="{Binding SticksText}" Width="64"/>
           <DataGridTextColumn Header="Speed" Binding="{Binding SpeedText}" Width="70"/>
+          <DataGridTemplateColumn SortMemberPath="PerGbValue" Width="80">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="$/GB" ToolTip.Tip="Best listing's price per gigabyte, item + shipping - the RAM default sort"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding PerGbText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
           <DataGridTemplateColumn SortMemberPath="PerTb" Width="76">
             <DataGridTemplateColumn.Header>
               <TextBlock Text="$/TB" ToolTip.Tip="Best listing's price per terabyte, item + shipping"/>

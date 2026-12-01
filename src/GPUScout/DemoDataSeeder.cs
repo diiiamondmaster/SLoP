@@ -99,16 +99,34 @@ public static class DemoDataSeeder
 
     // ---- parts (RAM / drives) demo data ----
 
+    /// <summary>Base $/GB for a demo RAM series. The series IS one exact kit config
+    /// now (v2.2), so the price is per-GB-of-kit with a mild volume discount on
+    /// bigger kits; registered ECC pulls price like the cheap server market they are.</summary>
     private static double RamBasePerGb(PartSeries s)
     {
         var perGb = s.TypeId switch
         {
             "ddr3" => 0.90, "ddr4" => 1.10, "ddr5" => 2.40,
+            "ddr3-reg" => 0.55, "ddr4-reg" => 0.70, "ddr5-reg" => 1.80,
             "ddr4-sodimm" => 1.45, "ddr5-sodimm" => 2.80, _ => 1.0,
         };
         // Bigger kits are slightly cheaper per GB - the real market's volume discount.
-        var capIdx = s.CapacityGb switch { 4 => 0, 8 => 1, 16 => 2, 24 => 3, 32 => 3, 48 => 4, _ => 4 };
-        return perGb * (1.0 - 0.08 * capIdx);
+        var sizeIdx = s.PerStickGb switch { 4 => 0, 8 => 1, 16 => 2, 24 => 3, 32 => 3, 48 => 4, _ => 2 };
+        var kitIdx = s.Sticks switch { 1 => 0, 2 => 1, _ => 2 };
+        return perGb * (1.0 - 0.07 * sizeIdx) * (1.0 - 0.05 * kitIdx);
+    }
+
+    /// <summary>Everything a demo RAM listing needs is on the series itself (v2.2):
+    /// per-stick capacity, stick count and speed are series dimensions.</summary>
+    private static string DemoRamTitle(PartSeries s)
+    {
+        var brands = new[] { "Samsung", "SK hynix", "Micron", "Crucial", "Kingston" };
+        var b = brands[Rnd.Next(brands.Length)];
+        var gen = s.TypeId.Contains("ddr3") ? "3" : s.TypeId.Contains("ddr4") ? "4" : "5";
+        var kit = s.Sticks > 1 ? $" ({s.Sticks}x{s.PerStickGb}GB)" : "";
+        var form = s.TypeId.Contains("sodimm") ? "SO-DIMM Laptop Memory" : "Desktop Memory";
+        var ecc = PartsCatalog.IsRegEcc(s) ? " ECC Registered" : "";
+        return $"[demo] {b} {s.CapacityGb}GB{kit} DDR{gen} {s.SpeedMt}MHz{ecc} {form}";
     }
 
     private static double DriveBasePrice(PartSeries s) => (s.TypeId, s.CapacityLabel) switch
@@ -122,32 +140,6 @@ public static class DemoDataSeeder
         ("m2-sata", "256GB") => 18, ("m2-sata", "512GB") => 29, ("m2-sata", "1TB") => 54, ("m2-sata", "2TB") => 98,
         _ => 40,
     };
-
-    private static (double capGb, int sticks, int speedMt) DemoRamKit(PartSeries s)
-    {
-        var type = PartsCatalog.RamType(s.TypeId)!;
-        var speed = type.Speeds[Rnd.Next(type.Speeds.Length)];
-        // Stick mix mirrors the used market: singles and 2-stick kits dominate; for
-        // laptop families (single-slot machines) singles dominate even harder.
-        var roll = Rnd.NextDouble();
-        var sticks = s.TypeId.Contains("sodimm")
-            ? (roll < 0.8 ? 1 : 2)
-            : (roll < 0.45 ? 1 : roll < 0.85 ? 2 : 4);
-        // 128GB and 96GB kits only exist as 4-stick (and 2-stick) packs.
-        if (s.CapacityGb >= 96 && sticks == 1) sticks = 4;
-        return (s.CapacityGb, sticks, speed);
-    }
-
-    private static string DemoRamTitle(PartSeries s, double capGb, int sticks, int speedMt)
-    {
-        var per = capGb / sticks;
-        var brands = new[] { "Samsung", "SK hynix", "Micron", "Crucial", "Kingston" };
-        var b = brands[Rnd.Next(brands.Length)];
-        var kit = sticks > 1 ? $" ({sticks}x{per:0}GB)" : "";
-        var gen = s.TypeId.Contains("ddr3") ? "3" : s.TypeId.Contains("ddr4") ? "4" : "5";
-        var form = s.TypeId.Contains("sodimm") ? "SO-DIMM Laptop Memory" : "Desktop Memory";
-        return $"[demo] {b} {capGb:0}GB{kit} DDR{gen} {speedMt}MHz {form}";
-    }
 
     private static double MoboBasePrice(PartSeries s) => s.CapacityLabel switch
     {
@@ -207,7 +199,7 @@ public static class DemoDataSeeder
             var baseVal = isRam ? RamBasePerGb(s) : s.Kind == PartKind.Psu ? PsuBasePrice(s)
                 : isMobo ? MoboBasePrice(s) : DriveBasePrice(s);
             var trend = (Rnd.NextDouble() - 0.45) * 0.002;
-            var (capGb, sticks, ramSpeed) = isRam ? DemoRamKit(s) : (s.CapacityGb, 1, 0);
+            var (capGb, sticks, ramSpeed) = isRam ? ((double)s.CapacityGb, s.Sticks, s.SpeedMt) : ((double)s.CapacityGb, 1, 0);
             var ff = isMobo ? (Rnd.NextDouble() < 0.65 ? "ATX" : "mATX") : "";
 
             // Snapshots first, so the newest price point can be derived from the
@@ -223,7 +215,7 @@ public static class DemoDataSeeder
                 {
                     ModelId = s.Id, Ts = DateTime.UtcNow, Rank = i + 1,
                     ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
-                    Title = isRam ? DemoRamTitle(s, capGb, sticks, ramSpeed)
+                    Title = isRam ? DemoRamTitle(s)
                         : s.Kind == PartKind.Psu ? DemoPsuTitle(s)
                         : isMobo ? DemoMoboTitle(s, ff)
                         : DemoDriveTitle(s),
@@ -234,7 +226,7 @@ public static class DemoDataSeeder
                     SpeedMt = isRam ? ramSpeed : null,
                     FormFactor = isMobo ? ff : null,
                     PerGb = Math.Round(total / capGb, 3),
-                    AdjPerGb = isRam ? Math.Round(total / capGb, 3) : null,
+                    
                 });
             }
             rows.Add(new Core.ListingSnapshotRow
@@ -242,7 +234,7 @@ public static class DemoDataSeeder
                 ModelId = s.Id, Ts = DateTime.UtcNow, Rank = 101,
                 ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
                 Title = isRam
-                    ? DemoRamTitle(s, capGb, sticks, ramSpeed) + " - UNTESTED pull, sold as-is"
+                    ? DemoRamTitle(s) + " - UNTESTED pull, sold as-is"
                     : DemoDriveTitle(s) + " - UNTESTED pull, sold as-is",
                 Price = Math.Round((isRam ? baseVal * capGb : baseVal) * 0.3, 2), Ship = 0,
                 Total = Math.Round((isRam ? baseVal * capGb : baseVal) * 0.3, 2),
@@ -276,7 +268,7 @@ public static class DemoDataSeeder
                         Low1Ship = useSnapshots ? low1.Ship : Math.Round((isRam ? val * capGb : val) * 0.08, 2),
                         Low1Total = useSnapshots ? low1.Total : Math.Round(isRam ? val * capGb : val, 2),
                         Low1ItemId = useSnapshots ? low1.ItemId : $"demo{Rnd.Next(10000000, 99999999)}",
-                        Low1Title = useSnapshots ? low1.Title : (isRam ? DemoRamTitle(s, capGb, sticks, ramSpeed) : DemoDriveTitle(s)),
+                        Low1Title = useSnapshots ? low1.Title : (isRam ? DemoRamTitle(s) : DemoDriveTitle(s)),
                         Low1Url = "https://www.ebay.com/", Low1Seller = DemoSeller(), Low1Condition = "Used",
                         Low1PerGb = isRam ? Math.Round(val, 3) : null,
                         AvgLow3Total = !isRam ? null : Math.Round(useSnapshots
@@ -368,6 +360,59 @@ public static class DemoDataSeeder
     }
 
     /// <summary>Simulates a parts scan without network access (demo mode only).</summary>
+    /// <summary>Simulates a RAM GROUP scan (v2.2 demo): each (family x per-stick GB)
+    /// group "finds" a few of its fine series (a real search finds a handful of kit
+    /// configs per stick size) and seeds a fresh price point + snapshots for them.</summary>
+    public static (int ok, int empty, int err) SimulateRamGroupScan(Core.Db db, IReadOnlyList<RamScanGroup> groups)
+    {
+        int ok = 0, empty = 0;
+        var runId = db.BeginRun("demo ram scan");
+        var now = DateTime.UtcNow;
+        foreach (var g in groups)
+        {
+            // 2-4 of the group's series get listings this scan (market coverage varies).
+            var found = g.Series.OrderBy(_ => Rnd.Next()).Take(2 + Rnd.Next(3)).ToList();
+            foreach (var s in found)
+            {
+                var baseVal = RamBasePerGb(s);
+                var count = 2 + Rnd.Next(4);
+                var totals = Enumerable.Range(0, count)
+                    .Select(i => baseVal * s.CapacityGb * (1 + i * 0.05 + Rnd.NextDouble() * 0.03))
+                    .OrderBy(x => x)
+                    .ToList();
+                var top = totals.Take(3).ToList();
+                var low1 = top[0];
+                var rows = totals.Take(3).Select((t, i) => new Core.ListingSnapshotRow
+                {
+                    ModelId = s.Id, Ts = now, Rank = i + 1,
+                    ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
+                    Title = DemoRamTitle(s),
+                    Price = Math.Round(t * 0.92, 2), Ship = Math.Round(t * 0.08, 2), Total = Math.Round(t, 2),
+                    Seller = DemoSeller(), Url = "https://www.ebay.com/", Condition = "Used",
+                    LotCount = s.Sticks, CapacityGb = s.CapacityGb, Sticks = s.Sticks, SpeedMt = s.SpeedMt,
+                    PerGb = Math.Round(t / s.CapacityGb, 3),
+                }).ToList();
+                db.InsertSnapshots(runId, s.Id, now, rows);
+                db.InsertPricePoint(runId, new Core.PricePoint
+                {
+                    RunId = runId, ModelId = s.Id, Ts = now,
+                    AvgLow3 = Math.Round(top.Average(t => t / s.CapacityGb), 3),
+                    Low1Price = Math.Round(low1 * 0.92, 2), Low1Ship = Math.Round(low1 * 0.08, 2),
+                    Low1Total = Math.Round(low1, 2),
+                    Low1ItemId = $"demo{Rnd.Next(10000000, 99999999)}", Low1Title = DemoRamTitle(s),
+                    Low1Url = "https://www.ebay.com/", Low1Seller = DemoSeller(), Low1Condition = "Used",
+                    ListingsFound = 20 + Rnd.Next(40), ListingsValid = count,
+                    Low1PerGb = Math.Round(low1 / s.CapacityGb, 3),
+                    AvgLow3Total = Math.Round(top.Average(), 2),
+                });
+            }
+            if (found.Count == 0) empty++;
+            else ok++;
+        }
+        db.FinishRun(runId, ok, 0, empty, "demo ram groups");
+        return (ok, empty, 0);
+    }
+
     public static (int ok, int empty, int err) SimulatePartsScan(Core.Db db, IReadOnlyList<PartSeries> series)
     {
         int ok = 0, empty = 0;
@@ -379,7 +424,7 @@ public static class DemoDataSeeder
             var isMobo = s.Kind == PartKind.Motherboard;
             var baseVal = isRam ? RamBasePerGb(s) : s.Kind == PartKind.Psu ? PsuBasePrice(s)
                 : isMobo ? MoboBasePrice(s) : DriveBasePrice(s);
-            var (capGb, sticks, ramSpeed) = isRam ? DemoRamKit(s) : (s.CapacityGb, 1, 0);
+            var (capGb, sticks, ramSpeed) = isRam ? ((double)s.CapacityGb, s.Sticks, s.SpeedMt) : ((double)s.CapacityGb, 1, 0);
             var count = 2 + Rnd.Next(4);
             var totals = Enumerable.Range(0, count)
                 .Select(i => (isRam ? baseVal * capGb : baseVal) * (1 + i * 0.05 + Rnd.NextDouble() * 0.03))
@@ -394,7 +439,7 @@ public static class DemoDataSeeder
                 Low1Price = Math.Round(low1 * 0.92, 2), Low1Ship = Math.Round(low1 * 0.08, 2),
                 Low1Total = Math.Round(low1, 2),
                 Low1ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
-                Low1Title = isRam ? DemoRamTitle(s, capGb, sticks, ramSpeed)
+                Low1Title = isRam ? DemoRamTitle(s)
                     : s.Kind == PartKind.Psu ? DemoPsuTitle(s)
                     : isMobo ? DemoMoboTitle(s, "ATX")
                     : DemoDriveTitle(s),

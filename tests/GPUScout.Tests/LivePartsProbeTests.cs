@@ -26,16 +26,13 @@ public class LivePartsProbeTests
 
     public static IEnumerable<object[]> SeriesIds()
     {
-        yield return new object[] { "ram-ddr3-1333" };
-        yield return new object[] { "ram-ddr3-1600" };
-        yield return new object[] { "ram-ddr3-ecc-1600" };
-        yield return new object[] { "ram-ddr4-2400" };
-        yield return new object[] { "ram-ddr4-3200" };
-        yield return new object[] { "ram-ddr4-3600" };
-        yield return new object[] { "ram-ddr4-4000" };
-        yield return new object[] { "ram-ddr4-ecc-3200" };
-        yield return new object[] { "ram-ddr5-4800" };
-        yield return new object[] { "ram-ddr5-6000" };
+        // v2.2: RAM probes go through the SCAN GROUPS (the search unit); the probe's
+        // verdicts show which exact (sticks x speed) series each listing attributed to.
+        yield return new object[] { "ramgrp-ddr4-8gb" };
+        yield return new object[] { "ramgrp-ddr4-16gb" };
+        yield return new object[] { "ramgrp-ddr4-reg-16gb" };
+        yield return new object[] { "ramgrp-ddr5-16gb" };
+        yield return new object[] { "ramgrp-ddr5-sodimm-16gb" };
         yield return new object[] { "drv-hdd-500gb" };
         yield return new object[] { "drv-hdd-2tb" };
         yield return new object[] { "drv-hdd-4tb" };
@@ -57,19 +54,24 @@ public class LivePartsProbeTests
             _out.WriteLine("EBAY_APP_ID / EBAY_CERT_ID not set - skipping live parts probe.");
             return;
         }
-        var series = PartsCatalog.Find(seriesId)!;
         var filter = new PartListingFilter(new PartFilterOptions());
         using var client = new EbayClient(AppId!, CertId!, EbayClient.DefaultBaseUrl);
 
-        var results = await client.SearchAsync(series.SearchQuery, series.SearchFloorUsd, "10001", "US",
+        RamScanGroup? group = PartsCatalog.RamGroups.FirstOrDefault(g => g.Id == seriesId);
+        PartSeries? series = group == null ? PartsCatalog.Find(seriesId) : null;
+        if (group == null && series == null) { _out.WriteLine($"no series or group {seriesId}"); return; }
+
+        var query = group?.SearchQuery ?? series!.SearchQuery;
+        var floor = group?.SearchFloorUsd ?? series!.SearchFloorUsd;
+        var results = await client.SearchAsync(query, floor, "10001", "US",
             limit: 60, offset: 0, ct: CancellationToken.None);
-        _out.WriteLine($"\n=== {series.Name} ({series.SearchQuery}): {results.Count} raw ===");
+        _out.WriteLine($"\n=== {group?.Name ?? series!.Name} ({query}): {results.Count} raw ===");
 
         int clean = 0, flagged = 0, rejected = 0, otherSeries = 0;
         var reasons = new Dictionary<string, int>();
         foreach (var l in results)
         {
-            var part = filter.Evaluate(series, l, null);
+            var part = group != null ? filter.Evaluate(group, l, _ => null) : filter.Evaluate(series!, l, null);
             if (part == null) { otherSeries++; continue; }
             if (part.RejectReason != null)
             {
@@ -87,8 +89,8 @@ public class LivePartsProbeTests
             {
                 clean++;
                 _out.WriteLine(clean <= 8
-                    ? $"  CLEAN  ${l.Total,8:F2} {ValueText(series, part),12}  {Trunc(l.Title, 70)}"
-                    : $"  CLEAN  ${l.Total,8:F2} {ValueText(series, part),12}  {Trunc(l.Title, 70)} (more...)");
+                    ? $"  CLEAN  ${l.Total,8:F2} {ValueText(part.Series, part),12}  [{part.Series.Name}]  {Trunc(l.Title, 60)}"
+                    : $"  CLEAN  ${l.Total,8:F2} {ValueText(part.Series, part),12}  [{part.Series.Name}]  {Trunc(l.Title, 60)} (more...)");
             }
         }
         _out.WriteLine($"  => {clean} clean, {flagged} flagged, {rejected} rejected, {otherSeries} other-series");
