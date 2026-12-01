@@ -21,8 +21,30 @@ public sealed class AppSettings
     public string EbayCertId { get; set; } = "";
     public string ZipCode { get; set; } = "10001";
 
-    /// <summary>Scan times in local time, "HH:mm" 24h format.</summary>
+    /// <summary>Scan times in local time, "HH:mm" 24h format (used by the fixed-times
+    /// schedule mode; the default quota mode ignores them).</summary>
     public List<string> ScanTimes { get; set; } = DefaultScanTimes();
+
+    // ---------------- v2.1: API quota scheduling ----------------
+
+    /// <summary>Master switch for automatic scans. When false, NOTHING fires on a
+    /// schedule (quota stays untouched for manual testing); manual scans are always
+    /// available from the Scan page.</summary>
+    public bool ScheduledScansEnabled { get; set; } = true;
+
+    /// <summary>Quota-paced scheduling (the default): scans are spaced evenly across
+    /// the remaining quota-day so the target fraction of the daily API limit is spent
+    /// by reset time. When false, the legacy fixed ScanTimes list is used instead.</summary>
+    public bool ScheduleByQuota { get; set; } = true;
+
+    /// <summary>Fraction of the daily eBay API limit scheduled scans may consume
+    /// (0.50-0.95, default 0.80: the eBay default keyset allows 5,000 calls/day, so
+    /// 80% leaves about two full manual scans of headroom). Suggested band: 75-85%.</summary>
+    public double QuotaTargetFraction { get; set; } = 0.80;
+
+    /// <summary>The eBay keyset's daily API call limit (default 5,000/day per
+    /// application - raise only after eBay approves an Application Growth Check).</summary>
+    public int ApiDailyLimit { get; set; } = 5000;
 
     public bool StartWithWindows { get; set; } = true;
     public StartMode StartMode { get; set; } = StartMode.Minimized;
@@ -127,6 +149,10 @@ public sealed class AppSettings
         if (StaleHours < 1) StaleHours = 4;
         if (StaleHours > 48) StaleHours = 48;
         if (MinTotalFloorUsd < 0) MinTotalFloorUsd = 20m;
+        if (QuotaTargetFraction < 0.50) QuotaTargetFraction = 0.50;
+        if (QuotaTargetFraction > 0.95) QuotaTargetFraction = 0.95;
+        if (ApiDailyLimit < 500) ApiDailyLimit = 5000;
+        if (ApiDailyLimit > 200000) ApiDailyLimit = 200000;
         DisabledModels ??= new List<string>();
         ExtraExclusions ??= new List<string>();
         // v1.3 migration: refresh the default exclusion entries underneath the user's

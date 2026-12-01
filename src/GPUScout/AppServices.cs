@@ -35,12 +35,14 @@ public static class AppServices
         var stats = Database.Stats();
         Core.Log.Info($"Database: {stats.points:N0} price points across {stats.runs:N0} scans.");
 
-        Scanner = new Core.ScanService(Catalog, Database, () => Settings);
+        Quota = new Core.ApiQuota(Database);
+        Quota.DailyLimit = Settings.ApiDailyLimit;
+        Scanner = new Core.ScanService(Catalog, Database, () => Settings, Quota);
         Schedule = new Core.Scheduler(() => Settings, trigger =>
         {
             if (!Scanner.RunIfIdle(trigger))
                 Core.Log.Info("Scheduled scan skipped: another scan is still running.");
-        });
+        }, Quota, EstimateScanCost);
 
         // Versioned history scrub: rows recorded by an older filter are re-judged with
         // the current rules and the junk is deleted, so charts, stats and the market
@@ -74,6 +76,34 @@ public static class AppServices
                 catch (Exception ex) { Core.Log.Error("History scrub failed", ex); }
             });
         }
+    }
+
+    /// <summary>The shared eBay API quota tracker (usage + rolling-hour pacing).</summary>
+    public static Core.ApiQuota Quota { get; private set; } = null!;
+
+    /// <summary>Median API-call cost of the last five finished scans; a first-run
+    /// estimate from the enabled scan targets when no history exists.</summary>
+    private static int EstimateScanCost()
+    {
+        var costs = Database.RecentScanCosts(5);
+        if (costs.Count > 0)
+        {
+            var sorted = costs.OrderBy(c => c).ToList();
+            return sorted[sorted.Count / 2];
+        }
+        var s = Settings;
+        int targets = 0;
+        if (s.ScanGpus) targets += Catalog.Models.Count(m => !s.DisabledModels.Contains(m.Id));
+        targets += Core.PartsCatalog.All.Count(x => x.Kind switch
+        {
+            Core.PartKind.Ram => s.ScanRam,
+            Core.PartKind.Drive => s.ScanDrives,
+            Core.PartKind.Psu => s.ScanPsus,
+            Core.PartKind.Motherboard => s.ScanMotherboards,
+            _ => false,
+        });
+        if (s.ScanCpus) targets += Core.CpuCatalog.LoadDefault().Models.Count(m => !s.DisabledModels.Contains(m.Id));
+        return (int)Math.Ceiling(Math.Max(50, targets) * 1.25);
     }
 
     public static void Shutdown()

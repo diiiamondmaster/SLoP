@@ -126,6 +126,7 @@ public partial class SettingsPage : UserControl
         {
             using var cts = new CancellationTokenSource(20000);
             using var client = new EbayClient(AppServices.Settings.EbayAppId, AppServices.Settings.EbayCertId, AppServices.Settings.ApiBaseUrl);
+            client.ApiCallObserver = AppServices.Quota != null ? AppServices.Quota.CountCall : null;   // token requests count too
             await client.TestConnectionAsync(cts.Token);
             EbayTestResult.Text = "Connected successfully - credentials are valid.";
         }

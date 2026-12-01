@@ -46,12 +46,36 @@ public sealed class ScanService
     /// <summary>When set (demo mode), replaces the CPU scan with a synthetic one.</summary>
     public static Func<IEnumerable<CpuModel>, (int ok, int empty, int err)>? DemoCpuScanOverride;
 
-    public ScanService(GpuCatalog catalog, Db db, Func<AppSettings> settingsProvider)
+    public ScanService(GpuCatalog catalog, Db db, Func<AppSettings> settingsProvider, ApiQuota? quota = null)
     {
         _catalog = catalog;
         _db = db;
         _settingsProvider = settingsProvider;
+        Quota = quota;
     }
+
+    /// <summary>Shared API quota tracker (call counting + rolling-hour pacing).
+    /// Null in demo mode and unit tests - scanning runs unpaced.</summary>
+    public ApiQuota? Quota { get; }
+
+    /// <summary>Funnel every eBay request the scan makes into the quota tracker,
+    /// and keep the rolling-hour burst cap honest while the scan runs.</summary>
+    private void HookQuota(EbayClient client)
+    {
+        if (Quota == null) return;
+        Quota.DailyLimit = _settingsProvider().ApiDailyLimit;
+        client.ApiCallObserver = Quota.CountCall;
+    }
+
+    /// <summary>In-scan pacing: pauses between sweep targets when the rolling hour
+    /// presses the burst cap, so the scan spreads itself instead of collecting 429s.</summary>
+    private Task PaceAsync(CancellationToken ct)
+        => Quota?.PaceAsync(ct) ?? Task.CompletedTask;
+
+    /// <summary>Hard stop: true when the day budget is fully spent - aborts the sweep
+    /// (manual "run scan" still works; it simply respects the same accounting).</summary>
+    private bool DayBudgetOut()
+        => Quota != null && Quota.RemainingToTarget(0.97) <= 0;
 
     public void Cancel() => _cts?.Cancel();
 
@@ -126,6 +150,7 @@ public sealed class ScanService
 
         var ct = cts.Token;
         using var client = new EbayClient(settings.EbayAppId, settings.EbayCertId, settings.ApiBaseUrl);
+        HookQuota(client);
         var filter = new ListingFilter(_catalog, BuildFilterOptions(settings));
         var partFilter = new PartListingFilter(BuildPartFilterOptions(settings));
         var cpuFilter = new CpuListingFilter(CpuCatalog.LoadDefault(), BuildCpuFilterOptions(settings));
@@ -134,9 +159,11 @@ public sealed class ScanService
         var total = models.Count + series.Count + cpus.Count;
         Log.Info($"Scan started ({trigger}): {models.Count} GPU models, {series.Count} part series, {cpus.Count} CPUs.");
         int done = 0;
+        string? note = null;
         foreach (var model in models)
         {
             if (ct.IsCancellationRequested) break;
+            if (DayBudgetOut()) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
             Report(done, total, model.Name, "searching");
             try
             {
@@ -159,6 +186,7 @@ public sealed class ScanService
             }
             done++;
             Report(done, total, model.Name, "done");
+            await PaceAsync(ct);
             try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
         }
 
@@ -171,6 +199,7 @@ public sealed class ScanService
         foreach (var s in series)
         {
             if (ct.IsCancellationRequested) break;
+            if (DayBudgetOut()) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
             Report(done, total, s.Name, "searching");
             try
             {
@@ -193,6 +222,7 @@ public sealed class ScanService
             }
             done++;
             Report(done, total, s.Name, "done");
+            await PaceAsync(ct);
             try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
         }
 
@@ -203,6 +233,7 @@ public sealed class ScanService
         foreach (var cpu in cpus)
         {
             if (ct.IsCancellationRequested) break;
+            if (DayBudgetOut()) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
             Report(done, total, cpu.Name, "searching");
             try
             {
@@ -225,12 +256,16 @@ public sealed class ScanService
             }
             done++;
             Report(done, total, cpu.Name, "done");
+            await PaceAsync(ct);
             try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
         }
 
-        var note = ct.IsCancellationRequested ? "cancelled" : null;
-        _db.FinishRun(runId, summary.ModelsOk, summary.ModelsErr, summary.ModelsEmpty, note);
+        if (ct.IsCancellationRequested) note = "cancelled";
+        Quota?.Flush();
+        _db.FinishRun(runId, summary.ModelsOk, summary.ModelsErr, summary.ModelsEmpty, note, (int)client.ApiCallCount);
         Log.Info($"Scan finished: {summary.ModelsOk} ok, {summary.ModelsEmpty} empty, {summary.ModelsErr} errors, {client.ApiCallCount} API calls.");
+        if (Quota != null)
+            Log.Info($"API usage today: {Quota.UsedToday}/{Quota.DailyLimit} calls ({100.0 * Quota.UsedToday / Quota.DailyLimit:0.#}% of the daily limit).");
         Report(total, total, "", "finished", isFinished: true);
         return summary;
     }

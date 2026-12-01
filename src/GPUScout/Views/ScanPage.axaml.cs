@@ -8,6 +8,8 @@ namespace GPUScout.Views;
 
 public partial class ScanPage : UserControl
 {
+    private bool _uiReady;
+
     public ScanPage()
     {
         InitializeComponent();
@@ -18,6 +20,49 @@ public partial class ScanPage : UserControl
         BtnEvery2hDay.Click += (_, _) => SetTimes(Every2hDay());
         BtnFourDaily.Click += (_, _) => SetTimes(FourDaily());
         BtnHourly.Click += (_, _) => SetTimes(Hourly());
+
+        // v2.1 quota controls
+        AutoScanToggle.IsCheckedChanged += (_, _) =>
+        {
+            if (!_uiReady) return;
+            AppServices.Settings.ScheduledScansEnabled = AutoScanToggle.IsChecked == true;
+            AppServices.Settings.Save();
+            Log.Info(AppServices.Settings.ScheduledScansEnabled
+                ? "Scheduled scans resumed - quota pacing active."
+                : "Scheduled scans paused by user - the whole API quota stays available for manual scans.");
+            RefreshState();
+        };
+        QuotaModeToggle.IsCheckedChanged += (_, _) =>
+        {
+            if (!_uiReady) return;
+            AppServices.Settings.ScheduleByQuota = QuotaModeToggle.IsChecked == true;
+            AppServices.Settings.Save();
+            Log.Info(AppServices.Settings.ScheduleByQuota
+                ? "Schedule mode: quota-paced (spends the daily target evenly across the quota day)."
+                : "Schedule mode: fixed times (legacy).");
+            RefreshState();
+        };
+        TargetSlider.PropertyChanged += (_, e) =>
+        {
+            if (e.Property.Name == "Value") TargetText.Text = $"{(int)TargetSlider.Value}%";
+        };
+        TargetSlider.LostFocus += (_, _) =>
+        {
+            if (!_uiReady) return;
+            AppServices.Settings.QuotaTargetFraction = TargetSlider.Value / 100.0;
+            AppServices.Settings.Save();
+            RefreshState();
+        };
+        LimitInput.LostFocus += (_, _) =>
+        {
+            if (!_uiReady || LimitInput.Value is not decimal v) return;
+            var limit = (int)Math.Clamp(v, 500, 200000);
+            AppServices.Settings.ApiDailyLimit = limit;
+            AppServices.Settings.Save();
+            if (AppServices.Quota != null) AppServices.Quota.DailyLimit = limit;
+            RefreshState();
+        };
+
         Log.LineAdded += line => Avalonia.Threading.Dispatcher.UIThread.Post(() => AppendLog(line));
         AppServices.Scanner.Progress += p => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
@@ -27,6 +72,11 @@ public partial class ScanPage : UserControl
             ScanProgressText.Text = p.Total > 0 ? $"{p.Done}/{p.Total} - {p.CurrentModel}" : "";
         });
         AppServices.Scanner.ScanFinished += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshState);
+        AppServices.Schedule.NextRunChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (_uiReady) UpdateQuotaPanel();
+        });
+        _uiReady = true;
         RefreshState();
         AppendInitialLog();
     }
@@ -55,11 +105,39 @@ public partial class ScanPage : UserControl
         ScanProgress.IsVisible = running;
         TimesInput.Text = string.Join(", ", AppServices.Settings.ScanTimes);
         HighlightActivePreset();
+
+        // v2.1 quota panel state
+        AutoScanToggle.IsChecked = AppServices.Settings.ScheduledScansEnabled;
+        QuotaModeToggle.IsChecked = AppServices.Settings.ScheduleByQuota;
+        TargetSlider.Value = AppServices.Settings.QuotaTargetFraction * 100;
+        TargetText.Text = $"{(int)TargetSlider.Value}%";
+        LimitInput.Value = AppServices.Settings.ApiDailyLimit;
+        FixedTimesPanel.IsVisible = !AppServices.Settings.ScheduleByQuota;
+        UpdateQuotaPanel();
         UpdateNextScan();
     }
 
-    /// <summary>Highlights the preset pill that matches the saved schedule, so the
-    /// current schedule is visible at a glance instead of guessing.</summary>
+    /// <summary>Live quota readout: calls used today, reset countdown and pacing state.</summary>
+    private void UpdateQuotaPanel()
+    {
+        var quota = AppServices.Quota;
+        if (quota == null)
+        {
+            QuotaText.Text = "quota tracking unavailable";
+            QuotaBar.Value = 0;
+            PacingText.Text = "";
+            return;
+        }
+        quota.DailyLimit = AppServices.Settings.ApiDailyLimit;
+        var used = quota.UsedToday;
+        QuotaBar.Value = Math.Min(1.0, (double)used / quota.DailyLimit);
+        var pct = 100.0 * used / quota.DailyLimit;
+        QuotaText.Text = $"{used:N0} / {quota.DailyLimit:N0} calls ({pct:0.#}%) - ~{quota.UsedLastHour} in the last hour";
+        var resetIn = quota.ResetUtc - DateTime.UtcNow;
+        QuotaResetText.Text = $"resets in {resetIn.Hours}h {resetIn.Minutes:00}m";
+        PacingText.Text = AppServices.Schedule.PacingDescription();
+    }
+
     private void HighlightActivePreset()
     {
         var current = string.Join(",", AppServices.Settings.ScanTimes);
@@ -79,7 +157,7 @@ public partial class ScanPage : UserControl
         var next = AppServices.Schedule.NextRunLocal();
         if (next == null)
         {
-            NextScanText.Text = "No scans scheduled.";
+            NextScanText.Text = "Scheduled scans are paused - run scans yourself from here.";
         }
         else
         {

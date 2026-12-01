@@ -42,6 +42,19 @@ public sealed class EbayClient : IDisposable
     /// <summary>Total API calls made by this client (for the quota indicator).</summary>
     public long ApiCallCount;
 
+    /// <summary>Optional quota observer: invoked after every eBay HTTP request
+    /// (search page, single-item fetch, item-group fetch, token request - retries
+    /// included, since eBay counts retried requests against the daily limit too).
+    /// Set by ScanService/AppServices so usage persists even mid-scan.</summary>
+    public Action? ApiCallObserver;
+
+    /// <summary>Counts one request toward the quota (and the client's own counter).</summary>
+    private void CountApiCall()
+    {
+        Interlocked.Increment(ref ApiCallCount);
+        ApiCallObserver?.Invoke();
+    }
+
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -79,7 +92,7 @@ public sealed class EbayClient : IDisposable
         {
             Content = new FormUrlEncodedContent(body),
         };
-        Interlocked.Increment(ref ApiCallCount);
+        CountApiCall();
         using var resp = await _http.SendAsync(req, ct);
         var json = await resp.Content.ReadAsStringAsync(ct);
         if (!resp.IsSuccessStatusCode)
@@ -162,7 +175,7 @@ public sealed class EbayClient : IDisposable
                 req.Headers.Add("X-EBAY-C-MARKETPLACE-ID", "EBAY_US");
                 // Buyer location: makes sort=price rank by price+shipping to the user's zip.
                 req.Headers.Add("X-EBAY-C-ENDUSERCTX", $"contextualLocation=country=US,zip={SanitizeZip(zip)}");
-                Interlocked.Increment(ref ApiCallCount);
+                CountApiCall();
                 using var resp = await _http.SendAsync(req, ct);
                 var json = await resp.Content.ReadAsStringAsync(ct);
                 if (resp.IsSuccessStatusCode)
@@ -247,7 +260,7 @@ public sealed class EbayClient : IDisposable
             // to the user's zip on this endpoint too (verified: some listings only
             // expose a cost here, and a few only WITH the header).
             req.Headers.Add("X-EBAY-C-ENDUSERCTX", "contextualLocation=country=US,zip=10001");
-            Interlocked.Increment(ref ApiCallCount);
+            CountApiCall();
             using var resp = await _http.SendAsync(req, ct);
             var json = await resp.Content.ReadAsStringAsync(ct);
             if (!resp.IsSuccessStatusCode) return null;
@@ -351,7 +364,7 @@ public sealed class EbayClient : IDisposable
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             req.Headers.Add("X-EBAY-C-MARKETPLACE-ID", "EBAY_US");
             req.Headers.Add("X-EBAY-C-ENDUSERCTX", "contextualLocation=country=US,zip=10001");
-            Interlocked.Increment(ref ApiCallCount);
+            CountApiCall();
             using var resp = await _http.SendAsync(req, ct);
             var json = await resp.Content.ReadAsStringAsync(ct);
             if (!resp.IsSuccessStatusCode) return new List<GroupVariant>();

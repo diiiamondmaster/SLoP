@@ -35,18 +35,50 @@
       <Border Grid.Column="1" Classes="card" Margin="6,0,0,0" Padding="18">
         <StackPanel Spacing="12">
           <TextBlock Text="Automatic schedule" Classes="h2"/>
-          <TextBlock Text="Times of day (24h, local) when GPUScout scans automatically - keep it running in the tray and it will stick to the plan."
-                     Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>
-          <TextBox x:Name="TimesInput" Watermark="09:00, 13:00, 17:00, 21:00"/>
-          <WrapPanel>
-            <Button x:Name="BtnEvery3h" Content="Every 3h" Classes="pill" Margin="0,0,6,6"/>
-            <Button x:Name="BtnEvery2hDay" Content="Every 2h (8-22)" Classes="pill" Margin="0,0,6,6"/>
-            <Button x:Name="BtnFourDaily" Content="4x daily" Classes="pill" Margin="0,0,6,6"/>
-            <Button x:Name="BtnHourly" Content="Hourly" Classes="pill" Margin="0,0,6,6"/>
-          </WrapPanel>
-          <TextBlock x:Name="TimesValidation" Text="" Foreground="{StaticResource App.Warn}" FontSize="11.5"/>
-          <StackPanel Orientation="Horizontal" Spacing="12">
+
+          <!-- ===== v2.1: eBay API usage ===== -->
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="eBay API usage today" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Row="0" Grid.Column="1" x:Name="QuotaResetText" Text="" FontSize="11" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
+            <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" x:Name="QuotaBar" MinHeight="10" Minimum="0" Maximum="1" Margin="0,4,0,2"/>
+            <TextBlock Grid.Row="2" Grid.ColumnSpan="2" x:Name="QuotaText" Text="0 / 5,000 calls" FontSize="12" Foreground="{StaticResource App.Dim}"/>
+          </Grid>
+
+          <!-- pause / mode -->
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <ToggleSwitch x:Name="AutoScanToggle" OffContent="Scheduled scans paused" OnContent="Scheduled scans on" FontSize="11.5"/>
+            <ToggleSwitch x:Name="QuotaModeToggle" OffContent="Fixed times" OnContent="Quota-paced" FontSize="11.5"/>
+          </StackPanel>
+          <TextBlock x:Name="PacingText" Text="" Foreground="{StaticResource App.Dim}" FontSize="11.5" TextWrapping="Wrap"/>
+
+          <!-- quota knobs -->
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <TextBlock Text="Daily target" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" Margin="0,0,8,0"/>
+            <Slider Grid.Column="1" x:Name="TargetSlider" Minimum="50" Maximum="95" MinWidth="120" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="2" x:Name="TargetText" Text="80%" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"/>
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="Daily limit" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}"/>
+            <NumericUpDown x:Name="LimitInput" Minimum="500" Maximum="200000" Increment="500" Width="135" FontSize="12" VerticalAlignment="Center"/>
+            <TextBlock Text="calls/day - 5,000 by default" FontSize="10.5" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="170"/>
+          </StackPanel>
+
+          <!-- legacy fixed-times editor -->
+          <StackPanel x:Name="FixedTimesPanel" Spacing="8" IsVisible="False">
+            <TextBlock Text="Times of day (24h, local) when GPUScout scans automatically - keep it running in the tray and it will stick to the plan."
+                       Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>
+            <TextBox x:Name="TimesInput" Watermark="09:00, 13:00, 17:00, 21:00"/>
+            <WrapPanel>
+              <Button x:Name="BtnEvery3h" Content="Every 3h" Classes="pill" Margin="0,0,6,6"/>
+              <Button x:Name="BtnEvery2hDay" Content="Every 2h (8-22)" Classes="pill" Margin="0,0,6,6"/>
+              <Button x:Name="BtnFourDaily" Content="4x daily" Classes="pill" Margin="0,0,6,6"/>
+              <Button x:Name="BtnHourly" Content="Hourly" Classes="pill" Margin="0,0,6,6"/>
+            </WrapPanel>
+            <TextBlock x:Name="TimesValidation" Text="" Foreground="{StaticResource App.Warn}" FontSize="11.5"/>
             <Button x:Name="BtnSaveTimes" Content="Save schedule" Classes="accent small"/>
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" Spacing="12">
             <TextBlock x:Name="NextScanText" Text="" Foreground="{StaticResource App.Dim}" FontSize="12" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis" MaxWidth="330"/>
           </StackPanel>

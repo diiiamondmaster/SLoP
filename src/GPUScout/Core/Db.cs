@@ -149,6 +149,9 @@ public sealed class Db : IDisposable
             // v1.6: RAM series also record the average total price of the 3 best
             // clean listings in dollars (avg_low3 stays $/GB for compatibility).
             "ALTER TABLE price_points ADD COLUMN avg_low3_total REAL",
+            // v2.1: every scan records how many eBay API calls it burned (the quota
+            // scheduler predicts the cost of the next scan from these).
+            "ALTER TABLE scan_runs ADD COLUMN api_calls INTEGER",
         })
         {
             try
@@ -159,6 +162,24 @@ public sealed class Db : IDisposable
             }
             catch (SqliteException) { /* column already exists */ }
         }
+
+        // v2.1: API quota log - one row per burst of calls (about 25 rows/day at
+        // default pacing). Days and rolling hours are reconstructed from timestamps,
+        // so restarts never lose track of usage. Rows older than two days are pruned.
+        try
+        {
+            using var q = c.CreateCommand();
+            q.CommandText = """
+                CREATE TABLE IF NOT EXISTS api_call_log(
+                  ts_utc TEXT NOT NULL,
+                  calls INTEGER NOT NULL);
+                CREATE INDEX IF NOT EXISTS ix_acl_ts ON api_call_log(ts_utc);
+                DELETE FROM api_call_log WHERE ts_utc < @old;
+                """;
+            q.Parameters.AddWithValue("@old", DateTime.UtcNow.AddDays(-2).ToString("o"));
+            q.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* table/index exists */ }
     }
 
     /// <summary>Cached deep-verification result for an item (null = not verified yet).
@@ -350,21 +371,87 @@ public sealed class Db : IDisposable
         }
     }
 
-    public void FinishRun(long runId, int ok, int err, int empty, string? note)
+    public void FinishRun(long runId, int ok, int err, int empty, string? note, int apiCalls = -1)
     {
         lock (_lock)
         using (var c = Open())
         using (var cmd = c.CreateCommand())
         {
-            cmd.CommandText = "UPDATE scan_runs SET finished_at=@ts, models_ok=@ok, models_err=@err, models_empty=@em, note=@note WHERE id=@id";
+            cmd.CommandText = "UPDATE scan_runs SET finished_at=@ts, models_ok=@ok, models_err=@err, models_empty=@em, note=@note, api_calls=@calls WHERE id=@id";
             cmd.Parameters.AddWithValue("@ts", DateTime.UtcNow.ToString("o"));
             cmd.Parameters.AddWithValue("@ok", ok);
             cmd.Parameters.AddWithValue("@err", err);
             cmd.Parameters.AddWithValue("@em", empty);
             cmd.Parameters.AddWithValue("@note", note ?? (object)DBNull.Value);
+            cmd.Parameters.AddWithValue("@calls", apiCalls >= 0 ? apiCalls : (object)DBNull.Value);
             cmd.Parameters.AddWithValue("@id", runId);
             cmd.ExecuteNonQuery();
         }
+    }
+
+    // ---------------- API quota bookkeeping (v2.1) ----------------
+
+    /// <summary>Appends one burst of eBay API calls to the quota log.</summary>
+    public void LogApiCalls(DateTime tsUtc, int calls)
+    {
+        if (calls <= 0) return;
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "INSERT INTO api_call_log(ts_utc, calls) VALUES(@ts, @n)";
+            cmd.Parameters.AddWithValue("@ts", tsUtc.ToString("o"));
+            cmd.Parameters.AddWithValue("@n", calls);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Total API calls logged since the given UTC instant (inclusive).</summary>
+    public int SumApiCallsSince(DateTime sinceUtc)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT COALESCE(SUM(calls), 0) FROM api_call_log WHERE ts_utc >= @since";
+            cmd.Parameters.AddWithValue("@since", sinceUtc.ToString("o"));
+            return Convert.ToInt32(cmd.ExecuteScalar() ?? 0);
+        }
+    }
+
+    /// <summary>The raw (timestamp, calls) rows since the given instant - used to
+    /// rebuild the rolling-hour window after a restart.</summary>
+    public List<(DateTime ts, int calls)> SumApiCallsSinceBuckets(DateTime sinceUtc)
+    {
+        var rows = new List<(DateTime, int)>();
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT ts_utc, calls FROM api_call_log WHERE ts_utc >= @since ORDER BY ts_utc";
+            cmd.Parameters.AddWithValue("@since", sinceUtc.ToString("o"));
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+                rows.Add((DateTime.Parse(r.GetString(0), null, System.Globalization.DateTimeStyles.RoundtripKind), r.GetInt32(1)));
+        }
+        return rows;
+    }
+
+    /// <summary>API-call counts of the last <paramref name="n"/> finished scans
+    /// (newest first) - the quota scheduler's per-scan cost estimate input.</summary>
+    public List<int> RecentScanCosts(int n)
+    {
+        var costs = new List<int>();
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT api_calls FROM scan_runs WHERE finished_at IS NOT NULL AND api_calls > 0 ORDER BY id DESC LIMIT @n";
+            cmd.Parameters.AddWithValue("@n", n);
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) costs.Add(r.GetInt32(0));
+        }
+        return costs;
     }
 
     public void InsertPricePoint(long runId, PricePoint p)
