@@ -286,3 +286,68 @@ review queue - visible, never counted. RAM charts record the average $/TB of the
 lowest 3 clean listings per speed series; drive charts record the average total price
 of the lowest 3 per bucket. (Since v1.5.0 the UI shows $/TB everywhere; the sanity
 bounds above remain expressed per GB internally, 1 TB = 1000 GB.)
+
+## PSU, CPU and motherboard listings (v1.8 - v2.0)
+
+Same three-verdict model, tuned per category against live scans:
+
+- **PSUs** (10 wattage buckets): name-brand allow-list only; rejects modular PSUs
+  sold without cables, cable/extension products, SFX/TFX/Flex form factors, and
+  multi-wattage drop-down listings (expanded via the variation endpoint instead).
+- **CPUs** (126 PassMark-scored models): ES/engineering-sample, laptop chips, whole
+  systems, coolers, "no CPU" motherboard listings, lots/matched pairs, and pick-list
+  titles are rejected. Tray/OEM/pulled phrasing is deliberately NOT rejected - a tray
+  pull is the same working silicon as a boxed chip (v2.1 removed those flags).
+- **Motherboards** (11 socket series): **working boards with I/O shield only** - dead/
+  defective/untested boards, boards missing socket pins, accessories (shields, cables,
+  brackets), OEM/proprietary boards (OptiPlex/ThinkCentre/XPC/ProLiant/PowerEdge...),
+  laptop boards, and CPU/RAM combo listings ("+ Celeron G1820", "with Xeon
+  E5-2687V2") are all rejected. Spec-sheet phrasing ("8*DDR3 64G max", "Core i7 V3V4
+  supported") is not - a board's own specs legitimately name CPUs and RAM.
+
+## The v2.1 filter framework (how to add a category, and how to keep one clean)
+
+Every category follows the same five-layer pipeline, and the order matters:
+
+1. **eBay-side narrowing (Gate 1).** Put everything eBay can filter INTO the query:
+   used-condition ids, Buy-It-Now, price floor, and a query that names the exact
+   product family (`32GB DDR4 ECC Registered`, `750W power supply`). Every junk
+   listing eBay never returns is a junk listing you never spend a slot or an API call
+   on. Collision-proof the query (bare numbers collide: "RX 6400" = PC2-6400 RAM).
+2. **Identity parse.** For each result decide: is this the PRODUCT the series tracks,
+   and WHICH variant of it? Capacity/speed/wattage/socket attributes come from the
+   title; ambiguity (two speeds, pick lists, "you choose") routes to the variation
+   expansion or rejection - the parent listing's price is the cheapest variant's, so
+   it must never be recorded as-is.
+3. **Junk rejection.** One regex list per category for the certain negatives:
+   dead/damaged/untested, not-the-product (accessories, parts, boxes), wrong form
+   factor (laptop into desktop, SAS into SATA, OEM into consumer). Regexes must be
+   grounded in real leaked listings - every pattern in this file maps to a listing
+   that actually reached a clean list and was fixed.
+4. **Routing rules for look-alikes.** When two product families share search results
+   (registered ECC vs consumer RAM, SAS vs SATA drives, laptop vs desktop DIMMs),
+   never just reject - ROUTE each listing to the family it belongs to, and only
+   reject when it belongs to none. v1.7's mistake (deleting registered ECC) and v1.4's
+   mistake (mixing it into consumer buckets) were both routing failures; the stable
+   end state is separation.
+5. **Deep verification + flags.** The cheapest candidates get the single-item check
+   (category path, item specifics, real shipping); the plausible-but-suspicious tier
+   stays visible but out of the stats.
+
+**Empirical validation loop (how a filter change gets made):** replay a real scanned
+database through the changed filter - every previously-clean row must still be clean
+unless the change intentionally rejects it, and every rejected row gets eyeballed.
+The test corpus (1,338 hand-labeled live listings) and the replay harness pin both
+directions. A filter that hides real products is worse than one that leaks junk -
+rejection rules must cite a listing that actually leaked.
+
+**The category checklist, in one line each:**
+- Wrong generation/interface? reject (DDR3 into DDR4, SAS into SATA, laptop into desktop).
+- A range/pick-list/drop-down? expand via variations or reject, never record as-is.
+- Partial/one-of-a-set ("8GB of a 32GB kit", "no CPU")? reject or route by the real amount.
+- Dead/untested/for-parts? reject (working products only, per spec) - except where the
+  category's market IS untested (then flag instead).
+- OEM/proprietary/pulls? route: server pulls have their own series (reg ECC, server
+  boards); consumer series stay pure.
+- Combos/bundles with other components? reject; per-component prices are meaningless.
+- Prices outside $/unit sanity bounds? reject as junk; below median but inside bounds? flag.

@@ -32,9 +32,11 @@ deals stay visible in the review queue.
 2. Create free eBay API keys (5 minutes, no credit card): **[docs/SETUP.md](docs/SETUP.md)**.
 3. Paste your App ID + Cert ID into Settings and click **Test connection**.
 4. Set your zip code (used for accurate price + shipping sorting), click **Scan Now**.
-5. Leave it running - it auto-scans on a schedule (default: every 4 hours) and builds
-   your long-term price history. It starts with Windows, minimized, by default; all of
-   that is configurable in Settings.
+5. Leave it running - it auto-scans on a **quota-paced schedule**: by default it
+   spends 80% of the daily eBay API budget, spread evenly across the day (see
+   **[docs/API_QUOTA.md](docs/API_QUOTA.md)**), and builds your long-term price
+   history. It starts with Windows, minimized, by default; all of that is
+   configurable in Settings.
 
 Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
@@ -65,18 +67,24 @@ opens that exact selection on eBay.
   or screws is just a card; backplates sold *as the product* are still rejected.
   Localized conditions (French Canadian "D'occasion") are judged by eBay's condition
   id, not the display string, so cross-border used listings count as used.
-- **RAM List** - capacity is the series, speed is a filter behind it (v1.7 rework):
-  **DDR4 8/16/32/64/128GB, DDR5 16/24/32/48/64/96GB, DDR3 4/8/16GB**, plus two laptop
-  sections - **Laptop DDR4 (SO-DIMM) 4/8/16/32GB** and **Laptop DDR5 (SO-DIMM)
-  8/16/32/48/64GB**. SO-DIMM / 204-260-262-pin / laptop / notebook / chromebook
-  markers route a listing to the laptop section, so the desktop sections contain
-  exactly zero laptop DIMMs (and vice versa). The ECC families are gone - any
-  ECC/registered/RDIMM/server wording is rejected outright. Columns, in order:
-  **price, total capacity, number of sticks, then speed**. A **Max sticks** filter
-  recomputes the best listing for your slot count (1 / 2 / 4 / 8 - a 2-slot buyer
-  never sees a 4-stick kit as their best deal), and the speed sub-filter narrows
-  within a capacity. Single sticks out of bigger kits ("16GB stick from a 32GB kit",
-  "(1 STICK ONLY) 32GB (2x16GB)") are attributed to the sticks actually being sold.
+- **RAM List** - capacity is the series, speed is a filter behind it (v1.7 rework,
+  v2.1 restored registered ECC):
+  **DDR4 8/16/32/64/128GB, DDR5 16/24/32/48/64/96GB, DDR3 4/8/16GB**, plus
+  **Registered ECC sections - DDR3 Reg ECC 4/8/16GB, DDR4 Reg ECC 8/16/32/64GB,
+  DDR5 Reg ECC 16/32/64GB** - and two laptop sections - **Laptop DDR4 (SO-DIMM)
+  4/8/16/32GB** and **Laptop DDR5 (SO-DIMM) 8/16/32/48/64GB**. SO-DIMM /
+  204-260-262-pin / laptop / notebook / chromebook markers route a listing to the
+  laptop section, so the desktop sections contain exactly zero laptop DIMMs (and
+  vice versa). ECC / registered / RDIMM / "D-R" / "Reg Memory" wording - and server
+  part-number prefixes (Samsung M393, Hynix HMT4xGR) - ROUTE a listing to the
+  Registered ECC sections instead of polluting the consumer buckets; unbuffered ECC
+  ("ECC UDIMM", PC4-21300E) fits neither side and is the only RAM rejected outright.
+  Columns, in order: **price, total capacity, number of sticks, then speed**. A
+  **Max sticks** filter recomputes the best listing for your slot count (1 / 2 / 4 /
+  8 - a 2-slot buyer never sees a 4-stick kit as their best deal), and the speed
+  sub-filter narrows within a capacity. Single sticks out of bigger kits ("16GB
+  stick from a 32GB kit", "(1 STICK ONLY) 32GB (2x16GB)") are attributed to the
+  sticks actually being sold.
 - **Drive List** - 25 buckets: SATA HDDs (500GB through 6TB), and 2.5" SATA SSDs,
   M.2 SATA, NVMe Gen3 / Gen4 (each 256GB / 512GB / 1TB / 2TB) plus NVMe Gen5 (512GB+,
   the smallest Gen5 drives made). Ranked by **$/TB** within each capacity bucket
@@ -120,8 +128,11 @@ opens that exact selection on eBay.
   the whole page. Zoom with the mouse wheel, pan by dragging, hover for exact values,
   double-click to reset. Presets for whole GPU generations / RAM families / drive
   categories.
-- **Scan & Schedule** - run scans manually or on a configurable schedule (any list of
-  daily times). A full log shows exactly what was found and what was filtered out.
+- **Scan & Schedule** - run scans manually or on a configurable schedule. The default
+  is **quota pacing** (scans spaced evenly so 80% of the daily eBay API budget is
+  spent by reset time, self-correcting around manual scans), with a live usage bar,
+  a pause switch that reserves the whole quota for manual testing, and the legacy
+  fixed-times mode. A full log shows exactly what was found and what was filtered out.
 - **Settings** - eBay keys, zip code, scan times, which categories to scan (GPUs /
   RAM / drives), junk-listing filters (fully editable), which models to track, Windows
   startup options, data folder and backups.
@@ -239,7 +250,9 @@ into `src/GPUScout/Core/Data/gpu_catalog.json`; the app icon by `scripts/make_ic
 `scripts/ui_shots.py` renders every page under Xvfb for visual verification.
 
 MIT licensed - see [LICENSE](LICENSE). eBay API usage is subject to eBay's Developer
-Program terms; you use your own API keys and your own API quota (a full sweep of all
-273 series - 78 GPUs + 23 RAM + 25 drives + 10 PSU wattages + 126 CPUs + 11 board
-sockets - uses roughly 500 calls against the free 5,000/day allocation; turn off
-categories you don't care about in Settings).
+Program terms; you use your own API keys and your own API quota (eBay's default
+keyset allows 5,000 calls per application per day - a full sweep of all 273 series
+- 78 GPUs + 26 RAM + 25 drives + 10 PSU wattages + 126 CPUs + 11 board sockets -
+uses roughly 400-600 calls; the quota scheduler paces the day to your target
+budget, see **[docs/API_QUOTA.md](docs/API_QUOTA.md)**; turn off categories you
+don't care about in Settings).
