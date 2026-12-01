@@ -50,7 +50,11 @@ public sealed class CpuListingFilter
         // lots (per-CPU price can't be attributed; same-model pairs are rejected like GPU lots)
         // v2.1: "Matching pair", "Lot 2 HP Intel ...", "Lot of (2)", "4x Lot" all
         // reached the clean list and dragged per-chip prices down by 2-4x.
-        Rx(@"\bpair of\b|\b(?:matched|matching) pairs?\b|\blot\s+(?:of\s+)?\(?\d\)?\b|\b[2-9]\s*x\b|wholesale"),
+        // v2.3: two-digit lot sizes ("10x Ryzen", "lot of 12", "x10 CPUs") and job
+        // lots are caught too - a 10-CPU lot anchored a whole-lot price onto a
+        // single AM4 chip (user report: "the actual cpu in the list should be much
+        // more expensive").
+        Rx(@"\bpair of\b|\b(?:matched|matching) pairs?\b|\blot\s+(?:of\s+)?\(?\d{1,2}\)?\b|\b\d{1,2}\s*x\b|\bjob\s?lot\b|wholesale"),
         // whole systems
         Rx(@"gaming (pc|desktop|computer|rig)|desktop pc\b|custom pc|pre[- ]?built|\bworkstation\b|all[- ]in[- ]?one|thin client"),
         Rx(@"windows\s*(10|11|7)\b.*installed|installed windows|with windows"),

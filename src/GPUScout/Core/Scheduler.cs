@@ -22,6 +22,12 @@ namespace GPUScout.Core;
 /// per API call, tracked per target in target_stats) and fires PARTIAL scans, one at
 /// a time, until the leftover budget is spent. The %-of-day target is untouched.
 ///
+/// v2.3 LEARNING GATE (user spec: "make sure that the smart scanner isn't too strong,
+/// and that it only takes effect after 10 or more whole scans"): priority partials
+/// only engage once at least 10 COMPLETE whole scans have been recorded - before
+/// that the per-target yield data is too thin to rank sensibly and the scheduler
+/// simply waits for the quota reset. Partials never count toward the 10.
+///
 /// v2.1.1: the 10%-per-hour burst cap gate is gone - scans run at full speed once
 /// due, and only the DAILY budget stops them.
 ///
@@ -38,24 +44,33 @@ public sealed class Scheduler : IDisposable
     /// <summary>Builds a priority partial scan for the given leftover budget
     /// (v2.2); null = the budget is too small to be worth a scan.</summary>
     private readonly Func<int, ScanRequest?>? _planPartial;
+    /// <summary>How many COMPLETE whole scans have finished (v2.3 learning gate:
+    /// priority partials only engage after 10+). Null (tests without a database)
+    /// means "assume the gate is passed" so the planner path stays testable.</summary>
+    private readonly Func<int>? _wholeScanCount;
     private readonly ApiQuota? _quota;
     private Timer? _timer;
     private DateTime _lastTickUtc = DateTime.UtcNow;
     private DateTime _nextQuotaScanUtc;       // next quota-paced due moment (UTC)
     private bool _quotaScanAnnounced;         // true once the "budget spent" state is logged
     private bool _partialAnnounced;           // true once "partial mode entered" is logged
+    private bool _learningAnnounced;          // true once "learning - partials not active yet" is logged
 
     public event Action? NextRunChanged;
 
+    /// <summary>Whole scans needed before priority partials engage (user spec v2.3).</summary>
+    public const int WholeScansBeforePartials = 10;
+
     public Scheduler(Func<AppSettings> settingsProvider, Action<ScanRequest> triggerScan,
         ApiQuota? quota = null, Func<int>? estimateScanCost = null,
-        Func<int, ScanRequest?>? planPartial = null)
+        Func<int, ScanRequest?>? planPartial = null, Func<int>? wholeScanCount = null)
     {
         _settingsProvider = settingsProvider;
         _triggerScan = triggerScan;
         _quota = quota;
         _estimateScanCost = estimateScanCost ?? DefaultEstimate;
         _planPartial = planPartial;
+        _wholeScanCount = wholeScanCount;
         _timer = new Timer(_ => Tick(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(20));
     }
 
@@ -121,13 +136,27 @@ public sealed class Scheduler : IDisposable
         var resetUtc = _quota.ResetUtc;
 
         // Reset the due-moment when the quota day rolled over.
-        if (_nextQuotaScanUtc > resetUtc) { _nextQuotaScanUtc = nowUtc; _quotaScanAnnounced = false; _partialAnnounced = false; }
+        if (_nextQuotaScanUtc > resetUtc) { _nextQuotaScanUtc = nowUtc; _quotaScanAnnounced = false; _partialAnnounced = false; _learningAnnounced = false; }
 
         // v2.2: the leftover budget can't fit a full scan -> priority partials.
         // Each partial burns a slice of the leftover; the next tick re-plans with
         // whatever remains, until even a single worthwhile slice doesn't fit.
+        // v2.3: partials only engage after enough WHOLE scans taught the planner
+        // what each target yields - before that the leftover simply waits for reset.
         if (budgetLeft < est)
         {
+            var wholeScans = _wholeScanCount?.Invoke() ?? int.MaxValue;
+            if (wholeScans < WholeScansBeforePartials)
+            {
+                _nextQuotaScanUtc = resetUtc.AddMinutes(1);   // first scan of the new day
+                if (!_learningAnnounced)
+                {
+                    _learningAnnounced = true;
+                    _quotaScanAnnounced = false;   // let the spent-state log fire later if budget grows
+                    Log.Info($"Quota pacing: daily budget spent ({used} of {(int)(settings.ApiDailyLimit * settings.QuotaTargetFraction):F0} target calls). Priority partials stay OFF until {WholeScansBeforePartials} whole scans are learned from ({wholeScans} so far) - waiting for reset.");
+                }
+                return;
+            }
             var partial = _planPartial?.Invoke(Math.Max(0, budgetLeft));
             if (partial == null)
             {
@@ -213,6 +242,9 @@ public sealed class Scheduler : IDisposable
             var est = Math.Max(30, _estimateScanCost());
             if (budgetLeft < est)
             {
+                var wholeScans = _wholeScanCount?.Invoke() ?? int.MaxValue;
+                if (wholeScans < WholeScansBeforePartials)
+                    return _quota.ResetUtc.ToLocalTime().AddMinutes(1);   // partials not learned yet
                 // Leftover budget runs as priority partials - the next partial window
                 // is the next tick after the due moment (or right now).
                 if (_planPartial != null && Math.Max(0, budgetLeft) >= ScanPlanner.MinPartialBudget)
@@ -251,6 +283,9 @@ public sealed class Scheduler : IDisposable
             var resetTxt = $"{resetIn.Hours}h {resetIn.Minutes:00}m";
             if (budgetLeft < est)
             {
+                var wholeScans = _wholeScanCount?.Invoke() ?? int.MaxValue;
+                if (wholeScans < WholeScansBeforePartials)
+                    return $"Daily scan budget spent - waiting for the quota reset (midnight US Pacific). Priority partials activate after {WholeScansBeforePartials} whole scans ({wholeScans} so far).";
                 if (_planPartial != null && Math.Max(0, budgetLeft) >= ScanPlanner.MinPartialBudget)
                     return $"Priority partials: {budgetLeft} calls left - too few for a full scan (~{est}), so scans run one at a time on the highest-yield targets until reset ({resetTxt}).";
                 return "Daily scan budget spent - waiting for the quota reset (midnight US Pacific).";

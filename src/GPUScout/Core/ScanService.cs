@@ -48,6 +48,11 @@ public sealed class ScanService
     /// <summary>When set (demo mode), replaces the CPU scan with a synthetic one.</summary>
     public static Func<IEnumerable<CpuModel>, (int ok, int empty, int err)>? DemoCpuScanOverride;
 
+    /// <summary>Set by AppServices: tells the scan whether an item id was kicked by
+    /// the user (v2.3). Kicked items are skipped outright - never recorded, never
+    /// counted, never shown again.</summary>
+    public Func<string, bool>? IsKicked { get; set; }
+
     public ScanService(GpuCatalog catalog, Db db, Func<AppSettings> settingsProvider, ApiQuota? quota = null)
     {
         _catalog = catalog;
@@ -70,10 +75,17 @@ public sealed class ScanService
         client.ApiCallObserver = Quota.CountCall;
     }
 
-    /// <summary>Hard stop: true when the day budget is fully spent - aborts the sweep
-    /// (manual "run scan" still works; it simply respects the same accounting).</summary>
-    private bool DayBudgetOut()
-        => Quota != null && Quota.RemainingToTarget(0.97) <= 0;
+    /// <summary>Hard stop: true when the day budget is fully spent - aborts the sweep.
+    /// v2.3: a MANUAL scan runs every enabled category regardless of the pacing
+    /// target (the user asked for complete manual sweeps - the soft budget stop was
+    /// what left blank categories); it only stops at the eBay hard daily limit itself,
+    /// where every further call would error anyway. Scheduled and partial scans keep
+    /// the soft 97% gate.</summary>
+    private bool DayBudgetOut(bool manual)
+        => Quota == null
+            ? false
+            : manual ? Quota.UsedToday >= Quota.DailyLimit
+                     : Quota.RemainingToTarget(0.97) <= 0;
 
     public void Cancel() => _cts?.Cancel();
 
@@ -171,15 +183,16 @@ public sealed class ScanService
         var partFilter = new PartListingFilter(BuildPartFilterOptions(settings));
         var cpuFilter = new CpuListingFilter(CpuCatalog.LoadDefault(), BuildCpuFilterOptions(settings));
 
-        var runId = _db.BeginRun(request.Trigger);
+        var runId = _db.BeginRun(request.Trigger, request.IsPartial);
         var total = models.Count + ramGroups.Count + series.Count + cpus.Count;
-        Log.Info($"Scan started ({request.Trigger}){(request.IsPartial ? " [PRIORITY PARTIAL]" : "")}: {models.Count} GPU models, {ramGroups.Count} RAM groups, {series.Count} part series, {cpus.Count} CPUs.");
+        var manual = string.Equals(request.Trigger, "manual", StringComparison.OrdinalIgnoreCase);
+        Log.Info($"Scan started ({request.Trigger}){(request.IsPartial ? " [PRIORITY PARTIAL]" : "")}{(manual ? " [FULL: manual scans bypass the soft budget]" : "")}: {models.Count} GPU models, {ramGroups.Count} RAM groups, {series.Count} part series, {cpus.Count} CPUs.");
         int done = 0;
         string? note = null;
         foreach (var model in models)
         {
             if (ct.IsCancellationRequested) break;
-            if (DayBudgetOut()) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
+            if (DayBudgetOut(manual)) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
             Report(done, total, model.Name, "searching");
             var callsBefore = client.ApiCallCount;
             var prev = PreviousCleanTotals(new[] { model.Id });
@@ -220,7 +233,7 @@ public sealed class ScanService
         foreach (var g in ramGroups)
         {
             if (ct.IsCancellationRequested) break;
-            if (DayBudgetOut()) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
+            if (DayBudgetOut(manual)) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
             Report(done, total, g.Name, "searching");
             var callsBefore = client.ApiCallCount;
             var prev = PreviousCleanTotals(g.Series.Select(s => s.Id));
@@ -252,7 +265,7 @@ public sealed class ScanService
         foreach (var s in series)
         {
             if (ct.IsCancellationRequested) break;
-            if (DayBudgetOut()) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
+            if (DayBudgetOut(manual)) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
             Report(done, total, s.Name, "searching");
             var callsBefore = client.ApiCallCount;
             var prev = PreviousCleanTotals(new[] { s.Id });
@@ -289,7 +302,7 @@ public sealed class ScanService
         foreach (var cpu in cpus)
         {
             if (ct.IsCancellationRequested) break;
-            if (DayBudgetOut()) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
+            if (DayBudgetOut(manual)) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
             Report(done, total, cpu.Name, "searching");
             var callsBefore = client.ApiCallCount;
             var prev = PreviousCleanTotals(new[] { cpu.Id });
@@ -406,6 +419,7 @@ public sealed class ScanService
             {
                 if (seenIds.Contains(l.ItemId)) continue;
                 seenIds.Add(l.ItemId);
+                if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
                 l.CardCount = ListingFilter.DetectCardCount(l.Title);
                 l.RejectReason = filter.Evaluate(model, l, MarketMedian(model));
                 if (l.RejectReason != null) continue;               // certain junk: gone
@@ -601,6 +615,7 @@ public sealed class ScanService
             foreach (var l in batch)
             {
                 if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
+                if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
                 var part = filter.Evaluate(group, l, MedianOf);
                 if (part == null || part.RejectReason != null) continue;   // other series / certain junk
                 if (part.IsVariantCandidate) { variants.Add(part); continue; }  // drop-down listing
@@ -636,6 +651,7 @@ public sealed class ScanService
             foreach (var l in batch)
             {
                 if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
+                if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
                 var part = filter.Evaluate(series, l, median);
                 if (part == null || part.RejectReason != null) continue;   // other series / certain junk
                 if (part.IsVariantCandidate) { variants.Add(part); continue; }  // drop-down listing
@@ -967,6 +983,7 @@ public sealed class ScanService
             foreach (var l in results)
             {
                 if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
+                if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
                 l.CardCount = DetectCpuCount(l.Title);
                 // A title naming several models is a pick-list: expand, never attribute.
                 if (!string.IsNullOrEmpty(l.Title) && MatchedModelCount(catalog, l.Title) > 1)
@@ -990,14 +1007,26 @@ public sealed class ScanService
         return (clean, flagged, pickLists, rawCount);
     }
 
-    /// <summary>How many CPUs the listing sells ("pair of Xeons", "2x 3600"). 1 = single.</summary>
+    /// <summary>How many CPUs the listing sells ("pair of Xeons", "2x 3600", "10x
+    /// Ryzen", "lot of 12"). 1 = single. v2.3: two-digit counts are detected too -
+    /// "10x AMD Ryzen CPUs" lots used to slip through as single-CPU listings and
+    /// anchor a whole-lot price onto one chip (the AM4 bug the user reported).</summary>
     public static int DetectCpuCount(string title)
     {
         var t = (title ?? "").ToLowerInvariant();
-        var m = System.Text.RegularExpressions.Regex.Match(t, @"(?<![0-9a-z])([2-9])\s*x\s*(?=xeon|ryzen|i[3579]-?\d|cpu|processor|threadripper|intel|amd)");
+        // "Nx ..." (2x, 10x) - the lookbehind keeps model numbers like "1060" from
+        // matching their tail, and the CPU-word lookahead keeps bare "x" suffixes
+        // (Ryzen 3600X) out.
+        var m = System.Text.RegularExpressions.Regex.Match(t,
+            @"(?<![0-9a-z])(\d{1,2})\s*x\s*(?=xeon|ryzen|i[3579]-?\d|cpu|processor|threadripper|intel|amd)");
+        if (m.Success) return int.Parse(m.Groups[1].Value);
+        // "xN ..." ("x10 CPUs", "x12 lot") - digit AFTER the x, guarded the same way
+        // (CPU/lot words right behind, model numbers never match).
+        m = System.Text.RegularExpressions.Regex.Match(t,
+            @"\bx\s*(\d{1,2})\b(?=\s*(?:cpus?|processors?|chips?|lots?|sets?))");
         if (m.Success) return int.Parse(m.Groups[1].Value);
         if (t.Contains("pair of") || t.Contains("matched pair")) return 2;
-        m = System.Text.RegularExpressions.Regex.Match(t, @"\blot of ([2-9])\b");
+        m = System.Text.RegularExpressions.Regex.Match(t, @"\blot of (\d{1,2})\b");
         if (m.Success) return int.Parse(m.Groups[1].Value);
         return 1;
     }

@@ -13,9 +13,14 @@ public static class AppServices
     public static Core.Db Database { get; private set; } = null!;
     public static Core.ScanService Scanner { get; private set; } = null!;
     public static Core.Scheduler Schedule { get; private set; } = null!;
+    /// <summary>The user-kicked listings database (v2.3) - its own SQLite file next to
+    /// the main database, packaged/uploadable on its own for offline filter analysis.</summary>
+    public static Core.KickedListings Kicked { get; private set; } = null!;
     public static bool DemoMode { get; private set; }
 
     public static string DatabasePath => Path.Combine(Core.AppSettings.SettingsDir, DemoMode ? Path.Combine("demo", "gpuscout.db") : "gpuscout.db");
+    /// <summary>kicked.db lives in its own file so it can be shared without the price history.</summary>
+    public static string KickedDbPath => Path.Combine(Core.AppSettings.SettingsDir, DemoMode ? Path.Combine("demo", "kicked.db") : "kicked.db");
 
     public static void Init(bool demoMode)
     {
@@ -38,7 +43,14 @@ public static class AppServices
 
         Quota = new Core.ApiQuota(Database);
         Quota.DailyLimit = Settings.ApiDailyLimit;
-        Scanner = new Core.ScanService(Catalog, Database, () => Settings, Quota);
+        Kicked = new Core.KickedListings(KickedDbPath);
+        if (Kicked.Count > 0)
+            Core.Log.Info($"Kicked listings: {Kicked.Count} items on the permanent skip list (kicked.db).");
+        Scanner = new Core.ScanService(Catalog, Database, () => Settings, Quota)
+        {
+            // v2.3: kicked items never enter a scan again.
+            IsKicked = Kicked.IsKicked,
+        };
         Planner = new Core.ScanPlanner(Database, () => Settings, Catalog);
         Schedule = new Core.Scheduler(() => Settings, req =>
         {
@@ -49,7 +61,8 @@ public static class AppServices
             }
             else if (!Scanner.RunIfIdle(req.Trigger))
                 Core.Log.Info("Scheduled scan skipped: another scan is still running.");
-        }, Quota, EstimateScanCost, budget => Planner.BuildPriorityScan(budget));
+        }, Quota, EstimateScanCost, budget => Planner.BuildPriorityScan(budget),
+           () => Database.CountWholeScans());
 
         // Versioned history scrub: rows recorded by an older filter are re-judged with
         // the current rules and the junk is deleted, so charts, stats and the market
@@ -60,9 +73,10 @@ public static class AppServices
         // series was split (Maxwell vs Xp) and the old titan-x-pascal rows recorded
         // Maxwell listings under a Pascal score - orphans are deleted outright.
         // Runs in the background; never blocks startup.
-        var scrubEpoch = 5;   // v2.2: RAM series ids changed shape (ram-ddr4-32gb -> ram-ddr4-8gbx2-3200);
-                             // old-format rows are orphans now and get deleted by DeleteRowsForUnknownModels
-                             // (this also covers the v1.4 Titan split + gutted-card epochs below)
+        // v2.3 epoch 6: CPU lot pollution - per-target points/snapshots anchored to
+        // whole-lot prices by 10+-CPU lots (the AM4 report) are deleted outright; the
+        // next scan re-records them lot-free.
+        var scrubEpoch = 6;
         if (!demoMode && Settings.HistoryScrubVersion < scrubEpoch)
         {
             var filter = new Core.ListingFilter(Catalog, Core.ScanService.BuildFilterOptions(Settings));
@@ -76,8 +90,10 @@ public static class AppServices
                     var (points, snaps) = Database.ScrubHistory(Catalog, filter);
                     var (oPoints, oSnaps) = Database.DeleteRowsForUnknownModels(validIds);
                     points += oPoints; snaps += oSnaps;
+                    var (lotPoints, lotSnaps) = Database.DeleteCpuLotRows();
+                    points += lotPoints; snaps += lotSnaps;
                     if (points > 0 || snaps > 0)
-                        Core.Log.Info($"History scrub v{scrubEpoch}: removed {points} junk/orphan price points and {snaps} snapshots left over by older builds.");
+                        Core.Log.Info($"History scrub v{scrubEpoch}: removed {points} junk/orphan/lot price points and {snaps} snapshots left over by older builds.");
                     Settings.HistoryScrubVersion = scrubEpoch;
                     Settings.HistoryScrubDone = true;   // keep the legacy flag true for downgrades
                     Settings.Save();
@@ -124,6 +140,7 @@ public static class AppServices
     public static void Shutdown()
     {
         try { Schedule?.Dispose(); } catch { }
+        try { Kicked?.Dispose(); } catch { }
         try { Database?.Dispose(); } catch { }
         try { Settings?.Save(); } catch { }
     }

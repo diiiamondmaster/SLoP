@@ -202,6 +202,18 @@ public sealed class Db : IDisposable
             t.ExecuteNonQuery();
         }
         catch (SqliteException) { /* table exists */ }
+
+        // Migration for databases created before v2.3: scan_runs records whether the
+        // run was a priority PARTIAL scan. Whole scans (is_partial = 0) are what the
+        // smart-scanner learning gate counts - partials never count toward the 10
+        // complete scans the user wants before priority mode engages.
+        try
+        {
+            using var m = c.CreateCommand();
+            m.CommandText = "ALTER TABLE scan_runs ADD COLUMN is_partial INTEGER NOT NULL DEFAULT 0";
+            m.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
     }
 
     /// <summary>Cached deep-verification result for an item (null = not verified yet).
@@ -380,15 +392,16 @@ public sealed class Db : IDisposable
         return c;
     }
 
-    public long BeginRun(string trigger)
+    public long BeginRun(string trigger, bool isPartial = false)
     {
         lock (_lock)
         using (var c = Open())
         using (var cmd = c.CreateCommand())
         {
-            cmd.CommandText = "INSERT INTO scan_runs(started_at, trigger_kind) VALUES(@ts, @tr); SELECT last_insert_rowid();";
+            cmd.CommandText = "INSERT INTO scan_runs(started_at, trigger_kind, is_partial) VALUES(@ts, @tr, @ip); SELECT last_insert_rowid();";
             cmd.Parameters.AddWithValue("@ts", DateTime.UtcNow.ToString("o"));
             cmd.Parameters.AddWithValue("@tr", trigger);
+            cmd.Parameters.AddWithValue("@ip", isPartial ? 1 : 0);
             return (long)(cmd.ExecuteScalar() ?? 0L);
         }
     }
@@ -457,6 +470,67 @@ public sealed class Db : IDisposable
                 rows.Add((DateTime.Parse(r.GetString(0), null, System.Globalization.DateTimeStyles.RoundtripKind), r.GetInt32(1)));
         }
         return rows;
+    }
+
+    // ---------------- v2.3: whole-scan counting + kicked listings + CPU lot scrub ----------------
+
+    /// <summary>How many COMPLETE full sweeps finished cleanly (v2.3, user spec: the
+    /// smart scanner "only takes effect after 10 or more whole scans"). A run counts
+    /// when it was not a priority partial and finished without an early stop note
+    /// (quota / cancelled runs stopped partway - they are not whole).</summary>
+    public int CountWholeScans()
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT COUNT(*) FROM scan_runs WHERE COALESCE(is_partial,0) = 0 AND finished_at IS NOT NULL AND note IS NULL";
+            return Convert.ToInt32(cmd.ExecuteScalar() ?? 0);
+        }
+    }
+
+    /// <summary>Removes one kicked listing everywhere it appears in the main database:
+    /// every snapshot row (any model, any scan) and every price point whose lowest
+    /// listing it was (the next scan rewrites those series from clean listings).
+    /// Returns the number of rows removed.</summary>
+    public int DeleteListingEverywhere(string itemId)
+    {
+        if (string.IsNullOrEmpty(itemId)) return 0;
+        int removed = 0;
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "DELETE FROM listing_snapshots WHERE item_id = $id";
+            cmd.Parameters.AddWithValue("$id", itemId);
+            removed += cmd.ExecuteNonQuery();
+            cmd.Parameters.Clear();
+            cmd.CommandText = "DELETE FROM price_points WHERE low1_item_id = $id";
+            cmd.Parameters.AddWithValue("$id", itemId);
+            removed += cmd.ExecuteNonQuery();
+        }
+        return removed;
+    }
+
+    /// <summary>v2.3 scrub: CPU lot pollution cleanup. Multi-CPU lot listings ("10x Ryzen",
+    /// "lot of 12 Xeons") recorded before the lot detection learned 2-digit counts
+    /// anchored per-CPU prices to whole-lot totals - the AM4 rows the user reported
+    /// ("listings with like 10 cpus ... the actual cpu should be much more expensive").
+    /// Deletes every CPU price point whose lowest listing was a lot and every CPU
+    /// snapshot row that is a lot; the next scan re-records them lot-free.</summary>
+    public (int pointsDeleted, int snapshotsDeleted) DeleteCpuLotRows()
+    {
+        int points, snaps;
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "DELETE FROM price_points WHERE model_id LIKE 'cpu-%' AND low1_lot <> 0";
+            points = cmd.ExecuteNonQuery();
+            cmd.CommandText = "DELETE FROM listing_snapshots WHERE model_id LIKE 'cpu-%' AND lot_count > 1";
+            snaps = cmd.ExecuteNonQuery();
+        }
+        return (points, snaps);
     }
 
     /// <summary>API-call counts of the last <paramref name="n"/> finished scans
