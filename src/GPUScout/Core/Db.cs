@@ -533,6 +533,71 @@ public sealed class Db : IDisposable
         return (points, snaps);
     }
 
+    /// <summary>v2.4 scrub: multi-variation pick-list pollution cleanup. Variation
+    /// listings (a single item with several selectable CPUs - the eBay page the user
+    /// linked) expose only the CHEAPEST variant's price to search, so every row the
+    /// old loose-match attribution recorded against them is wrong (scores 200-400
+    /// points high). The predicate decides per title (multi-model pick-list or the
+    /// standalone READ marker); matching CPU price points and snapshots are deleted
+    /// so the next scan re-records them from the per-variant expansion.</summary>
+    public (int pointsDeleted, int snapshotsDeleted) DeleteCpuPollutedRows(Func<string, bool> isPolluted)
+    {
+        var doomedPoints = new List<long>();
+        var doomedSnaps = new List<long>();
+        lock (_lock)
+        using (var c = Open())
+        {
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = "SELECT id, low1_title FROM price_points WHERE model_id LIKE 'cpu-%' AND low1_title IS NOT NULL";
+                using var r = cmd.ExecuteReader();
+                while (r.Read())
+                    if (isPolluted(r.GetString(1))) doomedPoints.Add(r.GetInt64(0));
+            }
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = "SELECT id, title FROM listing_snapshots WHERE model_id LIKE 'cpu-%' AND title IS NOT NULL";
+                using var r = cmd.ExecuteReader();
+                while (r.Read())
+                    if (isPolluted(r.GetString(1))) doomedSnaps.Add(r.GetInt64(0));
+            }
+            using var tx = c.BeginTransaction();
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                foreach (var id in doomedPoints)
+                {
+                    cmd.CommandText = "DELETE FROM price_points WHERE id = " + id;
+                    cmd.ExecuteNonQuery();
+                }
+                foreach (var id in doomedSnaps)
+                {
+                    cmd.CommandText = "DELETE FROM listing_snapshots WHERE id = " + id;
+                    cmd.ExecuteNonQuery();
+                }
+            }
+            tx.Commit();
+        }
+        return (doomedPoints.Count, doomedSnaps.Count);
+    }
+
+    /// <summary>Every series/model id that has at least one recorded price point -
+    /// the "has data" set the v2.4 RAM gap sweep checks to find still-empty
+    /// (per-stick x speed) combinations.</summary>
+    public HashSet<string> SeriesIdsWithPricePoints()
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT DISTINCT model_id FROM price_points";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) result.Add(r.GetString(0));
+        }
+        return result;
+    }
+
     /// <summary>API-call counts of the last <paramref name="n"/> finished scans
     /// (newest first) - the quota scheduler's per-scan cost estimate input.</summary>
     public List<int> RecentScanCosts(int n)

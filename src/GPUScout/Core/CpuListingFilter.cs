@@ -60,6 +60,10 @@ public sealed class CpuListingFilter
         Rx(@"windows\s*(10|11|7)\b.*installed|installed windows|with windows"),
         // pick-lists that are not variation listings ("choose 3 CPUs")
         Rx(@"you (choose|pick)|pick \d|\bchoose \d\b|select \d+ cpus"),
+        // v2.4 (user report: listings that clearly state READ in the title are the
+        // same thing as "for parts" on eBay). Standalone word only - THREADRIPPER
+        // and "ready"/"threaded" never match the word boundaries.
+        Rx(@"\bread\b"),
     };
 
     /// <summary>Flags that review but never hide. v2.1: "tray CPU" and "OEM chip" are
@@ -97,6 +101,12 @@ public sealed class CpuListingFilter
         //    refer to this exact model.
         var matchText = !string.IsNullOrWhiteSpace(l.VariantLabel) ? l.VariantLabel : l.Title;
         if (!_catalog.TitleMatches(model, matchText)) return "different model";
+        // v2.4: a variation selection without a model label falls back to the parent
+        // pick-list title - and the loose path would then attribute it to every
+        // high-value number in that title at this variant's price. Without a label
+        // there is no attribution, so the selection is dropped.
+        if (l.IsVariant && string.IsNullOrWhiteSpace(l.VariantLabel))
+            return "variation selection without a model label";
 
         // 2. Condition by id (localized display strings are unreliable).
         var cond = (l.Condition ?? "").ToLowerInvariant();

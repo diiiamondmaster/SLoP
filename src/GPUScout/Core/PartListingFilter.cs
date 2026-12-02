@@ -116,6 +116,11 @@ public sealed class PartListingFilter
         // Home" shorthand (v2.1 - that exact phrasing anchored the 1TB HDD bucket at
         // $16 for six identical listings).
         Rx(@"win\s*(?:10|11|7|vista|xp)\b|windows\s*(?:10|11|7|vista|xp)\b|windows\s*(pro|home)\b.*installed|installed windows"),
+        // v2.4 (user report: a standalone READ in the title is the eBay "for parts"
+        // signal - "*** READ ***", "FOR READ", "READ ONLY"). The lookahead keeps the
+        // legitimate hardware phrasing alive: "read/write", "read / write", "read
+        // speeds", "read errors", "READ 3500MB/s" (a number right behind).
+        Rx(@"\bread\b(?!\s*(?:write\b|/\s*write|speeds?\b|errors?\b|level\b|\d))"),
     };
 
     /// <summary>RAM-specific reject patterns.</summary>
@@ -198,6 +203,8 @@ public sealed class PartListingFilter
         Rx(@"broken|bricked|\bfor parts\b|parts only|not working|non[- ]?working|\bdead\b|\bdied\b|\bblown\b|\bsparks?\b|smoking|\bburnt\b|\bburned\b|capacitor\s+(?:bulge|pop)|trips?\s+(?:the\s+)?breaker"),
         Rx(@"replacement\s+(?:psu\s+)?fans?|\bfans?\s+only\b|\bfan\s+for\b|psu\s+fan\s+(?:replacement|kit)|fan\s+kit"),
         Rx(@"\bgrill\b|\bsleeve\s+d\b|\bdust\s+cover\b|\bbracket\s+for\b|\bfaceplate\b|\btest\s+report\b|\bservice\s+manual\b|\buser\s+guide\b"),
+        // v2.4: standalone READ = the for-parts signal (no hardware phrasing to save).
+        Rx(@"\bread\b"),
     };
 
     public PartListingFilter(PartFilterOptions options) => _options = options ?? new PartFilterOptions();
@@ -462,6 +469,8 @@ public sealed class PartListingFilter
         Rx(@"motherboard\s*(?:\+|and|with|w/)\s*(?:cpu|processor|ram|memory|gpu|graphics|vga|psu|power supply|cooler|heatsink|dimm)"),
         Rx(@"\b(?:8|16|32|64|128)\s*gb\b(?!\s*(?:ssd|hdd|nvme|drive|storage))(?=.*\b(?:ddr|ram|memory)\b)"),
         Rx(@"(?:with|\+|and)\s*(?:\d+\s*gb\s+)?(?:ram|memory)\b(?=.*\b(?:ddr|dimms?)\b)"),
+        // v2.4: standalone READ = the for-parts signal (no hardware phrasing to save).
+        Rx(@"\bread\b"),
     };
 
     /// <summary>Good category markers for boards.</summary>

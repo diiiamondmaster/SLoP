@@ -64,6 +64,29 @@ public sealed class RamScanGroup
     public IReadOnlyList<PartSeries> Series { get; init; } = Array.Empty<PartSeries>();
 }
 
+/// <summary>One speed-gap search (v2.4, user report: "make sure that you are
+/// searching for everything we have filters for - I am noticing a lot of missing
+/// ram options"). The base per-stick sweep sorts by price, so premium speeds
+/// (DDR4 3600/4000, DDR5 6400+) never appear in the paginated cheap pages and
+/// their series stayed empty - blank options in the RAM list. A gap search is a
+/// speed-TARGETED query over the same (family x per-stick) series set; it runs
+/// only while that (per-stick x speed) combination has no data yet, so the extra
+/// API spend decays to zero as the gaps fill.</summary>
+public sealed class RamGapSearch
+{
+    /// <summary>Stable target id ("ramgap-ddr4-8gb-3200") - gets its own
+    /// target_stats row so the yield accounting and the planner see it.</summary>
+    public required string Id { get; init; }
+    /// <summary>The (family x per-stick) group this gap belongs to.</summary>
+    public required string BaseGroupId { get; init; }
+    public required string TypeId { get; init; }
+    public required int PerStickGb { get; init; }
+    public required int SpeedMt { get; init; }
+    public string Name { get; init; } = "";          // "DDR4 8GB/stick 3200"
+    public string SearchQuery { get; init; } = "";
+    public int SearchFloorUsd { get; init; }
+}
+
 /// <summary>A RAM family: per-stick capacities and kit stick counts define the
 /// tracked series (the cross product with <see cref="Speeds"/>), $/GB sanity bounds
 /// are the scam floor. v2.2: the old speed-weighted $/GB adjustment is GONE - speed
@@ -102,6 +125,14 @@ public sealed class RamTypeDef
     public string QueryFor(int perStickGb) =>
         RegisteredEcc ? $"{perStickGb}GB DDR{GenOf(Id)} ECC Registered" :
         LaptopDimm ? $"{perStickGb}GB DDR{GenOf(Id)} SODIMM" : $"{perStickGb}GB DDR{GenOf(Id)} RAM";
+
+    /// <summary>Speed-targeted query for the v2.4 gap sweep: the base per-stick query
+    /// returns the CHEAPEST kits first (eBay price sort), so fast premium speeds
+    /// (DDR4 3600+, DDR5 6400+) never show up in the 2-3 paginated pages. This query
+    /// names the speed so the page-1 results ARE that speed's kits.</summary>
+    public string SpeedQueryFor(int perStickGb, int speedMt) =>
+        RegisteredEcc ? $"{speedMt} {perStickGb}GB DDR{GenOf(Id)} ECC Registered" :
+        LaptopDimm ? $"{speedMt} {perStickGb}GB DDR{GenOf(Id)} SODIMM" : $"{speedMt} {perStickGb}GB DDR{GenOf(Id)} RAM";
 }
 
 /// <summary>A drive family (interface + generation) with tracked capacity buckets.</summary>
@@ -280,6 +311,13 @@ public static class PartsCatalog
     /// iterates these, not the fine series (v2.2).</summary>
     public static readonly IReadOnlyList<RamScanGroup> RamGroups = BuildRamGroups();
 
+    /// <summary>Every speed-gap search (v2.4): one per (family x per-stick x
+    /// NON-base speed). The base speed of a family is the cheap pool the plain
+    /// per-stick search already surfaces; every faster speed needs its own targeted
+    /// query. ~134 combos in catalog order, ordered nearest-base-speed first so the
+    /// likeliest markets are searched before the exotic ones.</summary>
+    public static readonly IReadOnlyList<RamGapSearch> RamGapSearches = BuildRamGapSearches();
+
     public static IEnumerable<PartSeries> RamSeries => All.Where(s => s.Kind == PartKind.Ram);
     public static IEnumerable<PartSeries> DriveSeries => All.Where(s => s.Kind == PartKind.Drive);
     public static IEnumerable<PartSeries> PsuSeries => All.Where(s => s.Kind == PartKind.Psu);
@@ -385,6 +423,36 @@ public static class PartsCatalog
             });
         }
         return groups;
+    }
+
+    /// <summary>Speed-gap searches (v2.4): every (family x per-stick x non-base
+    /// speed) combo, nearest-to-base first within a family (a DDR4 2400/2666 gap
+    /// is a likelier market than 4000, so it is searched first).</summary>
+    private static List<RamGapSearch> BuildRamGapSearches()
+    {
+        var gaps = new List<RamGapSearch>();
+        foreach (var t in RamTypes)
+        for (int i = 0; i < t.PerStickGb.Length; i++)
+        {
+            var perStick = t.PerStickGb[i];
+            // Skip the family's base (slowest) speed - the plain per-stick search
+            // already surfaces that pool in its first pages.
+            foreach (var speed in t.Speeds.Skip(1).OrderBy(s => s))
+            {
+                gaps.Add(new RamGapSearch
+                {
+                    Id = $"ramgap-{t.Id}-{perStick}gb-{speed}",
+                    BaseGroupId = $"ramgrp-{t.Id}-{perStick}gb",
+                    TypeId = t.Id,
+                    PerStickGb = perStick,
+                    SpeedMt = speed,
+                    Name = $"{t.Name} {perStick}GB/stick {speed}",
+                    SearchQuery = t.SpeedQueryFor(perStick, speed),
+                    SearchFloorUsd = t.SearchFloorsUsd.Length == t.PerStickGb.Length ? t.SearchFloorsUsd[i] : 4,
+                });
+            }
+        }
+        return gaps;
     }
 
     /// <summary>RAM per-stick match with a small tolerance, so a parsed 7.9GB stick still

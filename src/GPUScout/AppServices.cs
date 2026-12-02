@@ -76,7 +76,12 @@ public static class AppServices
         // v2.3 epoch 6: CPU lot pollution - per-target points/snapshots anchored to
         // whole-lot prices by 10+-CPU lots (the AM4 report) are deleted outright; the
         // next scan re-records them lot-free.
-        var scrubEpoch = 6;
+        // v2.4 epoch 7: multi-variation pick-list pollution - CPU rows whose lowest
+        // listing title names several catalog models (an eBay multi-variation listing:
+        // one item, several selectable CPUs, the search price is only the CHEAPEST
+        // variant) or carries the standalone READ marker are deleted; the next scan
+        // re-records them from the per-variant expansion with correct prices.
+        var scrubEpoch = 7;
         if (!demoMode && Settings.HistoryScrubVersion < scrubEpoch)
         {
             var filter = new Core.ListingFilter(Catalog, Core.ScanService.BuildFilterOptions(Settings));
@@ -92,8 +97,17 @@ public static class AppServices
                     points += oPoints; snaps += oSnaps;
                     var (lotPoints, lotSnaps) = Database.DeleteCpuLotRows();
                     points += lotPoints; snaps += lotSnaps;
+                    // Multi-variation pick-lists and READ titles: titles matching 2+
+                    // catalog models (with the full strict/loose semantics) or the
+                    // standalone READ word can never be a single-model price.
+                    var cpuCatalog = Core.CpuCatalog.LoadDefault();
+                    var (vPoints, vSnaps) = Database.DeleteCpuPollutedRows(title =>
+                        cpuCatalog.CountMatchedModels(title) > 1 ||
+                        System.Text.RegularExpressions.Regex.IsMatch(title, @"\bread\b",
+                            System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+                    points += vPoints; snaps += vSnaps;
                     if (points > 0 || snaps > 0)
-                        Core.Log.Info($"History scrub v{scrubEpoch}: removed {points} junk/orphan/lot price points and {snaps} snapshots left over by older builds.");
+                        Core.Log.Info($"History scrub v{scrubEpoch}: removed {points} junk/orphan/lot/pick-list price points and {snaps} snapshots left over by older builds.");
                     Settings.HistoryScrubVersion = scrubEpoch;
                     Settings.HistoryScrubDone = true;   // keep the legacy flag true for downgrades
                     Settings.Save();

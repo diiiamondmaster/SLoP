@@ -98,6 +98,10 @@ public sealed class ListingFilter
         @"\bnvlink\b|sli bridge|bridge for|\begpu\b|dock station|\bdocking\b|\benclosure\b|breakaway puck|thunderbolt",
         @"3d printed|\bdummy\b|\breplica\b|\bfake\b|paperweight|display (model|unit)|store display|test (card|er)\b|diagnosis|no item|service only|repair service",
         @"\blaptop\b|\bnotebook\b|\bmxm|\bmobile\b|gaming (laptop|notebook)|max-?q|graphics module|gpu module|gpu board|\bbga\b|\bchipset\b|gpu chip|die only|\bn1[678][ep]-\w|\bgn\d{2}\b|\bms-1\d{3}\b|\btu10[246]\b|\bga10[024]m?\b|\bclevo\b|\b(?:gtx|rtx|rx)[\s-]*\d{3,4}\s?m\b|\bmotherboards?\b",
+        // v2.4 (user report): a standalone READ in the title is the eBay "for parts"
+        // signal ("*** READ ***", "FOR READ", "READ ONLY"). Word boundaries keep
+        // "ready"/"spread"/"threaded" out; the lookahead keeps "read/write" alive.
+        @"\bread\b(?!\s*(?:write\b|/\s*write|speeds?\b|\d))",
         @"area.?51m|alienware (?:m1[57]|m16|m18|x1[57]|x16|x14)|\bblade 1[4-8]\b|\blegion\b|\by540\b|\by7000\b|\bgs[67][65]\b|\bgl6[35]\b|\bge[678][65]\b|zephyrus|vivobook|\baspire\b|inspiron|\bvostro\b|\blatitude\b|\bprecision 7[57]\d\b|zbook|elitebook|probook|conceptd|\bvictus\b|\bkatana\b|\braider ge\b|cyborg 15|tuf gaming f1[57]|tuf gaming a1[57]|\bxps\b|\brazer\b|palmrest|touchpad|bottom base|base cover|top cover|lcd\b|screens?\s+(only|assembly|replacement|panel|for)|touch screens?|\bpanel\b|\bwebcam\b|hd cam|camera cable|speakers?\b|usb ports?|io circuit|io board|\bbattery\b|\bomen (?:1[57]|16|17|x\d)\b|predator|helios|\bnitro 5\b|\bnitro 7\b|\bnitro v\b|\bnitro 1[67]\b|rog strix scar|rog strix g1[567]\b|rog flow|\bdell g1[56]\b|\bg3 3590\b|sword 15|crosshair 1[56]|vector 1[67]|\bstealth 1[567]\b|\bmsi ge\b|\bmsi gs\b",
         @"all[- ]?in[- ]?one(?!\s*(liquid|water|cool|hybrid))|\baio\b(?!\s*(liquid|water|cooler|hybrid))|pavilion (gaming )?(laptop|15|17|aio)",
         @"\bcmp\b|\b(30|40|50|90)hx\b|cmp ?170|\binstinct\b",      // NVIDIA CMP / AMD Instinct (not consumer cards)
@@ -161,8 +165,9 @@ public sealed class ListingFilter
     /// <summary>Bumped every time <see cref="DefaultExclusions"/> changes, so a saved
     /// settings list written by an older build can be upgraded underneath the user's own
     /// custom entries (see AppSettings.UpgradeSavedExclusions).
-    /// 0 = v1.0.x (no stamp existed), 1 = v1.1/v1.2, 2 = this build.</summary>
-    public const int DefaultsVersion = 4;
+    /// 0 = v1.0.x (no stamp existed), 1 = v1.1/v1.2, 2 = this build, 3 = v2.0.1,
+    /// 4 = v2.1, 5 = v2.4 (the standalone-READ for-parts rule).</summary>
+    public const int DefaultsVersion = 5;
 
     /// <summary>Union of every pattern that has EVER been part of the default exclusion
     /// list (v1.0.1, v1.1, v1.2). A saved list entry found in here is a default (possibly

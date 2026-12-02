@@ -457,7 +457,7 @@
   "ship": 0.0,
   "condition": "Used",
   "categories": "Graphics/Video Cards | Computers/Tablets & Networking | Computer Components & Parts",
-  "label": "real"
+  "label": "junk"
  },
  {
   "source": "live",
@@ -5437,7 +5437,7 @@
   "ship": 0.0,
   "condition": "Used",
   "categories": "Graphics/Video Cards | Computers/Tablets & Networking | Computer Components & Parts",
-  "label": "clean"
+  "label": "junk"
  },
  {
   "source": "live",
@@ -11867,7 +11867,7 @@
   "ship": 0.0,
   "condition": "Used",
   "categories": "",
-  "label": "clean"
+  "label": "junk"
  },
  {
   "source": "db",

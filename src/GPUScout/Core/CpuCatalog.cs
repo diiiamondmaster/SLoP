@@ -79,17 +79,43 @@ public sealed class CpuCatalog
     public CpuModel? Find(string id) => Models.FirstOrDefault(m => m.Id == id);
 
     public bool TitleMatches(CpuModel model, string title)
+        => TitleMatches(model, title, HasContext(title));
+
+    /// <summary>TitleMatches with the CPU-context word check precomputed (it only
+    /// depends on the title, so multi-model counting hoists it out of the loop).</summary>
+    public bool TitleMatches(CpuModel model, string title, bool titleHasContext)
     {
         var strict = model.IncludeRegex is { Length: > 0 } && model.IncludeRegex.Any(r => r.IsMatch(title));
         // Loose match: the bare number needs CPU context (a "3600" could be a price,
         // a camera, a Ryzen 5 3600 - require brand/part words around it).
-        var loose = !strict && model.LooseRegex is { Length: > 0 } &&
-                    model.LooseRegex.Any(r => r.IsMatch(title)) && HasContext(title);
+        var loose = !strict && titleHasContext && model.LooseRegex is { Length: > 0 } &&
+                    model.LooseRegex.Any(r => r.IsMatch(title));
         if (!strict && !loose) return false;
         if (model.ExcludeRegex is { Length: > 0 })
             foreach (var r in model.ExcludeRegex)
                 if (r.IsMatch(title)) return false;
         return true;
+    }
+
+    /// <summary>How many DISTINCT tracked models this title could be selling.
+    /// v2.4 (the AM4 multi-variation report): the count uses the FULL match semantics
+    /// (strict OR loose-with-context, minus excludes) - the same verdict a single
+    /// model's filter gives the title. The old strict-only count let a pick-list
+    /// title like "AMD Ryzen 5 5500 5600 5600X 5700 5700X 5800 5900 5950" match
+    /// only the first number strictly (count = 1), so it was NOT classified as a
+    /// pick-list - and then the loose path attributed the listing to EVERY suffixed
+    /// model in the title at the listing's price, which is eBay's CHEAPEST variant
+    /// (a $29 Ryzen 3 anchoring the 5600X/5700X/5900X stats). Two or more matched
+    /// models = the price can never be attributed to one model: route to the
+    /// pick-list path (per-variant expansion), never to the single-model stats.</summary>
+    public int CountMatchedModels(string title)
+    {
+        if (string.IsNullOrEmpty(title)) return 0;
+        var hasContext = HasContext(title);
+        int count = 0;
+        foreach (var m in Models)
+            if (TitleMatches(m, title, hasContext)) count++;
+        return count;
     }
 
     /// <summary>CPU-context words that make a bare model number meaningful.</summary>

@@ -262,6 +262,17 @@ public sealed class ScanService
             try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
         }
 
+        // ---- v2.4 RAM speed-gap sweep: the tracked series list has ~134
+        // (family x per-stick x speed) combinations whose faster speeds never
+        // appear in the plain per-stick search's price-sorted pages, so their
+        // series stayed empty ("a lot of missing ram options"). A gap search is a
+        // speed-targeted query over the same group; it runs ONLY while that speed
+        // has no recorded data, and it stops for a combination that has produced
+        // nothing after several tries (eBay simply has no such kits) - so the extra
+        // API spend decays to zero as the options fill in.
+        if (settings.ScanRam && request.RamGroups == null && !request.IsPartial && !ct.IsCancellationRequested)
+            await RamGapSweepAsync(runId, client, partFilter, settings, ct);
+
         foreach (var s in series)
         {
             if (ct.IsCancellationRequested) break;
@@ -633,6 +644,72 @@ public sealed class ScanService
         return (clean, flagged, variants, rawCount);
     }
 
+    /// <summary>How many gap searches one full scan may run (bounded burst; the
+    /// quota soft-stop and the per-combination give-up rule keep the rest in check).</summary>
+    public const int MaxRamGapSearchesPerScan = 12;
+
+    /// <summary>A combination is given up on after this many fruitless searches -
+    /// it then only re-tries if a scan ever recorded something for it.</summary>
+    private const int GapGiveUpAfterScans = 4;
+
+    /// <summary>v2.4 RAM speed-gap sweep: for every (family x per-stick x speed)
+    /// combination that still has no recorded price point, run the speed-targeted
+    /// query over the same group series set. Full scans only (never priority
+    /// partials), budget-gated like every other target, capped per scan, and each
+    /// gap stops asking once its series have data (or after several fruitless tries
+    /// - eBay has no such kits).</summary>
+    private async Task RamGapSweepAsync(long runId, EbayClient client, PartListingFilter filter, AppSettings settings, CancellationToken ct)
+    {
+        var hasData = _db.SeriesIdsWithPricePoints();
+        var stats = _db.AllTargetStats();
+        int run = 0;
+        foreach (var gap in PartsCatalog.RamGapSearches)
+        {
+            if (run >= MaxRamGapSearchesPerScan) break;
+            if (ct.IsCancellationRequested) break;
+            if (DayBudgetOut(false)) { Log.Warn("RAM gap sweep stopped early: eBay API day budget is exhausted."); break; }
+
+            var baseGroup = PartsCatalog.RamGroups.FirstOrDefault(b => b.Id == gap.BaseGroupId);
+            if (baseGroup == null) continue;
+            var speedSeries = baseGroup.Series.Where(s => s.SpeedMt == gap.SpeedMt).ToList();
+
+            // Series already fed by any search? Then this gap is filled.
+            if (speedSeries.Any(s => hasData.Contains(s.Id))) continue;
+
+            // Gave up: several scans with nothing to show for it and still no data.
+            if (stats.TryGetValue(gap.Id, out var st) && st.Scans >= GapGiveUpAfterScans && st.Changes == 0)
+                continue;
+
+            var group = new RamScanGroup
+            {
+                Id = gap.Id,
+                TypeId = baseGroup.TypeId,
+                Name = gap.Name,
+                PerStickGb = baseGroup.PerStickGb,
+                SearchQuery = gap.SearchQuery,
+                SearchFloorUsd = baseGroup.SearchFloorUsd,
+                Series = baseGroup.Series,
+            };
+            run++;
+            Report(0, 1, gap.Name, "searching");
+            var callsBefore = client.ApiCallCount;
+            var prev = PreviousCleanTotals(group.Series.Select(s => s.Id));
+            try
+            {
+                var (clean, flagged, _, rawCount) = await FetchAndFilterRamAsync(client, filter, group, settings, ct);
+                RecordPartList(runId, clean, flagged, rawCount);
+                _db.UpdateTargetStats(gap.Id, "ram-gap", (int)(client.ApiCallCount - callsBefore),
+                    CountChanged(clean.Select(p => (p.Candidate.ItemId, (double)p.Total)), prev));
+                if (clean.Count > 0)
+                    Log.Info($"  gap {gap.Name}: {clean.Count} clean (cheapest ${clean[0].Total:F2})");
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex) { Log.Error($"  gap {gap.Name}: {ex.Message}"); }
+            try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
+        }
+        if (run > 0) Log.Info($"RAM gap sweep: {run} speed-targeted searches this scan.");
+    }
+
     private async Task<(List<PartListing> clean, List<PartListing> flagged, List<PartListing> variants, int rawCount)> FetchAndFilterPartAsync(
         EbayClient client, PartListingFilter filter, PartSeries series, AppSettings settings, CancellationToken ct)
     {
@@ -960,9 +1037,13 @@ public sealed class ScanService
 
     /// <summary>How many catalog models a title refers to - more than one means a
     /// "you pick" listing whose price is only the cheapest variant (the classic
-    /// multi-model eBay pick-list; the group endpoint gives each selection its price).</summary>
+    /// multi-model eBay pick-list; the group endpoint gives each selection its price).
+    /// v2.4: counts with FULL match semantics (strict OR loose-with-context, minus
+    /// excludes) via <see cref="CpuCatalog.CountMatchedModels"/> - the strict-only
+    /// count missed the AM4 shape ("Ryzen 5 5500 5600 5600X 5700 ...") and the
+    /// loose path then priced every high-value chip at the cheapest variant.</summary>
     private int MatchedModelCount(CpuCatalog catalog, string title) =>
-        catalog.Models.Count(m => m.IncludeRegex is { Length: > 0 } && m.IncludeRegex.Any(r => r.IsMatch(title)));
+        catalog.CountMatchedModels(title);
 
     private async Task<(List<ListingCandidate> clean, List<ListingCandidate> flagged, List<ListingCandidate> pickLists, int rawCount)> FetchAndFilterCpuAsync(
         EbayClient client, CpuListingFilter filter, CpuModel cpu, AppSettings settings, CancellationToken ct)
@@ -1043,7 +1124,10 @@ public sealed class ScanService
         var toPromote = new List<ListingCandidate>();
 
         var targets = clean.Take(5).ToList();
-        targets.AddRange(pickLists.Take(3));
+        // v2.4: every pick-list found in the search gets expanded (was 3) - the AM4
+        // report showed several multi-variation listings per search, and the ones
+        // beyond the old cut just vanished instead of feeding per-variant prices.
+        targets.AddRange(pickLists.Take(8));
         targets.AddRange(flagged.Take(5));
 
         foreach (var l in targets)
