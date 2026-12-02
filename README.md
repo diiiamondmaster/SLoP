@@ -46,6 +46,32 @@ Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated de
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v2.4
+
+- **Multi-variation listings are priced per selection.** One eBay listing with
+  several selectable CPUs (the "Ryzen 5 5500 / 5600 / 5600X / 5700X / ..." pick-lists)
+  exposes only the CHEAPEST variant's price to search - the app used to book that
+  price for every chip named in the title, inflating AM4 scores by 200-400 points.
+  Now any title that matches two or more catalog models is treated as a pick-list:
+  it is expanded through eBay's item-group endpoint into its individual selections,
+  each with its own price, its own link and its own model match - or held out of the
+  stats entirely when the expansion is unavailable. Selections without a readable
+  model label are dropped (never guessed), and every pick-list found in a search is
+  expanded (not just the first few). Recorded polluted rows are scrubbed once on
+  upgrade.
+- **"READ" titles are treated as for-parts.** A standalone READ / FOR READ /
+  ***READ*** in the title - eBay's shorthand for "read the description, this thing
+  has issues" - is now rejected in every category (GPUs, CPUs, RAM, drives, PSUs,
+  boards). The hardware phrasing survives: read/write, read speeds, read errors and
+  "READ 3500MB/s" stay clean.
+- **Every RAM speed actually gets searched.** The plain per-stick searches sort by
+  price, so premium speeds (DDR4 3600/4000, DDR5 6400+) never appeared in the first
+  pages and their series stayed blank. The scan now runs a speed-targeted "gap
+  search" for every (family x stick size x speed) combination that has no data yet -
+  up to 12 per scan, budget-gated, and each gap stops asking once it has data (or
+  after four fruitless tries: eBay simply has no such kits). Missing RAM options
+  fill in over the first several scans and the extra API spend decays to zero.
+
 ## New in v2.3
 
 - **Kick a bad listing.** Every listing row in the details drawer now has a **Kick**

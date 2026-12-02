@@ -153,6 +153,19 @@ case before shipping.
 
 ---
 
+# v2.4 shipped notes
+
+**Shipped in v2.4** (owner round 4): the multi-variation listing fix (titles matching
+2+ catalog models are eBay dropdown pick-lists - now expanded per selection with real
+per-variant prices via the item-group endpoint, or held out of the stats; unattributable
+selections dropped; every pick-list in a search gets expanded; polluted history
+scrubbed once as epoch 7), the standalone READ title marker treated as for-parts in
+every category (with read/write, read-speed and READ-number exceptions), and the RAM
+speed-gap searches (self-limiting targeted queries for every empty
+family x per-stick x speed combination, up to 12 per full scan).
+
+---
+
 # v2.3 shipped notes
 
 **Shipped in v2.3** (owner round 3): the kick-listing feature (per-listing Kick

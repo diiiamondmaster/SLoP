@@ -132,6 +132,12 @@ A match rejects the listing. The built-in list covers:
 - **Problem words with negation handling**: "issues"/"problems" are rejected *unless*
   preceded by "no", "zero" or "without" - so "no issues, runs great" passes while
   "fan issues" does not.
+- **The standalone READ marker (v2.4, user spec: "listings that clearly state READ
+  in the title basically mean the same as for parts")**: a lone `READ` word -
+  "FOR READ", "***READ***", "READ ONLY", "(READ DESCRIPTION)" - rejects in every
+  category. Word boundaries keep THREADRIPPER, "ready" and "threaded" safe, and the
+  hardware phrasing survives: `read/write`, `read speeds`, `read errors`,
+  `READ 3500MB/s` (a number right behind) stay clean.
 
 Deliberately **allowed**: mining history ("used for mining", hashrate in the title),
 coil whine, scratched cosmetics, "pulled from working system", "no box" (card-only
@@ -256,6 +262,17 @@ the API cost flat (~26 RAM searches) while the catalog tracks ~420 kit configs.
 The parsed per-stick size must match the search group (fuzzy noise of other sizes
 drops), and a kit whose stick count is not tracked for the family drops as well.
 
+**RAM speed-gap searches (v2.4):** the per-stick query sorts by price, so its first
+pages are the cheapest kits - overwhelmingly the family's base speeds. Premium
+speeds (DDR4 3600/4000, DDR5 6400+) sit pages deeper and their series never received
+listings: blank options in the RAM list ("a lot of missing ram options"). The scan
+therefore also runs a speed-TARGETED query ("3200 8GB DDR4 RAM") for every
+(family x per-stick x speed) combination that still has no recorded price point:
+up to 12 gap searches per full scan (never on priority partials), budget-gated like
+every other target, and self-limiting - a gap stops searching once its series have
+data, and gives up entirely after four fruitless searches (eBay has no such kits),
+so the extra API spend decays to zero as the options fill in.
+
 **RAM - a listing must state, unambiguously:**
 - The DDR generation (`DDR4`, `DDR3L`, `PC4-...`). LPDDR (soldered) and DDR2 are rejected.
 - One consistent speed: `DDR4-3200`, `3200MHz`, `6000MT/s`, `PC4-25600` (=3200),
@@ -314,6 +331,18 @@ Same three-verdict model, tuned per category against live scans:
   a single AM4 chip, dragging that model's "best deal" down by ~10x. The recorded
   history of such polluted rows is scrubbed once (epoch 6) and the CPU list never
   picks a lot snapshot (or a lot-anchored price point) as the best deal again.
+  v2.4 multi-variation coverage (the AM4 report): a title matching **two or more
+  catalog models** (counted with the full strict/loose semantics, so
+  "Ryzen 5 5500 5600 5600X ... 5950X" counts every listed chip) is an eBay
+  multi-variation pick-list - one item with a dropdown of different CPUs whose
+  search price is only the CHEAPEST variant. Those titles previously matched each
+  high-value chip loosely and booked the cheapest variant's price for all of them
+  (scores 200-400 points high). Now they are routed to the per-selection expansion
+  (every pick-list found per search, not just the first three): each selection gets
+  its own price/link/label from the item-group endpoint, selections without a
+  readable model label are dropped rather than guessed, and an unexpandable
+  pick-list is held out of the stats (visible, flagged) - never recorded at the
+  parent price. Recorded polluted rows are scrubbed once (epoch 7).
 - **Motherboards** (11 socket series): **working boards with I/O shield only** - dead/
   defective/untested boards, boards missing socket pins, accessories (shields, cables,
   brackets), OEM/proprietary boards (OptiPlex/ThinkCentre/XPC/ProLiant/PowerEdge...),

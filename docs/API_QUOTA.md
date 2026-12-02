@@ -118,6 +118,15 @@ the same 97% soft stop as scheduled scans, so a manual run late in the quota day
 aborted partway and the categories after the stop were never scanned. Calls still
 count against the quota exactly the same; only the early-stop rule differs.
 
+## RAM speed-gap searches (v2.4)
+
+Full scans also run speed-targeted "gap" searches for RAM combinations that still
+have no data (up to 12 per scan, budget-gated, never on priority partials - see
+docs/FILTERING.md). Their cost is transient: each gap stops searching once its
+series have data and gives up after four fruitless tries, so the first scans after
+upgrading pay the most (~12 searches plus a few verifications) and the extra spend
+decays to zero as the options fill in.
+
 ## Estimating scan cost
 
 The scheduler predicts the next scan's cost as the **median of the last five
