@@ -322,21 +322,26 @@ public partial class PartsListPage : UserControl
     /// <summary>Picks the best snapshot for a row: the cheapest clean LIVE listing
     /// (v2.2 RAM: the row's series IS one exact kit config, so there is no pool
     /// filtering left - sticks/speed/capacity are properties of the row itself;
-    /// the max-sticks/capacity/speed filters hide whole ROWS instead).</summary>
+    /// the max-sticks/capacity/speed filters hide whole ROWS instead).
+    /// v3.1 fix (owner report: "nvme gen live filtering doesn't seem right"): the
+    /// gen/modular/form-factor filters are now applied to the WHOLE pool - live
+    /// first, stale as fallback. The old code only filtered the live branch, so a
+    /// Gen4/Gen5 filter fell back to the cheapest snapshot of ANY generation and
+    /// the row displayed a wrong-gen listing.</summary>
     private static ListingSnapshotRow? PickBest(PartsRow r, string? formFactor, int genFilter = 0, string modularFilter = "")
     {
-        IEnumerable<ListingSnapshotRow> live = r.Snapshots.Where(s => !s.IsFlagged && IsLive(s));
+        IEnumerable<ListingSnapshotRow> pool = r.Snapshots.Where(s => !s.IsFlagged);
         if (r.Series.Kind == PartKind.Motherboard && formFactor is { Length: > 0 } ff)
-            live = live.Where(s => s.FormFactor == ff);
+            pool = pool.Where(s => s.FormFactor == ff);
         // v3.0: NVMe generation and PSU modular filters (listing attributes).
         if (genFilter > 0)
-            live = live.Where(s => s.PcieGen == genFilter);
+            pool = pool.Where(s => s.PcieGen == genFilter);
         if (modularFilter.Length > 0)
-            live = live.Where(s => (s.ModularType ?? "") == modularFilter ||
+            pool = pool.Where(s => (s.ModularType ?? "") == modularFilter ||
                                    (modularFilter == "non" && string.IsNullOrEmpty(s.ModularType)));
-        return live.OrderBy(s => s.Total).FirstOrDefault()
-               // no live listing: fall back to the cheapest clean snapshot at all
-               ?? r.Snapshots.Where(s => !s.IsFlagged).OrderBy(s => s.Total).FirstOrDefault();
+        // Live listings beat stale ones; then cheapest wins. A pool emptied by the
+        // filters leaves the row unpriced ("no listing") instead of lying.
+        return pool.OrderByDescending(IsLive).ThenBy(s => s.Total).FirstOrDefault();
     }
 
     /// <summary>True when the snapshot's listing has not ended (Buy-It-Now listings
