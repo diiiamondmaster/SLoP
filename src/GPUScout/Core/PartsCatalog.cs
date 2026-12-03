@@ -32,10 +32,10 @@ public static class EbayCategory
     public const string UsedAndNewConditionIds = "{1000|1500|3000|4000|5000|6000}";
 
     // ---- single-token title exclusions per category ----
-    // Safety rules (SEARCH_METHODOLOGY.md): single unambiguous tokens only - no
-    // multi-word phrases (the comma group would split them into lethal bare
-    // words), no token a good listing could contain ("pc", "cables", "mining",
-    // "mac", "damaged" are all deliberately absent).
+    // Safety rules (SEARCH_METHODOLOGY.md): single unambiguous tokens only - a
+    // multi-word phrase ("for parts") would split into separate bare negations
+    // ("-for -parts"), which is lethal; no token a good listing could contain
+    // ("pc", "cables", "mining", "mac", "damaged" are all deliberately absent).
 
     /// <summary>GPU: dead/damaged wording, gutted boards, accessory nouns,
     /// the standalone READ marker, laptop/MXM modules.</summary>
@@ -93,11 +93,30 @@ public static class EbayCategory
         "salvage", "wholesale",
     };
 
-    /// <summary>Appends the exclusion group to a base query: "RTX 3080 -(broken,...)".</summary>
-    public static string Query(string baseQuery, string[] exclusions) =>
-        exclusions is { Length: > 0 }
-            ? $"{baseQuery} -({string.Join(",", exclusions)})"
-            : baseQuery;
+    /// <summary>Appends stacked single-token negations to a base query:
+    /// "RTX 3080 -broken -bricked ...".
+    /// LIVE-VERIFIED 2026-12-03 against the Browse API (probe scripts in
+    /// scripts/ebay_probe*.py): stacked single negations are accepted at every
+    /// size tested (30 tokens, 255 chars, full filter chain + category_ids) and
+    /// measurably narrow results (2067 -> 1503 -> 610 with the price floor), while
+    /// negation GROUPS - "-(a,b,c)" - are the v3.0.0 scan killer: small groups are
+    /// SILENTLY IGNORED (total unchanged) and large ones hard-fail with HTTP 400
+    /// error 12023 "response too large to return", which burned the whole
+    /// fallback ladder for every model. NEVER emit a comma negation group.
+    /// Tokens past the char budget are dropped in list order (lists are
+    /// ordered most-valuable-first), keeping the query inside eBay's q limit.</summary>
+    public static string Query(string baseQuery, string[] exclusions, int maxQueryLength = 320)
+    {
+        if (exclusions is not { Length: > 0 }) return baseQuery;
+        var q = baseQuery;
+        foreach (var tok in exclusions)
+        {
+            var piece = " -" + tok;
+            if (q.Length + piece.Length > maxQueryLength) break; // eBay q budget guard
+            q += piece;
+        }
+        return q;
+    }
 
     /// <summary>OR group: "(3000,3200,3600)" for merged speed buckets.</summary>
     public static string OrGroup(params string[] tokens) => $"({string.Join(",", tokens)})";
@@ -109,9 +128,22 @@ public static class EbayCategory
     public static readonly string[] PsuQueryBrandTokens =
     {
         "Corsair", "EVGA", "Seasonic", "Thermaltake", "Antec", "Rosewill",
-        "Silverstone", "FSP", "Enermax", "ASUS", "MSI", "Gigabyte", "NZXT",
-        "Deepcool", "Cougar", "Phanteks", "Coolermaster", "Bequiet",
+        "Silverstone", "FSP", "Enermax", "ASUS", "MSI", "Gigabyte",
+        "NZXT", "Deepcool", "Cougar", "Phanteks", "Coolermaster", "Bequiet",
         "Superflower", "Lianli", "Bitfenix", "Arctic",
+    };
+
+    /// <summary>The 22 reliable-brand tokens split into two OR chunks (12 + 10).
+    /// LIVE-VERIFIED 2026-12-03: a single 22-term positive OR group is rejected
+    /// by eBay with HTTP 400 error 12023 ("response too large to return") -
+    /// the same failure that killed the v3.0.0 negation groups - while 12- and
+    /// 10-term chunks return 200 OK. Each chunk is one search per wattage, so
+    /// every PSU result page stays brand-pure server-side (owner spec: basic
+    /// reliable brands only), at the cost of two searches per wattage.</summary>
+    public static readonly string[][] PsuBrandChunks =
+    {
+        PsuQueryBrandTokens.Take(12).ToArray(),
+        PsuQueryBrandTokens.Skip(12).ToArray(),
     };
 }
 
@@ -152,6 +184,10 @@ public sealed class PartSeries
     /// <summary>"DDR4 16GB (2x8) fast", "NVMe SSD 1TB", "PSU 650W".</summary>
     public string Name { get; init; } = "";
     public string SearchQuery { get; init; } = "";
+    /// <summary>All eBay queries for this series - PSU only: one per brand chunk
+    /// (two chunks of 12 + 10 brands, see PsuBrandChunks); every other series uses
+    /// exactly one query (SearchQuery). Empty means "just SearchQuery".</summary>
+    public string[] SearchQueries { get; init; } = Array.Empty<string>();
     /// <summary>eBay-side item-price floor for the search (skips the junk price band).</summary>
     public int SearchFloorUsd { get; init; }
 
@@ -274,16 +310,22 @@ public sealed class DriveTypeDef
 }
 
 /// <summary>PSU family: common wattage buckets. The brand allow-list rides in
-/// the query as an OR group (plus the local backstop); modular type (full /
-/// semi / non) is a listing attribute and a list filter, per owner spec.</summary>
+/// the query as CHUNKED OR groups (12 + 10 brands - one 22-term OR group is
+/// rejected by eBay with error 12023, live-verified 2026-12-03), plus the local
+/// backstop; modular type (full / semi / non) is a listing attribute and a list
+/// filter, per owner spec.</summary>
 public sealed class PsuTypeDef
 {
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
     public int[] Wattages { get; init; } = Array.Empty<int>();
     public int[] SearchFloorsUsd { get; init; } = Array.Empty<int>();
-    public string QueryFor(int watts) =>
-        $"{EbayCategory.OrGroup(EbayCategory.PsuQueryBrandTokens)} {watts}W ATX power supply";
+    /// <summary>One query per brand chunk: "(Corsair,...) 650W ATX power supply".
+    /// Two chunks - see EbayCategory.PsuBrandChunks.</summary>
+    public string[] QueriesFor(int watts) =>
+        EbayCategory.PsuBrandChunks
+            .Select(c => $"{EbayCategory.OrGroup(c)} {watts}W ATX power supply")
+            .ToArray();
 }
 
 /// <summary>Motherboard family: one series per tracked CPU socket. x79/x99
@@ -438,28 +480,43 @@ public static class PartsCatalog
 
     /// <summary>The eBay-side search for a non-RAM part series (drive/PSU/board):
     /// category-restricted, junk-token-excluded, floored; x79/x99 boards add
-    /// NEW condition listings.</summary>
-    public static EbayClient.SearchSpec SpecFor(PartSeries s) => new()
+    /// NEW condition listings. Multi-query series (PSU brand chunks) return the
+    /// FIRST query here - the scan driver iterates SpecsFor for all of them.</summary>
+    public static EbayClient.SearchSpec SpecFor(PartSeries s) => SpecsFor(s)[0];
+
+    /// <summary>Every eBay-side search for a non-RAM part series (v3.0.1): PSU
+    /// series carry one query per brand chunk (12 + 10 brands - a single
+    /// 22-brand OR group is rejected by eBay with error 12023, live-verified
+    /// 2026-12-03), every other series exactly one. Item ids are deduped
+    /// across queries by the scan driver, so chunks never double-count.</summary>
+    public static IReadOnlyList<EbayClient.SearchSpec> SpecsFor(PartSeries s)
     {
-        Query = EbayCategory.Query(s.SearchQuery, s.Kind switch
+        var queries = s.SearchQueries is { Length: > 0 } ? s.SearchQueries : new[] { s.SearchQuery };
+        var exclusions = s.Kind switch
         {
             PartKind.Drive => DriveType(s.TypeId)?.Id == "hdd"
                 ? EbayCategory.HddTitleExclusions : EbayCategory.SsdTitleExclusions,
             PartKind.Psu => EbayCategory.PsuTitleExclusions,
             PartKind.Motherboard => EbayCategory.MoboTitleExclusions,
             _ => Array.Empty<string>(),
-        }),
-        CategoryIds = new[] { s.Kind switch
+        };
+        var category = s.Kind switch
         {
             PartKind.Drive => DriveType(s.TypeId)?.Id == "hdd" ? EbayCategory.Hdd : EbayCategory.Ssd,
             PartKind.Psu => EbayCategory.Psu,
             PartKind.Motherboard => EbayCategory.Motherboard,
             _ => 0,
-        } },
-        ConditionIds = s.Kind == PartKind.Motherboard && IncludesNewCondition(s.TypeId, s.CapacityLabel)
-            ? EbayCategory.UsedAndNewConditionIds : null,
-        PriceMinUsd = s.SearchFloorUsd,
-    };
+        };
+        var conditionIds = s.Kind == PartKind.Motherboard && IncludesNewCondition(s.TypeId, s.CapacityLabel)
+            ? EbayCategory.UsedAndNewConditionIds : null;
+        return queries.Select(q => new EbayClient.SearchSpec
+        {
+            Query = EbayCategory.Query(q, exclusions),
+            CategoryIds = category > 0 ? new[] { category } : null,
+            ConditionIds = conditionIds,
+            PriceMinUsd = s.SearchFloorUsd,
+        }).ToList();
+    }
 
     /// <summary>True when the socket's searches include NEW condition boards.</summary>
     private static bool IncludesNewCondition(string typeId, string socket) =>
@@ -560,6 +617,10 @@ public static class PartsCatalog
                 });
         foreach (var t in PsuTypes)
             for (int i = 0; i < t.Wattages.Length; i++)
+            {
+                // PSU: one query per brand chunk (12 + 10 - a single 22-brand OR
+                // group is rejected by eBay with error 12023; see PsuBrandChunks).
+                var queries = t.QueriesFor(t.Wattages[i]);
                 list.Add(new PartSeries
                 {
                     Id = $"psu-{t.Wattages[i]}w",
@@ -569,9 +630,11 @@ public static class PartsCatalog
                     WattageW = t.Wattages[i],
                     CapacityLabel = $"{t.Wattages[i]}W",
                     Name = $"PSU {t.Wattages[i]}W",
-                    SearchQuery = t.QueryFor(t.Wattages[i]),
+                    SearchQuery = queries[0],
+                    SearchQueries = queries,
                     SearchFloorUsd = t.SearchFloorsUsd.Length == t.Wattages.Length ? t.SearchFloorsUsd[i] : 10,
                 });
+            }
         foreach (var t in MoboTypes)
             for (int i = 0; i < t.Sockets.Length; i++)
                 list.Add(new PartSeries

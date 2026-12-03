@@ -732,23 +732,32 @@ public sealed class ScanService
         var variants = new List<PartListing>();   // multi-capacity titles -> expansion candidates
         var seen = new HashSet<string>();
         int rawCount = 0;
+        // v3.0.1: a series can carry MULTIPLE eBay queries (PSU: one per brand
+        // chunk - a single 22-brand OR group is rejected by eBay with error
+        // 12023). `seen` dedups item ids across queries and pages.
+        var specs = PartsCatalog.SpecsFor(series);
 
         for (int page = 0; page < 3; page++)
         {
-            var batch = await client.SearchAsync(PartsCatalog.SpecFor(series), settings.ZipCode,
-                settings.UsOnlyItems ? "US" : null, limit: 100, offset: page * 100, ct: ct);
-            rawCount += batch.Count;
-            foreach (var l in batch)
+            int pageRaw = 0;
+            foreach (var spec in specs)
             {
-                if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
-                if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
-                var part = filter.Evaluate(series, l, median);
-                if (part == null || part.RejectReason != null) continue;   // other series / certain junk
-                if (part.IsVariantCandidate) { variants.Add(part); continue; }  // drop-down listing
-                if (part.FlagReason.Length == 0) clean.Add(part);
-                else { part.FlagReason = TruncFlags(part.FlagReason); flagged.Add(part); }
+                var batch = await client.SearchAsync(spec, settings.ZipCode,
+                    settings.UsOnlyItems ? "US" : null, limit: 100, offset: page * 100, ct: ct);
+                pageRaw += batch.Count;
+                foreach (var l in batch)
+                {
+                    if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
+                    if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
+                    var part = filter.Evaluate(series, l, median);
+                    if (part == null || part.RejectReason != null) continue;   // other series / certain junk
+                    if (part.IsVariantCandidate) { variants.Add(part); continue; }  // drop-down listing
+                    if (part.FlagReason.Length == 0) clean.Add(part);
+                    else { part.FlagReason = TruncFlags(part.FlagReason); flagged.Add(part); }
+                }
             }
-            if (clean.Count >= 8 && flagged.Count >= 2 || batch.Count < 100) break;
+            rawCount += pageRaw;
+            if (clean.Count >= 8 && flagged.Count >= 2 || pageRaw < 100 * specs.Count) break;
             if (ct.IsCancellationRequested) break;
         }
         SortPartList(clean);

@@ -38,6 +38,10 @@ public sealed class EbayClient : IDisposable
     private readonly object _tokenLock = new();
     private string? _token;
     private DateTime _tokenExpiryUtc;
+    /// <summary>eBay's own message from the last 400 the search endpoint returned
+    /// (kept so the fallback ladder's final failure can say WHY - e.g. error
+    /// 12023 "response too large" - instead of a generic "rejected").</summary>
+    private string? _lastSearch400Error;
 
     /// <summary>Total API calls made by this client (for the quota indicator).</summary>
     public long ApiCallCount;
@@ -134,7 +138,9 @@ public sealed class EbayClient : IDisposable
     public sealed class SearchSpec
     {
         /// <summary>Keywords with eBay operator syntax ("8GB DDR4 RAM", or
-        /// "(3000,3200,3600) 8GB DDR4 RAM", or "RTX 3080 -(bracket,read,...)").</summary>
+        /// "(3000,3200,3600) 8GB DDR4 RAM", or "RTX 3080 -broken -bricked ...").
+        /// Exclusions must be STACKED single tokens - comma negation groups
+        /// "-(a,b)" are ignored or rejected by eBay (see EbayCategory.Query).</summary>
         public string Query { get; init; } = "";
         /// <summary>eBay US category ids to restrict the search to (leaf ids:
         /// 27386 GPUs, 170083 RAM, 175669 SSDs, 56083 HDDs, 42017 PSUs,
@@ -181,6 +187,7 @@ public sealed class EbayClient : IDisposable
             filters.Add($"excludeCategoryIds:{{{string.Join("|", spec.ExcludeCategoryIds)}}}");
 
         var filter = string.Join(",", filters);
+        _lastSearch400Error = null;
         // Fallback ladder, verified against live 400s: (1) the extended used-condition
         // set, then the classic Used id; (2) if a defensive filter piece is rejected
         // (excludeCategoryIds etc.), strip it. Never drop the whole scan on a 400.
@@ -202,7 +209,8 @@ public sealed class EbayClient : IDisposable
             results = await SearchWithFilterAsync(spec.Query, filter, null, token, zipCode, limit, offset, ct);
         }
         if (results is null)
-            throw new EbayApiException(400, "eBay rejected the search filter (HTTP 400).");
+            throw new EbayApiException(400,
+                $"eBay rejected the search (HTTP 400): {_lastSearch400Error ?? "no error detail returned"}.");
         return results;
     }
 
@@ -238,7 +246,11 @@ public sealed class EbayClient : IDisposable
                 }
                 if ((int)resp.StatusCode == 400)
                 {
-                    // Bad filter combination (e.g. condition ids unsupported) - signal fallback.
+                    // Bad query/filter combination - signal fallback. Keep eBay's own
+                    // error so the final failure (if every rung fails) says exactly why.
+                    _lastSearch400Error = TryReadError(json, out var e4)
+                        ? $"error {e4.code ?? "?"}: {e4.message}".Trim()
+                        : Truncate(json, 200);
                     return null;
                 }
                 if ((int)resp.StatusCode == 401)
