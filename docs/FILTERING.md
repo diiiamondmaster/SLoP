@@ -16,27 +16,44 @@ counting them would poison your price history. So they are **shown for you to ju
 but kept out of the statistics**. Clean-listing prices also feed a rolling 30-day market
 median per model, which powers the too-good-to-be-true check.
 
-## Gate 1 - eBay API filters
+## Gate 1 - eBay-side narrowing (v3.0: the primary gate)
 
 ```
-filter = conditionIds:{3000|4000|5000|6000},   # Used + used sub-grades
-         buyingOptions:{FIXED_PRICE},          # Buy-It-Now only, no auctions
-         price:[model_floor], priceCurrency:USD
-sort   = price                                  # price + shipping, ascending
+q       = "<query> -(broken,bracket,read,...)"   # keyword-operator exclusions
+          OR groups: "(3000,3200,3600,4000) 8GB DDR4 RAM"
+          brand OR groups: "(Corsair,EVGA,Seasonic,...) 650W ATX power supply"
+category = &category_ids=27386                    # one per category, see below
+filter  = conditionIds:{3000|4000|5000|6000},     # Used + used sub-grades
+          buyingOptions:{FIXED_PRICE},            # Buy-It-Now only, no auctions
+          price:[model_floor], priceCurrency:USD
+sort    = price                                   # price + shipping, ascending
+header X-EBAY-C-MARKETPLACE-ID: EBAY_US
 header X-EBAY-C-ENDUSERCTX: contextualLocation=country=US,zip=<your zip>
 ```
 
+**The design home for all of this is [docs/SEARCH_METHODOLOGY.md](docs/SEARCH_METHODOLOGY.md)** -
+the per-category keyword tables, the safety rules for what may ride in an exclusion
+group, and the cookbook for adding new filters.
+
+- **Category restriction is the collision-killer**: GPU searches are pinned to
+  Graphics/Video Cards (27386), so Yamaha receivers, LEGO sets and PC2-6400 RAM
+  never come back at all - they are not in the category. RAM: 170083; SSDs (SATA,
+  M.2 and NVMe together): 175669; HDDs: 56083; PSUs: 42017; motherboards: 1244;
+  CPUs: 164.
+- **Keyword exclusions** remove the unambiguous junk tokens before a result slot is
+  spent (`-(broken,bricked,faulty,untested,read,bracket,backplate,...)` per category).
+  Single tokens only - phrases and ambiguous words stay local (a comma group would
+  split "for parts" into the lethal bare word "for"; "damaged box" needs
+  negation-awareness; `cables`, `pc`, `mining`, `mac` never ride in the groups).
+- **OR groups merge similar searches**: the PSU brand allow-list rides in the query,
+  the RAM fast-bucket gap search is ONE query per family, and low-value colliders
+  no longer need brand prefixes in queries.
 - `sort=price` ranks by **price + shipping to your zip code** (that's why the zip
   matters), so the cheapest delivered listings come back first.
-- Search queries are collision-proofed: models whose bare number collides with other
-  products search with their brand ("**GeForce** GT 1030", "**Radeon** RX 580",
-  "**Radeon** RX 6400", "**NVIDIA** Titan Xp"). Without it, "RX 6400" returns almost
-  only PC2-6400 memory sticks, "RX 570" returns Yamaha receivers, "Titan Xp" returns
-  LEGO sets - all junk the title filter then rejects, but each junk result wastes one
-  of the 200 slots per model scan and pushes real cards out of the price-sorted window.
-- "For parts or not working" (condition 7000) is excluded on eBay's side. If eBay ever
-  rejects the extended used-condition set, the client automatically falls back to the
-  classic `{3000}` condition id.
+- "For parts or not working" (condition 7000) is excluded on eBay's side; x79/x99
+  board searches add NEW (`{1000|1500}`) - the new Chinese-board market. If eBay
+  rejects the extended used-condition set, the client automatically falls back to
+  the classic `{3000}` id, then drops defensive filter pieces, never the scan.
 - The API-side price floor is ~8% of MSRP - it only stops obvious $9 "RTX 3080" junk
   from wasting result slots.
 
@@ -178,13 +195,12 @@ Not rejected, but excluded from statistics and shown in amber with the reason:
   - below 40% of the model's **30-day market median** (built from clean listings
     only) - "too good to be true" territory. A $330 3080 with a $420 median passes
     clean; a $140 one gets flagged for review.
-- **Shipping cost not exposed by the API**: many listings (calculated shipping, some
-  pickup/handling setups) return **no shipping cost at all** from eBay's search
-  endpoint. Treating those as "free" silently understates their totals and drags the
-  recorded market price down, so they are flagged for review instead of counted.
-  The deep-verification pass fetches their real cost from the single-item endpoint
-  whenever eBay exposes one there, which promotes them back to clean. See
-  *Shipping transparency* below.
+- ~~Shipping cost not exposed by the API~~ **(removed in v3.0)**: the owner's report
+  was that good local-pickup-and-ship listings were vanishing into the review queue.
+  Unknown shipping is no longer a flag at all: the listing stays a clean, visible row
+  with a `+?ship` marker, the deep-verification pass resolves the real cost for
+  every unknown (cached per item), and only listings with a known cost are averaged
+  into the statistics. See *Shipping transparency* below.
 
 The market median needs at least 3 clean price points from the last 30 days; without
 history only the static floor applies.
@@ -211,7 +227,7 @@ One deliberate non-signal: real cards and heatsink kits share the item specific
 "Cooling Component Included: Fan with Heatsink", so it is never used - rejecting on it
 would throw away perfectly good cards.
 
-## Shipping transparency (v1.2)
+## Shipping transparency (v1.2, reworked in v3.0)
 
 Every price in the app is a **landed total**: item price + shipping to your zip code.
 For that to mean anything, the shipping cost must actually be known:
@@ -220,16 +236,20 @@ For that to mean anything, the shipping cost must actually be known:
    totals are exact.
 2. For the rest the app asks the single-item endpoint, which exposes a cost for a good
    share of them; the listing is patched and re-evaluated with the real total.
-3. Listings whose shipping cost eBay's API does not expose **anywhere** are shown in
-   the review queue as `$price + ?ship` with the reason "shipping cost not exposed by
-   eBay API" - visible and clickable, but never mixed into the averages. Assuming
-   they ship free would skew every model's recorded price downward; assuming a fixed
-   fee would fabricate data. Click through and check the listing yourself - if the
-   shipping turns out to be free or cheap, it may well be the best deal on the page.
+3. v3.0 (the owner's local-pickup report: 4,397 good listings had been parked in the
+   review queue purely because the search endpoint exposed no shipping cost): the
+   deep-verification pass now resolves shipping for **every** null-shipping candidate
+   per search (budget-capped per target, cached per item forever - an item is fetched
+   once across all future scans). A listing whose cost eBay exposes **anywhere** is
+   therefore known. A listing with no exposed cost anywhere (true local-pickup-only)
+   is now a CLEAN, VISIBLE listing with a `+?ship` marker - not a review-queue flag -
+   and it never enters the statistics (Record/RecordPartList only average listings
+   with a known shipping cost; assuming a number would fabricate data).
 
-Recorded averages therefore come from listings with a known shipping cost. On some
-models that reads slightly higher than before v1.2 - that is the skew being removed,
-not prices rising.
+Recorded averages therefore come from listings with a known shipping cost, and the
+visible lists show every good listing. Click an unknown-shipping listing through to
+eBay and check the shipping yourself - if it turns out free, it may well be the best
+deal on the page.
 
 ## What gets recorded
 
@@ -252,26 +272,29 @@ The RAM Tracker and Drives Tracker run through their own filter built on the sam
 three-verdict model, with every rule validated against live eBay search results
 (46 probe queries, ~2,700 raw listings).
 
-**RAM series dimension (v2.2):** a RAM series is one **exact kit configuration** -
-(family x per-stick GB x stick count x speed). "DDR4 2x8GB 3200" is a different row
-with a different price history from "DDR4 1x8GB 3200" and from "DDR4 2x8GB 2666".
-The SCAN unit is coarser on purpose: one search per (family x per-stick GB) - the
-query "8GB DDR4 RAM" returns every kit built from 8GB sticks, and the title parser
-attributes each listing to the exact (sticks x speed) series it sells. That keeps
-the API cost flat (~26 RAM searches) while the catalog tracks ~420 kit configs.
-The parsed per-stick size must match the search group (fuzzy noise of other sizes
-drops), and a kit whose stick count is not tracked for the family drops as well.
+**RAM series dimension (v3.0, owner spec): speed is a BUCKET, not a series
+dimension.** A RAM series is (family x per-stick GB x stick count x bucket) - the
+label reads **"DDR4 64GB (4x16) fast"**: total capacity first, kit composition in
+parentheses, the speed bucket after it, and every listing shows its exact MT/s in
+its own row. Every family splits at its JEDEC/OC boundary: DDR4 standard <=2933 /
+fast >=3000, DDR5 standard <=5600 / fast >=6000, DDR3 at 1866, reg-ECC and laptop
+families at their own lines. The SCAN unit stays one search per (family x
+per-stick GB) plus ONE fast-bucket gap search per family ("(3000,3200,3600,4000)
+8GB DDR4 RAM") - the ~134 per-speed gap searches of v2.4 collapsed into ~26, and
+each stops once its bucket has data. The parsed per-stick size must match the
+search group (fuzzy noise of other sizes drops), and a kit whose stick count is
+not tracked for the family drops as well. Laptop pulls whose titles carry no
+laptop word are routed by their OEM part numbers (Samsung M471*, Hynix ..S6,
+Crucial CT..G4S, HMT..S6).
 
-**RAM speed-gap searches (v2.4):** the per-stick query sorts by price, so its first
-pages are the cheapest kits - overwhelmingly the family's base speeds. Premium
-speeds (DDR4 3600/4000, DDR5 6400+) sit pages deeper and their series never received
-listings: blank options in the RAM list ("a lot of missing ram options"). The scan
-therefore also runs a speed-TARGETED query ("3200 8GB DDR4 RAM") for every
-(family x per-stick x speed) combination that still has no recorded price point:
-up to 12 gap searches per full scan (never on priority partials), budget-gated like
-every other target, and self-limiting - a gap stops searching once its series have
-data, and gives up entirely after four fruitless searches (eBay has no such kits),
-so the extra API spend decays to zero as the options fill in.
+**RAM fast-bucket gap searches (v3.0):** the per-stick query sorts by price, so its
+first pages are the cheapest kits - the standard pool. The premium bucket sits pages
+deeper ("a lot of missing ram options"). The scan therefore also runs ONE
+OR-grouped query per family ("(3000,3200,3600,4000) 8GB DDR4 RAM") while that
+family's fast bucket has no recorded data: up to 12 per full scan (never on
+priority partials), budget-gated like every other target, self-limiting - a gap
+stops once its bucket has data and gives up after four fruitless searches, so the
+extra API spend decays to zero as the options fill in.
 
 **RAM - a listing must state, unambiguously:**
 - The DDR generation (`DDR4`, `DDR3L`, `PC4-...`). LPDDR (soldered) and DDR2 are rejected.
@@ -297,10 +320,11 @@ bounds (DDR4 $0.15-12/GB, DDR5 $0.50-25/GB...).
   SATA/2.5"; M.2 SATA must say M.2 + SATA; NVMe buckets need NVMe/PCIe tokens. SAS,
   SCSI, U.2, Apple blade SSDs (MacBook/655-xxxx/SSPOLARIS), SSHDs and storage-array
   pulls are always rejected.
-- PCIe generation: an explicit token ("Gen4", "PCIe 5.0", "4.0 x4") or a known model
-  (980 PRO = Gen4, P3 Plus = Gen3, T700 = Gen5...); conflicting tokens reject; an
-  unmarked unknown model defaults to Gen3 (the cheap used pool is overwhelmingly
-  Gen3 OEM pulls).
+- PCIe generation (v3.0: an ATTRIBUTE, not a series dimension - all NVMe generations
+  are one "NVMe SSD" list with a Gen3/Gen4/Gen5 filter): an explicit token ("Gen4",
+  "PCIe 5.0", "4.0 x4") or a known model (980 PRO = Gen4, P3 Plus = Gen3, T700 =
+  Gen5...); conflicting tokens reject; an unmarked unknown model defaults to Gen3
+  (the cheap used pool is overwhelmingly Gen3 OEM pulls).
 
 **Drives - always rejected:** box-only, trays/caddies, PCBs/controller boards,
 enclosures/adapters/cables, external/portable/USB drives, "Windows 11 Pro installed"
@@ -318,8 +342,12 @@ bounds above remain expressed per GB internally, 1 TB = 1000 GB.)
 
 Same three-verdict model, tuned per category against live scans:
 
-- **PSUs** (10 wattage buckets): name-brand allow-list only; rejects modular PSUs
-  sold without cables, cable/extension products, SFX/TFX/Flex form factors, and
+- **PSUs** (10 wattage buckets): the name-brand allow-list (Corsair, EVGA, Seasonic,
+  Thermaltake, Antec, Rosewill, Cooler Master, be quiet!, SilverStone, FSP...) rides
+  in the SEARCH as an OR group and stays as the local gate; **modular type (full /
+  semi / non) is a filterable listing attribute**; rejects units sold without cables
+  ("UNIT ONLY", "NO CABLES", "No Cords Included", "(Missing Cables)" - each a
+  hand-kicked listing), cable/extension products, SFX/TFX/Flex form factors, and
   multi-wattage drop-down listings (expanded via the variation endpoint instead).
 - **CPUs** (126 PassMark-scored models): ES/engineering-sample, laptop chips, whole
   systems, coolers, "no CPU" motherboard listings, lots/matched pairs, and pick-list
@@ -348,7 +376,9 @@ Same three-verdict model, tuned per category against live scans:
   brackets), OEM/proprietary boards (OptiPlex/ThinkCentre/XPC/ProLiant/PowerEdge...),
   laptop boards, and CPU/RAM combo listings ("+ Celeron G1820", "with Xeon
   E5-2687V2") are all rejected. Spec-sheet phrasing ("8*DDR3 64G max", "Core i7 V3V4
-  supported") is not - a board's own specs legitimately name CPUs and RAM.
+  supported") is not - a board's own specs legitimately name CPUs and RAM. **x79/x99
+  searches include NEW-condition listings** (owner spec: the new Chinese-board
+  market is where that supply is); every other socket stays used-only.
 
 ## The v2.1 filter framework (how to add a category, and how to keep one clean)
 

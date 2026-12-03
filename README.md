@@ -46,6 +46,45 @@ Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated de
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v3.0 - the eBay-native search revamp
+
+The single biggest change since the app existed: **filtering now happens on eBay's
+side first** (see **[docs/SEARCH_METHODOLOGY.md](docs/SEARCH_METHODOLOGY.md)** - the
+home of the whole search methodology and the cookbook for future filters). Every
+search is restricted to the right eBay category (Graphics/Video Cards, Computer
+Memory (RAM), Internal SSDs/HDDs, Power Supplies, Motherboards, CPUs), carries
+eBay keyword-operator exclusions (-(broken,bracket,read,...)) and merges
+similar searches with OR groups - junk never costs a result slot or an API call
+in the first place.
+
+- **RAM reads the way you asked.** Speed is a BUCKET, not a series dimension:
+  every family splits into standard and fast (DDR4 at 2933/3000, DDR5 at
+  5600/6000), entries read like **"DDR4 64GB (4x16) fast"**, and each listing
+  still shows its exact MT/s. The fast bucket fills via ONE OR-grouped search
+  per family ("(3000,3200,3600,4000) 8GB DDR4 RAM") instead of one search per
+  speed - the missing-options problem, fixed for a fraction of the API cost.
+- **All NVMe generations are one list with a PCIe-gen filter** (Gen3/Gen4/Gen5,
+  parsed from the title or the known-model table). Hard drives get a
+  best-effort **era badge** ("c.2012-2016").
+- **PSUs**: the reliable-brand gate rides in the query itself, **modular type
+  (full / semi / non) is a filter**, and "UNIT ONLY" / "NO CABLES" / "No Cords
+  Included" / "(Missing Cables)" listings are rejected - each of those was a
+  hand-kicked listing before.
+- **x79 / x99 boards include NEW-condition listings** (the new Chinese-board
+  market), while every other socket stays used-only.
+- **Laptop RAM pulls with no laptop word in the title are routed correctly** -
+  Samsung M471* / Hynix ..S6 / Crucial CT..G4S / HMT..S6 OEM part numbers betray
+  them; the desktop buckets stay pure.
+- **The local-pickup shipping fix.** 4,397 good listings in the owner's own
+  database sat in the review queue purely because eBay's search endpoint exposed
+  no shipping cost. Unknown shipping is no longer a "flag": those listings are
+  clean, visible rows with a **+?ship** marker; the deep-verification pass
+  resolves shipping for every unknown (cached per item, forever) and only
+  listings with a known shipping cost enter the statistics.
+- **Your data migrates.** Existing databases are remapped to the new RAM bucket
+  and merged NVMe ids automatically on first launch - verified against a real
+  16,000-snapshot database (price history carries over, scan accounting merges).
+
 ## New in v2.4
 
 - **Multi-variation listings are priced per selection.** One eBay listing with

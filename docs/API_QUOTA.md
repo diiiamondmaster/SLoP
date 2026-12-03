@@ -118,14 +118,20 @@ the same 97% soft stop as scheduled scans, so a manual run late in the quota day
 aborted partway and the categories after the stop were never scanned. Calls still
 count against the quota exactly the same; only the early-stop rule differs.
 
-## RAM speed-gap searches (v2.4)
+## RAM fast-bucket gap searches (v3.0)
 
-Full scans also run speed-targeted "gap" searches for RAM combinations that still
-have no data (up to 12 per scan, budget-gated, never on priority partials - see
-docs/FILTERING.md). Their cost is transient: each gap stops searching once its
-series have data and gives up after four fruitless tries, so the first scans after
-upgrading pay the most (~12 searches plus a few verifications) and the extra spend
-decays to zero as the options fill in.
+Full scans also run ONE OR-grouped "gap" search per RAM family whose fast bucket
+still has no data (up to 12 per scan, budget-gated, never on priority partials -
+see docs/SEARCH_METHODOLOGY.md). v2.4 needed ~134 per-exact-speed gap searches;
+the OR-grouped buckets collapsed that to ~26 total, one per family. Their cost is
+transient: each gap stops searching once its bucket has data and gives up after
+four fruitless tries, so the first scans after upgrading pay the most and the
+extra spend decays to zero as the options fill in.
+
+**v3.0 also made every result slot count more**: searches are category-restricted
+and keyword-excluded on eBay's side, so a page of results is nearly all usable
+listings instead of ~50-70% junk - fewer pages per target, fewer junk listings to
+verify, and the whole sweep costs less for the same coverage.
 
 ## Estimating scan cost
 

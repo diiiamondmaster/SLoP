@@ -153,6 +153,26 @@ case before shipping.
 
 ---
 
+# v3.0 shipped notes
+
+**Shipped in v3.0** (owner round 5 - the eBay-native search revamp, driven by the
+owner's own database analysis): every search is now category-restricted (GPU 27386,
+RAM 170083, SSD 175669, HDD 56083, PSU 42017, mobo 1244, CPU 164) with
+keyword-operator exclusions and OR-group merges per **docs/SEARCH_METHODOLOGY.md**
+(the new design home for the whole search methodology and the filter cookbook);
+RAM speed became a bucket dimension ("DDR4 64GB (4x16) fast", exact MT/s per
+listing) with one OR-grouped fast-bucket gap search per family (~134 -> ~26 searches);
+the NVMe generations merged into one type with a PCIe-gen filter; PSUs got the brand
+OR-group query, a modular-type filter and the UNIT ONLY / NO CABLES rejects; x79/x99
+boards take NEW-condition listings; SODIMM routing reads OEM part numbers (the
+kicked laptop-pull listings); unknown shipping is no longer a review flag (4,397
+local-pickup listings recovered, price points require known shipping); HDD era
+badges (best effort); and the epoch-8 database migration remaps old series ids
+(verified against the owner's real 16k-snapshot database: 69 old RAM ids -> 38
+bucket ids, 9 NVMe gen types -> 4 merged, zero leftovers).
+
+---
+
 # v2.4 shipped notes
 
 **Shipped in v2.4** (owner round 4): the multi-variation listing fix (titles matching
