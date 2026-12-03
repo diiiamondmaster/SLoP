@@ -26,3 +26,5 @@ GITHUB-REPO-INSTRUCTIONS.md
 .avalonia-build-tasks/
 TestResults/
 GPUScout-v*.zip
+__pycache__/
+*.pyc

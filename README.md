@@ -46,6 +46,20 @@ Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated de
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v3.0.1 - the search syntax hotfix
+
+The first v3.0 build wrote keyword exclusions as one big comma group
+(`-(broken,bricked,...)`). **eBay rejects that** - every single search of a
+scan failed with HTTP 400 error 12023 ("response too large"). Probed live
+with real API calls and fixed: exclusions are now **stacked single tokens**
+(`-broken -bricked -...` - 30 tokens, all verified working), and the PSU brand
+OR group is split into two chunks (12 + 10 brands) because a single 22-term OR
+group is rejected the same way. The full live-verified operator map and the
+"never do this" rules are recorded in
+**[docs/SEARCH_METHODOLOGY.md](docs/SEARCH_METHODOLOGY.md)**, and eBay error
+messages now surface in the scan log so the next bad query says exactly why
+it failed.
+
 ## New in v3.0 - the eBay-native search revamp
 
 The single biggest change since the app existed: **filtering now happens on eBay's
@@ -53,9 +67,9 @@ side first** (see **[docs/SEARCH_METHODOLOGY.md](docs/SEARCH_METHODOLOGY.md)** -
 home of the whole search methodology and the cookbook for future filters). Every
 search is restricted to the right eBay category (Graphics/Video Cards, Computer
 Memory (RAM), Internal SSDs/HDDs, Power Supplies, Motherboards, CPUs), carries
-eBay keyword-operator exclusions (-(broken,bracket,read,...)) and merges
-similar searches with OR groups - junk never costs a result slot or an API call
-in the first place.
+eBay keyword-operator exclusions (`-broken -bracket -read ...`, stacked single
+tokens) and merges similar searches with OR groups (kept under ~12 terms) - junk
+never costs a result slot or an API call in the first place.
 
 - **RAM reads the way you asked.** Speed is a BUCKET, not a series dimension:
   every family splits into standard and fast (DDR4 at 2933/3000, DDR5 at
@@ -66,10 +80,11 @@ in the first place.
 - **All NVMe generations are one list with a PCIe-gen filter** (Gen3/Gen4/Gen5,
   parsed from the title or the known-model table). Hard drives get a
   best-effort **era badge** ("c.2012-2016").
-- **PSUs**: the reliable-brand gate rides in the query itself, **modular type
-  (full / semi / non) is a filter**, and "UNIT ONLY" / "NO CABLES" / "No Cords
-  Included" / "(Missing Cables)" listings are rejected - each of those was a
-  hand-kicked listing before.
+- **PSUs**: the reliable-brand gate rides in the query itself as two chunked OR
+  groups (12 + 10 brands - a single 22-brand group is rejected by eBay), **modular
+  type (full / semi / non) is a filter**, and "UNIT ONLY" / "NO CABLES" /
+  "No Cords Included" / "(Missing Cables)" listings are rejected - each of those
+  was a hand-kicked listing before.
 - **x79 / x99 boards include NEW-condition listings** (the new Chinese-board
   market), while every other socket stays used-only.
 - **Laptop RAM pulls with no laptop word in the title are routed correctly** -

@@ -49,7 +49,8 @@ public class V30Tests
         var m = new GpuModel { Id = "rtx-3080", SearchQuery = "RTX 3080", MsrpUsd = 699 };
         var spec = PartsCatalog.SpecFor(m);
         Assert.Equal("RTX 3080", spec.Query[..8]);                       // base query first
-        Assert.Contains("-(", spec.Query);                                // exclusion group appended
+        Assert.Contains(" -broken", spec.Query);                          // stacked single negations appended
+        Assert.DoesNotContain("-(", spec.Query);                          // never a comma group (12023!)
         Assert.Contains("bracket", spec.Query);                           // the PCIe-bracket trap
         Assert.Contains("read", spec.Query);                              // the READ = for-parts marker
         Assert.Equal(new[] { 27386 }, spec.CategoryIds);                  // Graphics/Video Cards
@@ -76,13 +77,24 @@ public class V30Tests
         Assert.Contains("upgrade", nvme.Query);
         Assert.Equal("1TB NVMe SSD", nvme.Query[..12]);
 
-        // PSU: Computer Power Supplies + the brand OR group (the exclusion group is
-        // appended after the wattage phrase, so Contains, not EndsWith).
+        // PSU: Computer Power Supplies + the brand OR group (the exclusion tokens are
+        // appended after the wattage phrase as stacked singles, so Contains, not EndsWith).
         var psu = PartsCatalog.SpecFor(S("psu-650w"));
         Assert.Equal(new[] { 42017 }, psu.CategoryIds);
         Assert.StartsWith("(Corsair,", psu.Query);
         Assert.Contains("650W ATX power supply", psu.Query);
-        Assert.Contains("-(lot", psu.Query);
+        Assert.Contains(" -lot", psu.Query);
+        Assert.DoesNotContain("-(", psu.Query);
+        // v3.0.1: the 22 brands ride as TWO chunked OR groups (12 + 10) - a single
+        // 22-term OR group is rejected by eBay with error 12023 "response too
+        // large to return" (live-verified 2026-12-03), while both chunks pass.
+        var psuSpecs = PartsCatalog.SpecsFor(S("psu-650w"));
+        Assert.Equal(2, psuSpecs.Count);
+        Assert.StartsWith("(Corsair,", psuSpecs[0].Query);
+        Assert.StartsWith("(NZXT,", psuSpecs[1].Query);
+        Assert.All(psuSpecs, sp => Assert.DoesNotContain("-(", sp.Query));
+        // Every non-PSU series still has exactly one query.
+        Assert.Single(PartsCatalog.SpecsFor(S("drv-nvme-1tb")));
 
         // Motherboard: Computer Motherboards.
         var mobo = PartsCatalog.SpecFor(S("mobo-am4"));
@@ -105,8 +117,21 @@ public class V30Tests
     public void Query_Operator_Construction_Is_Safe()
     {
         Assert.Equal("RTX 3080", EbayCategory.Query("RTX 3080", Array.Empty<string>()));
-        Assert.Equal("8GB DDR4 RAM -(lot,wholesale)", EbayCategory.Query("8GB DDR4 RAM", new[] { "lot", "wholesale" }));
+        Assert.Equal("8GB DDR4 RAM -lot -wholesale", EbayCategory.Query("8GB DDR4 RAM", new[] { "lot", "wholesale" }));
         Assert.Equal("(3000,3200)", EbayCategory.OrGroup("3000", "3200"));
+        // v3.0.1 hotfix regression (live-verified 2026-12-03): eBay Browse rejects
+        // large negation groups "-(a,b,c)" with HTTP 400 error 12023 "response too
+        // large to return" and silently IGNORES small ones - the v3.0.0 killer. Only
+        // stacked single negations are honored, so Query() must never emit "-(".
+        var gpuQ = EbayCategory.Query("GeForce RTX 3050 8GB", EbayCategory.GpuTitleExclusions);
+        Assert.DoesNotContain("-(", gpuQ);
+        Assert.Contains("-broken", gpuQ);
+        Assert.DoesNotContain(",", gpuQ);
+        Assert.True(gpuQ.Length <= 320);
+        // The char budget drops tail tokens instead of producing an oversized query.
+        var huge = EbayCategory.Query("0123456789", new[] { "aaaa", "bbbb", "cccc", "dddd" }, 25);
+        Assert.True(huge.Length <= 25);
+        Assert.Equal("0123456789 -aaaa -bbbb", huge);
         // Single unambiguous tokens only - the safety rule keeps the lethal bare
         // words out: no multi-word phrase ever rides in a comma group.
         Assert.All(EbayCategory.GpuTitleExclusions, t => Assert.False(t.Contains(' ')));

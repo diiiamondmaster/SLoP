@@ -31,7 +31,7 @@ The Browse API `item_summary/search` call supports, in order of value:
 | --- | --- | --- |
 | **Category restriction** | `&category_ids=27386` | Results only from that eBay category. This IS the "be under the right general category" rule - one filter kills Yamaha receivers, PC2-6400 RAM, LEGO sets and PC desktops in a GPU search. |
 | **Category exclusion** | `filter=excludeCategoryIds:{a\|b}` | The inverse - rarely needed once `category_ids` is used, kept available. |
-| **Keyword exclusion** | `q=RTX 3080 -(bracket,backplate,read)` | `-word` / `-(a,b,c)` removes listings whose title contains those tokens. Free junk removal. Single unambiguous tokens only - see rules below. |
+| **Keyword exclusion** | `q=RTX 3080 -broken -bricked` | STACKED single-token negations remove listings whose title contains those tokens. Free junk removal - single unambiguous tokens only (rules below). **Never a comma group `-(a,b,c)`** - see the incident box. |
 | **Keyword OR group** | `q=(3000,3200,3600) 8GB DDR4 RAM` | `(a,b,c)` matches any - merges similar searches (speed buckets, brand lists, low-volume GPU models) into ONE call. |
 | **Condition ids** | `filter=conditionIds:{3000\|4000\|5000\|6000}` | Used + used grades, `7000` (for parts) never returned. x79/x99 boards add NEW (`1000\|1500`) - the Chinese new-board market. |
 | **Price floor** | `filter=price:[floor],priceCurrency:USD` | Kills the $9 "RTX 3080" junk band before slots are spent. |
@@ -52,9 +52,9 @@ The Browse API `item_summary/search` call supports, in order of value:
 
 ### The keyword-operator safety rules (why most filtering stays OUT of the query)
 
-1. **Only single, unambiguous tokens in `-()` groups.** Multi-word phrases
-   ("for parts", "no cables") cannot be placed safely in a comma group - if the
-   parser treats them as separate words, a bare `-for` would nuke every
+1. **Exclusions are STACKED single tokens: `-broken -bricked -faulty`.** A
+   multi-word phrase ("for parts", "no cables") cannot ride as one negation - if
+   the parser treats the words separately, a bare `-for` would nuke every
    "for sale" listing on eBay. Phrase-level rules stay local.
 2. **Never exclude a word that a good listing could legitimately contain.**
    `cables` is out ("W/ Cables & Power Cord" is a plus), `pc` is out ("pulled
@@ -72,16 +72,46 @@ The Browse API `item_summary/search` call supports, in order of value:
    those categories says READ), and checked locally everywhere with hardware
    exceptions (`read/write`, `read speeds`, `read 3500MB/s` in RAM/drives).
 
+### ⚠ Live-verified eBay operator limits (the 2026-12-03 all-400 incident)
+
+The first v3.0 build sent `q = GeForce RTX 3050 8GB -(broken,bricked,...,keychain)`
+for every category. **Every single search failed with HTTP 400 error 12023
+("This keyword search results in a response that is too large to return")** -
+every model, every rung of the fallback ladder, the whole scan. Probed live
+with the owner's keys (scripts `ebay_probe*.py`), the verified operator map is:
+
+| Operator shape | eBay's behavior |
+| --- | --- |
+| `-broken` single negation | ✅ works, measurably filters |
+| `-broken -bricked -...` 30 stacked singles (267 chars) | ✅ works (2067 → 1503 results, plus filters → 610) |
+| `-(a,b,c)` SMALL negation group | ⚠ accepted but **silently ignored** (result total unchanged) |
+| `-(a,b,c,...)` LARGE group (30 tokens) | ❌ HTTP 400 error 12023 - the scan killer |
+| `(a,b,c)` positive OR group, ≤ 12 tokens | ✅ works (RAM speed buckets, brand chunks) |
+| `(22 terms)` positive OR group (PSU brands) | ❌ HTTP 400 error 12023 |
+
+The rules that fall out (and are enforced in `EbayCategory.Query`/
+`PsuBrandChunks`):
+
+- **Negations: stacked singles only, never comma groups.** Groups either do
+  nothing or hard-fail - they are never correct.
+- **Positive OR groups: keep under ~12 terms.** The 22-brand PSU group was
+  chunked into 12 + 10 (two searches per wattage, each result page still
+  brand-pure).
+- **Error messages are surfaced.** Since v3.0.1 the client keeps eBay's own
+  error text (error id + message) and the scan log prints it, so the next
+  bad operator says exactly WHY it failed instead of a generic 400.
+
 ## 2. Per-category search design
 
 ### GPUs - "a full working GPU that is exactly what it says it is"
 
 ```
-q       = <model query>                     (unchanged per-model queries)
-          -(broken,bricked,faulty,defective,untested,dead,died,artifacts,
-            reball,reflow,gutted,skeleton,spares,repairable,salvage,scrap,
-            cracked,bent,read,bracket,backplate,waterblock,shroud,riser,
-            laptop,notebook,mxm)
+q       = <model query>                       (unchanged per-model queries)
+          -broken -bricked -faulty -defective -untested -dead -died -artifacts
+          -reball -reflow -gutted -skeleton -spares -repairable -salvage -scrap
+          -cracked -bent -read -bracket -backplate -waterblock -shroud -riser
+          -laptop -notebook -mxm
+          (stacked singles - 30 tokens verified live, 200 OK)
 category = 27386
 ```
 
@@ -91,9 +121,10 @@ tokens. Everything nuanced (damaged-box, Mac-flashed, mining history, pull
 guards, lot detection) stays local as before.
 
 **Low-volume merge:** models whose MSRP is under $150 share one search with an
-OR group of queries (`q=(GT 1030, GTX 1050, GTX 1050 Ti, ...) -junk`) - they
-are all in the same price band, so price-sorted pages serve them fairly, and
-~20 searches per full scan collapse into ~5.
+OR group of queries (`q=(GT 1030, GTX 1050, GTX 1050 Ti, ...) -broken -bricked
+...` - stacked singles, group kept under ~12 terms) - they are all in the same
+price band, so price-sorted pages serve them fairly, and ~20 searches per full
+scan collapse into ~5. (Design intent; the per-model searches are live today.)
 
 ### RAM - speed buckets, capacity with kit composition (owner spec, biggest change)
 
@@ -125,14 +156,17 @@ are all in the same price band, so price-sorted pages serve them fairly, and
   model-family -> market-era table estimates the age of the common drive
   families (e.g. Caviar Green era) and shows it with the listing. Never a
   filter, only an information badge.
-- Search exclusions per type: HDD `-(SAS,lot,...)`, SSD `-(upgrade,lot,...)`
-  - "Upgrade for <laptop>" is the mass-listed clone pattern from the kicked DB.
+- Search exclusions per type: HDD `-sas -scsi -caddy ...`, SSD `-upgrade
+  -enclosure -caddy ...` (stacked singles) - "Upgrade for <laptop>" is the
+  mass-listed clone pattern from the kicked DB.
 
 ### PSUs - reliable brands, modular as a filter
 
-- Brand allow-list moves INTO the query as an OR group
-  (`q=(Corsair,EVGA,Seasonic,Thermaltake,Antec,Rosewill,BeQuiet,...) 650W
-  power supply`), kept as a local backstop. "Mostly reliable brands" only -
+- Brand allow-list moves INTO the query as CHUNKED OR groups - two searches
+  per wattage: `(Corsair,EVGA,...,Gigabyte) 650W ATX power supply` then
+  `(NZXT,...,Arctic) 650W ATX power supply` (12 + 10 brands - a single
+  22-term OR group is rejected by eBay with error 12023, live-verified
+  2026-12-03), kept as a local backstop. "Mostly reliable brands" only -
   house brands like Rosewill are in, junk-tier brands stay out.
 - **Modular type (full/semi/non) parses from the title and is a filter** within
   the PSU list, like PCIe gen for NVMe.

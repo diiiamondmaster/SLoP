@@ -19,9 +19,9 @@ median per model, which powers the too-good-to-be-true check.
 ## Gate 1 - eBay-side narrowing (v3.0: the primary gate)
 
 ```
-q       = "<query> -(broken,bracket,read,...)"   # keyword-operator exclusions
+q       = "<query> -broken -bracket -read ..."   # STACKED single-token negations
           OR groups: "(3000,3200,3600,4000) 8GB DDR4 RAM"
-          brand OR groups: "(Corsair,EVGA,Seasonic,...) 650W ATX power supply"
+          PSU brand chunks: "(Corsair,...,Gigabyte)" + "(NZXT,...,Arctic)" - 2 searches
 category = &category_ids=27386                    # one per category, see below
 filter  = conditionIds:{3000|4000|5000|6000},     # Used + used sub-grades
           buyingOptions:{FIXED_PRICE},            # Buy-It-Now only, no auctions
@@ -32,8 +32,9 @@ header X-EBAY-C-ENDUSERCTX: contextualLocation=country=US,zip=<your zip>
 ```
 
 **The design home for all of this is [docs/SEARCH_METHODOLOGY.md](docs/SEARCH_METHODOLOGY.md)** -
-the per-category keyword tables, the safety rules for what may ride in an exclusion
-group, and the cookbook for adding new filters.
+the per-category keyword tables, the safety rules for what may ride as a negation,
+the live-verified operator limits (never `-(a,b,c)` groups; keep positive OR
+groups under ~12 terms), and the cookbook for adding new filters.
 
 - **Category restriction is the collision-killer**: GPU searches are pinned to
   Graphics/Video Cards (27386), so Yamaha receivers, LEGO sets and PC2-6400 RAM
@@ -41,13 +42,18 @@ group, and the cookbook for adding new filters.
   M.2 and NVMe together): 175669; HDDs: 56083; PSUs: 42017; motherboards: 1244;
   CPUs: 164.
 - **Keyword exclusions** remove the unambiguous junk tokens before a result slot is
-  spent (`-(broken,bricked,faulty,untested,read,bracket,backplate,...)` per category).
-  Single tokens only - phrases and ambiguous words stay local (a comma group would
-  split "for parts" into the lethal bare word "for"; "damaged box" needs
-  negation-awareness; `cables`, `pc`, `mining`, `mac` never ride in the groups).
-- **OR groups merge similar searches**: the PSU brand allow-list rides in the query,
-  the RAM fast-bucket gap search is ONE query per family, and low-value colliders
-  no longer need brand prefixes in queries.
+  spent (`-broken -bricked -faulty -untested -read -bracket -backplate ...` per
+  category, stacked as single tokens). Phrases and ambiguous words stay local (a
+  multi-word phrase would split into the lethal bare word "for"; "damaged box"
+  needs negation-awareness; `cables`, `pc`, `mining`, `mac` never ride as
+  negations). Comma negation groups `-(a,b,c)` are never used: live-verified
+  2026-12-03, eBay ignores small ones and hard-fails large ones with HTTP 400
+  error 12023 - the incident that killed every v3.0.0 scan.
+- **OR groups merge similar searches**: the RAM fast-bucket gap search is ONE query
+  per family, and low-value colliders no longer need brand prefixes in queries.
+  Positive OR groups are kept under ~12 terms (the 22-brand PSU list runs as two
+  chunked searches - a single 22-term group is rejected with error 12023,
+  live-verified 2026-12-03).
 - `sort=price` ranks by **price + shipping to your zip code** (that's why the zip
   matters), so the cheapest delivered listings come back first.
 - "For parts or not working" (condition 7000) is excluded on eBay's side; x79/x99
