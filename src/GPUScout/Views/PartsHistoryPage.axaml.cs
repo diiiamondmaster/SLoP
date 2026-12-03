@@ -164,15 +164,15 @@ public partial class PartsHistoryPage : UserControl
 
     private static string[] DefaultSelection(PartKind kind) => kind switch
     {
-        // v2.2 RAM series: (family x per-stick x sticks x speed) ids
+        // v3.0 RAM series: (family x per-stick x sticks x bucket)
         PartKind.Ram => new[]
         {
-            "ram-ddr4-8gbx1-3200", "ram-ddr4-8gbx2-3200", "ram-ddr4-16gbx2-3200",
-            "ram-ddr5-16gbx2-6000", "ram-ddr5-24gbx2-6000",
+            "ram-ddr4-8gbx1-std", "ram-ddr4-8gbx2-std", "ram-ddr4-16gbx2-std",
+            "ram-ddr5-16gbx2-std", "ram-ddr5-24gbx2-std",
         },
         PartKind.Psu => new[] { "psu-650w", "psu-750w", "psu-850w" },
         PartKind.Motherboard => new[] { "mobo-lga-1700", "mobo-lga-1200", "mobo-am4", "mobo-am5" },
-        _ => new[] { "drv-nvme4-1tb", "drv-nvme4-2tb", "drv-hdd-2tb", "drv-sata-ssd-1tb" },
+        _ => new[] { "drv-nvme-1tb", "drv-nvme-2tb", "drv-hdd-2tb", "drv-sata-ssd-1tb" },
     };
 
     private void SaveSelection()
@@ -299,10 +299,13 @@ public partial class PartsHistoryPage : UserControl
             Box(cap, "max GB", 56);
             FilterPanel.Children.Add(cap);
 
-            var spd = Row("Speed", "MT/s range - every series runs at one exact speed");
-            Box(spd, "min", 50);
-            spd.Children.Add(new TextBlock { Text = "-", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
-            Box(spd, "max", 50);
+            var spd = Row("Speed", "Speed bucket - standard is the family's base pool, fast the premium bucket");
+            var cb2 = new ComboBox { MinWidth = 90 };
+            foreach (var i in new[] { "any", "standard", "fast" }) cb2.Items.Add(new ComboBoxItem { Content = i });
+            cb2.SelectedIndex = 0;
+            cb2.SelectionChanged += (_, _) => { RebuildSeriesList(); ReloadChart(); };
+            _filterCombos.Add(cb2);
+            spd.Children.Add(cb2);
             FilterPanel.Children.Add(spd);
         }
         else if (kind == PartKind.Psu)
@@ -343,8 +346,12 @@ public partial class PartsHistoryPage : UserControl
                 if (maxSticks > 0 && s.Sticks > maxSticks) return false;
                 if (minA is { } capMin && s.CapacityGb < capMin) return false;
                 if (maxA is { } capMax && s.CapacityGb > capMax) return false;
-                if (minB is { } spdMin && s.SpeedMt < spdMin) return false;
-                if (maxB is { } spdMax && s.SpeedMt > spdMax) return false;
+                // v3.0: the speed filter is the bucket combo (combo #2 in _filterCombos
+                // after max-sticks; the old MT/s boxes were removed).
+                var bucketCombo = _filterCombos.Count > 1 ? _filterCombos[1] : null;
+                var bucketIdx = bucketCombo?.SelectedIndex ?? 0;
+                if (bucketIdx == 1 && s.SpeedBucket != "std") return false;
+                if (bucketIdx == 2 && s.SpeedBucket != "fast") return false;
                 return true;
             case PartKind.Psu:
                 if (minA is { } wMin && s.WattageW < wMin) return false;

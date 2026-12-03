@@ -39,10 +39,10 @@ public class LivePartsProbeTests
         yield return new object[] { "drv-sata-ssd-512gb" };
         yield return new object[] { "drv-sata-ssd-1tb" };
         yield return new object[] { "drv-m2-sata-512gb" };
-        yield return new object[] { "drv-nvme3-1tb" };
-        yield return new object[] { "drv-nvme4-1tb" };
-        yield return new object[] { "drv-nvme4-2tb" };
-        yield return new object[] { "drv-nvme5-1tb" };
+        yield return new object[] { "drv-nvme-1tb" };
+        yield return new object[] { "drv-nvme-1tb" };
+        yield return new object[] { "drv-nvme-2tb" };
+        yield return new object[] { "drv-nvme-1tb" };
     }
 
     [Theory]

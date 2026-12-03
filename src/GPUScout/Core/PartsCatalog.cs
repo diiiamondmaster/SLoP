@@ -7,50 +7,165 @@ namespace GPUScout.Core;
 
 public enum PartKind { Ram, Drive, Psu, Motherboard }
 
+/// <summary>
+/// v3.0: the eBay-side search layer for every scan target (docs/SEARCH_METHODOLOGY.md
+/// is the design home). Category ids keep each search inside the right eBay category,
+/// keyword-operator exclusions remove the unambiguous junk tokens before a result
+/// slot is spent, and OR groups merge similar searches (PSU brand lists, RAM speed
+/// buckets). All token lists follow the safety rules: single unambiguous tokens only,
+/// nothing a good listing could legitimately say.
+/// </summary>
+public static class EbayCategory
+{
+    // ---- eBay US leaf category ids (verified 2026-12) ----
+    public const int Gpu = 27386;      // Graphics/Video Cards
+    public const int Ram = 170083;      // Computer Memory (RAM)
+    public const int Ssd = 175669;      // Internal (Desktop) Solid State Drives (SATA/M.2/NVMe)
+    public const int Hdd = 56083;       // Internal Hard Disk Drives
+    public const int Psu = 42017;       // Computer Power Supplies
+    public const int Motherboard = 1244; // Computer Motherboards
+    public const int Cpu = 164;         // CPUs/Processors
+
+    /// <summary>Used + used grades (7000 "for parts" never returns).</summary>
+    public const string UsedConditionIds = "{3000|4000|5000|6000}";
+    /// <summary>NEW + like-new + used (x79/x99 boards: the new Chinese-board market).</summary>
+    public const string UsedAndNewConditionIds = "{1000|1500|3000|4000|5000|6000}";
+
+    // ---- single-token title exclusions per category ----
+    // Safety rules (SEARCH_METHODOLOGY.md): single unambiguous tokens only - no
+    // multi-word phrases (the comma group would split them into lethal bare
+    // words), no token a good listing could contain ("pc", "cables", "mining",
+    // "mac", "damaged" are all deliberately absent).
+
+    /// <summary>GPU: dead/damaged wording, gutted boards, accessory nouns,
+    /// the standalone READ marker, laptop/MXM modules.</summary>
+    public static readonly string[] GpuTitleExclusions =
+    {
+        "broken", "bricked", "faulty", "defective", "untested", "dead", "died",
+        "artifacts", "reball", "reflow", "gutted", "skeleton", "spares",
+        "repairable", "salvage", "scrap", "cracked", "bent", "read", "bracket",
+        "backplate", "waterblock", "shroud", "riser", "laptop", "notebook",
+        "mxm", "empty", "keychain",
+    };
+
+    /// <summary>RAM: lots and wholesale pulls, dead wording, untested sticks.</summary>
+    public static readonly string[] RamTitleExclusions =
+    {
+        "lot", "wholesale", "assorted", "broken", "faulty", "untested",
+        "bricked", "dead", "spares", "salvage", "keychain",
+    };
+
+    /// <summary>SSD (SATA/M.2/NVMe): the "Upgrade for &lt;system&gt;" mass-listed
+    /// clones, enclosures/adapters/external, lots, dead wording.</summary>
+    public static readonly string[] SsdTitleExclusions =
+    {
+        "upgrade", "enclosure", "caddy", "adapter", "cable", "usb", "external",
+        "portable", "box", "tray", "lot", "broken", "faulty", "assorted",
+        "wholesale", "dead", "keychain",
+    };
+
+    /// <summary>HDD: SAS/SCSI enterprise pulls, caddies/enclosures, lots, dead wording.</summary>
+    public static readonly string[] HddTitleExclusions =
+    {
+        "sas", "scsi", "enclosure", "caddy", "adapter", "cable", "usb",
+        "external", "portable", "tray", "lot", "broken", "faulty", "assorted",
+        "wholesale", "dead", "keychain",
+    };
+
+    /// <summary>PSU: lots, dead wording, PSU-tester products, the READ marker.</summary>
+    public static readonly string[] PsuTitleExclusions =
+    {
+        "lot", "wholesale", "broken", "faulty", "untested", "dead", "read",
+        "tester", "spares", "salvage", "keychain",
+    };
+
+    /// <summary>Motherboard: dead/bent-socket wording, combo listings, the READ marker.</summary>
+    public static readonly string[] MoboTitleExclusions =
+    {
+        "broken", "bent", "faulty", "untested", "dead", "read", "bracket",
+        "backplate", "spares", "salvage", "combo", "keychain",
+    };
+
+    /// <summary>CPU: dead wording, lots, keychain novelties, the READ marker.</summary>
+    public static readonly string[] CpuTitleExclusions =
+    {
+        "broken", "bent", "faulty", "dead", "read", "keychain", "spares",
+        "salvage", "wholesale",
+    };
+
+    /// <summary>Appends the exclusion group to a base query: "RTX 3080 -(broken,...)".</summary>
+    public static string Query(string baseQuery, string[] exclusions) =>
+        exclusions is { Length: > 0 }
+            ? $"{baseQuery} -({string.Join(",", exclusions)})"
+            : baseQuery;
+
+    /// <summary>OR group: "(3000,3200,3600)" for merged speed buckets.</summary>
+    public static string OrGroup(params string[] tokens) => $"({string.Join(",", tokens)})";
+
+    /// <summary>The single-token spellings of reliable PSU brands that can ride in
+    /// the query's OR group (multi-word brands - Cooler Master, be quiet!, Super
+    /// Flower - stay local, where word boundaries are respected; the local
+    /// allow-list in PartListingParser remains the gate either way).</summary>
+    public static readonly string[] PsuQueryBrandTokens =
+    {
+        "Corsair", "EVGA", "Seasonic", "Thermaltake", "Antec", "Rosewill",
+        "Silverstone", "FSP", "Enermax", "ASUS", "MSI", "Gigabyte", "NZXT",
+        "Deepcool", "Cougar", "Phanteks", "Coolermaster", "Bequiet",
+        "Superflower", "Lianli", "Bitfenix", "Arctic",
+    };
+}
+
 /// <summary>One tracked non-GPU market series.
-/// v2.2 RAM rework (user spec: "one entry for one type of ram - 1 stick of 8GB at
-/// 1666MT/s is one entry, a set of 2 sticks is another"): a RAM series is now
-/// (family x per-stick GB x stick count x speed) - every distinct kit
-/// configuration is its own row with its own price history, so the list filters
-/// (max sticks, capacity range, speed range) operate on series that actually differ.
-/// The SCAN unit for RAM is coarser - one <see cref="RamScanGroup"/> per (family x
-/// per-stick GB), because a search for "8GB DDR4 RAM" returns every kit made of
-/// 8GB sticks (1x8, 2x8, 4x8, 8x8) and the parser attributes each listing to its
-/// exact series. Drive series are (interface x capacity bucket), PSUs are wattage
-/// buckets, motherboards one per socket.</summary>
+/// v3.0 RAM rework (owner spec): speed is a BUCKET, not a series dimension -
+/// every family splits at its JEDEC/OC boundary (DDR4 standard &lt;=2933 /
+/// fast &gt;=3000), so a series is (family x per-stick x sticks x bucket) and
+/// the exact MT/s of each listing parses and displays in its own row. Capacity
+/// is the primary read: the label reads "64GB (4x16)". The SCAN unit stays one
+/// search per (family x per-stick GB); the fast bucket gets ONE OR-grouped
+/// speed search per group ("(3000,3200,3600,4000) 8GB DDR4 RAM") that
+/// self-retires when the bucket has data. Drives: all NVMe generations are one
+/// type - PCIe generation (3/4/5) is a listing attribute and a list filter,
+/// not a series dimension. PSUs are wattage buckets; motherboards one per
+/// socket (x79/x99 include new-condition boards).</summary>
 public sealed class PartSeries
 {
-    public string Id { get; init; } = "";            // "ram-ddr4-8gbx2-3200", "drv-nvme4-1tb", "psu-650w"
+    public string Id { get; init; } = "";            // "ram-ddr4-8gbx2-fast", "drv-nvme-1tb", "psu-650w"
     public PartKind Kind { get; init; }
     /// <summary>Type id: "ddr3", "ddr4", "ddr5", "ddr4-sodimm", "ddr5-sodimm",
-    /// "hdd", "sata-ssd", "nvme3", "nvme4", "nvme5", "m2-sata", "atx-psu".</summary>
+    /// "hdd", "sata-ssd", "nvme", "m2-sata", "atx-psu".</summary>
     public string TypeId { get; init; } = "";
-    public string TypeName { get; init; } = "";      // "DDR4", "Laptop DDR4 (SO-DIMM)", "NVMe Gen4", "SATA HDD", "ATX PSU"
+    public string TypeName { get; init; } = "";      // "DDR4", "Laptop DDR4 (SO-DIMM)", "NVMe SSD", "SATA HDD", "ATX PSU"
     /// <summary>RAM only: per-stick capacity in GB (8 for a 2x8GB kit).</summary>
     public int PerStickGb { get; init; }
     /// <summary>RAM only: stick count of the kit (1, 2, 4 or 8).</summary>
     public int Sticks { get; init; }
-    /// <summary>RAM only: the series speed in MT/s.</summary>
-    public int SpeedMt { get; init; }
+    /// <summary>RAM only: "std" (the family's base speed pool) or "fast" (the
+    /// premium bucket above the family's boundary). Empty for non-RAM.</summary>
+    public string SpeedBucket { get; init; } = "";
     /// <summary>RAM: total kit capacity (per-stick x sticks); drives: bucket size.</summary>
     public int CapacityGb { get; init; }
-    /// <summary>RAM: "2x8GB"; drives: "1TB"; PSU: "650W".</summary>
+    /// <summary>RAM: "16GB (2x8)" - total first, kit composition in parentheses
+    /// (owner spec). Drives: "1TB". PSU: "650W".</summary>
     public string CapacityLabel { get; init; } = "";
     /// <summary>PSU only: the wattage bucket.</summary>
     public int WattageW { get; init; }
-    public string Name { get; init; } = "";          // "DDR4 2x8GB 3200", "SATA HDD 2TB", "PSU 650W"
+    /// <summary>"DDR4 16GB (2x8) fast", "NVMe SSD 1TB", "PSU 650W".</summary>
+    public string Name { get; init; } = "";
     public string SearchQuery { get; init; } = "";
     /// <summary>eBay-side item-price floor for the search (skips the junk price band).</summary>
     public int SearchFloorUsd { get; init; }
 
     public bool IsRam => Kind == PartKind.Ram;
+
+    /// <summary>Display bucket label: "standard" / "fast" / "".</summary>
+    public string SpeedBucketLabel => SpeedBucket == "fast" ? "fast" : SpeedBucket == "std" ? "standard" : "";
 }
 
-/// <summary>The RAM scan unit (v2.2): one search per (family x per-stick GB).
+/// <summary>The RAM scan unit: one search per (family x per-stick GB).
 /// The group's query ("8GB DDR4 RAM") returns every kit built from 8GB sticks,
-/// and the filter attributes each listing to one of the group's fine series
-/// ((sticks x speed) combinations). This keeps the search count flat (~26 RAM
-/// searches) while the tracked series count grows to every distinct kit.</summary>
+/// and the filter attributes each listing to one of the group's bucket series
+/// ((sticks x speed-bucket) combinations). The fast bucket additionally gets
+/// one OR-grouped speed search ("(3000,3200,3600,4000) 8GB DDR4 RAM").</summary>
 public sealed class RamScanGroup
 {
     public string Id { get; init; } = "";            // "ramgrp-ddr4-8gb"
@@ -59,91 +174,92 @@ public sealed class RamScanGroup
     public int PerStickGb { get; init; }
     public string SearchQuery { get; init; } = "";
     public int SearchFloorUsd { get; init; }
-    /// <summary>Every (sticks x speed) series built from this per-stick size, in
+    /// <summary>Every (sticks x bucket) series built from this per-stick size, in
     /// catalog order.</summary>
     public IReadOnlyList<PartSeries> Series { get; init; } = Array.Empty<PartSeries>();
 }
 
-/// <summary>One speed-gap search (v2.4, user report: "make sure that you are
-/// searching for everything we have filters for - I am noticing a lot of missing
-/// ram options"). The base per-stick sweep sorts by price, so premium speeds
-/// (DDR4 3600/4000, DDR5 6400+) never appear in the paginated cheap pages and
-/// their series stayed empty - blank options in the RAM list. A gap search is a
-/// speed-TARGETED query over the same (family x per-stick) series set; it runs
-/// only while that (per-stick x speed) combination has no data yet, so the extra
-/// API spend decays to zero as the gaps fill.</summary>
+/// <summary>One speed-bucket gap search (v3.0): the premium bucket of a
+/// (family x per-stick) group - ONE OR-grouped query over the family's fast
+/// speeds with the base query, replacing the v2.4 per-exact-speed gap ladder
+/// (~134 searches) with one per group (~26). Runs only while the group's fast
+/// bucket has no recorded data and gives up after several fruitless tries.</summary>
 public sealed class RamGapSearch
 {
-    /// <summary>Stable target id ("ramgap-ddr4-8gb-3200") - gets its own
-    /// target_stats row so the yield accounting and the planner see it.</summary>
+    /// <summary>Stable target id ("ramgap-ddr4-8gb-fast").</summary>
     public required string Id { get; init; }
     /// <summary>The (family x per-stick) group this gap belongs to.</summary>
     public required string BaseGroupId { get; init; }
     public required string TypeId { get; init; }
     public required int PerStickGb { get; init; }
-    public required int SpeedMt { get; init; }
-    public string Name { get; init; } = "";          // "DDR4 8GB/stick 3200"
+    /// <summary>The bucket this search feeds ("fast").</summary>
+    public required string BucketName { get; init; }
+    public string Name { get; init; } = "";          // "DDR4 8GB/stick fast bucket"
     public string SearchQuery { get; init; } = "";
     public int SearchFloorUsd { get; init; }
 }
 
 /// <summary>A RAM family: per-stick capacities and kit stick counts define the
-/// tracked series (the cross product with <see cref="Speeds"/>), $/GB sanity bounds
-/// are the scam floor. v2.2: the old speed-weighted $/GB adjustment is GONE - speed
-/// is now a series dimension, so every listing inside one series shares the speed
-/// and plain $/GB is apples-to-apples.</summary>
+/// tracked series (crossed with the family's two SPEED BUCKETS), $/GB sanity
+/// bounds are the scam floor.</summary>
 public sealed class RamTypeDef
 {
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
     /// <summary>Laptop (SO-DIMM) section - RAM routing only, not a separate pipeline.</summary>
     public bool LaptopDimm { get; init; }
-    /// <summary>Registered ECC section (v2.1, user request): RDIMM / server pulls get
-    /// their own series so they stop polluting the consumer buckets (v1.7 removed them
-    /// entirely; the correct fix is separation, not deletion).</summary>
+    /// <summary>Registered ECC section: RDIMM / server pulls get their own series
+    /// so they stop polluting the consumer buckets.</summary>
     public bool RegisteredEcc { get; init; }
-    /// <summary>Per-stick capacities tracked for this family, GB (the series are
-    /// per-stick x sticks x speed).</summary>
+    /// <summary>Per-stick capacities tracked for this family, GB.</summary>
     public int[] PerStickGb { get; init; } = Array.Empty<int>();
     /// <summary>Kit stick counts tracked (1 = single stick; laptops stop at 2).</summary>
     public int[] Sticks { get; init; } = Array.Empty<int>();
     /// <summary>Per-stick-capacity eBay price floors, same order as PerStickGb.</summary>
     public int[] SearchFloorsUsd { get; init; } = Array.Empty<int>();
-    /// <summary>Tracked speeds (a series dimension now, not a sub-filter).</summary>
+    /// <summary>The family's speed ladder (parse snapping + the fast-bucket OR group).</summary>
     public int[] Speeds { get; init; } = Array.Empty<int>();
+    /// <summary>v3.0: the standard/fast bucket boundary (MT/s) - the family's
+    /// speeds at or above this are the "fast" bucket series, below it the
+    /// "standard" pool the plain per-stick search already surfaces first.</summary>
+    public int FastBucketMinMt { get; init; }
     public double MinPerGb { get; init; }
     public double MaxPerGb { get; init; }
-    /// <summary>The DDR generation digit of a type id ("ddr4-sodimm" -> 4).
-    /// Live-test fix: the old Id[^1] produced "DDRm" for laptop families and their
-    /// searches came back empty.</summary>
+
+    /// <summary>The DDR generation digit of a type id ("ddr4-sodimm" -> 4).</summary>
     private static int GenOf(string typeId) =>
         typeId.Contains("ddr5") ? 5 : typeId.Contains("ddr4") ? 4 : 3;
 
     /// <summary>One group search per per-stick size: a query naming the PER-STICK
-    /// capacity returns every kit built from that stick size ("8GB DDR4 RAM" matches
-    /// "16GB (2x8GB)" and bare "2x8GB" alike), so one search covers all kit counts.</summary>
+    /// capacity returns every kit built from that stick size ("8GB DDR4 RAM"
+    /// matches "16GB (2x8GB)" and bare "2x8GB" alike), so one search covers all
+    /// kit counts and both speed buckets' base pool.</summary>
     public string QueryFor(int perStickGb) =>
         RegisteredEcc ? $"{perStickGb}GB DDR{GenOf(Id)} ECC Registered" :
         LaptopDimm ? $"{perStickGb}GB DDR{GenOf(Id)} SODIMM" : $"{perStickGb}GB DDR{GenOf(Id)} RAM";
 
-    /// <summary>Speed-targeted query for the v2.4 gap sweep: the base per-stick query
-    /// returns the CHEAPEST kits first (eBay price sort), so fast premium speeds
-    /// (DDR4 3600+, DDR5 6400+) never show up in the 2-3 paginated pages. This query
-    /// names the speed so the page-1 results ARE that speed's kits.</summary>
-    public string SpeedQueryFor(int perStickGb, int speedMt) =>
-        RegisteredEcc ? $"{speedMt} {perStickGb}GB DDR{GenOf(Id)} ECC Registered" :
-        LaptopDimm ? $"{speedMt} {perStickGb}GB DDR{GenOf(Id)} SODIMM" : $"{speedMt} {perStickGb}GB DDR{GenOf(Id)} RAM";
+    /// <summary>The fast-bucket OR-grouped gap query (v3.0): the price-sorted base
+    /// search surfaces the cheap pool first, so the premium speeds need their own
+    /// targeted query - one per group now, instead of one per speed.</summary>
+    public string FastBucketQueryFor(int perStickGb)
+    {
+        var fastSpeeds = Speeds.Where(s => s >= FastBucketMinMt).Select(s => s.ToString()).ToArray();
+        if (fastSpeeds.Length == 0) return QueryFor(perStickGb);
+        return $"{EbayCategory.OrGroup(fastSpeeds)} {QueryFor(perStickGb)}";
+    }
 }
 
-/// <summary>A drive family (interface + generation) with tracked capacity buckets.</summary>
+/// <summary>A drive family: HDD, SATA SSD, M.2 SATA or the merged NVMe type
+/// (all PCIe generations; the generation is a listing attribute and a list
+/// filter, per owner spec: "add all of the nvmes together, and just allow for
+/// filtering by generation as a separate thing").</summary>
 public sealed class DriveTypeDef
 {
     public string Id { get; init; } = "";
-    public string Name { get; init; } = "";          // "SATA HDD", "SATA SSD 2.5\"", ...
+    public string Name { get; init; } = "";          // "SATA HDD", "SATA SSD 2.5\"", "NVMe SSD", "M.2 SATA"
     public int[] CapacitiesGb { get; init; } = Array.Empty<int>();
     public string[] CapacityLabels { get; init; } = Array.Empty<string>();
-    /// <summary>Per-bucket eBay-side item-price floor (same order as capacities):
-    /// skips box-only/tray/wrong-capacity listings that flood the cheapest pages.</summary>
+    /// <summary>Per-bucket eBay-side item-price floor (same order as capacities).</summary>
     public int[] SearchFloorsUsd { get; init; } = Array.Empty<int>();
     public double MinPerGb { get; init; }
     public double MaxPerGb { get; init; }
@@ -151,102 +267,104 @@ public sealed class DriveTypeDef
     {
         "hdd" => $"{capLabel} SATA hard drive",
         "sata-ssd" => $"{capLabel} SATA SSD",
-        "nvme3" => $"{capLabel} NVMe SSD",
-        "nvme4" => $"{capLabel} NVMe Gen4",
-        "nvme5" => $"{capLabel} NVMe Gen5",
+        "nvme" => $"{capLabel} NVMe SSD",
         "m2-sata" => $"{capLabel} M.2 SATA SSD",
         _ => capLabel,
     };
 }
 
-/// <summary>PSU family: common wattage buckets (v1.8). Name-brand allow-list +
-/// working-only + cables-present rules live in the filter; the series dimension is
-/// the wattage (reliability is the brand gate, cost is the price column).</summary>
+/// <summary>PSU family: common wattage buckets. The brand allow-list rides in
+/// the query as an OR group (plus the local backstop); modular type (full /
+/// semi / non) is a listing attribute and a list filter, per owner spec.</summary>
 public sealed class PsuTypeDef
 {
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
     public int[] Wattages { get; init; } = Array.Empty<int>();
     public int[] SearchFloorsUsd { get; init; } = Array.Empty<int>();
-    public string QueryFor(int watts) => $"{watts}W ATX power supply";
+    public string QueryFor(int watts) =>
+        $"{EbayCategory.OrGroup(EbayCategory.PsuQueryBrandTokens)} {watts}W ATX power supply";
 }
 
-/// <summary>Motherboard family: one series per tracked CPU socket (v2.0). The
-/// form-factor dimension (ATX / mATX today, ITX/EATX later) is a sub-filter backed
-/// by a form_factor column on the snapshots, leaving room for a full spec database
-/// on top without another schema break.</summary>
+/// <summary>Motherboard family: one series per tracked CPU socket. x79/x99
+/// add NEW-condition listings to the used set (owner spec) - the new Chinese
+/// boards (HUANANZHI/Jingsha/JGINYUE) are where that market's supply is.</summary>
 public sealed class MoboTypeDef
 {
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
-    /// <summary>(socket, query) - one series per socket.</summary>
-    public (string socket, string query)[] Sockets { get; init; } = Array.Empty<(string, string)>();
+    /// <summary>(socket, query, includeNew) - one series per socket.</summary>
+    public (string socket, string query, bool includeNew)[] Sockets { get; init; } = Array.Empty<(string, string, bool)>();
     public int[] SearchFloorsUsd { get; init; } = Array.Empty<int>();
 }
 
-/// <summary>Baked-in catalog of tracked RAM, drive and PSU series.
-/// v1.7 rework: RAM series are capacity-based ("DDR4 32GB"), laptop SO-DIMMs got
-/// their own families, and the ECC families were removed entirely (registered
-/// server pulls were polluting the consumer buckets - any ECC/RDIMM wording is
-/// now rejected outright by the filter).</summary>
+/// <summary>Baked-in catalog of tracked RAM, drive and PSU series.</summary>
 public static class PartsCatalog
 {
-    /// <summary>RAM families. v2.2: per-stick capacities x stick counts x speeds -
-    /// one series per distinct kit configuration (user spec: "1 stick of 8GB at
-    /// 1666MT/s is one entry, a set of 2 sticks is another"). Empty combinations
-    /// simply never get data; the search sweep is per (family x per-stick GB).
-    /// Consumer DDR4/DDR5 sticks cap at 4-stick kits (8-stick consumer kits are not
-    /// a real market); server (Reg ECC) kits go to 8 sticks; laptops stop at 2.</summary>
+    /// <summary>RAM families. v3.0: series are (per-stick x sticks x speed-BUCKET) -
+    /// "1 stick of 8GB" and "2x8GB kit" are separate entries, speed splits into
+    /// the family's standard/fast buckets, and each entry reads like
+    /// "DDR4 16GB (2x8) fast" with every listing showing its exact MT/s.</summary>
     public static readonly RamTypeDef[] RamTypes =
     {
         new() { Id = "ddr3", Name = "DDR3", PerStickGb = new[] { 4, 8, 16 },
                 Sticks = new[] { 1, 2, 4, 8 },
                 SearchFloorsUsd = new[] { 3, 5, 10 },
                 Speeds = new[] { 1066, 1333, 1600, 1866, 2133 },
+                FastBucketMinMt = 1866,
                 MinPerGb = 0.15, MaxPerGb = 10.0 },
         new() { Id = "ddr4", Name = "DDR4", PerStickGb = new[] { 4, 8, 16, 32 },
                 Sticks = new[] { 1, 2, 4, 8 },
                 SearchFloorsUsd = new[] { 4, 6, 10, 20 },
                 Speeds = new[] { 2133, 2400, 2666, 2933, 3000, 3200, 3600, 4000 },
+                FastBucketMinMt = 3000,
                 MinPerGb = 0.20, MaxPerGb = 12.0 },
         new() { Id = "ddr5", Name = "DDR5", PerStickGb = new[] { 8, 16, 24, 32, 48 },
                 Sticks = new[] { 1, 2, 4 },
                 SearchFloorsUsd = new[] { 15, 20, 28, 35, 55 },
                 Speeds = new[] { 4800, 5200, 5600, 6000, 6400, 6800, 7200, 7600, 8000 },
+                FastBucketMinMt = 6000,
                 MinPerGb = 0.50, MaxPerGb = 25.0 },
-        // Registered ECC sections (v2.1, user request: "add the registered ECC category
-        // back to the regular size DIMMs"). Server pulls are cheap per GB and were BOTH
-        // polluting consumer buckets when v1.4 mixed them AND disappearing entirely in
-        // v1.7 - separate series is the stable end state. Unbuffered ECC stays excluded
-        // from both (rare, genuinely ambiguous).
+        // Registered ECC sections: server pulls are cheap per GB and get their
+        // own series so consumer buckets stay pure.
         new() { Id = "ddr3-reg", Name = "DDR3 Reg ECC", RegisteredEcc = true,
                 PerStickGb = new[] { 4, 8, 16 }, Sticks = new[] { 1, 2, 4, 8 },
                 SearchFloorsUsd = new[] { 3, 5, 12 },
                 Speeds = new[] { 800, 1066, 1333, 1600, 1866 },
+                FastBucketMinMt = 1600,
                 MinPerGb = 0.12, MaxPerGb = 10.0 },
         new() { Id = "ddr4-reg", Name = "DDR4 Reg ECC", RegisteredEcc = true,
                 PerStickGb = new[] { 8, 16, 32 }, Sticks = new[] { 1, 2, 4, 8 },
                 SearchFloorsUsd = new[] { 7, 12, 25 },
                 Speeds = new[] { 2133, 2400, 2666, 2933, 3200 },
+                FastBucketMinMt = 3200,
                 MinPerGb = 0.15, MaxPerGb = 12.0 },
         new() { Id = "ddr5-reg", Name = "DDR5 Reg ECC", RegisteredEcc = true,
                 PerStickGb = new[] { 16, 32 }, Sticks = new[] { 1, 2, 4, 8 },
                 SearchFloorsUsd = new[] { 20, 40 },
                 Speeds = new[] { 4800, 5200, 5600, 6400 },
+                FastBucketMinMt = 6400,
                 MinPerGb = 0.50, MaxPerGb = 25.0 },
-        // Laptop sections: SO-DIMMs only, routed by form-factor markers in the title.
+        // Laptop sections: SO-DIMMs only, routed by form-factor markers in the
+        // title and (v3.0) OEM part-number patterns.
         new() { Id = "ddr4-sodimm", Name = "Laptop DDR4", LaptopDimm = true,
                 PerStickGb = new[] { 4, 8, 16 }, Sticks = new[] { 1, 2 },
                 SearchFloorsUsd = new[] { 4, 6, 12 },
                 Speeds = new[] { 2133, 2400, 2666, 2933, 3200 },
+                FastBucketMinMt = 3000,
                 MinPerGb = 0.30, MaxPerGb = 15.0 },
         new() { Id = "ddr5-sodimm", Name = "Laptop DDR5", LaptopDimm = true,
                 PerStickGb = new[] { 8, 16, 32 }, Sticks = new[] { 1, 2 },
                 SearchFloorsUsd = new[] { 14, 22, 40 },
                 Speeds = new[] { 4800, 5200, 5600, 6000, 6400 },
+                FastBucketMinMt = 6000,
                 MinPerGb = 0.60, MaxPerGb = 25.0 },
     };
 
+    /// <summary>Drive families. v3.0: nvme3/nvme4/nvme5 merged into ONE "nvme"
+    /// type - the generation is a filter within the NVMe list, not a series
+    /// dimension (owner spec). Floors from the old Gen3 pool (the cheapest real
+    /// NVMe market) so the merged search stays inclusive.</summary>
     public static readonly DriveTypeDef[] DriveTypes =
     {
         new() { Id = "hdd", Name = "SATA HDD", CapacitiesGb = new[] { 500, 1000, 2000, 3000, 4000, 6000 },
@@ -257,20 +375,10 @@ public static class PartsCatalog
                 CapacityLabels = new[] { "256GB", "512GB", "1TB", "2TB" },
                 SearchFloorsUsd = new[] { 8, 13, 26, 50 },
                 MinPerGb = 0.015, MaxPerGb = 0.35 },
-        new() { Id = "nvme3", Name = "NVMe Gen3", CapacitiesGb = new[] { 256, 512, 1000, 2000 },
+        new() { Id = "nvme", Name = "NVMe SSD", CapacitiesGb = new[] { 256, 512, 1000, 2000 },
                 CapacityLabels = new[] { "256GB", "512GB", "1TB", "2TB" },
                 SearchFloorsUsd = new[] { 7, 12, 22, 42 },
-                MinPerGb = 0.015, MaxPerGb = 0.35 },
-        new() { Id = "nvme4", Name = "NVMe Gen4", CapacitiesGb = new[] { 256, 512, 1000, 2000 },
-                CapacityLabels = new[] { "256GB", "512GB", "1TB", "2TB" },
-                SearchFloorsUsd = new[] { 13, 20, 38, 72 },
-                MinPerGb = 0.02, MaxPerGb = 0.40 },
-        // Gen5: no 256GB product exists on the market (smallest are 512GB), so the
-        // family starts at 512GB on purpose - an always-empty 256GB bucket is noise.
-        new() { Id = "nvme5", Name = "NVMe Gen5", CapacitiesGb = new[] { 512, 1000, 2000 },
-                CapacityLabels = new[] { "512GB", "1TB", "2TB" },
-                SearchFloorsUsd = new[] { 40, 65, 130 },
-                MinPerGb = 0.03, MaxPerGb = 0.60 },
+                MinPerGb = 0.015, MaxPerGb = 0.60 },
         new() { Id = "m2-sata", Name = "M.2 SATA", CapacitiesGb = new[] { 256, 512, 1000, 2000 },
                 CapacityLabels = new[] { "256GB", "512GB", "1TB", "2TB" },
                 SearchFloorsUsd = new[] { 8, 13, 28, 55 },
@@ -285,38 +393,106 @@ public static class PartsCatalog
                 SearchFloorsUsd = new[] { 10, 12, 14, 16, 18, 20, 25, 30, 40, 55 } },
     };
 
+    /// <summary>Motherboards: one series per socket. x79/x99 include NEW
+    /// condition ids (owner spec: "take new listings for the x79 and x99
+    /// boards, as those are much more common").</summary>
     public static readonly MoboTypeDef[] MoboTypes =
     {
         new() { Id = "motherboard", Name = "Motherboard",
                 Sockets = new[]
                 {
-                    ("LGA 1155", "LGA 1155 motherboard"),
-                    ("LGA 1150", "LGA 1150 motherboard"),
-                    ("LGA 1200", "LGA 1200 motherboard"),
-                    ("LGA 1700", "LGA 1700 motherboard"),
-                    ("LGA 1851", "LGA 1851 motherboard"),
-                    ("LGA 2011", "X79 motherboard"),
-                    ("LGA 2011-3", "X99 motherboard"),
-                    ("LGA 3647", "LGA 3647 motherboard"),
-                    ("AM4", "AM4 motherboard"),
-                    ("AM5", "AM5 motherboard"),
-                    ("sTR4", "X399 motherboard"),
+                    ("LGA 1155", "LGA 1155 motherboard", false),
+                    ("LGA 1150", "LGA 1150 motherboard", false),
+                    ("LGA 1200", "LGA 1200 motherboard", false),
+                    ("LGA 1700", "LGA 1700 motherboard", false),
+                    ("LGA 1851", "LGA 1851 motherboard", false),
+                    ("LGA 2011", "X79 motherboard", true),
+                    ("LGA 2011-3", "X99 motherboard", true),
+                    ("LGA 3647", "LGA 3647 motherboard", false),
+                    ("AM4", "AM4 motherboard", false),
+                    ("AM5", "AM5 motherboard", false),
+                    ("sTR4", "X399 motherboard", false),
                 },
                 SearchFloorsUsd = new[] { 28, 28, 35, 45, 60, 50, 55, 90, 35, 60, 70 } },
     };
 
     public static readonly IReadOnlyList<PartSeries> All = Build();
 
-    /// <summary>One scan group per (RAM family x per-stick GB) - the RAM search sweep
-    /// iterates these, not the fine series (v2.2).</summary>
+    /// <summary>One scan group per (RAM family x per-stick GB).</summary>
     public static readonly IReadOnlyList<RamScanGroup> RamGroups = BuildRamGroups();
 
-    /// <summary>Every speed-gap search (v2.4): one per (family x per-stick x
-    /// NON-base speed). The base speed of a family is the cheap pool the plain
-    /// per-stick search already surfaces; every faster speed needs its own targeted
-    /// query. ~134 combos in catalog order, ordered nearest-base-speed first so the
-    /// likeliest markets are searched before the exotic ones.</summary>
+    /// <summary>Every fast-bucket gap search (v3.0): one per (family x per-stick)
+    /// group - a single OR-grouped query over the family's fast speeds.</summary>
     public static readonly IReadOnlyList<RamGapSearch> RamGapSearches = BuildRamGapSearches();
+
+    // ---------------- eBay-side search specs (v3.0) ----------------
+
+    /// <summary>The eBay-side search for a RAM scan group: category-restricted,
+    /// junk-token-excluded, floored.</summary>
+    public static EbayClient.SearchSpec SpecFor(RamScanGroup g) => new()
+    {
+        Query = EbayCategory.Query(g.SearchQuery, EbayCategory.RamTitleExclusions),
+        CategoryIds = new[] { EbayCategory.Ram },
+        PriceMinUsd = g.SearchFloorUsd,
+    };
+
+    /// <summary>The eBay-side search for a non-RAM part series (drive/PSU/board):
+    /// category-restricted, junk-token-excluded, floored; x79/x99 boards add
+    /// NEW condition listings.</summary>
+    public static EbayClient.SearchSpec SpecFor(PartSeries s) => new()
+    {
+        Query = EbayCategory.Query(s.SearchQuery, s.Kind switch
+        {
+            PartKind.Drive => DriveType(s.TypeId)?.Id == "hdd"
+                ? EbayCategory.HddTitleExclusions : EbayCategory.SsdTitleExclusions,
+            PartKind.Psu => EbayCategory.PsuTitleExclusions,
+            PartKind.Motherboard => EbayCategory.MoboTitleExclusions,
+            _ => Array.Empty<string>(),
+        }),
+        CategoryIds = new[] { s.Kind switch
+        {
+            PartKind.Drive => DriveType(s.TypeId)?.Id == "hdd" ? EbayCategory.Hdd : EbayCategory.Ssd,
+            PartKind.Psu => EbayCategory.Psu,
+            PartKind.Motherboard => EbayCategory.Motherboard,
+            _ => 0,
+        } },
+        ConditionIds = s.Kind == PartKind.Motherboard && IncludesNewCondition(s.TypeId, s.CapacityLabel)
+            ? EbayCategory.UsedAndNewConditionIds : null,
+        PriceMinUsd = s.SearchFloorUsd,
+    };
+
+    /// <summary>True when the socket's searches include NEW condition boards.</summary>
+    private static bool IncludesNewCondition(string typeId, string socket) =>
+        MoboType(typeId)?.Sockets.Any(t => t.socket == socket && t.includeNew) == true;
+
+    /// <summary>The eBay-side search for a fast-bucket gap: the OR-grouped speed
+    /// query over the same category/conditions/floor as its group.</summary>
+    public static EbayClient.SearchSpec SpecFor(RamGapSearch gap) => new()
+    {
+        Query = EbayCategory.Query(gap.SearchQuery, EbayCategory.RamTitleExclusions),
+        CategoryIds = new[] { EbayCategory.Ram },
+        PriceMinUsd = gap.SearchFloorUsd,
+    };
+
+    /// <summary>The eBay-side search for a GPU model: category-restricted to
+    /// Graphics/Video Cards (receivers, LEGO sets and PC2-6400 RAM never return),
+    /// with the unambiguous damage/accessory token exclusions.</summary>
+    public static EbayClient.SearchSpec SpecFor(GpuModel model) => new()
+    {
+        Query = EbayCategory.Query(model.SearchQuery, EbayCategory.GpuTitleExclusions),
+        CategoryIds = new[] { EbayCategory.Gpu },
+        PriceMinUsd = model.ApiPriceFloor,
+    };
+
+    /// <summary>The eBay-side search for a CPU model: category-restricted and
+    /// junk-token-excluded (the pick-list/lot logic stays local). Floor is the
+    /// historical one (max of $10 and PassMark/900).</summary>
+    public static EbayClient.SearchSpec SpecFor(CpuModel cpu) => new()
+    {
+        Query = EbayCategory.Query(cpu.SearchQuery, EbayCategory.CpuTitleExclusions),
+        CategoryIds = new[] { EbayCategory.Cpu },
+        PriceMinUsd = Math.Max(10, cpu.PassmarkMulti / 900),
+    };
 
     public static IEnumerable<PartSeries> RamSeries => All.Where(s => s.Kind == PartKind.Ram);
     public static IEnumerable<PartSeries> DriveSeries => All.Where(s => s.Kind == PartKind.Drive);
@@ -330,33 +506,44 @@ public static class PartsCatalog
     public static PsuTypeDef? PsuType(string typeId) => PsuTypes.FirstOrDefault(t => t.Id == typeId);
     public static MoboTypeDef? MoboType(string typeId) => MoboTypes.FirstOrDefault(t => t.Id == typeId);
 
+    /// <summary>RAM bucket for a parsed speed (v3.0): "fast" at/above the family's
+    /// boundary, "std" below it.</summary>
+    public static string BucketOfSpeed(string typeId, int speedMt)
+    {
+        var t = RamType(typeId);
+        if (t == null) return "std";
+        return speedMt >= t.FastBucketMinMt ? "fast" : "std";
+    }
+
     private static List<PartSeries> Build()
     {
         var list = new List<PartSeries>();
-        // v2.2 RAM: one series per (per-stick x sticks x speed) - e.g. "DDR4 2x8GB 3200"
-        // is its own series, distinct from "DDR4 1x8GB 3200" and from "DDR4 2x8GB 2666".
-        // The scan still searches per (family x per-stick GB) via <see cref="RamGroups"/>,
-        // so the API cost stays flat while the tracked granularity explodes.
+        // v3.0 RAM: one series per (per-stick x sticks x bucket) - "DDR4 16GB (2x8)
+        // fast" is its own series; the exact speed is a listing attribute now.
         foreach (var t in RamTypes)
         foreach (var perStick in t.PerStickGb)
         foreach (var sticks in t.Sticks)
-        foreach (var speed in t.Speeds)
-            list.Add(new PartSeries
+        foreach (var bucket in new[] { "std", "fast" })
             {
-                Id = $"ram-{t.Id}-{perStick}gbx{sticks}-{speed}",
-                Kind = PartKind.Ram,
-                TypeId = t.Id,
-                TypeName = t.Name,
-                PerStickGb = perStick,
-                Sticks = sticks,
-                SpeedMt = speed,
-                CapacityGb = perStick * sticks,
-                CapacityLabel = sticks == 1 ? $"{perStick}GB" : $"{sticks}x{perStick}GB",
-                Name = $"{t.Name} {(sticks == 1 ? $"{perStick}GB" : $"{sticks}x{perStick}GB")} {speed}",
-                SearchQuery = t.QueryFor(perStick),
-                SearchFloorUsd = t.SearchFloorsUsd.Length == t.PerStickGb.Length
-                    ? t.SearchFloorsUsd[Array.IndexOf(t.PerStickGb, perStick)] : 4,
-            });
+                var capacity = perStick * sticks;
+                var capLabel = sticks == 1 ? $"{capacity}GB (1x{perStick})" : $"{capacity}GB ({sticks}x{perStick})";
+                list.Add(new PartSeries
+                {
+                    Id = $"ram-{t.Id}-{perStick}gbx{sticks}-{bucket}",
+                    Kind = PartKind.Ram,
+                    TypeId = t.Id,
+                    TypeName = t.Name,
+                    PerStickGb = perStick,
+                    Sticks = sticks,
+                    SpeedBucket = bucket,
+                    CapacityGb = capacity,
+                    CapacityLabel = capLabel,
+                    Name = $"{t.Name} {capLabel}{(bucket == "fast" ? " fast" : "")}",
+                    SearchQuery = t.QueryFor(perStick),
+                    SearchFloorUsd = t.SearchFloorsUsd.Length == t.PerStickGb.Length
+                        ? t.SearchFloorsUsd[Array.IndexOf(t.PerStickGb, perStick)] : 4,
+                });
+            }
         foreach (var t in DriveTypes)
             for (int i = 0; i < t.CapacitiesGb.Length; i++)
                 list.Add(new PartSeries
@@ -402,8 +589,7 @@ public static class PartsCatalog
     }
 
     /// <summary>RAM scan groups: one per (family x per-stick GB), each carrying every
-    /// (sticks x speed) series built from that stick size. ~26 groups total, so the
-    /// search sweep stays cheap while the catalog tracks ~420 distinct kits.</summary>
+    /// (sticks x bucket) series built from that stick size. ~26 groups total.</summary>
     private static List<RamScanGroup> BuildRamGroups()
     {
         var groups = new List<RamScanGroup>();
@@ -425,32 +611,27 @@ public static class PartsCatalog
         return groups;
     }
 
-    /// <summary>Speed-gap searches (v2.4): every (family x per-stick x non-base
-    /// speed) combo, nearest-to-base first within a family (a DDR4 2400/2666 gap
-    /// is a likelier market than 4000, so it is searched first).</summary>
+    /// <summary>Fast-bucket gap searches (v3.0): one per (family x per-stick) group,
+    /// OR-grouping every fast speed of the family into a single query.</summary>
     private static List<RamGapSearch> BuildRamGapSearches()
     {
         var gaps = new List<RamGapSearch>();
         foreach (var t in RamTypes)
         for (int i = 0; i < t.PerStickGb.Length; i++)
         {
+            if (t.Speeds.All(s => s < t.FastBucketMinMt)) continue;   // no fast bucket in this family
             var perStick = t.PerStickGb[i];
-            // Skip the family's base (slowest) speed - the plain per-stick search
-            // already surfaces that pool in its first pages.
-            foreach (var speed in t.Speeds.Skip(1).OrderBy(s => s))
+            gaps.Add(new RamGapSearch
             {
-                gaps.Add(new RamGapSearch
-                {
-                    Id = $"ramgap-{t.Id}-{perStick}gb-{speed}",
-                    BaseGroupId = $"ramgrp-{t.Id}-{perStick}gb",
-                    TypeId = t.Id,
-                    PerStickGb = perStick,
-                    SpeedMt = speed,
-                    Name = $"{t.Name} {perStick}GB/stick {speed}",
-                    SearchQuery = t.SpeedQueryFor(perStick, speed),
-                    SearchFloorUsd = t.SearchFloorsUsd.Length == t.PerStickGb.Length ? t.SearchFloorsUsd[i] : 4,
-                });
-            }
+                Id = $"ramgap-{t.Id}-{perStick}gb-fast",
+                BaseGroupId = $"ramgrp-{t.Id}-{perStick}gb",
+                TypeId = t.Id,
+                PerStickGb = perStick,
+                BucketName = "fast",
+                Name = $"{t.Name} {perStick}GB/stick fast bucket",
+                SearchQuery = t.FastBucketQueryFor(perStick),
+                SearchFloorUsd = t.SearchFloorsUsd.Length == t.PerStickGb.Length ? t.SearchFloorsUsd[i] : 4,
+            });
         }
         return gaps;
     }
@@ -515,6 +696,46 @@ public static class DriveGenModels
         (Rx(@"xg[3456]\b"), 3),
         (Rx(@"ex9[02]0"), 3),
     };
+
+    private static Regex Rx(string p) => new(p, RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+}
+
+/// <summary>Best-effort hard-drive age estimation (owner spec: "try to find the age
+/// of the hard drives... don't focus too hard on that"). A small table of very
+/// well-known HDD model families maps to their market era; anything unrecognized
+/// gets no badge (never a guess). Coarse eras only - the exact manufacture year of
+/// an individual unit is not derivable from a title.</summary>
+public static class DriveModelEras
+{
+    /// <summary>(regex, era label) - era labels are deliberately coarse.</summary>
+    public static readonly (Regex rx, string era)[] Table =
+    {
+        // WD Caviar Blue/Black/Green and their 2010s successors (WD30EZRX = 3.0TB:
+        // the digit run is the capacity code, 2-4 chars)
+        (Rx(@"\bwd\d{2,4}(?:aa|bx|ex|zx|akx|ears|aavs|faex|azrz|yzx|ezrx|efzx|efax|fzbx)\b"), "c.2010-2015"),
+        (Rx(@"\bwd[0-9a-z]{6,9}blue\b|\bwd[0-9a-z]{6,9}black\b|\bwd[0-9a-z]{6,9}green\b"), "c.2015+"),
+        // HGST / WD Ultrastar generations
+        (Rx(@"\bhus7222\w*\b|\bhua72[23]\w*\b"), "c.2012-2016"),
+        (Rx(@"\bhus726\w*\b|\bhUS726\w*\b|\bdc hc\d"), "c.2015-2018"),
+        (Rx(@"\bwd[0-9a-z]*?efax\b|\bwd[0-9a-z]*?fzbx\b"), "c.2018+"),
+        // Toshiba enterprise families
+        (Rx(@"\bdt01aca\w*\b|\bmg0[0-9]aca\w*"), "c.2013-2017"),
+        (Rx(@"\bmg08\w*\b|\bmg09\w*\b|\bmg10\w*\b"), "c.2019+"),
+        // Seagate Barracuda / IronWolf / Exos
+        (Rx(@"\bst\w*dm00[0-4]\b|\bst[0-9]{4}dx\b"), "c.2012-2018"),
+        (Rx(@"\bironwolf\b|\bnas\b.*\bhdd\b"), "c.2017+"),
+        (Rx(@"\bst\w*ne0\w*\b|\bexos\b|\bconstellation\b"), "c.2013-2019"),
+        // Samsung spinpoint (pre-Seagate HGST merger era)
+        (Rx(@"\bhd[0-9]{3}dj\b|\bspinpoint\b"), "c.2008-2013"),
+    };
+
+    /// <summary>The era badge for a title, or null when unrecognized.</summary>
+    public static string? EraOf(string title)
+    {
+        foreach (var (rx, era) in Table)
+            if (rx.IsMatch(title)) return era;
+        return null;
+    }
 
     private static Regex Rx(string p) => new(p, RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
 }

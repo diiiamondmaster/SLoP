@@ -156,6 +156,15 @@ public sealed class ListingSnapshotRow
     /// column exists so a full motherboard spec database can be layered on without
     /// another schema break.</summary>
     public string? FormFactor { get; set; }
+    /// <summary>NVMe listings only (v3.0): PCIe generation parsed from the title
+    /// (3/4/5, 0 = Gen3-default/unstated) - a filterable listing attribute now that
+    /// all NVMe generations share one series.</summary>
+    public int? PcieGen { get; set; }
+    /// <summary>PSU listings only (v3.0): "full"/"semi"/null (non-modular or
+    /// unstated) - a filterable listing attribute.</summary>
+    public string? ModularType { get; set; }
+    /// <summary>Drives only (v3.0): best-effort HDD market era ("c.2015-2018").</summary>
+    public string? DriveEra { get; set; }
 
     public bool IsFlagged => !string.IsNullOrEmpty(Flag);
 }

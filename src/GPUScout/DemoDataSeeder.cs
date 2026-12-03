@@ -135,7 +135,18 @@ public static class DemoDataSeeder
         var kit = s.Sticks > 1 ? $" ({s.Sticks}x{s.PerStickGb}GB)" : "";
         var form = s.TypeId.Contains("sodimm") ? "SO-DIMM Laptop Memory" : "Desktop Memory";
         var ecc = PartsCatalog.IsRegEcc(s) ? " ECC Registered" : "";
-        return $"[demo] {b} {s.CapacityGb}GB{kit} DDR{gen} {s.SpeedMt}MHz{ecc} {form}";
+        return $"[demo] {b} {s.CapacityGb}GB{kit} DDR{gen} {RepSpeed(s)}MHz{ecc} {form}";
+    }
+
+    /// <summary>v3.0: a representative speed for the series' bucket (the demo data
+    /// seeds the title's exact speed; real listings carry their own).</summary>
+    private static int RepSpeed(PartSeries s)
+    {
+        var t = PartsCatalog.RamType(s.TypeId);
+        if (t == null || t.Speeds.Length == 0) return 0;
+        return s.SpeedBucket == "fast"
+            ? t.FastBucketMinMt
+            : t.Speeds.Where(x => x < t.FastBucketMinMt).DefaultIfEmpty(t.Speeds[0]).Max();
     }
 
     private static double DriveBasePrice(PartSeries s) => (s.TypeId, s.CapacityLabel) switch
@@ -143,9 +154,7 @@ public static class DemoDataSeeder
         ("hdd", "500GB") => 11, ("hdd", "1TB") => 16, ("hdd", "2TB") => 24,
         ("hdd", "3TB") => 33, ("hdd", "4TB") => 42, ("hdd", "6TB") => 62,
         ("sata-ssd", "256GB") => 17, ("sata-ssd", "512GB") => 27, ("sata-ssd", "1TB") => 47, ("sata-ssd", "2TB") => 86,
-        ("nvme3", "256GB") => 16, ("nvme3", "512GB") => 26, ("nvme3", "1TB") => 43, ("nvme3", "2TB") => 80,
-        ("nvme4", "256GB") => 24, ("nvme4", "512GB") => 37, ("nvme4", "1TB") => 57, ("nvme4", "2TB") => 103,
-        ("nvme5", "512GB") => 74, ("nvme5", "1TB") => 109, ("nvme5", "2TB") => 193,
+        ("nvme", "256GB") => 16, ("nvme", "512GB") => 26, ("nvme", "1TB") => 43, ("nvme", "2TB") => 80,
         ("m2-sata", "256GB") => 18, ("m2-sata", "512GB") => 29, ("m2-sata", "1TB") => 54, ("m2-sata", "2TB") => 98,
         _ => 40,
     };
@@ -191,8 +200,7 @@ public static class DemoDataSeeder
             "hdd" => $"[demo] {b} {s.CapacityLabel} 3.5\" SATA HDD 7200RPM - tested, SMART OK",
             "sata-ssd" => $"[demo] {b} {s.CapacityLabel} 2.5\" SATA III SSD - tested",
             "m2-sata" => $"[demo] {b} {s.CapacityLabel} M.2 2280 SATA SSD - tested",
-            "nvme4" => $"[demo] {b} {s.CapacityLabel} NVMe Gen4 M.2 2280 SSD - tested",
-            "nvme5" => $"[demo] {b} {s.CapacityLabel} NVMe Gen5 M.2 2280 SSD - tested",
+            "nvme" => $"[demo] {b} {s.CapacityLabel} NVMe Gen3 M.2 2280 SSD - tested",
             _ => $"[demo] {b} {s.CapacityLabel} NVMe M.2 SSD - tested",
         };
     }
@@ -208,7 +216,7 @@ public static class DemoDataSeeder
             var baseVal = isRam ? RamBasePerGb(s) : s.Kind == PartKind.Psu ? PsuBasePrice(s)
                 : isMobo ? MoboBasePrice(s) : DriveBasePrice(s);
             var trend = (Rnd.NextDouble() - 0.45) * 0.002;
-            var (capGb, sticks, ramSpeed) = isRam ? ((double)s.CapacityGb, s.Sticks, s.SpeedMt) : ((double)s.CapacityGb, 1, 0);
+            var (capGb, sticks, ramSpeed) = isRam ? ((double)s.CapacityGb, s.Sticks, RepSpeed(s)) : ((double)s.CapacityGb, 1, 0);
             var ff = isMobo ? (Rnd.NextDouble() < 0.65 ? "ATX" : "mATX") : "";
 
             // Snapshots first, so the newest price point can be derived from the
@@ -396,7 +404,7 @@ public static class DemoDataSeeder
                     Title = DemoRamTitle(s),
                     Price = Math.Round(t * 0.92, 2), Ship = Math.Round(t * 0.08, 2), Total = Math.Round(t, 2),
                     Seller = DemoSeller(), Url = "https://www.ebay.com/", Condition = "Used",
-                    LotCount = s.Sticks, CapacityGb = s.CapacityGb, Sticks = s.Sticks, SpeedMt = s.SpeedMt,
+                    LotCount = s.Sticks, CapacityGb = s.CapacityGb, Sticks = s.Sticks, SpeedMt = RepSpeed(s),
                     PerGb = Math.Round(t / s.CapacityGb, 3),
                 }).ToList();
                 db.InsertSnapshots(runId, s.Id, now, rows);
@@ -431,7 +439,7 @@ public static class DemoDataSeeder
             var isMobo = s.Kind == PartKind.Motherboard;
             var baseVal = isRam ? RamBasePerGb(s) : s.Kind == PartKind.Psu ? PsuBasePrice(s)
                 : isMobo ? MoboBasePrice(s) : DriveBasePrice(s);
-            var (capGb, sticks, ramSpeed) = isRam ? ((double)s.CapacityGb, s.Sticks, s.SpeedMt) : ((double)s.CapacityGb, 1, 0);
+            var (capGb, sticks, ramSpeed) = isRam ? ((double)s.CapacityGb, s.Sticks, RepSpeed(s)) : ((double)s.CapacityGb, 1, 0);
             var count = 2 + Rnd.Next(4);
             var totals = Enumerable.Range(0, count)
                 .Select(i => (isRam ? baseVal * capGb : baseVal) * (1 + i * 0.05 + Rnd.NextDouble() * 0.03))

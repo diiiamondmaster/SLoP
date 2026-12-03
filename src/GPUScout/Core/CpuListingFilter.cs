@@ -143,8 +143,7 @@ public sealed class CpuListingFilter
         if (l.SellerFeedbackScore > 0 &&
             l.SellerFeedbackPct is double pct && pct < _options.MinSellerFeedbackPct)
             flags.Add($"seller feedback {pct:0.#}% positive");
-        if (l.Shipping is null)
-            flags.Add("shipping cost not exposed by eBay API - excluded from stats (click to check)");
+        // v3.0: unknown shipping is not a suspicion signal - see ListingFilter's note.
         if (marketMedianUsd is > 0 && l.Total < (decimal)(_options.SuspiciousMarketFraction * marketMedianUsd))
             flags.Add($"${l.Total:F0} = {(int)(100 * (double)l.Total / marketMedianUsd)}% of market median");
         l.FlagReason = string.Join("; ", flags);

@@ -671,8 +671,11 @@ public sealed class ListingFilter
         //     review queue; the deep-verification pass patches the real cost from the
         //     single-item endpoint when eBay exposes one there, which promotes the
         //     listing back to clean.
-        if (l.Shipping is null)
-            flags.Add("shipping cost not exposed by eBay API - excluded from stats (click to check)");
+        // v3.0 shipping transparency: a listing whose shipping cost eBay's search
+        // endpoint does not expose is NOT suspicious - many are local-pickup-and-ship
+        // listings the owner confirmed are good (4,397 were parked in the review queue
+        // in the owner's database). It stays a clean, visible listing with a "+?ship"
+        // marker; only the price statistics require a known shipping cost.
 
         l.FlagReason = string.Join("; ", flags);
         return null;

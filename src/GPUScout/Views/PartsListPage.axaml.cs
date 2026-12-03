@@ -43,13 +43,12 @@ public sealed class PartsRow
         _ => "",
     };
 
-    /// <summary>Total capacity: RAM rows are one exact kit config now (v2.2), so the
-    /// series itself carries sticks/speed/capacity - the best listing only fills in
-    /// the price. Drives keep the bucket on the series as before.</summary>
+    /// <summary>Total capacity: v3.0 the series label reads "16GB (2x8)" - total
+    /// first, kit composition in parentheses (owner spec). Drives keep the bucket.</summary>
     public double KitGb => IsRam ? Series.CapacityGb : (Best?.CapacityGb ?? Series.CapacityGb);
     public string SticksText => !IsRam ? "-" : Series.Sticks == 1 ? "1" : $"{Series.Sticks}x";
-    public string SpeedText => !IsRam ? "-" : Series.SpeedMt.ToString();
-    public string CapText => IsRam ? FormatCap(Series.CapacityGb)
+    public string SpeedText => !IsRam ? "-" : Series.SpeedBucketLabel;
+    public string CapText => IsRam ? Series.CapacityLabel
         : (Best?.CapacityGb is { } gb and > 0 ? FormatCap(gb) : FormatCap(Series.CapacityGb));
 
     private static string FormatCap(double gb) => gb >= 1000 ? $"{gb / 1000.0:0.#} TB" : $"{gb:0} GB";
@@ -133,11 +132,12 @@ public partial class PartsListPage : UserControl
         ComboType.SelectionChanged += (_, _) => { RebuildSubFilter(); Rebuild(); };
         ComboSub.SelectionChanged += (_, _) => Rebuild();
         ComboMaxSticks.SelectionChanged += (_, _) => Rebuild();
+        ComboSpeed.SelectionChanged += (_, _) => Rebuild();
+        ComboGen.SelectionChanged += (_, _) => Rebuild();
+        ComboModular.SelectionChanged += (_, _) => Rebuild();
         MaxPerTb.TextChanged += (_, _) => { _searchDebounce.Start(); };
         MinCap.TextChanged += (_, _) => { _searchDebounce.Start(); };
         MaxCap.TextChanged += (_, _) => { _searchDebounce.Start(); };
-        MinSpeed.TextChanged += (_, _) => { _searchDebounce.Start(); };
-        MaxSpeed.TextChanged += (_, _) => { _searchDebounce.Start(); };
         _searchDebounce.Tick += (_, _) => { _searchDebounce.Stop(); Rebuild(); };
         SearchBox.TextChanged += (_, _) => { _searchDebounce.Start(); };
         FilterReset.Click += (_, _) =>
@@ -145,7 +145,9 @@ public partial class PartsListPage : UserControl
             SearchBox.Text = "";
             ComboMaxSticks.SelectedIndex = 0;
             MinCap.Text = ""; MaxCap.Text = "";
-            MinSpeed.Text = ""; MaxSpeed.Text = "";
+            ComboSpeed.SelectedIndex = 0;
+            ComboGen.SelectedIndex = 0;
+            ComboModular.SelectedIndex = 0;
             MaxPerTb.Text = "";
             RebuildSubFilter();
             Rebuild();
@@ -177,6 +179,8 @@ public partial class PartsListPage : UserControl
         SticksPanel.IsVisible = ram;
         CapacityPanel.IsVisible = ram;
         SpeedPanel.IsVisible = ram;
+        GenPanel.IsVisible = false;
+        ModularPanel.IsVisible = psu;
         SubPanel.IsVisible = !ram;
         PerTbPanel.IsVisible = !ram && !psu && !mobo;
         Column("$/TB").IsVisible = !ram && !psu && !mobo;
@@ -211,7 +215,7 @@ public partial class PartsListPage : UserControl
             foreach (var t in ram ? Core.PartsCatalog.RamTypes.Cast<object>() : Core.PartsCatalog.DriveTypes.Cast<object>())
                 ComboType.Items.Add(new ComboBoxItem { Content = ram ? ((RamTypeDef)t).Name : ((DriveTypeDef)t).Name, Tag = ram ? ((RamTypeDef)t).Id : ((DriveTypeDef)t).Id });
             ComboType.SelectedIndex = ram ? Array.FindIndex(Core.PartsCatalog.RamTypes, t => t.Id == "ddr4")
-                                          : Array.FindIndex(Core.PartsCatalog.DriveTypes, t => t.Id == "nvme4");
+                                          : Array.FindIndex(Core.PartsCatalog.DriveTypes, t => t.Id == "nvme");
         }
         SortHint.Text = ram ? "Sorted by $/GB (best value first) - click a column header to re-sort"
             : "Lowest price first - click a column header to re-sort";
@@ -222,6 +226,12 @@ public partial class PartsListPage : UserControl
     private string? SelectedTypeId => (ComboType.SelectedItem as ComboBoxItem)?.Tag?.ToString();
     private string? SelectedSub => (ComboSub.SelectedItem as ComboBoxItem)?.Content?.ToString();
     private int MaxSticks => ComboMaxSticks.SelectedIndex switch { 1 => 1, 2 => 2, 3 => 4, 4 => 8, _ => 0 };
+    /// <summary>RAM speed bucket filter (v3.0): "" = any, "std"/"fast".</summary>
+    private string? SelectedBucket => ComboSpeed.SelectedIndex switch { 1 => "std", 2 => "fast", _ => null };
+    /// <summary>NVMe generation filter (v3.0): 0 = any, else 3/4/5.</summary>
+    private int SelectedGen => ComboGen.SelectedIndex switch { 1 => 3, 2 => 4, 3 => 5, _ => 0 };
+    /// <summary>PSU modular filter (v3.0): "" = any, else "full"/"semi"/"non".</summary>
+    private string SelectedModular => ComboModular.SelectedIndex switch { 1 => "full", 2 => "semi", 3 => "non", _ => "" };
 
     private DataGridColumn Column(string header) =>
         Grid.Columns.First(c => (c.Header is TextBlock tb ? tb.Text : c.Header as string) == header);
@@ -229,6 +239,8 @@ public partial class PartsListPage : UserControl
     private void RebuildSubFilter()
     {
         var id = SelectedTypeId;
+        // v3.0: the PCIe-gen filter only exists for the merged NVMe type.
+        GenPanel.IsVisible = _kind == PartKind.Drive && id == "nvme";
         ComboSub.Items.Clear();
         ComboSub.Items.Add(new ComboBoxItem { Content = "All" });
         if (_kind == PartKind.Psu)
@@ -311,11 +323,17 @@ public partial class PartsListPage : UserControl
     /// (v2.2 RAM: the row's series IS one exact kit config, so there is no pool
     /// filtering left - sticks/speed/capacity are properties of the row itself;
     /// the max-sticks/capacity/speed filters hide whole ROWS instead).</summary>
-    private static ListingSnapshotRow? PickBest(PartsRow r, string? formFactor)
+    private static ListingSnapshotRow? PickBest(PartsRow r, string? formFactor, int genFilter = 0, string modularFilter = "")
     {
         IEnumerable<ListingSnapshotRow> live = r.Snapshots.Where(s => !s.IsFlagged && IsLive(s));
         if (r.Series.Kind == PartKind.Motherboard && formFactor is { Length: > 0 } ff)
             live = live.Where(s => s.FormFactor == ff);
+        // v3.0: NVMe generation and PSU modular filters (listing attributes).
+        if (genFilter > 0)
+            live = live.Where(s => s.PcieGen == genFilter);
+        if (modularFilter.Length > 0)
+            live = live.Where(s => (s.ModularType ?? "") == modularFilter ||
+                                   (modularFilter == "non" && string.IsNullOrEmpty(s.ModularType)));
         return live.OrderBy(s => s.Total).FirstOrDefault()
                // no live listing: fall back to the cheapest clean snapshot at all
                ?? r.Snapshots.Where(s => !s.IsFlagged).OrderBy(s => s.Total).FirstOrDefault();
@@ -342,12 +360,11 @@ public partial class PartsListPage : UserControl
 
         if (_kind == PartKind.Ram)
         {
-            // user spec v2.2: max sticks, min/max total capacity, min/max speed
+            // v3.0: max sticks, capacity range, speed BUCKET filter
             if (MaxSticks > 0 && s.Sticks > MaxSticks) return false;
             if (GbFilter(MinCap, s.CapacityGb, fromBelow: true)) return false;
             if (GbFilter(MaxCap, s.CapacityGb, fromBelow: false)) return false;
-            if (MtFilter(MinSpeed, s.SpeedMt, fromBelow: true)) return false;
-            if (MtFilter(MaxSpeed, s.SpeedMt, fromBelow: false)) return false;
+            if (SelectedBucket is { Length: > 0 } bucket && s.SpeedBucket != bucket) return false;
         }
 
         // free-text search: series name or the best listing's title (brand, model...)
@@ -378,21 +395,14 @@ public partial class PartsListPage : UserControl
         return fromBelow ? valueGb < bound : valueGb > bound;
     }
 
-    /// <summary>True when the value falls outside the [min,max] bound of an MT/s box.</summary>
-    private static bool MtFilter(TextBox box, int valueMt, bool fromBelow)
-    {
-        var text = (box.Text ?? "").Trim().Replace("mt", "").Replace("/", "").Trim();
-        if (text.Length == 0 || !double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var bound))
-            return false;
-        return fromBelow ? valueMt < bound : valueMt > bound;
-    }
-
     private void Rebuild()
     {
         if (!_ready) return;
         string? form = _kind == PartKind.Motherboard && SelectedSub is "ATX" or "mATX" ? SelectedSub : null;
+        var gen = _kind == PartKind.Drive ? SelectedGen : 0;
+        var mod = _kind == PartKind.Psu ? SelectedModular : "";
         foreach (var r in _all)
-            r.Best = PickBest(r, form);
+            r.Best = PickBest(r, form, gen, mod);
 
         var list = _all.Where(SeriesMatches).ToList();
         // Default order (user spec v2.2): RAM by $/GB ascending (best value first),

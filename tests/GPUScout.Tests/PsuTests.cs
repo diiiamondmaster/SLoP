@@ -34,7 +34,12 @@ public class PsuTests
         // Uncommon wattages are deliberately not tracked.
         Assert.Null(PartsCatalog.Find("psu-700w"));
         Assert.Null(PartsCatalog.Find("psu-1600w"));
+        // v3.0: the PSU search query carries the reliable-brand OR group (single-token
+        // spellings; the multi-word brands stay local) before the wattage phrase.
         Assert.All(PartsCatalog.PsuSeries, s => Assert.EndsWith("ATX power supply", s.SearchQuery));
+        Assert.All(PartsCatalog.PsuSeries, s => Assert.StartsWith("(Corsair", s.SearchQuery));
+        Assert.Contains(",EVGA,", PartsCatalog.Find("psu-650w")!.SearchQuery);
+        Assert.EndsWith("650W ATX power supply", PartsCatalog.Find("psu-650w")!.SearchQuery);
     }
 
     [Fact]
@@ -171,13 +176,16 @@ public class PsuTests
     }
 
     [Fact]
-    public void Unknown_Shipping_Is_Flagged_Not_Rejected()
+    public void Unknown_Shipping_Is_Visible_Not_Flagged()
     {
+        // v3.0: unknown shipping is no longer a review-queue flag - the listing is
+        // clean and visible; ScanService keeps it out of the price statistics.
         var p = _filter.Evaluate(S("psu-650w"),
             L("Corsair RM650x 650W tested working", 54.99m, null), null);
         Assert.NotNull(p);
         Assert.Equal("", p!.RejectReason ?? "");
-        Assert.Contains("shipping cost not exposed", p.FlagReason);
+        Assert.Equal("", p.FlagReason);
+        Assert.True(p.Candidate.ShippingUnknown);
     }
 
     [Fact]

@@ -217,8 +217,8 @@ public class PartialPipelineTests : IDisposable
         await scanner.RunScanAsync(request, cts);
 
         // The 16GB group's fine series got its point; the 32GB group was never touched.
-        Assert.Contains(_db.LatestPoints(), p => p.ModelId == "ram-ddr4-16gbx2-3200");
-        Assert.DoesNotContain(_db.LatestPoints(), p => p.ModelId == "ram-ddr4-32gbx1-3200");
+        Assert.Contains(_db.LatestPoints(), p => p.ModelId == "ram-ddr4-16gbx2-fast");
+        Assert.DoesNotContain(_db.LatestPoints(), p => p.ModelId == "ram-ddr4-32gbx1-fast");
 
         // Accounting: one scan, calls spent (search + verifications > 0), and every
         // listing was new -> changes == 2 (the two clean kit listings).

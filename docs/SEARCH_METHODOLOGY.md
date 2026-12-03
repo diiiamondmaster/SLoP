@@ -1,0 +1,200 @@
+# Search methodology (v3.0 - the eBay-native filtering revamp)
+
+> **This is the home of the search methodology.** Every filter decision, every
+> per-category keyword table and the "how do I add a new filter" cookbook lives
+> here. When the owner asks for a new thing to filter for, start in this file.
+
+The core principle (owner spec, 2026-12): *"You are not going to write a better
+filter than eBay writes on its own API, ever."* eBay's own search machinery -
+keyword operators, category restriction, condition and price filters - runs on
+eBay's servers over the whole marketplace. Every junk listing eBay never returns
+is a result slot we never waste, a listing we never parse, and an API call we
+never spend on garbage. Local filtering is the backstop for the nuances eBay's
+operators cannot express (word-boundary regex, negation-awareness, exact kit
+parsing) - no longer the first line of defense.
+
+The practical payoff measured on the owner's own databases (~16,300 stored
+snapshots): about **one third of everything the old searches returned was
+flagged junk** (4,397 of 13,898 snapshots in the latest DB were flagged, most
+outright rejected after deep verification) and **another 4,397 were good
+listings hidden in the review queue purely because eBay's search endpoint did
+not expose their shipping cost** (local-pickup-and-ship listings). Searching
+into the right category with the right keyword operators removes most of the
+first group before it costs a slot, and the shipping-resolution pass (below)
+recovers the second group.
+
+## 1. The eBay-side toolbox (all live-verified or doc-verified)
+
+The Browse API `item_summary/search` call supports, in order of value:
+
+| Tool | Syntax | What it does for us |
+| --- | --- | --- |
+| **Category restriction** | `&category_ids=27386` | Results only from that eBay category. This IS the "be under the right general category" rule - one filter kills Yamaha receivers, PC2-6400 RAM, LEGO sets and PC desktops in a GPU search. |
+| **Category exclusion** | `filter=excludeCategoryIds:{a\|b}` | The inverse - rarely needed once `category_ids` is used, kept available. |
+| **Keyword exclusion** | `q=RTX 3080 -(bracket,backplate,read)` | `-word` / `-(a,b,c)` removes listings whose title contains those tokens. Free junk removal. Single unambiguous tokens only - see rules below. |
+| **Keyword OR group** | `q=(3000,3200,3600) 8GB DDR4 RAM` | `(a,b,c)` matches any - merges similar searches (speed buckets, brand lists, low-volume GPU models) into ONE call. |
+| **Condition ids** | `filter=conditionIds:{3000\|4000\|5000\|6000}` | Used + used grades, `7000` (for parts) never returned. x79/x99 boards add NEW (`1000\|1500`) - the Chinese new-board market. |
+| **Price floor** | `filter=price:[floor],priceCurrency:USD` | Kills the $9 "RTX 3080" junk band before slots are spent. |
+| **Buy-It-Now** | `filter=buyingOptions:{FIXED_PRICE}` | No auctions. |
+| **Sort by delivered price** | `sort=price` + buyer-zip header | Cheapest-to-you first (unchanged). |
+
+### Category IDs (eBay US, verified 2026-12)
+
+| Category | category_ids |
+| --- | --- |
+| Graphics/Video Cards (GPU) | `27386` |
+| Computer Memory (RAM) | `170083` |
+| Internal (Desktop) Solid State Drives (SATA SSD, M.2 SATA, NVMe) | `175669` |
+| Internal Hard Disk Drives (HDD) | `56083` |
+| Computer Power Supplies (PSU) | `42017` |
+| Computer Motherboards | `1244` |
+| CPUs/Processors | `164` |
+
+### The keyword-operator safety rules (why most filtering stays OUT of the query)
+
+1. **Only single, unambiguous tokens in `-()` groups.** Multi-word phrases
+   ("for parts", "no cables") cannot be placed safely in a comma group - if the
+   parser treats them as separate words, a bare `-for` would nuke every
+   "for sale" listing on eBay. Phrase-level rules stay local.
+2. **Never exclude a word that a good listing could legitimately contain.**
+   `cables` is out ("W/ Cables & Power Cord" is a plus), `pc` is out ("pulled
+   from my gaming PC" is a good pull-guard), `mining` is out (mining history is
+   an accepted used-card condition), `mac` is out (Mac-flashed cards are real
+   cards), `damaged` is out (the local layer forgives "damaged box/packaging").
+3. **The local layer keeps the nuance:** word-boundary regex, negation-aware
+   rejection ("**no** issues" passes, "fan issues" rejects), VRAM-variant
+   matching, kit parsing, routing of look-alikes. eBay's operators have no
+   negation handling - that is precisely why `-damaged` would be wrong there
+   but works locally.
+4. **"READ" rule (owner spec):** a standalone READ token in the title is the
+   sellers' "read the description = it's busted" signal. It is excluded
+   eBay-side on GPU/PSU/mobo/CPU searches (single token, no good listing in
+   those categories says READ), and checked locally everywhere with hardware
+   exceptions (`read/write`, `read speeds`, `read 3500MB/s` in RAM/drives).
+
+## 2. Per-category search design
+
+### GPUs - "a full working GPU that is exactly what it says it is"
+
+```
+q       = <model query>                     (unchanged per-model queries)
+          -(broken,bricked,faulty,defective,untested,dead,died,artifacts,
+            reball,reflow,gutted,skeleton,spares,repairable,salvage,scrap,
+            cracked,bent,read,bracket,backplate,waterblock,shroud,riser,
+            laptop,notebook,mxm)
+category = 27386
+```
+
+The category restriction is the real win: every receiver/LEGO/PC2-6400/board
+collision never comes back. Exclusions carry the unambiguous damage/accessory
+tokens. Everything nuanced (damaged-box, Mac-flashed, mining history, pull
+guards, lot detection) stays local as before.
+
+**Low-volume merge:** models whose MSRP is under $150 share one search with an
+OR group of queries (`q=(GT 1030, GTX 1050, GTX 1050 Ti, ...) -junk`) - they
+are all in the same price band, so price-sorted pages serve them fairly, and
+~20 searches per full scan collapse into ~5.
+
+### RAM - speed buckets, capacity with kit composition (owner spec, biggest change)
+
+- **Speed is a BUCKET, not a series dimension.** Every family splits at its
+  JEDEC/OC boundary: DDR3 standard (<=1600) / fast (1866+), DDR4 standard
+  (<=2933) / fast (3000+), DDR5 standard (<=5600) / fast (6000+). A series is
+  (family x per-stick x sticks x bucket) - e.g. "DDR4 16GB (2x8) fast".
+  The exact MT/s of each listing still parses and displays in its row.
+- **Capacity is the primary read: "64GB (4x16)"** - total first, kit
+  composition in parentheses, exactly the owner's requested format.
+- **Searches stay one per (family x per-stick)** (`8GB DDR4 RAM`) plus ONE
+  speed-bucket gap search per group for the fast bucket -
+  `q=(3000,3200,3600,4000) 8GB DDR4 RAM` with a raised floor - which
+  self-retires once the fast-bucket series have data. The OR group is what
+  collapses ~134 old gap searches into ~26.
+- **SODIMM routing is part-number-aware** now (the kicked-list analysis showed
+  laptop pulls with no SODIMM word in the title): Samsung `M471*`, Hynix
+  `HMA..S6/S8`, Crucial `CT..4S..` patterns route to the laptop families, and
+  the deep-verify "Form Factor" aspect remains the authoritative backstop.
+- Reg ECC families search `8GB DDR4 ECC Registered` as before.
+
+### Storage - NVMe merged, generation as a filter
+
+- All NVMe generations are ONE type ("NVMe SSD") with capacity-bucket series;
+  **PCIe generation (3/4/5) becomes a filterable attribute of each listing**
+  (title tokens + the known-model table - 980 PRO = Gen4, T700 = Gen5...).
+- SATA HDD, 2.5" SATA SSD and M.2 SATA stay separate types.
+- **HDD age (best effort, owner: "don't focus too hard")**: a small
+  model-family -> market-era table estimates the age of the common drive
+  families (e.g. Caviar Green era) and shows it with the listing. Never a
+  filter, only an information badge.
+- Search exclusions per type: HDD `-(SAS,lot,...)`, SSD `-(upgrade,lot,...)`
+  - "Upgrade for <laptop>" is the mass-listed clone pattern from the kicked DB.
+
+### PSUs - reliable brands, modular as a filter
+
+- Brand allow-list moves INTO the query as an OR group
+  (`q=(Corsair,EVGA,Seasonic,Thermaltake,Antec,Rosewill,BeQuiet,...) 650W
+  power supply`), kept as a local backstop. "Mostly reliable brands" only -
+  house brands like Rosewill are in, junk-tier brands stay out.
+- **Modular type (full/semi/non) parses from the title and is a filter** within
+  the PSU list, like PCIe gen for NVMe.
+- **"no cables / unit only / no cords / missing cables" rejects** - straight
+  from the owner's kicked list (an 850W unit without its cables is not a
+  usable PSU at a wattage-honest price). Multi-word, so the phrase rules are
+  local.
+
+### Motherboards - working, with I/O shield; new x79/x99
+
+- Unchanged identity rules (working, shield included, no OEM/proprietary,
+  no combos). "IO-Shield" in the title is a positive signal (11 of 458 in the
+  owner's corpus say it; Chinese new boards often include it).
+- **x79 and x99 searches include NEW condition listings** (`1000|1500` added to
+  the used set) - the HUANANZHI/Jingsha/JGINYUE new-board market is where the
+  supply is, per the owner's corpus (78 x79/x99 titles, dominated by new
+  Chinese boards).
+
+### CPUs - unchanged, plus category 164
+
+The v2.4 pick-list expansion and lot rules stay; the search gains
+`category_ids=164` and the shared single-token exclusions.
+
+## 3. The shipping-transparency fix (local pickup & ship listings)
+
+The old pipeline flagged every listing whose shipping cost the search endpoint
+does not expose - 4,397 good listings parked in the review queue in the owner's
+latest DB, many of them local-pickup-AND-ship listings. The fix:
+
+1. The deep-verify pass now resolves shipping for **every null-shipping
+   candidate** (not just the cheapest 5+5), budget-capped per target per scan.
+   Results are cached per item in the DB forever - an item is fetched once
+   across all future scans (the "recorded listing" idea the owner called
+   genius). The single-item endpoint exposes a real cost for most of them.
+2. A listing that still has no exposed cost **anywhere** (true local-pickup
+   only) is now shown as a normal listing with a `+?ship` marker instead of an
+   amber "excluded" row - visible in the main list, still kept out of the
+   price statistics (assuming a number would fabricate data).
+
+## 4. How to add a filter (the cookbook)
+
+1. **Decide the layer.** Can eBay express it as a single unambiguous token,
+   category, condition or price range? -> query/operator layer (Gate 1). Is it
+   a nuance (phrase, negation, regex, routing)? -> local layer. When in doubt,
+   keep it local - a local filter costs a parse, an eBay-side one costs the
+   listing if you are wrong.
+2. **Ground it in data.** Every new rule must cite a real listing (kicked DB,
+   flagged snapshot, or a probe search). The owner's databases are the corpus:
+   `kicked.db` = confirmed junk, `listing_snapshots` = what the searches
+   actually return.
+3. **Replay** the changed filter over a real database before shipping (the
+   empirical validation loop in FILTERING.md).
+4. **Add the exclusion token to this file's tables** above so the next change
+   starts from the current picture.
+
+## 5. Efficiency accounting (the owner's 200x math)
+
+Filtering at search time multiplies: one search call returning 100 usable
+listings replaces ~5-10 paginated calls of raw junk (each 100-slot page was
+~50-70% rejected). With categories + keyword operators the per-target page
+count drops, the verification cache amortizes to near-zero, and the RAM gap
+sweep collapses 134 targeted searches into ~26 OR-grouped ones. That is the
+path from "1-2 scans a day" toward the 10-minute cadence the owner wants -
+the quota scheduler (docs/API_QUOTA.md) already paces by budget, so cheaper
+scans automatically become more frequent scans.

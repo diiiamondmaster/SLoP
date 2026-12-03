@@ -64,7 +64,10 @@ public sealed class PsuParse
     public bool NameBrand;             // title names an allow-listed PSU brand
     public string Brand = "";          // the matched allow-listed brand
     public bool Modular;                // modular / semi-modular wording
+    public bool SemiModular;             // "semi-modular" (v3.0: a filter dimension)
+    public bool FullyModular;            // "fully/full modular"
     public bool CablesMissing;          // "no cables" / "cables not included" / "cables missing"
+    public bool UnitOnly;               // "UNIT ONLY" / "PSU only" (v3.0)
     public bool CablesAreTheProduct;   // "cables only" / "modular cable kit"
     public bool NonAtxFormFactor;      // SFX / TFX / Flex ATX / server-redundant units
     public bool MultiPack;              // "2x PSU", "lot of 2 power supplies"
@@ -103,6 +106,19 @@ public static class PartListingParser
     private static readonly Regex LaptopDimmRx = new(
         @"\bso\s?-?\s?dimm\b|\bsodimm\b|\b204\s*-?\s*pin\b|\b260\s*-?\s*pin\b|\b262\s*-?\s*pin\b" +
         @"|\blaptop\b|\blaptops\b|\bnotebook\b|\bchrome ?book\b|\bmac ?book\b|\bnote ?book\b|\bmini\s?-?\s?pc\b", O);
+
+    /// <summary>v3.0 SO-DIMM OEM part numbers: the kicked-database analysis showed
+    /// laptop pulls whose titles carry NO laptop word at all - "Samsung M471A5244CB0"
+    /// (M471* = Samsung SODIMM prefix), "Hynix HMA81GS6AFR8N / HMA851S6AFR6N"
+    /// (the S after HMA8xG = SODIMM family code; desktop is HMA81GU6...), "Crucial
+    /// CT8G4SFS8266" (CT..G4S.. = Crucial SODIMM; desktop is CT..G4D..). Desktop
+    /// families must never take these. Micron is deliberately absent - its
+    /// desktop and SODIMM number shapes overlap too closely for a safe regex.</summary>
+    private static readonly Regex LaptopPartNumberRx = new(
+        @"\bm471[a-z0-9]{6,}\b" +                                  // Samsung SODIMM
+        @"|\bhma[0-9a-z]{2,4}s[0-9][a-z0-9]{5,}\b" +               // Hynix ..S6/..S8 SODIMM codes
+        @"|\bct\d{1,2}g[45]s[0-9a-z]+\b" +                         // Crucial CT..G4S.. SODIMM
+        @"|\bhmt[0-9a-z]{2,3}s[0-9a-z]{5,}\b", O);                 // SK Hynix DDR3 SODIMM (HMT351S6..)
 
     /// <summary>v2.1 ECC routing regexes (replaced the old combined EccServerRx, which
     /// only produced a single reject flag and could not tell registered from
@@ -176,7 +192,7 @@ public static class PartListingParser
         if (genMatch.Success)
             r.DdrGeneration = int.Parse(genMatch.Groups[1].Value is { Length: > 0 } a ? a : genMatch.Groups[2].Value);
         r.WrongGeneration = WrongGenRx.IsMatch(t);
-        r.LaptopDimm = LaptopDimmRx.IsMatch(t);
+        r.LaptopDimm = LaptopDimmRx.IsMatch(t) || LaptopPartNumberRx.IsMatch(t);
 
         // ---- ECC / registered routing (v2.1) ----
         // ECC word (with the PCx-#####E unbuffered-ECC speed-code suffix);
@@ -478,8 +494,12 @@ public static class PartListingParser
     };
 
     private static readonly Regex PsuModularRx = new(@"\b(?:semi[-\s]?|fully[-\s]?|full[-\s]?)?modular\b", O);
+    private static readonly Regex PsuSemiModularRx = new(@"\bsemi[-\s]?modular\b", O);
+    private static readonly Regex PsuFullyModularRx = new(@"\b(?:fully|full)[-\s]?modular\b", O);
     private static readonly Regex PsuCablesMissingRx = new(
-        @"\bno\s+cables?\b|cables?\s+not\s+included|\bwithout\s+cables?\b|cables?\s+(?:are\s+)?(?:missing|excluded)|\bno\s+modular\s+cables?\b|cable\s+set\s+not\s+included", O);
+        @"\bno\s+cables?\b|cables?\s+not\s+included|\bwithout\s+cables?\b|cables?\s+(?:are\s+)?(?:missing|excluded)|\bmissing\s+cables?\b|\bno\s+modular\s+cables?\b|cable\s+set\s+not\s+included|\bno\s+cords?\b|cords?\s+not\s+included|\bmissing\s+cords?\b|\bno\s+cables\s+or\s+cords?\b", O);
+    private static readonly Regex PsuUnitOnlyRx = new(
+        @"\bunit\s+only\b|\bpsu\s+only\b|\bpower\s+supply\s+only\b|\bno\s+cables\b.*\bincluded\b", O);
     private static readonly Regex PsuCablesProductRx = new(
         @"cables?\s+only\b|modular\s+cable|cable\s+(?:kit|set|sleeve)|\bkit\s+of\s+cables?\b|\bpci-?e\s+cables?\b|\bsata\s+(?:power\s+)?cables?\b|\beps\s+cables?\b|\b24\s*-?\s*pin\s+cable\b", O);
     private static readonly Regex PsuNonAtxRx = new(
@@ -510,7 +530,10 @@ public static class PartListingParser
             if (rx.IsMatch(title)) { p.NameBrand = true; p.Brand = name; break; }
 
         p.Modular = PsuModularRx.IsMatch(title);
+        p.SemiModular = PsuSemiModularRx.IsMatch(title);
+        p.FullyModular = PsuFullyModularRx.IsMatch(title);
         p.CablesMissing = PsuCablesMissingRx.IsMatch(title);
+        p.UnitOnly = PsuUnitOnlyRx.IsMatch(title);
         p.CablesAreTheProduct = PsuCablesProductRx.IsMatch(title);
         p.NonAtxFormFactor = PsuNonAtxRx.IsMatch(title);
         p.MultiPack = PsuMultiPackRx.IsMatch(title);

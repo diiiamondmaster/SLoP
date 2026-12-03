@@ -422,7 +422,7 @@ public sealed class ScanService
         for (int page = 0; page < 2; page++)
         {
             var offset = page * 100;
-            var results = await client.SearchAsync(model.SearchQuery, model.ApiPriceFloor, settings.ZipCode,
+            var results = await client.SearchAsync(PartsCatalog.SpecFor(model), settings.ZipCode,
                 settings.UsOnlyItems ? "US" : null, limit: 100, offset: offset, ct: ct);
             rawCount += results.Count;
             var seenIds = clean.Concat(flagged).Select(c => c.ItemId).ToHashSet();
@@ -475,7 +475,14 @@ public sealed class ScanService
         // Verify the 5 cheapest clean (enough headroom to still have a low-3 if some fail)
         // plus the 5 cheapest review candidates (keeps the review queue free of junk and
         // patches unknown shipping on the exact listings the user will look at first).
-        foreach (var l in clean.Take(5).Concat(flagged.Take(5)).ToList())
+        // v3.0 shipping transparency: ALSO every listing whose shipping cost the search
+        // response lacked (budget-capped, cached per item forever) - the single-item
+        // endpoint exposes a real cost for most of them (local-pickup-and-ship listings
+        // the owner confirmed were being lost to the review queue).
+        var targets = clean.Take(5).Concat(flagged.Take(5)).ToList();
+        targets.AddRange(clean.Where(l => l.Shipping is null).Take(MaxShippingResolutionsPerTarget));
+        targets.AddRange(flagged.Where(l => l.Shipping is null).Take(MaxShippingResolutionsPerTarget));
+        foreach (var l in targets.Distinct())
         {
             if (ct.IsCancellationRequested) break;
             if (string.IsNullOrEmpty(l.ItemId)) continue;
@@ -620,7 +627,7 @@ public sealed class ScanService
 
         for (int page = 0; page < 3; page++)
         {
-            var batch = await client.SearchAsync(group.SearchQuery, group.SearchFloorUsd, settings.ZipCode,
+            var batch = await client.SearchAsync(PartsCatalog.SpecFor(group), settings.ZipCode,
                 settings.UsOnlyItems ? "US" : null, limit: 100, offset: page * 100, ct: ct);
             rawCount += batch.Count;
             foreach (var l in batch)
@@ -648,6 +655,12 @@ public sealed class ScanService
     /// quota soft-stop and the per-combination give-up rule keep the rest in check).</summary>
     public const int MaxRamGapSearchesPerScan = 12;
 
+    /// <summary>v3.0: how many shipping-unknown listings per search target get their
+    /// single-item shipping resolution per scan (cached forever after - the budget
+    /// cost decays to zero as the cache covers the market). The owner's database
+    /// held 4,397 such listings parked in the review queue.</summary>
+    public const int MaxShippingResolutionsPerTarget = 8;
+
     /// <summary>A combination is given up on after this many fruitless searches -
     /// it then only re-tries if a scan ever recorded something for it.</summary>
     private const int GapGiveUpAfterScans = 4;
@@ -671,10 +684,10 @@ public sealed class ScanService
 
             var baseGroup = PartsCatalog.RamGroups.FirstOrDefault(b => b.Id == gap.BaseGroupId);
             if (baseGroup == null) continue;
-            var speedSeries = baseGroup.Series.Where(s => s.SpeedMt == gap.SpeedMt).ToList();
+            var bucketSeries = baseGroup.Series.Where(s => s.SpeedBucket == gap.BucketName).ToList();
 
             // Series already fed by any search? Then this gap is filled.
-            if (speedSeries.Any(s => hasData.Contains(s.Id))) continue;
+            if (bucketSeries.Any(s => hasData.Contains(s.Id))) continue;
 
             // Gave up: several scans with nothing to show for it and still no data.
             if (stats.TryGetValue(gap.Id, out var st) && st.Scans >= GapGiveUpAfterScans && st.Changes == 0)
@@ -707,7 +720,7 @@ public sealed class ScanService
             catch (Exception ex) { Log.Error($"  gap {gap.Name}: {ex.Message}"); }
             try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
         }
-        if (run > 0) Log.Info($"RAM gap sweep: {run} speed-targeted searches this scan.");
+        if (run > 0) Log.Info($"RAM gap sweep: {run} fast-bucket searches this scan.");
     }
 
     private async Task<(List<PartListing> clean, List<PartListing> flagged, List<PartListing> variants, int rawCount)> FetchAndFilterPartAsync(
@@ -722,7 +735,7 @@ public sealed class ScanService
 
         for (int page = 0; page < 3; page++)
         {
-            var batch = await client.SearchAsync(series.SearchQuery, series.SearchFloorUsd, settings.ZipCode,
+            var batch = await client.SearchAsync(PartsCatalog.SpecFor(series), settings.ZipCode,
                 settings.UsOnlyItems ? "US" : null, limit: 100, offset: page * 100, ct: ct);
             rawCount += batch.Count;
             foreach (var l in batch)
@@ -768,8 +781,12 @@ public sealed class ScanService
         var targets = clean.Take(5).ToList();
         targets.AddRange(variants.Take(3));
         targets.AddRange(flagged.Take(3));
+        // v3.0 shipping transparency: also every candidate whose shipping cost the
+        // search response lacked - budget-capped, cached per item forever.
+        targets.AddRange(clean.Where(p => p.Candidate.Shipping is null).Take(MaxShippingResolutionsPerTarget));
+        targets.AddRange(flagged.Where(p => p.Candidate.Shipping is null).Take(MaxShippingResolutionsPerTarget));
 
-        foreach (var p in targets)
+        foreach (var p in targets.Distinct())
         {
             if (ct.IsCancellationRequested) break;
             var l = p.Candidate;
@@ -915,7 +932,10 @@ public sealed class ScanService
             // track total price. Both average the lowest 3 clean listings, exactly
             // like the GPU pipeline; RAM rows also carry the dollar average
             // (avg_low3_total) so the price history chart can plot dollars.
-            var top = cleanS.Take(3).ToList();
+            // v3.0: listings without an exposed shipping cost stay visible but do
+            // not enter the stats.
+            var top = cleanS.Where(p => p.Candidate.Shipping != null).Take(3).ToList();
+            if (top.Count == 0) continue;
             var avgLow3 = series.Kind == PartKind.Ram
                 ? top.Average(p => p.PerGb)
                 : top.Average(p => (double)p.Total);
@@ -968,6 +988,9 @@ public sealed class ScanService
         SpeedMt = p.Series.Kind == PartKind.Ram ? p.SpeedMt : null,
         PerGb = p.Series.Kind is PartKind.Ram or PartKind.Drive ? p.PerGb : null,
         AdjPerGb = null,
+        PcieGen = p.PcieGen > 0 ? p.PcieGen : null,
+        ModularType = p.Series.Kind == PartKind.Psu && p.ModularType.Length > 0 ? p.ModularType : null,
+        DriveEra = p.Series.Kind == PartKind.Drive && p.DriveEra is { Length: > 0 } era ? era : null,
     };
 
     private void Record(long runId, GpuModel model, List<ListingCandidate> clean, List<ListingCandidate> flagged, int rawCount)
@@ -987,8 +1010,15 @@ public sealed class ScanService
             return;
         }
 
-        // Price point: averages come from CLEAN listings only - junk never touches the stats.
-        var top = clean.Take(3).ToList();
+        // Price point: averages come from CLEAN listings only - junk never touches the
+        // stats. v3.0: listings without an exposed shipping cost stay clean and visible
+        // but do not enter the stats (assuming free shipping would fabricate data).
+        var top = clean.Where(l => l.Shipping != null).Take(3).ToList();
+        if (top.Count == 0)
+        {
+            Log.Info($"  {model.Name}: {clean.Count} clean listings but none with a known shipping cost - no price point this run (the deep-verify pass resolves more every scan).");
+            return;
+        }
         var avgLow3 = top.Average(l => (double)l.PerCardTotal);
         var low1 = top[0];
         var point = new PricePoint
@@ -1058,7 +1088,7 @@ public sealed class ScanService
 
         for (int page = 0; page < 2; page++)
         {
-            var results = await client.SearchAsync(cpu.SearchQuery, Math.Max(10, cpu.PassmarkMulti / 900), settings.ZipCode,
+            var results = await client.SearchAsync(PartsCatalog.SpecFor(cpu), settings.ZipCode,
                 settings.UsOnlyItems ? "US" : null, limit: 100, offset: page * 100, ct: ct);
             rawCount += results.Count;
             foreach (var l in results)
@@ -1276,7 +1306,10 @@ public sealed class ScanService
             return;
         }
 
-        var top = clean.Take(3).ToList();
+        // v3.0: listings without an exposed shipping cost stay visible but do not
+        // enter the stats (see Record's note).
+        var top = clean.Where(l => l.Shipping != null).Take(3).ToList();
+        if (top.Count == 0) return;
         var avgLow3 = top.Average(l => (double)l.PerCardTotal);
         var low1 = top[0];
         _db.InsertPricePoint(runId, new PricePoint

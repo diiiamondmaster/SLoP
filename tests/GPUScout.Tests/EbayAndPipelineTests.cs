@@ -585,10 +585,13 @@ public class ScanPipelineTests
     }
 
     [Fact]
-    public void Unknown_Shipping_Listing_Is_Flagged_Not_Counted()
+    public void Unknown_Shipping_Listing_Is_Visible_Not_Counted()
     {
-        // The exact skew this guards against: a $199 card whose shipping cost eBay's
-        // search API does not expose must not enter the stats as a $199 total.
+        // v3.0 (the local-pickup report): a $199 card whose shipping cost eBay's
+        // search API does not expose is NOT flagged anymore - it stays a clean,
+        // visible listing. The stats gate in ScanService (Record) requires a known
+        // shipping cost for the price point, so it never enters the stats as a
+        // $199 total either.
         var catalog = GpuCatalog.LoadDefault();
         var filter = new ListingFilter(catalog, new FilterOptions());
         var model = catalog.Find("rtx-3080-10gb")!;
@@ -602,8 +605,8 @@ public class ScanPipelineTests
 
         var reject = filter.Evaluate(model, l);
         Assert.Null(reject);                                        // never hidden - real card
-        Assert.Contains("shipping", l.FlagReason, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(199m, l.Total);                                // total still shows item price...
+        Assert.Equal("", l.FlagReason);                             // clean and visible...
+        Assert.Equal(199m, l.Total);                                // ...total still shows item price...
         Assert.True(l.ShippingUnknown);                             // ...but the stats gate knows better
     }
 
@@ -761,7 +764,7 @@ public class DeepVerificationPipelineTests : IDisposable
 
         var point = _db.LatestPoints().Single(p => p.ModelId == "rtx-3080-10gb");
         Assert.Equal("111", point.Low1ItemId);                      // 444 dropped, 111 (432.98) is the new low
-        Assert.Equal(2, point.ListingsValid);
+        Assert.Equal(3, point.ListingsValid);                        // v3.0: 777 counts as a clean VISIBLE listing now
         Assert.Equal(432.98, point.Low1Total, 2);
         Assert.DoesNotContain(_db.LatestSnapshots("rtx-3080-10gb", 10), s => s.ItemId == "444");
 
@@ -791,12 +794,15 @@ public class DeepVerificationPipelineTests : IDisposable
         Assert.True(point.ListingsValid >= 3);
         Assert.True(_db.GetVerification("444") is { ok: true });
 
-        // Item 777 (search response exposes no shipping cost) stays out of the stats:
-        // its item price must never be recorded as if shipping were free.
-        var flagged777 = _db.LatestSnapshots("rtx-3080-10gb", 10).Single(s => s.ItemId == "777");
-        Assert.True(flagged777.IsFlagged);
-        Assert.Contains("shipping", flagged777.Flag, StringComparison.OrdinalIgnoreCase);
-        Assert.True(flagged777.Ship < 0);                            // -1 = unknown, not free
+        // Item 777 (search response exposes no shipping cost) stays VISIBLE as a
+        // clean listing (v3.0: unknown shipping is not a flag - the local-pickup
+        // report) but stays out of the stats: its price must never be recorded as
+        // if shipping were free, and its snapshot keeps the -1 unknown marker.
+        var snap777 = _db.LatestSnapshots("rtx-3080-10gb", 10).Single(s => s.ItemId == "777");
+        Assert.False(snap777.IsFlagged);                            // clean row, not amber
+        Assert.True(snap777.Ship < 0);                              // -1 = unknown, not free
+        Assert.DoesNotContain(point.Low1ItemId, "777");            // never the stats' low1
+        Assert.True(point.Low1Total < snap777.Total);
     }
 
     [Fact]

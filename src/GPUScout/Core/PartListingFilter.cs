@@ -29,8 +29,17 @@ public sealed class PartListing
     public double CapacityGb { get; init; }
     /// <summary>RAM only: stick count (1, 2, 4 or 8).</summary>
     public int Sticks { get; init; }
-    /// <summary>RAM only: parsed speed in MT/s.</summary>
+    /// <summary>RAM only: parsed speed in MT/s (the listing's own speed; the SERIES
+    /// is only the bucket now - the exact speed displays with the listing row).</summary>
     public int SpeedMt { get; init; }
+    /// <summary>Drives only (v3.0): PCIe generation of an NVMe listing (3/4/5,
+    /// 0 = unstated) - a filterable listing attribute, not a series dimension.</summary>
+    public int PcieGen { get; init; }
+    /// <summary>PSUs only (v3.0): "full", "semi" or "" (non-modular/unstated) -
+    /// a filterable listing attribute.</summary>
+    public string ModularType { get; init; } = "";
+    /// <summary>Drives only (v3.0): best-effort HDD age era ("c.2015-2018") or null.</summary>
+    public string? DriveEra { get; init; }
 
     /// <summary>True when the title lists several capacities/wattages (a "drop-down"
     /// listing): the search price is only the cheapest selection and can never be
@@ -186,6 +195,16 @@ public sealed class PartListingFilter
     /// strings ("D'occasion") are ignored - the id is the truth (3000 Used, 4000 Very
     /// Good, 5000 Good, 6000 Acceptable; 7000 For Parts is filtered API-side).</summary>
     private static readonly HashSet<string> UsedTierConditionIds = new() { "3000", "4000", "5000", "6000" };
+    /// <summary>NEW / like-new condition ids - accepted ONLY for sockets whose catalog
+    /// entry carries includeNew (v3.0, owner spec: "take new listings for the x79 and
+    /// x99 boards - those are much more common"; the new HUANANZHI/Jingsha market).
+    private static readonly HashSet<string> NewTierConditionIds = new() { "1000", "1500" };
+
+    /// <summary>True when this board series' searches include NEW listings (the
+    /// catalog's includeNew flag is the single source of truth).</summary>
+    private static bool AcceptsNewCondition(PartSeries series) =>
+        series.Kind == PartKind.Motherboard &&
+        PartsCatalog.MoboType(series.TypeId)?.Sockets.Any(t => t.socket == series.CapacityLabel && t.includeNew) == true;
 
     private readonly PartFilterOptions _options;
 
@@ -250,15 +269,17 @@ public sealed class PartListingFilter
         // Condition by id (localized display strings are unreliable: "D'occasion").
         var cond = (l.Condition ?? "").ToLowerInvariant();
         var condId = l.ConditionId ?? "";
+        var newOk = AcceptsNewCondition(series);   // x79/x99: NEW boards are in-scope
         if (condId.Length > 0)
         {
-            if (!UsedTierConditionIds.Contains(condId)) return null;   // parts / new / open box
+            if (!UsedTierConditionIds.Contains(condId) && !(newOk && NewTierConditionIds.Contains(condId)))
+                return null;   // parts / new / open box
         }
         else
         {
             // No id exposed: fall back to the display string (English + French).
             if (cond.Contains("parts") || cond.Contains("not working") || cond.Contains("pièces")) return null;
-            if (Regex.IsMatch(cond, @"(?<!like )\bnew\b|neuf")) return null;
+            if (!newOk && Regex.IsMatch(cond, @"(?<!like )\bnew\b|neuf")) return null;
         }
 
         // PSU and motherboard series have their own gates (categories, working-only,
@@ -354,8 +375,7 @@ public sealed class PartListingFilter
         if (part.Candidate.SellerFeedbackScore > 0 &&
             part.Candidate.SellerFeedbackPct is double pct && pct > 0 && pct < _options.MinSellerFeedbackPct)
             flags.Add($"seller feedback {pct:0.#}% positive");
-        if (part.Candidate.Shipping is null)
-            flags.Add("shipping cost not exposed by eBay API - excluded from stats (click to check)");
+        // v3.0: unknown shipping is not a suspicion signal (see ListingFilter's note).
         if (marketMedianPerUnit is > 0 && MedianUnit(part.Series, part) is { } unit &&
             unit < _options.SuspiciousMarketFraction * marketMedianPerUnit)
             flags.Add($"{UnitLabel(part.Series)} {unit:F2} = {(int)(100 * unit / marketMedianPerUnit)}% of market median");
@@ -430,8 +450,10 @@ public sealed class PartListingFilter
         var perStickGb = p.TotalGb / p.Sticks;
         if (!PartsCatalog.RamPerStickMatches(group.PerStickGb, perStickGb)) return null;
 
-        // Attribute to the exact (sticks x speed) series of this group.
-        var series = group.Series.FirstOrDefault(s => s.Sticks == p.Sticks && s.SpeedMt == p.SpeedMt);
+        // Attribute to the (sticks x speed-BUCKET) series of this group (v3.0: the
+        // exact speed is a listing attribute; the series is the family's bucket).
+        var bucket = PartsCatalog.BucketOfSpeed(group.TypeId, p.SpeedMt);
+        var series = group.Series.FirstOrDefault(s => s.Sticks == p.Sticks && s.SpeedBucket == bucket);
         if (series == null) return null;      // kit count not tracked for this family
 
         var perGb = (double)l.Total / p.TotalGb;
@@ -496,9 +518,11 @@ public sealed class PartListingFilter
         // Condition by id (the authority for localized strings).
         var cond = (l.Condition ?? "").ToLowerInvariant();
         var condId = l.ConditionId ?? "";
-        if (condId.Length > 0 && !UsedTierConditionIds.Contains(condId)) return null;
+        // v3.0: x79/x99 accept NEW boards too (owner spec).
+        if (condId.Length > 0 && !UsedTierConditionIds.Contains(condId) &&
+            !(AcceptsNewCondition(series) && NewTierConditionIds.Contains(condId))) return null;
         if (condId.Length == 0 && (cond.Contains("parts") || cond.Contains("not working") ||
-            Regex.IsMatch(cond, @"(?<!like )\bnew\b|neuf"))) return null;
+            (!AcceptsNewCondition(series) && Regex.IsMatch(cond, @"(?<!like )\bnew\b|neuf")))) return null;
 
         foreach (var rx in MoboJunk) if (rx.IsMatch(title)) return null;
 
@@ -529,8 +553,7 @@ public sealed class PartListingFilter
         var flags = new List<string>();
         foreach (var (rx, label) in FlagPatterns)
             if (rx.IsMatch(title)) { flags.Add(label); break; }
-        if (l.Shipping is null)
-            flags.Add("shipping cost not exposed by eBay API - excluded from stats (click to check)");
+        // v3.0: unknown shipping is not a suspicion signal (see ListingFilter's note).
         part.FlagReason = string.Join("; ", flags);
         return part;
     }
@@ -592,9 +615,12 @@ public sealed class PartListingFilter
         if (p.NonAtxFormFactor) return null;                   // SFX/TFX/Flex/server-redundant
         if (p.CablesAreTheProduct) return null;                 // modular cable kits
         if (p.MultiPack) return null;                           // "2x 650W PSU"
-        // Modular without cables: a modular PSU missing its cables is close to
-        // worthless to the buyer (OEM cable sets cost as much as the unit).
-        if (p.Modular && p.CablesMissing) return null;
+        // Cables/UNIT-ONLY (v3.0, kicked-list report): a PSU sold without its cables
+        // is close to worthless (OEM cable sets cost as much as the unit) - reject
+        // regardless of modular wording, since half these listings never say
+        // "modular" at all ("...Power Supply - UNIT ONLY", "PSU NO CABLES",
+        // "No Cords Included", "(Missing Cables)" - each one a hand-kicked listing).
+        if (p.UnitOnly || p.CablesMissing) return null;
         if (!p.NameBrand) return null;                          // reliability gate
         if (p.WattageAmbiguous)
         {
@@ -615,6 +641,7 @@ public sealed class PartListingFilter
         var part = new PartListing
         {
             Candidate = l, Series = series, CapacityGb = 0,
+            ModularType = p.SemiModular ? "semi" : p.FullyModular ? "full" : "",
         };
 
         // Sanity: a 650W name-brand unit for $3 or for $900 is not a real data point.
@@ -630,8 +657,7 @@ public sealed class PartListingFilter
         if (part.Total < _options.MinTotalUsd) flags.Add($"${part.Total:F2} total below scam floor - click to check");
         foreach (var (rx, label) in FlagPatterns)
             if (rx.IsMatch(title)) { flags.Add(label); break; }
-        if (l.Shipping is null)
-            flags.Add("shipping cost not exposed by eBay API - excluded from stats (click to check)");
+        // v3.0: unknown shipping is not a suspicion signal (see ListingFilter's note).
         part.FlagReason = string.Join("; ", flags);
         return part;
     }
@@ -682,9 +708,9 @@ public sealed class PartListingFilter
                 if (!p.IsM2Sata || p.IsHdd || p.IsSas || p.AppleProprietary) return null;
                 if (!p.IsSsd && !p.IsSata) return null;
                 break;
-            case "nvme3":
-            case "nvme4":
-            case "nvme5":
+            case "nvme":
+                // v3.0: all PCIe generations are ONE type - the generation is a
+                // listing attribute (and a list filter), not a series dimension.
                 if (!p.IsSsd || p.IsHdd || !p.IsNvme || p.IsM2Sata || p.IsSas || p.AppleProprietary) return null;
                 if (p.IsSata && !NvmeWordRx.IsMatch(title)) return null;
                 break;
@@ -692,17 +718,22 @@ public sealed class PartListingFilter
                 return null;
         }
 
-        var gen = series.TypeId == "nvme3" ? 3 : series.TypeId == "nvme4" ? 4 : series.TypeId == "nvme5" ? 5 : 0;
-        if (gen > 0)
+        // The NVMe listing's generation (3/4/5): explicit token > known model >
+        // Gen3 default (the cheap used pool). Conflicting evidence rejects.
+        var gen = 0;
+        if (series.TypeId == "nvme")
         {
             if (p.GenConflict || p.ModelGenConflict) return null;
-            if (p.PcieGen > 0) { if (p.PcieGen != gen) return null; }
-            else if (p.ModelGen > 0) { if (p.ModelGen != gen) return null; }
-            else if (gen != 3) return null;   // Gen4/Gen5 need explicit evidence; unmarked NVMe defaults to Gen3
+            gen = p.PcieGen > 0 ? p.PcieGen : p.ModelGen > 0 ? p.ModelGen : 3;
         }
 
         var perGb = (double)l.Total / p.CapacityGb;
-        var part = new PartListing { Candidate = l, Series = series, CapacityGb = p.CapacityGb };
+        var part = new PartListing
+        {
+            Candidate = l, Series = series, CapacityGb = p.CapacityGb,
+            PcieGen = gen,
+            DriveEra = series.TypeId == "hdd" ? DriveModelEras.EraOf(title) : null,
+        };
 
         // Flags (visible, not counted): laptop-size 2.5" drives in the HDD buckets and
         // moderately worn stated health.

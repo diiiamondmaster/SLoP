@@ -124,6 +124,32 @@ public sealed class Db : IDisposable
         }
         catch (SqliteException) { /* column already exists */ }
 
+        // v3.0: listing attributes for the NVMe PCIe-generation and PSU modular
+        // filters (all NVMe generations share one series now; modular type is a
+        // filterable attribute), plus the best-effort HDD era badge.
+        try
+        {
+            using var m01 = c.CreateCommand();
+            m01.CommandText = "ALTER TABLE listing_snapshots ADD COLUMN pcie_gen INTEGER";
+            m01.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
+        try
+        {
+            using var m02 = c.CreateCommand();
+            m02.CommandText = "ALTER TABLE listing_snapshots ADD COLUMN modular_type TEXT";
+            m02.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
+        try
+        {
+            using var m03 = c.CreateCommand();
+            m03.CommandText = "ALTER TABLE listing_snapshots ADD COLUMN drive_era TEXT";
+            m03.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
+
+
         // Migration for databases created before v1.7.0: the parts verification cache
         // also remembers which items are multi-variation ("drop-down") roots, so a
         // later scan can skip the single-item call and go straight to the expansion.
@@ -202,6 +228,73 @@ public sealed class Db : IDisposable
             t.ExecuteNonQuery();
         }
         catch (SqliteException) { /* table exists */ }
+
+        // v3.0 catalog restructure migration (epoch 8): RAM series became
+        // (per-stick x sticks x speed-BUCKET) ids and the three NVMe gen types merged
+        // into one "nvme" type - old ids are rewritten to their new home so the
+        // price history carries over. Runs once (the v2.3-2.4 epoch scrubbers mark
+        // rows; here a dedicated migration_log row is the marker).
+        try
+        {
+            using var m04 = c.CreateCommand();
+            m04.CommandText = "CREATE TABLE IF NOT EXISTS migration_log (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)";
+            m04.ExecuteNonQuery();
+            using var probe = c.CreateCommand();
+            probe.CommandText = "SELECT COUNT(*) FROM migration_log WHERE name = 'v3_series_remap'";
+            if (Convert.ToInt64(probe.ExecuteScalar()) == 0)
+            {
+                using var tx = c.BeginTransaction();
+                var remap = c.CreateCommand();
+                remap.Transaction = tx;
+                // RAM: ram-<family>-<perStick>gbx<sticks>-<speed> -> ...-std|fast
+                // (the bucket boundary per family). Plain families run first with
+                // guards (their LIKE also matches their own -reg/-sodimm variants),
+                // then the specific families on untouched rows only.
+                var boundaries = new (string family, int minFast)[]
+                {
+                    ("ddr3", 1866), ("ddr4", 3000), ("ddr5", 6000),
+                    ("ddr3-reg", 1600), ("ddr4-reg", 3200), ("ddr5-reg", 6400),
+                    ("ddr4-sodimm", 3000), ("ddr5-sodimm", 6000),
+                };
+                foreach (var (family, minFast) in boundaries)
+                {
+                    // target_stats keys its rows by target_id (the other tables by
+                    // model_id) - each statement names its own column.
+                    var guardsTpl = family.Contains('-')
+                        ? "" // specific families: only their own (untouched) rows
+                        : " AND {col} NOT LIKE '%-reg-%' AND {col} NOT LIKE '%-sodimm-%'";
+                    foreach (var (tbl, col) in new[] { ("price_points", "model_id"), ("listing_snapshots", "model_id"), ("target_stats", "target_id") })
+                    {
+                        var guards = guardsTpl.Replace("{col}", col);
+                        // Old id: ram-<family>-<perStick>gbx<sticks>-<speed>; the speed
+                        // segment (1 separator + 3-4 digits) is REPLACED by the bucket
+                        // name. The last 4 chars are the speed (a leading '-' for 3-digit
+                        // speeds; CAST turns "-800" into -800 whose text length is still
+                        // 4), so stripping 1 + 4 = 5 characters removes "-<speed>".
+                        const string strip = "{col} = SUBSTR({col}, 1, LENGTH({col}) - 1 - LENGTH(CAST(SUBSTR({col}, LENGTH({col})-3) AS INTEGER)))";
+                        var stripExpr = strip.Replace("{col}", col);
+                        // fast bucket: everything at/above the family boundary.
+                        remap.CommandText = $"UPDATE {tbl} SET {stripExpr} || '-fast' WHERE {col} LIKE 'ram-{family}-%' AND {col} NOT LIKE '%-fast' AND {col} NOT LIKE '%-std' AND CAST(SUBSTR({col}, LENGTH({col})-3) AS INTEGER) >= {minFast}{guards}";
+                        remap.ExecuteNonQuery();
+                        // std bucket: everything else still in the old format.
+                        remap.CommandText = $"UPDATE {tbl} SET {stripExpr} || '-std' WHERE {col} LIKE 'ram-{family}-%' AND {col} NOT LIKE '%-fast' AND {col} NOT LIKE '%-std'{guards}";
+                        remap.ExecuteNonQuery();
+                    }
+                }
+                // NVMe: the three gen types merged into one "nvme" type.
+                foreach (var old in new[] { "nvme3", "nvme4", "nvme5" })
+                    foreach (var (tbl, col) in new[] { ("price_points", "model_id"), ("listing_snapshots", "model_id"), ("target_stats", "target_id") })
+                    {
+                        remap.CommandText = $"UPDATE {tbl} SET {col} = REPLACE({col}, 'drv-{old}-', 'drv-nvme-') WHERE {col} LIKE 'drv-{old}-%'";
+                        remap.ExecuteNonQuery();
+                    }
+                tx.Commit();
+                using var mark = c.CreateCommand();
+                mark.CommandText = "INSERT OR REPLACE INTO migration_log (name, applied_at) VALUES ('v3_series_remap', datetime('now'))";
+                mark.ExecuteNonQuery();
+            }
+        }
+        catch (SqliteException) { /* fresh database or already migrated */ }
 
         // Migration for databases created before v2.3: scan_runs records whether the
         // run was a priority PARTIAL scan. Whole scans (is_partial = 0) are what the
@@ -754,9 +847,10 @@ public sealed class Db : IDisposable
                 cmd.CommandText = """
                     INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
                       price, ship, total, seller, url, condition, end_time, lot_count, flag,
-                      capacity_gb, sticks, speed_mt, per_gb, adj_per_gb, form_factor)
+                      capacity_gb, sticks, speed_mt, per_gb, adj_per_gb, form_factor,
+                      pcie_gen, modular_type, drive_era)
                     VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag,
-                      @cap, @sticks, @spd, @pgb, @apgb, @ff);
+                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era);
                     """;
                 cmd.Parameters.AddWithValue("@run", runId);
                 cmd.Parameters.AddWithValue("@mid", modelId);
@@ -779,6 +873,9 @@ public sealed class Db : IDisposable
                 cmd.Parameters.AddWithValue("@pgb", (object?)r.PerGb ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@apgb", (object?)r.AdjPerGb ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@ff", (object?)r.FormFactor ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@gen", (object?)r.PcieGen ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@mod", (object?)r.ModularType ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@era", (object?)r.DriveEra ?? DBNull.Value);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -972,6 +1069,9 @@ public sealed class Db : IDisposable
             PerGb = HasColumn(r, "per_gb") ? GetNullableDouble(r, "per_gb") : null,
             AdjPerGb = HasColumn(r, "adj_per_gb") ? GetNullableDouble(r, "adj_per_gb") : null,
             FormFactor = HasColumn(r, "form_factor") ? (GetS(r, "form_factor") is { Length: > 0 } ff ? ff : null) : null,
+            PcieGen = HasColumn(r, "pcie_gen") ? GetNullableInt(r, "pcie_gen") : null,
+            ModularType = HasColumn(r, "modular_type") ? (GetS(r, "modular_type") is { Length: > 0 } mt ? mt : null) : null,
+            DriveEra = HasColumn(r, "drive_era") ? (GetS(r, "drive_era") is { Length: > 0 } era ? era : null) : null,
         };
     }
 

@@ -27,8 +27,8 @@
           </ComboBox>
         </StackPanel>
 
-        <!-- RAM filters (user spec, v2.2): max sticks + capacity range + speed range,
-             plain and obvious - the series themselves are exact kit configs. -->
+        <!-- RAM filters (v3.0: max sticks + capacity range + speed BUCKET - the series
+             dimension is the bucket now; every listing shows its exact MT/s). -->
         <StackPanel x:Name="SticksPanel" Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
           <TextBlock Text="Max sticks" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
                      ToolTip.Tip="How many RAM slots you are filling - kits with more sticks than this are hidden"/>
@@ -49,10 +49,32 @@
         </StackPanel>
         <StackPanel x:Name="SpeedPanel" Orientation="Horizontal" Spacing="5" Margin="0,0,12,6" VerticalAlignment="Center">
           <TextBlock Text="Speed" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
-                     ToolTip.Tip="MT/s range - every listing in a series runs at this exact speed"/>
-          <TextBox x:Name="MinSpeed" Width="56" Watermark="min"/>
-          <TextBlock Text="-" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
-          <TextBox x:Name="MaxSpeed" Width="56" Watermark="max"/>
+                     ToolTip.Tip="Speed bucket - 'standard' is the family's base pool (e.g. DDR4 up to 2933), 'fast' the premium bucket (3000+). Every listing shows its exact MT/s."/>
+          <ComboBox x:Name="ComboSpeed" MinWidth="96" SelectedIndex="0">
+            <ComboBoxItem Content="any"/>
+            <ComboBoxItem Content="standard"/>
+            <ComboBoxItem Content="fast"/>
+          </ComboBox>
+        </StackPanel>
+        <StackPanel x:Name="GenPanel" Orientation="Horizontal" Spacing="5" Margin="0,0,12,6" VerticalAlignment="Center" IsVisible="False">
+          <TextBlock Text="PCIe gen" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
+                     ToolTip.Tip="NVMe only - filter the listings by their PCIe generation (parsed from the title/model)"/>
+          <ComboBox x:Name="ComboGen" MinWidth="76" SelectedIndex="0">
+            <ComboBoxItem Content="any"/>
+            <ComboBoxItem Content="Gen3"/>
+            <ComboBoxItem Content="Gen4"/>
+            <ComboBoxItem Content="Gen5"/>
+          </ComboBox>
+        </StackPanel>
+        <StackPanel x:Name="ModularPanel" Orientation="Horizontal" Spacing="5" Margin="0,0,12,6" VerticalAlignment="Center" IsVisible="False">
+          <TextBlock Text="Modular" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
+                     ToolTip.Tip="PSU only - filter by cabling style parsed from the title"/>
+          <ComboBox x:Name="ComboModular" MinWidth="96" SelectedIndex="0">
+            <ComboBoxItem Content="any"/>
+            <ComboBoxItem Content="full"/>
+            <ComboBoxItem Content="semi"/>
+            <ComboBoxItem Content="non"/>
+          </ComboBox>
         </StackPanel>
         <StackPanel x:Name="PerTbPanel" Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
           <TextBlock Text="Max $/TB" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>

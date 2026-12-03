@@ -123,43 +123,97 @@ public sealed class EbayClient : IDisposable
     // ---------------- Search ----------------
 
     /// <summary>
-    /// Searches used Buy-It-Now listings for a query, sorted by price+shipping ascending,
+    /// v3.0: one search's complete eBay-side definition - the query (with eBay
+    /// keyword operators: OR groups "(a,b,c)", exclusions "-word"/"-(a,b)"),
+    /// the category restriction (category_ids=27386 keeps a GPU search inside
+    /// Graphics/Video Cards - receivers, LEGO sets and PC2-6400 RAM never come
+    /// back at all), optional category exclusions, a condition-id set override
+    /// (x79/x99 boards add NEW) and the price floor. Built per target by the
+    /// catalogs; see docs/SEARCH_METHODOLOGY.md for the design tables.
+    /// </summary>
+    public sealed class SearchSpec
+    {
+        /// <summary>Keywords with eBay operator syntax ("8GB DDR4 RAM", or
+        /// "(3000,3200,3600) 8GB DDR4 RAM", or "RTX 3080 -(bracket,read,...)").</summary>
+        public string Query { get; init; } = "";
+        /// <summary>eBay US category ids to restrict the search to (leaf ids:
+        /// 27386 GPUs, 170083 RAM, 175669 SSDs, 56083 HDDs, 42017 PSUs,
+        /// 1244 motherboards, 164 CPUs). Null = no restriction.</summary>
+        public int[]? CategoryIds { get; init; }
+        /// <summary>Categories to exclude server-side (excludeCategoryIds filter).</summary>
+        public int[]? ExcludeCategoryIds { get; init; }
+        /// <summary>Condition ids for the filter; null = the default used set.
+        /// Excludes 7000 (for parts) in every case.</summary>
+        public string? ConditionIds { get; init; }
+        /// <summary>Item-price floor (the junk band). Null = no price filter.</summary>
+        public decimal? PriceMinUsd { get; init; }
+    }
+
+    /// <summary>Default search for legacy callers (tests/probes): plain query,
+    /// no category restriction, default used conditions.</summary>
+    public Task<List<ListingCandidate>> SearchAsync(string query, decimal? minPriceUsd, string zipCode,
+        string? itemLocationCountry = null, int limit = 100, int offset = 0, CancellationToken ct = default)
+        => SearchAsync(new SearchSpec { Query = query, PriceMinUsd = minPriceUsd }, zipCode,
+            itemLocationCountry, limit, offset, ct);
+
+    /// <summary>
+    /// Searches used Buy-It-Now listings for a spec, sorted by price+shipping ascending,
     /// limited to the buyer's country/zip for shipping-cost accuracy.
     /// </summary>
-    public async Task<List<ListingCandidate>> SearchAsync(string query, decimal? minPriceUsd, string zipCode,
+    public async Task<List<ListingCandidate>> SearchAsync(SearchSpec spec, string zipCode,
         string? itemLocationCountry = null, int limit = 100, int offset = 0, CancellationToken ct = default)
     {
         var token = await GetTokenAsync(ct);
-
+        var conditions = string.IsNullOrEmpty(spec.ConditionIds) ? UsedConditionIds : spec.ConditionIds!;
         var filters = new List<string>
         {
-            $"conditionIds:{UsedConditionIds}",
+            $"conditionIds:{conditions}",
             "buyingOptions:{FIXED_PRICE}",
         };
-        if (minPriceUsd is > 0)
+        if (spec.PriceMinUsd is > 0)
         {
-            filters.Add($"price:[{Math.Floor(minPriceUsd.Value)}]");
+            filters.Add($"price:[{Math.Floor(spec.PriceMinUsd.Value)}]");
             filters.Add("priceCurrency:USD");
         }
         if (!string.IsNullOrEmpty(itemLocationCountry))
             filters.Add($"itemLocationCountry:{itemLocationCountry}");
+        if (spec.ExcludeCategoryIds is { Length: > 0 })
+            filters.Add($"excludeCategoryIds:{{{string.Join("|", spec.ExcludeCategoryIds)}}}");
 
-        var results = await SearchWithFilterAsync(query, string.Join(",", filters), token, zipCode, limit, offset, ct);
-        if (results is null) // 400 with the extended used-condition ids: retry with the classic Used id
+        var filter = string.Join(",", filters);
+        // Fallback ladder, verified against live 400s: (1) the extended used-condition
+        // set, then the classic Used id; (2) if a defensive filter piece is rejected
+        // (excludeCategoryIds etc.), strip it. Never drop the whole scan on a 400.
+        var results = await SearchWithFilterAsync(spec.Query, filter, spec.CategoryIds, token, zipCode, limit, offset, ct);
+        if (results is null) // 400: try the classic Used condition id
         {
             filters[0] = $"conditionIds:{UsedConditionIdsFallback}";
-            results = await SearchWithFilterAsync(query, string.Join(",", filters), token, zipCode, limit, offset, ct)
-                      ?? throw new EbayApiException(400, "eBay rejected the search filter (HTTP 400).");
+            filter = string.Join(",", filters);
+            results = await SearchWithFilterAsync(spec.Query, filter, spec.CategoryIds, token, zipCode, limit, offset, ct);
         }
+        if (results is null && spec.ExcludeCategoryIds is { Length: > 0 }) // 400: drop the exclude filter
+        {
+            filters.RemoveAll(f => f.StartsWith("excludeCategoryIds", StringComparison.Ordinal));
+            filter = string.Join(",", filters);
+            results = await SearchWithFilterAsync(spec.Query, filter, spec.CategoryIds, token, zipCode, limit, offset, ct);
+        }
+        if (results is null && spec.CategoryIds is { Length: > 0 }) // 400: drop the category restriction
+        {
+            results = await SearchWithFilterAsync(spec.Query, filter, null, token, zipCode, limit, offset, ct);
+        }
+        if (results is null)
+            throw new EbayApiException(400, "eBay rejected the search filter (HTTP 400).");
         return results;
     }
 
-    private async Task<List<ListingCandidate>?> SearchWithFilterAsync(string query, string filter, string token,
-        string zip, int limit, int offset, CancellationToken ct)
+    private async Task<List<ListingCandidate>?> SearchWithFilterAsync(string query, string filter, int[]? categoryIds,
+        string token, string zip, int limit, int offset, CancellationToken ct)
     {
         var url = new StringBuilder($"{_baseUrl}/buy/browse/v1/item_summary/search?");
         url.Append("q=").Append(Uri.EscapeDataString(query));
         url.Append("&filter=").Append(Uri.EscapeDataString(filter));
+        if (categoryIds is { Length: > 0 })
+            url.Append("&category_ids=").Append(string.Join(",", categoryIds));
         url.Append("&sort=price");
         url.Append("&limit=").Append(Math.Clamp(limit, 1, 200));
         url.Append("&offset=").Append(Math.Max(0, offset));

@@ -165,7 +165,7 @@ public class V24Tests : IDisposable
     public void Drive_READ_Hardware_Phrasing_Survives(string title)
     {
         var filter = new PartListingFilter(new PartFilterOptions());
-        var series = PartsCatalog.All.First(s => s.Id == "drv-nvme4-1tb");
+        var series = PartsCatalog.All.First(s => s.Id == "drv-nvme-1tb");
         var part = filter.Evaluate(series, new ListingCandidate
         {
             ItemId = "t3", Title = title, Price = 60m, Currency = "USD",
@@ -207,24 +207,32 @@ public class V24Tests : IDisposable
         }, null));
     }
 
-    // ---------------- RAM speed-gap searches (the missing options report) ----------------
+    // ---------------- RAM fast-bucket gap searches (v3.0) ----------------
 
     [Fact]
-    public void RamGapSearches_Cover_Every_Non_Base_Speed()
+    public void RamGapSearches_Cover_Every_Fast_Bucket()
     {
         var gaps = PartsCatalog.RamGapSearches;
-        // Every (family x per-stick x non-base speed) combination is enumerated...
-        foreach (var t in PartsCatalog.RamTypes)
-        foreach (var perStick in t.PerStickGb)
-        foreach (var speed in t.Speeds.Skip(1))
-            Assert.Contains(gaps, g => g.TypeId == t.Id && g.PerStickGb == perStick && g.SpeedMt == speed);
-        // ...the base speed is NOT a gap (the plain per-stick search covers it)...
-        Assert.DoesNotContain(gaps, g => g.TypeId == "ddr4" && g.PerStickGb == 8 && g.SpeedMt == 2133);
-        Assert.DoesNotContain(gaps, g => g.TypeId == "ddr5" && g.PerStickGb == 16 && g.SpeedMt == 4800);
-        // ...and the gap query names the speed so page-1 results ARE that speed's kits.
-        var ddr4Gap = gaps.First(g => g.Id == "ramgap-ddr4-8gb-3200");
-        Assert.Equal("3200 8GB DDR4 RAM", ddr4Gap.SearchQuery);
-        Assert.Equal("ramgrp-ddr4-8gb", ddr4Gap.BaseGroupId);
+        // ONE gap per (family x per-stick) group - the OR-grouped query names every
+        // fast speed of the family, so page-1 results ARE the premium bucket's kits
+        // (the ~134 per-exact-speed searches of v2.4 collapse into ~26).
+        foreach (var g in gaps)
+        {
+            var t = PartsCatalog.RamType(g.TypeId)!;
+            Assert.Equal("fast", g.BucketName);
+            Assert.Equal($"ramgrp-{g.TypeId}-{g.PerStickGb}gb", g.BaseGroupId);
+            Assert.Contains("(", g.SearchQuery);   // the OR group
+            Assert.Contains(t.QueryFor(g.PerStickGb), g.SearchQuery);
+            foreach (var speed in t.Speeds.Where(s => s >= t.FastBucketMinMt))
+                Assert.Contains(speed.ToString(), g.SearchQuery);
+        }
+        // One per group, not one per speed.
+        Assert.Equal(PartsCatalog.RamGroups.Count, gaps.Count);
+        // A family without a fast bucket (none today - all eight families have one)
+        Assert.All(PartsCatalog.RamTypes, t => Assert.True(t.Speeds.Any(s => s >= t.FastBucketMinMt)));
+        // The DDR4 8GB gap query, spelled out.
+        var ddr4Gap = gaps.First(g => g.Id == "ramgap-ddr4-8gb-fast");
+        Assert.Equal("(3000,3200,3600,4000) 8GB DDR4 RAM", ddr4Gap.SearchQuery);
         Assert.Equal(6, ddr4Gap.SearchFloorUsd);   // the base group's floor rides along
     }
 
@@ -235,11 +243,11 @@ public class V24Tests : IDisposable
         var run = _db.BeginRun("manual");
         _db.InsertPricePoint(run, new PricePoint
         {
-            RunId = run, ModelId = "ram-ddr4-8gbx1-2133", Ts = DateTime.UtcNow, AvgLow3 = 2.0,
+            RunId = run, ModelId = "ram-ddr4-8gbx1-std", Ts = DateTime.UtcNow, AvgLow3 = 2.0,
         });
         var withData = _db.SeriesIdsWithPricePoints();
-        Assert.Contains("ram-ddr4-8gbx1-2133", withData);
-        Assert.DoesNotContain("ram-ddr4-8gbx1-3200", withData);
+        Assert.Contains("ram-ddr4-8gbx1-std", withData);
+        Assert.DoesNotContain("ram-ddr4-8gbx1-fast", withData);
     }
 
     [Fact]
@@ -423,49 +431,51 @@ public class V24PipelineTests : IDisposable
     };
 
     [Fact]
-    public async Task Ram_Gap_Sweep_Fills_A_Speed_The_Base_Search_Never_Returns()
+    public async Task Ram_Gap_Sweep_Fills_The_Fast_Bucket_The_Base_Search_Never_Returns()
     {
-        // The first gap in catalog order: DDR3 4GB sticks at 1333. The mock returns
-        // a kit ONLY for the speed-targeted query - the plain "4GB DDR3 RAM" search
-        // (whose price-sorted pages are the reason these series stayed empty) gets
-        // nothing, which is exactly the situation the user reported.
-        _server.ResultsByQuery["1333 4GB DDR3"] = new List<object>
+        // v3.0: the gap is the FAST bucket of a group - one OR-grouped query
+        // ("(1866,2133) 4GB DDR3 RAM") instead of one search per speed. The mock
+        // serves a kit ONLY for that query; the plain "4GB DDR3 RAM" search gets
+        // nothing (its price-sorted pages are the reason these series stayed empty
+        // - the situation the owner reported).
+        _server.ResultsByQuery["(1866,2133)"] = new List<object>
         {
-            RamItem("gap1", "4GB DDR3 1333MHz desktop memory stick", "9.99"),
+            RamItem("gap1", "4GB DDR3 2133MHz desktop memory stick", "9.99"),
         };
 
         var scanner = new ScanService(GpuCatalog.LoadDefault(), _db, () => RamOnlySettings(_server));
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120));
         await scanner.RunScanAsync(new ScanRequest { Trigger = "manual" }, cts);
 
-        // The 1333 series got its price point from the gap search...
-        var point = _db.LatestPoints().SingleOrDefault(p => p.ModelId == "ram-ddr3-4gbx1-1333");
+        // The fast-bucket series got its price point from the gap search...
+        var point = _db.LatestPoints().SingleOrDefault(p => p.ModelId == "ram-ddr3-4gbx1-fast");
         Assert.NotNull(point);
         Assert.Equal(9.99, point.Low1Price, 2);
         Assert.Equal("gap1", point.Low1ItemId);
         // ...and the gap target is accounted like any other target (yield data for
         // the give-up rule and the planner).
-        Assert.Contains(_db.AllTargetStats(), kv => kv.Key == "ramgap-ddr3-4gb-1333");
+        Assert.Contains(_db.AllTargetStats(), kv => kv.Key == "ramgap-ddr3-4gb-fast");
     }
 
     [Fact]
-    public async Task Ram_Gap_Sweep_Skips_Speeds_That_Already_Have_Data()
+    public async Task Ram_Gap_Sweep_Skips_Groups_Whose_Fast_Bucket_Has_Data()
     {
-        // 2133 already recorded by the base sweep: that gap must NOT run a search.
+        // The ddr3-4GB fast bucket already has a point: that gap must NOT run. A
+        // different group's gap (ddr4 4GB) still does.
         var run = _db.BeginRun("seed");
         _db.InsertPricePoint(run, new PricePoint
         {
-            RunId = run, ModelId = "ram-ddr3-4gbx1-2133", Ts = DateTime.UtcNow, AvgLow3 = 2.0,
+            RunId = run, ModelId = "ram-ddr3-4gbx1-fast", Ts = DateTime.UtcNow, AvgLow3 = 2.0,
             Low1ItemId = "seed1", Low1Title = "seeded", Low1Total = 9,
         });
-        _server.ResultsByQuery["1333 4GB DDR3"] = new List<object>
-        {
-            RamItem("gap1", "4GB DDR3 1333MHz desktop memory stick", "9.99"),
-        };
-        // The 2133 gap query, were it to run, would be served by this key.
-        _server.ResultsByQuery["2133 4GB DDR3"] = new List<object>
+        _server.ResultsByQuery["(1866,2133)"] = new List<object>
         {
             RamItem("gap2133", "4GB DDR3 2133MHz desktop memory stick", "19.99"),
+        };
+        // The ddr4-4GB fast-bucket query, if it runs, is served by this key.
+        _server.ResultsByQuery["(3000,3200,3600,4000)"] = new List<object>
+        {
+            RamItem("gap4", "4GB DDR4 3200MHz desktop memory stick", "14.99"),
         };
 
         var scanner = new ScanService(GpuCatalog.LoadDefault(), _db, () => RamOnlySettings(_server));
@@ -473,9 +483,10 @@ public class V24PipelineTests : IDisposable
         await scanner.RunScanAsync(new ScanRequest { Trigger = "manual" }, cts);
 
         var stats = _db.AllTargetStats();
-        Assert.DoesNotContain(stats, kv => kv.Key == "ramgap-ddr3-4gb-2133");   // never searched
-        Assert.Contains(stats, kv => kv.Key == "ramgap-ddr3-4gb-1333");        // the empty one was
+        Assert.DoesNotContain(stats, kv => kv.Key == "ramgap-ddr3-4gb-fast");   // never searched
+        Assert.Contains(stats, kv => kv.Key == "ramgap-ddr4-4gb-fast");       // the empty one was
         Assert.DoesNotContain(_db.LatestPoints(), p => p.Low1ItemId == "gap2133");
+        Assert.Contains(_db.LatestPoints(), p => p.Low1ItemId == "gap4");
     }
 
     private static object RamItem(string id, string title, string price, string ship = "0.00") => new

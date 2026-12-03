@@ -179,20 +179,20 @@ public class V23Tests : IDisposable
     public void DeleteListingEverywhere_Removes_Snapshots_And_Anchored_Points()
     {
         var run = _db.BeginRun("manual");
-        _db.InsertSnapshots(run, "ram-ddr4-8gbx2-3200", DateTime.UtcNow, new[]
+        _db.InsertSnapshots(run, "ram-ddr4-8gbx2-fast", DateTime.UtcNow, new[]
         {
             new ListingSnapshotRow { Rank = 1, ItemId = "bad1", Title = "junk", Price = 5, Total = 5 },
             new ListingSnapshotRow { Rank = 2, ItemId = "good1", Title = "good", Price = 50, Total = 50 },
         });
         _db.InsertPricePoint(run, new PricePoint
         {
-            RunId = run, ModelId = "ram-ddr4-8gbx2-3200", Ts = DateTime.UtcNow,
+            RunId = run, ModelId = "ram-ddr4-8gbx2-fast", Ts = DateTime.UtcNow,
             AvgLow3 = 20, Low1ItemId = "bad1", Low1Title = "junk", Low1Total = 5,
         });
 
         var removed = _db.DeleteListingEverywhere("bad1");
         Assert.Equal(2, removed);   // one snapshot + one anchored price point
-        Assert.Empty(_db.LatestSnapshots("ram-ddr4-8gbx2-3200", 12).Where(s => s.ItemId == "bad1"));
+        Assert.Empty(_db.LatestSnapshots("ram-ddr4-8gbx2-fast", 12).Where(s => s.ItemId == "bad1"));
         Assert.Empty(_db.LatestPoints().Where(p => p.Low1ItemId == "bad1"));
     }
 
@@ -292,9 +292,9 @@ public class V23PipelineTests : IDisposable
         await scanner.RunScanAsync(new ScanRequest { Trigger = "manual" }, cts);
 
         // k1 never recorded: not among snapshots, and it is not the price point's low1.
-        var snaps = _db.LatestSnapshots("ram-ddr4-16gbx2-3200", 12);
+        var snaps = _db.LatestSnapshots("ram-ddr4-16gbx2-fast", 12);
         Assert.DoesNotContain(snaps, s => s.ItemId == "k1");
-        var point = _db.LatestPoints().Single(p => p.ModelId == "ram-ddr4-16gbx2-3200");
+        var point = _db.LatestPoints().Single(p => p.ModelId == "ram-ddr4-16gbx2-fast");
         Assert.Equal("k2", point.Low1ItemId);
         Assert.Equal(61, point.Low1Total, 2);
     }
@@ -316,7 +316,7 @@ public class V23PipelineTests : IDisposable
         await scanner.RunScanAsync(new ScanRequest { Trigger = "manual" }, cts);
 
         // The manual scan still covered the RAM group - no blank category.
-        Assert.Contains(_db.LatestPoints(), p => p.ModelId == "ram-ddr4-16gbx2-3200");
+        Assert.Contains(_db.LatestPoints(), p => p.ModelId == "ram-ddr4-16gbx2-fast");
 
         // A scheduled scan at the same usage stops early (note = quota, no coverage).
         _db.DeleteListingEverywhere("m1"); _db.DeleteListingEverywhere("m2");
