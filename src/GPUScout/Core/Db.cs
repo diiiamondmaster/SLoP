@@ -231,9 +231,12 @@ public sealed class Db : IDisposable
 
         // v3.0 catalog restructure migration (epoch 8): RAM series became
         // (per-stick x sticks x speed-BUCKET) ids and the three NVMe gen types merged
-        // into one "nvme" type - old ids are rewritten to their new home so the
-        // price history carries over. Runs once (the v2.3-2.4 epoch scrubbers mark
-        // rows; here a dedicated migration_log row is the marker).
+        // into one "nvme" type - old ids are rewritten to their new home so the price
+        // history carries over. Runs once (a dedicated migration_log row is the marker).
+        // price_points/listing_snapshots remap in SQL (no unique constraints); target_stats
+        // rows MERGE in C# - collapsing three NVMe gen rows (or several per-speed RAM
+        // rows) onto one id collides on its primary key, so calls/changes/scans are
+        // summed into the surviving row instead.
         try
         {
             using var m04 = c.CreateCommand();
@@ -244,12 +247,10 @@ public sealed class Db : IDisposable
             if (Convert.ToInt64(probe.ExecuteScalar()) == 0)
             {
                 using var tx = c.BeginTransaction();
-                var remap = c.CreateCommand();
-                remap.Transaction = tx;
-                // RAM: ram-<family>-<perStick>gbx<sticks>-<speed> -> ...-std|fast
-                // (the bucket boundary per family). Plain families run first with
-                // guards (their LIKE also matches their own -reg/-sodimm variants),
-                // then the specific families on untouched rows only.
+
+                // ---- RAM id remap (SQL, table rows): ram-<family>-<perStick>gbx<sticks>-<speed>
+                // -> ...-std|fast at the family's boundary. Plain families run first with
+                // guards (their LIKE also matches their own -reg/-sodimm variants).
                 var boundaries = new (string family, int minFast)[]
                 {
                     ("ddr3", 1866), ("ddr4", 3000), ("ddr5", 6000),
@@ -258,36 +259,95 @@ public sealed class Db : IDisposable
                 };
                 foreach (var (family, minFast) in boundaries)
                 {
-                    // target_stats keys its rows by target_id (the other tables by
-                    // model_id) - each statement names its own column.
                     var guardsTpl = family.Contains('-')
-                        ? "" // specific families: only their own (untouched) rows
+                        ? ""
                         : " AND {col} NOT LIKE '%-reg-%' AND {col} NOT LIKE '%-sodimm-%'";
-                    foreach (var (tbl, col) in new[] { ("price_points", "model_id"), ("listing_snapshots", "model_id"), ("target_stats", "target_id") })
+                    foreach (var (tbl, col) in new[] { ("price_points", "model_id"), ("listing_snapshots", "model_id") })
                     {
                         var guards = guardsTpl.Replace("{col}", col);
-                        // Old id: ram-<family>-<perStick>gbx<sticks>-<speed>; the speed
-                        // segment (1 separator + 3-4 digits) is REPLACED by the bucket
-                        // name. The last 4 chars are the speed (a leading '-' for 3-digit
-                        // speeds; CAST turns "-800" into -800 whose text length is still
-                        // 4), so stripping 1 + 4 = 5 characters removes "-<speed>".
+                        // The last 4 chars are the speed (a leading '-' for 3-digit
+                        // speeds; CAST("-800") keeps text length 4), so stripping
+                        // 1 + 4 = 5 characters removes "-<speed>".
                         const string strip = "{col} = SUBSTR({col}, 1, LENGTH({col}) - 1 - LENGTH(CAST(SUBSTR({col}, LENGTH({col})-3) AS INTEGER)))";
                         var stripExpr = strip.Replace("{col}", col);
-                        // fast bucket: everything at/above the family boundary.
-                        remap.CommandText = $"UPDATE {tbl} SET {stripExpr} || '-fast' WHERE {col} LIKE 'ram-{family}-%' AND {col} NOT LIKE '%-fast' AND {col} NOT LIKE '%-std' AND CAST(SUBSTR({col}, LENGTH({col})-3) AS INTEGER) >= {minFast}{guards}";
-                        remap.ExecuteNonQuery();
-                        // std bucket: everything else still in the old format.
-                        remap.CommandText = $"UPDATE {tbl} SET {stripExpr} || '-std' WHERE {col} LIKE 'ram-{family}-%' AND {col} NOT LIKE '%-fast' AND {col} NOT LIKE '%-std'{guards}";
-                        remap.ExecuteNonQuery();
+                        remapCmd(c, tx, $"UPDATE {tbl} SET {stripExpr} || '-fast' WHERE {col} LIKE 'ram-{family}-%' AND {col} NOT LIKE '%-fast' AND {col} NOT LIKE '%-std' AND CAST(SUBSTR({col}, LENGTH({col})-3) AS INTEGER) >= {minFast}{guards}");
+                        remapCmd(c, tx, $"UPDATE {tbl} SET {stripExpr} || '-std' WHERE {col} LIKE 'ram-{family}-%' AND {col} NOT LIKE '%-fast' AND {col} NOT LIKE '%-std'{guards}");
                     }
                 }
-                // NVMe: the three gen types merged into one "nvme" type.
+
+                // ---- NVMe merge (SQL, table rows): the three gen types -> one "nvme" type.
                 foreach (var old in new[] { "nvme3", "nvme4", "nvme5" })
-                    foreach (var (tbl, col) in new[] { ("price_points", "model_id"), ("listing_snapshots", "model_id"), ("target_stats", "target_id") })
+                    foreach (var (tbl, col) in new[] { ("price_points", "model_id"), ("listing_snapshots", "model_id") })
+                        remapCmd(c, tx, $"UPDATE {tbl} SET {col} = REPLACE({col}, 'drv-{old}-', 'drv-nvme-') WHERE {col} LIKE 'drv-{old}-%'");
+
+                // ---- target_stats: read - remap - merge duplicates - write.
+                var ramRx = new System.Text.RegularExpressions.Regex(
+                    @"^ram-(ddr3|ddr4|ddr5|ddr3-reg|ddr4-reg|ddr5-reg|ddr4-sodimm|ddr5-sodimm)-(\d+)gbx(\d)-(\d{3,4})$");
+                var nvmeRx = new System.Text.RegularExpressions.Regex(@"^drv-nvme[345]-(.+)$");
+                var stats = new List<(string id, string kind, long scans, long calls, long changes, string? lastScan, string? lastChange)>();
+                using (var sel = c.CreateCommand())
+                {
+                    sel.Transaction = tx;
+                    sel.CommandText = "SELECT target_id, kind, scans, calls, changes, last_scan_utc, last_change_utc FROM target_stats";
+                    using var r = sel.ExecuteReader();
+                    while (r.Read())
+                        stats.Add((r.GetString(0), r.GetString(1), r.GetInt64(2), r.GetInt64(3), r.GetInt64(4),
+                            r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetString(6)));
+                }
+                string? NewId(string id)
+                {
+                    var m = ramRx.Match(id);
+                    if (m.Success)
                     {
-                        remap.CommandText = $"UPDATE {tbl} SET {col} = REPLACE({col}, 'drv-{old}-', 'drv-nvme-') WHERE {col} LIKE 'drv-{old}-%'";
-                        remap.ExecuteNonQuery();
+                        var fam = m.Groups[1].Value;
+                        var speed = int.Parse(m.Groups[4].Value);
+                        var minFast = boundaries.First(b => b.family == fam).minFast;
+                        return $"ram-{fam}-{m.Groups[2].Value}gbx{m.Groups[3].Value}-{(speed >= minFast ? "fast" : "std")}";
                     }
+                    var n = nvmeRx.Match(id);
+                    if (n.Success) return "drv-nvme-" + n.Groups[1].Value;
+                    return null;   // group ids (ramgrp-/ramgap-), GPUs, CPUs: unchanged
+                }
+                var merged = new Dictionary<string, (string kind, long scans, long calls, long changes, string? lastScan, string? lastChange)>();
+                foreach (var (id, kind, scans, calls, changes, lastScan, lastChange) in stats)
+                {
+                    var newId = NewId(id) ?? id;
+                    if (merged.TryGetValue(newId, out var acc))
+                        merged[newId] = (acc.kind,
+                            acc.scans + scans, acc.calls + calls, acc.changes + changes,
+                            string.CompareOrdinal(lastScan ?? "", acc.lastScan ?? "") > 0 ? lastScan : acc.lastScan,
+                            string.CompareOrdinal(lastChange ?? "", acc.lastChange ?? "") > 0 ? lastChange : acc.lastChange);
+                    else
+                        merged[newId] = (kind, scans, calls, changes, lastScan, lastChange);
+                }
+                remapCmd(c, tx, "DELETE FROM target_stats");
+                using (var ins = c.CreateCommand())
+                {
+                    ins.Transaction = tx;
+                    ins.CommandText = """
+                        INSERT INTO target_stats(target_id, kind, scans, calls, changes, last_scan_utc, last_change_utc)
+                        VALUES($id, $kind, $scans, $calls, $changes, $ls, $lc)
+                        """;
+                    var pId = ins.Parameters.Add("$id", SqliteType.Text);
+                    var pKind = ins.Parameters.Add("$kind", SqliteType.Text);
+                    var pScans = ins.Parameters.Add("$scans", SqliteType.Integer);
+                    var pCalls = ins.Parameters.Add("$calls", SqliteType.Integer);
+                    var pChanges = ins.Parameters.Add("$changes", SqliteType.Integer);
+                    var pLs = ins.Parameters.Add("$ls", SqliteType.Text);
+                    var pLc = ins.Parameters.Add("$lc", SqliteType.Text);
+                    foreach (var (newId, acc) in merged)
+                    {
+                        pId.Value = newId;
+                        pKind.Value = acc.kind;
+                        pScans.Value = acc.scans;
+                        pCalls.Value = acc.calls;
+                        pChanges.Value = acc.changes;
+                        pLs.Value = (object?)acc.lastScan ?? DBNull.Value;
+                        pLc.Value = (object?)acc.lastChange ?? DBNull.Value;
+                        ins.ExecuteNonQuery();
+                    }
+                }
+
                 tx.Commit();
                 using var mark = c.CreateCommand();
                 mark.CommandText = "INSERT OR REPLACE INTO migration_log (name, applied_at) VALUES ('v3_series_remap', datetime('now'))";
@@ -295,7 +355,6 @@ public sealed class Db : IDisposable
             }
         }
         catch (SqliteException) { /* fresh database or already migrated */ }
-
         // Migration for databases created before v2.3: scan_runs records whether the
         // run was a priority PARTIAL scan. Whole scans (is_partial = 0) are what the
         // smart-scanner learning gate counts - partials never count toward the 10
@@ -483,6 +542,15 @@ public sealed class Db : IDisposable
         var c = new SqliteConnection($"Data Source={_path}");
         c.Open();
         return c;
+    }
+
+    /// <summary>Runs one epoch-8 migration statement inside the open transaction.</summary>
+    private static void remapCmd(SqliteConnection c, SqliteTransaction tx, string sql)
+    {
+        using var cmd = c.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = sql;
+        cmd.ExecuteNonQuery();
     }
 
     public long BeginRun(string trigger, bool isPartial = false)
