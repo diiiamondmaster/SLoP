@@ -11,19 +11,19 @@ namespace GPUScout.Core;
 /// Verified limits (eBay "API Call Limits" documentation, developer.ebay.com):
 ///   - Browse API: 5,000 calls per day PER APPLICATION (not per user) on the default
 ///     keyset. Higher limits (25k/50k) come from eBay's free "Application Growth Check".
-///
-/// v2.1.1: the 10%-per-hour burst cap and its in-scan pacing were REMOVED at the
-/// owner's direction. A single cold-cache scan costs just over half the daily budget,
-/// so honoring a 500-call rolling hour stretched one scan across ~5 hours while it
-/// completed in ~10 minutes of API time. The app now only gates on the DAILY budget:
-/// scans run at full speed, eBay-side 429 retries (handled by the client) are the
-/// safety net if the account is ever actually throttled, and the rolling-hour counter
-/// is kept purely as an informational readout.
+///   - Live-verified 2026-12-03: eBay ALSO returns 429 errorId 2001 ("the request
+///     limit has been reached for the resource") well below the 5,000 counter when
+///     calls arrive in bursts - so the client paces requests and aborts scans on a
+///     429 streak. The app's own counter can read LOWER than eBay's real ledger
+///     (every retried/rung request is quota to eBay even when the response is an
+///     error), so treat a 2001-429 as the authoritative "day is over" signal.
 ///
 /// Every eBay HTTP request the app makes (search, single-item, item-group, token) is
-/// funnelled through <see cref="CountCall"/>. Counts persist to one small log table
-/// (batched, flushed every ~20 s and at scan end), so a restart never loses track.
-/// The quota day boundary is eBay's - midnight US Pacific.
+/// funnelled through <see cref="CountCall"/> WITH its kind, so the day's usage breaks
+/// down into searches / item lookups / group calls / token calls (v3.1 - the owner
+/// asked for the tracker to be verifiable, not just a single number). Counts persist
+/// to one small log table (batched, flushed every ~20 s and at scan end), so a
+/// restart never loses track. The quota day boundary is eBay's - midnight US Pacific.
 /// </summary>
 public sealed class ApiQuota
 {
@@ -35,6 +35,9 @@ public sealed class ApiQuota
 
     private int _usedToday;             // calls in the current eBay quota day
     private int _unflushed;             // calls not yet written to the log table
+    /// <summary>Buffered counts per call kind ("search"/"item"/"group"/"token") -
+    /// flushed with the same cadence as the totals (v3.1).</summary>
+    private readonly Dictionary<string, int> _unflushedByKind = new();
     private DateTime _dayStartUtc;      // UTC instant the current quota day started
     private DateTime _lastFlushUtc;
 
@@ -77,8 +80,9 @@ public sealed class ApiQuota
     // ---------------- recording ----------------
 
     /// <summary>Records one API call. Invoked by the eBay client after every request,
-    /// including retries (a retried request burns quota on eBay's side too).</summary>
-    public void CountCall()
+    /// including retries (a retried request burns quota on eBay's side too).
+    /// The kind is used for the per-kind day breakdown ("search"/"item"/"group"/"token").</summary>
+    public void CountCall(string kind = "search")
     {
         lock (_sync)
         {
@@ -86,10 +90,25 @@ public sealed class ApiQuota
             RollDayIfNeeded(now);
             _usedToday++;
             _unflushed++;
+            _unflushedByKind[kind] = _unflushedByKind.GetValueOrDefault(kind) + 1;
             _hourWindow.Enqueue(now);
             TrimHourWindow(now);
             if (now - _lastFlushUtc >= FlushEvery)
                 FlushLocked(now);
+        }
+    }
+
+    /// <summary>Per-kind usage in the current quota day (searches / item lookups /
+    /// group calls / token calls) - the "where did today's quota go" readout (v3.1).</summary>
+    public Dictionary<string, int> KindTotalsToday()
+    {
+        lock (_sync)
+        {
+            RollDayIfNeeded(DateTime.UtcNow);
+            var totals = _db.SumApiCallsByKindSince(_dayStartUtc);
+            foreach (var (kind, n) in _unflushedByKind)
+                totals[kind] = totals.GetValueOrDefault(kind) + n;
+            return totals;
         }
     }
 
@@ -103,7 +122,12 @@ public sealed class ApiQuota
     {
         _lastFlushUtc = nowUtc;
         if (_unflushed <= 0) return;
-        try { _db.LogApiCalls(nowUtc, _unflushed); _unflushed = 0; }
+        try
+        {
+            _db.LogApiCalls(nowUtc, _unflushed, _unflushedByKind);
+            _unflushed = 0;
+            _unflushedByKind.Clear();
+        }
         catch { /* quota bookkeeping must never crash a scan */ }
     }
 

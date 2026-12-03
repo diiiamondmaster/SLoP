@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -123,7 +124,10 @@ public partial class ScanPage : UserControl
         UpdateNextScan();
     }
 
-    /// <summary>Live quota readout: calls used today, reset countdown and pacing state.</summary>
+    /// <summary>Live quota readout: calls used today, reset countdown and pacing state.
+    /// v3.1: the line also breaks the day down by request kind (searches / item
+    /// lookups / group calls / token calls) - the owner asked for a tracker that
+    /// can be verified, not just one opaque number.</summary>
     private void UpdateQuotaPanel()
     {
         var quota = AppServices.Quota;
@@ -138,7 +142,9 @@ public partial class ScanPage : UserControl
         var used = quota.UsedToday;
         QuotaBar.Value = Math.Min(1.0, (double)used / quota.DailyLimit);
         var pct = 100.0 * used / quota.DailyLimit;
-        QuotaText.Text = $"{used:N0} / {quota.DailyLimit:N0} calls ({pct:0.#}%) - ~{quota.UsedLastHour} in the last hour";
+        var kinds = quota.KindTotalsToday();
+        QuotaText.Text = $"{used:N0} / {quota.DailyLimit:N0} calls ({pct:0.#}%) - ~{quota.UsedLastHour} in the last hour" +
+                         $" - {kinds.GetValueOrDefault("search"):N0} searches, {kinds.GetValueOrDefault("item"):N0} item lookups, {kinds.GetValueOrDefault("group"):N0} group, {kinds.GetValueOrDefault("token"):N0} token";
         var resetIn = quota.ResetUtc - DateTime.UtcNow;
         QuotaResetText.Text = $"resets in {resetIn.Hours}h {resetIn.Minutes:00}m";
         PacingText.Text = AppServices.Schedule.PacingDescription();

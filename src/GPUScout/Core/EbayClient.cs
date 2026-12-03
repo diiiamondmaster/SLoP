@@ -46,17 +46,69 @@ public sealed class EbayClient : IDisposable
     /// <summary>Total API calls made by this client (for the quota indicator).</summary>
     public long ApiCallCount;
 
+    // v3.1 per-kind counters (today's call anatomy - where the day's quota goes).
+    public long SearchCalls, ItemCalls, GroupCalls, TokenCalls, RetriedCalls;
+
     /// <summary>Optional quota observer: invoked after every eBay HTTP request
     /// (search page, single-item fetch, item-group fetch, token request - retries
     /// included, since eBay counts retried requests against the daily limit too).
+    /// The string argument is the call kind ("search"/"item"/"group"/"token").
     /// Set by ScanService/AppServices so usage persists even mid-scan.</summary>
-    public Action? ApiCallObserver;
+    public Action<string>? ApiCallObserver;
+
+    /// <summary>True once any request came back 429 with eBay errorId 2001 ("the
+    /// request limit has been reached for the resource") - the signal that eBay
+    /// itself considers the app's daily quota exhausted (the app's own count can
+    /// lag behind: every retried/rung request is real quota to eBay).</summary>
+    public bool HitDailyLimit429;
 
     /// <summary>Counts one request toward the quota (and the client's own counter).</summary>
-    private void CountApiCall()
+    private void CountApiCall(string kind)
     {
         Interlocked.Increment(ref ApiCallCount);
-        ApiCallObserver?.Invoke();
+        switch (kind)
+        {
+            case "search": SearchCalls++; break;
+            case "item": ItemCalls++; break;
+            case "group": GroupCalls++; break;
+            default: TokenCalls++; break;
+        }
+        ApiCallObserver?.Invoke(kind);
+    }
+
+    // ---------------- request pacing (v3.1) ----------------
+
+    /// <summary>Minimum spacing between any two eBay HTTP requests. Live evidence
+    /// (2026-12-03): eBay returns 429 errorId 2001 well below the 5,000/day counter
+    /// when calls arrive in bursts, and each 429 that is retried burns real quota.
+    /// 600 ms caps the client at ~1.7 calls/sec - slow enough to keep the burst
+    /// limiter quiet, fast enough that a compressed scan finishes in minutes.</summary>
+    public static TimeSpan MinRequestSpacing { get; set; } = TimeSpan.FromMilliseconds(600);
+    private readonly object _paceLock = new();
+    private DateTime _nextRequestAllowedUtc;
+
+    /// <summary>Reserves the next request slot and returns the instant the caller
+    /// may send. Await the gap (if any) BEFORE issuing the request.</summary>
+    private DateTime ReserveRequestSlot()
+    {
+        lock (_paceLock)
+        {
+            var now = DateTime.UtcNow;
+            var slot = _nextRequestAllowedUtc > now ? _nextRequestAllowedUtc : now;
+            _nextRequestAllowedUtc = slot + MinRequestSpacing;
+            return slot;
+        }
+    }
+
+    private async Task PaceAsync(CancellationToken ct)
+    {
+        var slot = ReserveRequestSlot();
+        var now = DateTime.UtcNow;
+        if (slot > now)
+        {
+            try { await Task.Delay(slot - now, ct); }
+            catch (OperationCanceledException) { throw; }
+        }
     }
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -96,7 +148,8 @@ public sealed class EbayClient : IDisposable
         {
             Content = new FormUrlEncodedContent(body),
         };
-        CountApiCall();
+        await PaceAsync(ct);
+        CountApiCall("token");
         using var resp = await _http.SendAsync(req, ct);
         var json = await resp.Content.ReadAsStringAsync(ct);
         if (!resp.IsSuccessStatusCode)
@@ -227,17 +280,20 @@ public sealed class EbayClient : IDisposable
         url.Append("&offset=").Append(Math.Max(0, offset));
 
         Exception? lastError = null;
-        for (int attempt = 0; attempt < 3; attempt++)
+        // v3.1: two attempts (was three) with longer waits - a 429 that fails twice
+        // is eBay's limit talking, and a third immediate retry only burns more of it.
+        for (int attempt = 0; attempt < 2; attempt++)
         {
             try
             {
-                if (attempt > 0) await Task.Delay(TimeSpan.FromSeconds(attempt * 2.5), ct);
+                if (attempt > 0) await Task.Delay(TimeSpan.FromSeconds(attempt * 8), ct);
+                await PaceAsync(ct);
                 using var req = new HttpRequestMessage(HttpMethod.Get, url.ToString());
                 req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
                 req.Headers.Add("X-EBAY-C-MARKETPLACE-ID", "EBAY_US");
                 // Buyer location: makes sort=price rank by price+shipping to the user's zip.
                 req.Headers.Add("X-EBAY-C-ENDUSERCTX", $"contextualLocation=country=US,zip={SanitizeZip(zip)}");
-                CountApiCall();
+                CountApiCall("search");
                 using var resp = await _http.SendAsync(req, ct);
                 var json = await resp.Content.ReadAsStringAsync(ct);
                 if (resp.IsSuccessStatusCode)
@@ -260,7 +316,10 @@ public sealed class EbayClient : IDisposable
                 }
                 if ((int)resp.StatusCode == 429 || (int)resp.StatusCode >= 500)
                 {
+                    if ((int)resp.StatusCode == 429 && TryReadErrorId(json, out var eid) && eid == 2001)
+                        HitDailyLimit429 = true;   // eBay itself says the daily resource limit is reached
                     lastError = new EbayApiException((int)resp.StatusCode, $"eBay rate limit / server error ({(int)resp.StatusCode}); retrying.");
+                    RetriedCalls++;
                     continue;
                 }
                 var msg = TryReadError(json, out var e) ? e.message : Truncate(json, 300);
@@ -313,20 +372,23 @@ public sealed class EbayClient : IDisposable
     /// response exposes no group info at all. Returns null when the call fails (ended
     /// item, rate limit) - never blocks a deal on a verification hiccup.
     /// </summary>
-    public async Task<ItemDetails?> GetItemAsync(string itemId, CancellationToken ct = default)
+    public async Task<ItemDetails?> GetItemAsync(string itemId, string zip = "10001", CancellationToken ct = default)
     {
         try
         {
             var token = await GetTokenAsync(ct);
             var url = $"{_baseUrl}/buy/browse/v1/item/{Uri.EscapeDataString(itemId)}";
+            await PaceAsync(ct);
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             req.Headers.Add("X-EBAY-C-MARKETPLACE-ID", "EBAY_US");
             // Same buyer-location context as search: lets calculated shipping resolve
             // to the user's zip on this endpoint too (verified: some listings only
-            // expose a cost here, and a few only WITH the header).
-            req.Headers.Add("X-EBAY-C-ENDUSERCTX", "contextualLocation=country=US,zip=10001");
-            CountApiCall();
+            // expose a cost here, and a few only WITH the header). v3.1: the caller's
+            // zip is passed through - a hard-coded 10001 resolved calculated shipping
+            // to the wrong destination and left real costs "unknown".
+            req.Headers.Add("X-EBAY-C-ENDUSERCTX", $"contextualLocation=country=US,zip={SanitizeZip(zip)}");
+            CountApiCall("item");
             using var resp = await _http.SendAsync(req, ct);
             var json = await resp.Content.ReadAsStringAsync(ct);
             if (!resp.IsSuccessStatusCode) return null;
@@ -416,21 +478,25 @@ public sealed class EbayClient : IDisposable
     /// needs: each selection is counted as its own item that links to the same listing.
     /// NOTE (live-API verified): the parameter is the SINGULAR "item_group_id" -
     /// the plural form documented in some API versions returns 404.
+    /// v3.1: the scan no longer calls this - multi-variation listings are rejected
+    /// outright now (owner: kick out the big multi listings, they are never worth it);
+    /// kept for the test suite and any future re-enable.
     /// Returns an empty list when the call fails; callers keep the parent listing out
     /// of the stats either way, since the parent's search price is only the cheapest
     /// variant and can never be attributed to one bucket.
     /// </summary>
-    public async Task<List<GroupVariant>> GetItemGroupAsync(string groupId, CancellationToken ct = default)
+    public async Task<List<GroupVariant>> GetItemGroupAsync(string groupId, string zip = "10001", CancellationToken ct = default)
     {
         try
         {
             var token = await GetTokenAsync(ct);
             var url = $"{_baseUrl}/buy/browse/v1/item/get_items_by_item_group?item_group_id={Uri.EscapeDataString(groupId)}";
+            await PaceAsync(ct);
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             req.Headers.Add("X-EBAY-C-MARKETPLACE-ID", "EBAY_US");
-            req.Headers.Add("X-EBAY-C-ENDUSERCTX", "contextualLocation=country=US,zip=10001");
-            CountApiCall();
+            req.Headers.Add("X-EBAY-C-ENDUSERCTX", $"contextualLocation=country=US,zip={SanitizeZip(zip)}");
+            CountApiCall("group");
             using var resp = await _http.SendAsync(req, ct);
             var json = await resp.Content.ReadAsStringAsync(ct);
             if (!resp.IsSuccessStatusCode) return new List<GroupVariant>();
@@ -685,6 +751,25 @@ public sealed class EbayClient : IDisposable
             decimal.TryParse(v.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
             return parsed;
         return null;
+    }
+
+    /// <summary>eBay's numeric errorId from an error payload (e.g. 2001 = the
+    /// request limit has been reached for the resource, 12023 = response too
+    /// large), or null when absent.</summary>
+    private static bool TryReadErrorId(string json, out int errorId)
+    {
+        errorId = 0;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array && errors.GetArrayLength() > 0)
+            {
+                var raw = errors[0].TryGetProperty("errorId", out var c) ? c.GetRawText() : null;
+                if (raw != null && int.TryParse(raw, out errorId)) return true;
+            }
+        }
+        catch { }
+        return false;
     }
 
     private static bool TryReadError(string json, out (string message, string? code) err)
