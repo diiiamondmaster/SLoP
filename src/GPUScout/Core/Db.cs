@@ -97,6 +97,18 @@ public sealed class Db : IDisposable
         }
         catch (SqliteException) { /* column already exists */ }
 
+        // Migration for databases created before v3.1.0: GPU verdicts also remember the
+        // multi-variation group id (the pick-list reject gate). Old rows are NULL - the
+        // deep-verify pass refetches such an item ONCE (only when it surfaces as a price
+        // leader) and the column is filled forever after.
+        try
+        {
+            using var m = c.CreateCommand();
+            m.CommandText = "ALTER TABLE item_verifications ADD COLUMN variation_group TEXT";
+            m.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
+
         // Migration for databases created before v1.9.0: CPU verification cache.
         try
         {
@@ -206,6 +218,18 @@ public sealed class Db : IDisposable
             q.ExecuteNonQuery();
         }
         catch (SqliteException) { /* table/index exists */ }
+
+        // v3.1: per-kind call accounting - each logged burst also says WHICH requests
+        // it was (search pages / single-item lookups / group calls / token requests),
+        // so the usage tracker can show where the day's quota went instead of one
+        // opaque number. Old rows default to 'search'.
+        try
+        {
+            using var k = c.CreateCommand();
+            k.CommandText = "ALTER TABLE api_call_log ADD COLUMN kind TEXT NOT NULL DEFAULT 'search'";
+            k.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
 
         // v2.2: per-target scan accounting - the data behind priority-ranked partial
         // scans. One row per scan target (GPU model, RAM group, drive/PSU/board series,
@@ -371,26 +395,14 @@ public sealed class Db : IDisposable
     /// <summary>Cached deep-verification result for an item (null = not verified yet).
     /// ok=false + reason explains why the item failed the single-item API check;
     /// shipCost is the authoritative shipping cost captured from that call (null = eBay
-    /// exposes none), reused without another API call on later scans.</summary>
-    public (bool ok, string reason, double? shipCost)? GetVerification(string itemId)
-    {
-        lock (_lock)
-        using (var c = Open())
-        using (var cmd = c.CreateCommand())
-        {
-            cmd.CommandText = "SELECT ok, reason, shipping_cost FROM item_verifications WHERE item_id = $id";
-            cmd.Parameters.AddWithValue("$id", itemId);
-            using var r = cmd.ExecuteReader();
-            if (!r.Read()) return null;
-            double? ship = r.IsDBNull(2) ? null : r.GetDouble(2);
-            return (r.GetInt64(0) != 0, r.GetString(1), ship);
-        }
-    }
+    /// exposes none), reused without another API call on later scans. variationGroup is
+    /// the item's multi-variation group id when it is a "drop-down" root (v3.1 - the
+    /// pick-list reject gate); NULL on rows written before v3.1, which refetch once.</summary>
+    public (bool ok, string reason, double? shipCost, string? variationGroup)? GetVerification(string itemId)
+        => GetVer("item_verifications", itemId);
 
-    public void SaveVerification(string itemId, bool ok, string reason, double? shipCost = null)
-    {
-        SaveVer("item_verifications", itemId, ok, reason, shipCost);
-    }
+    public void SaveVerification(string itemId, bool ok, string reason, double? shipCost = null, string? variationGroup = null)
+        => SaveVer("item_verifications", itemId, ok, reason, shipCost, variationGroup);
 
     /// <summary>Same cache as <see cref="GetVerification"/> but for RAM/drive items:
     /// a GPU verdict ("listed under Memory (RAM)" = junk for a GPU) must never reject
@@ -417,7 +429,7 @@ public sealed class Db : IDisposable
         using (var c = Open())
         using (var cmd = c.CreateCommand())
         {
-            var wantsGroup = table is "part_verifications" or "cpu_verifications";   // item_verifications has no variation column
+            var wantsGroup = table is "part_verifications" or "cpu_verifications" or "item_verifications";   // v3.1: all three carry the variation group
             cmd.CommandText = wantsGroup
                 ? $"SELECT ok, reason, shipping_cost, variation_group FROM {table} WHERE item_id = $id"
                 : $"SELECT ok, reason, shipping_cost FROM {table} WHERE item_id = $id";
@@ -426,7 +438,9 @@ public sealed class Db : IDisposable
             if (!r.Read()) return null;
             double? ship = r.IsDBNull(2) ? null : r.GetDouble(2);
             string? group = null;
-            if (wantsGroup && !r.IsDBNull(3) && r.GetValue(3) is string g && !string.IsNullOrEmpty(g)) group = g;
+            // '' = verified NOT a variation (never refetch); NULL = a row written
+            // before the column existed (GPU cache pre-v3.1) - the caller refetches once.
+            if (wantsGroup && !r.IsDBNull(3) && r.GetValue(3) is string g) group = g;
             return (r.GetInt64(0) != 0, r.GetString(1), ship, group);
         }
     }
@@ -437,7 +451,7 @@ public sealed class Db : IDisposable
         using (var c = Open())
         using (var cmd = c.CreateCommand())
         {
-            var hasGroupCol = table is "part_verifications" or "cpu_verifications";
+            var hasGroupCol = table is "part_verifications" or "cpu_verifications" or "item_verifications";
             cmd.CommandText = hasGroupCol
                 ? $"""
                 INSERT INTO {table}(item_id, ok, reason, verified_at, shipping_cost, variation_group)
@@ -544,6 +558,10 @@ public sealed class Db : IDisposable
         return c;
     }
 
+    /// <summary>Public connection for the test suite to inspect/mutate cache rows
+    /// (e.g. simulating pre-migration rows). Keep production code on the typed APIs.</summary>
+    public SqliteConnection OpenPublic() => Open();
+
     /// <summary>Runs one epoch-8 migration statement inside the open transaction.</summary>
     private static void remapCmd(SqliteConnection c, SqliteTransaction tx, string sql)
     {
@@ -587,22 +605,48 @@ public sealed class Db : IDisposable
 
     // ---------------- API quota bookkeeping (v2.1) ----------------
 
-    /// <summary>Appends one burst of eBay API calls to the quota log.</summary>
-    public void LogApiCalls(DateTime tsUtc, int calls)
+    /// <summary>Appends one burst of eBay API calls to the quota log, broken down by
+    /// request kind ("search"/"item"/"group"/"token") when provided (v3.1).</summary>
+    public void LogApiCalls(DateTime tsUtc, int calls, IReadOnlyDictionary<string, int>? byKind = null)
     {
         if (calls <= 0) return;
         lock (_lock)
         using (var c = Open())
-        using (var cmd = c.CreateCommand())
         {
-            cmd.CommandText = "INSERT INTO api_call_log(ts_utc, calls) VALUES(@ts, @n)";
-            cmd.Parameters.AddWithValue("@ts", tsUtc.ToString("o"));
-            cmd.Parameters.AddWithValue("@n", calls);
-            cmd.ExecuteNonQuery();
+            if (byKind is { Count: > 0 })
+            {
+                using var tx = c.BeginTransaction();
+                using (var cmd = c.CreateCommand())
+                {
+                    cmd.Transaction = tx;
+                    cmd.CommandText = "INSERT INTO api_call_log(ts_utc, calls, kind) VALUES(@ts, @n, @kind)";
+                    var pTs = cmd.Parameters.Add("@ts", SqliteType.Text);
+                    var pN = cmd.Parameters.Add("@n", SqliteType.Integer);
+                    var pKind = cmd.Parameters.Add("@kind", SqliteType.Text);
+                    foreach (var (kind, n) in byKind)
+                    {
+                        if (n <= 0) continue;
+                        pTs.Value = tsUtc.ToString("o");
+                        pN.Value = n;
+                        pKind.Value = kind;
+                        cmd.ExecuteNonQuery();
+                    }
+                }
+                tx.Commit();
+            }
+            else
+            {
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "INSERT INTO api_call_log(ts_utc, calls) VALUES(@ts, @n)";
+                cmd.Parameters.AddWithValue("@ts", tsUtc.ToString("o"));
+                cmd.Parameters.AddWithValue("@n", calls);
+                cmd.ExecuteNonQuery();
+            }
         }
     }
 
-    /// <summary>Total API calls logged since the given UTC instant (inclusive).</summary>
+    /// <summary>Total API calls logged since the given UTC instant (inclusive),
+    /// summed across every kind.</summary>
     public int SumApiCallsSince(DateTime sinceUtc)
     {
         lock (_lock)
@@ -613,6 +657,24 @@ public sealed class Db : IDisposable
             cmd.Parameters.AddWithValue("@since", sinceUtc.ToString("o"));
             return Convert.ToInt32(cmd.ExecuteScalar() ?? 0);
         }
+    }
+
+    /// <summary>API calls since the given instant, grouped by request kind
+    /// (v3.1 - the usage-tracker breakdown).</summary>
+    public Dictionary<string, int> SumApiCallsByKindSince(DateTime sinceUtc)
+    {
+        var totals = new Dictionary<string, int>();
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT COALESCE(kind, 'search') AS kind, COALESCE(SUM(calls), 0) FROM api_call_log WHERE ts_utc >= @since GROUP BY 1";
+            cmd.Parameters.AddWithValue("@since", sinceUtc.ToString("o"));
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+                totals[r.IsDBNull(0) ? "search" : r.GetString(0)] = Convert.ToInt32(r.GetValue(1) ?? 0);
+        }
+        return totals;
     }
 
     /// <summary>The raw (timestamp, calls) rows since the given instant - used to

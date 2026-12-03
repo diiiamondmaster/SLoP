@@ -31,9 +31,22 @@ public sealed class ScanService
     private readonly Func<AppSettings> _settingsProvider;
     private CancellationTokenSource? _cts;
     private readonly object _runLock = new();
-    /// <summary>In-memory cache for this scan run: item-group id -> expanded variants.
-    /// A variation listing found by several series' searches is expanded once.</summary>
-    private Dictionary<string, List<EbayClient.GroupVariant>> _groupCache = new();
+
+    // v3.1 scan bookkeeping - the "verbose local checker" readout the owner asked for:
+    // every reject/demotion the local gates make is tallied by reason and summarized
+    // in the scan-end log line, so a bad filter is visible in the log, not silent.
+    private readonly Dictionary<string, int> _localCheckerTally = new();
+    private void Tally(string reason, int n = 1)
+    {
+        lock (_localCheckerTally) _localCheckerTally[reason] = _localCheckerTally.GetValueOrDefault(reason) + n;
+    }
+
+    /// <summary>Consecutive targets that failed with eBay 429. Three in a row means
+    /// eBay is refusing the app for real (burst or daily limit) - the scan stops
+    /// instead of burning more quota on doomed retries (v3.1).</summary>
+    private int _consecutive429;
+    private const int AbortAfterConsecutive429 = 3;
+    private bool RateLimitedAbort => _consecutive429 >= AbortAfterConsecutive429;
 
     public bool IsRunning { get; private set; }
     public event Action<ScanProgress>? Progress;
@@ -67,7 +80,8 @@ public sealed class ScanService
 
     /// <summary>Funnel every eBay request the scan makes into the quota tracker
     /// (call counting only since v2.1.1 - the day budget is the sole gate; the old
-    /// rolling-hour pacing waits were removed with the burst cap).</summary>
+    /// rolling-hour pacing waits were removed with the burst cap). v3.1: the kind
+    /// (search/item/group/token) rides along so the tracker can break the day down.</summary>
     private void HookQuota(EbayClient client)
     {
         if (Quota == null) return;
@@ -187,11 +201,14 @@ public sealed class ScanService
         var total = models.Count + ramGroups.Count + series.Count + cpus.Count;
         var manual = string.Equals(request.Trigger, "manual", StringComparison.OrdinalIgnoreCase);
         Log.Info($"Scan started ({request.Trigger}){(request.IsPartial ? " [PRIORITY PARTIAL]" : "")}{(manual ? " [FULL: manual scans bypass the soft budget]" : "")}: {models.Count} GPU models, {ramGroups.Count} RAM groups, {series.Count} part series, {cpus.Count} CPUs.");
+        _localCheckerTally.Clear();
+        _consecutive429 = 0;
         int done = 0;
         string? note = null;
         foreach (var model in models)
         {
             if (ct.IsCancellationRequested) break;
+            if (RateLimitedAbort) { note = "rate-limited"; break; }
             if (DayBudgetOut(manual)) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
             Report(done, total, model.Name, "searching");
             var callsBefore = client.ApiCallCount;
@@ -212,10 +229,7 @@ public sealed class ScanService
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
             {
-                summary.ModelsErr++;
-                var msg = $"{model.Name}: {ex.Message}";
-                summary.Errors.Add(msg);
-                Log.Error($"  {msg}");
+                if (RecordTargetError(model.Name, ex, summary)) { note = "rate-limited"; break; }
             }
             done++;
             Report(done, total, model.Name, "done");
@@ -233,13 +247,14 @@ public sealed class ScanService
         foreach (var g in ramGroups)
         {
             if (ct.IsCancellationRequested) break;
+            if (RateLimitedAbort) { note = "rate-limited"; break; }
             if (DayBudgetOut(manual)) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
             Report(done, total, g.Name, "searching");
             var callsBefore = client.ApiCallCount;
             var prev = PreviousCleanTotals(g.Series.Select(s => s.Id));
             try
             {
-                var (clean, flagged, _, rawCount) = await FetchAndFilterRamAsync(client, partFilter, g, settings, ct);
+                var (clean, flagged, rawCount) = await FetchAndFilterRamAsync(client, partFilter, g, settings, ct);
                 RecordPartList(runId, clean, flagged, rawCount);
                 _db.UpdateTargetStats(g.Id, "ram-group", (int)(client.ApiCallCount - callsBefore),
                     CountChanged(clean.Select(p => (p.Candidate.ItemId, (double)p.Total)), prev));
@@ -252,10 +267,7 @@ public sealed class ScanService
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
             {
-                summary.ModelsErr++;
-                var msg = $"{g.Name}: {ex.Message}";
-                summary.Errors.Add(msg);
-                Log.Error($"  {msg}");
+                if (RecordTargetError(g.Name, ex, summary)) { note = "rate-limited"; break; }
             }
             done++;
             Report(done, total, g.Name, "done");
@@ -276,13 +288,14 @@ public sealed class ScanService
         foreach (var s in series)
         {
             if (ct.IsCancellationRequested) break;
+            if (RateLimitedAbort) { note = "rate-limited"; break; }
             if (DayBudgetOut(manual)) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
             Report(done, total, s.Name, "searching");
             var callsBefore = client.ApiCallCount;
             var prev = PreviousCleanTotals(new[] { s.Id });
             try
             {
-                var (clean, flagged, _, rawCount) = await FetchAndFilterPartAsync(client, partFilter, s, settings, ct);
+                var (clean, flagged, rawCount) = await FetchAndFilterPartAsync(client, partFilter, s, settings, ct);
                 RecordPartList(runId, clean, flagged, rawCount);
                 _db.UpdateTargetStats(s.Id, "part", (int)(client.ApiCallCount - callsBefore),
                     CountChanged(clean.Select(p => (p.Candidate.ItemId, (double)p.Total)), prev));
@@ -296,10 +309,7 @@ public sealed class ScanService
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
             {
-                summary.ModelsErr++;
-                var msg = $"{s.Name}: {ex.Message}";
-                summary.Errors.Add(msg);
-                Log.Error($"  {msg}");
+                if (RecordTargetError(s.Name, ex, summary)) { note = "rate-limited"; break; }
             }
             done++;
             Report(done, total, s.Name, "done");
@@ -313,13 +323,14 @@ public sealed class ScanService
         foreach (var cpu in cpus)
         {
             if (ct.IsCancellationRequested) break;
+            if (RateLimitedAbort) { note = "rate-limited"; break; }
             if (DayBudgetOut(manual)) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
             Report(done, total, cpu.Name, "searching");
             var callsBefore = client.ApiCallCount;
             var prev = PreviousCleanTotals(new[] { cpu.Id });
             try
             {
-                var (clean, flagged, _, rawCount) = await FetchAndFilterCpuAsync(client, cpuFilter, cpu, settings, ct);
+                var (clean, flagged, rawCount) = await FetchAndFilterCpuAsync(client, cpuFilter, cpu, settings, ct);
                 RecordCpu(runId, cpu, clean, flagged, rawCount);
                 _db.UpdateTargetStats(cpu.Id, "cpu", (int)(client.ApiCallCount - callsBefore),
                     CountChanged(clean.Select(c => (c.ItemId, (double)c.Total)), prev));
@@ -333,10 +344,7 @@ public sealed class ScanService
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
             {
-                summary.ModelsErr++;
-                var msg = $"{cpu.Name}: {ex.Message}";
-                summary.Errors.Add(msg);
-                Log.Error($"  {msg}");
+                if (RecordTargetError(cpu.Name, ex, summary)) { note = "rate-limited"; break; }
             }
             done++;
             Report(done, total, cpu.Name, "done");
@@ -346,11 +354,45 @@ public sealed class ScanService
         if (ct.IsCancellationRequested) note = "cancelled";
         Quota?.Flush();
         _db.FinishRun(runId, summary.ModelsOk, summary.ModelsErr, summary.ModelsEmpty, note, (int)client.ApiCallCount);
-        Log.Info($"Scan finished: {summary.ModelsOk} ok, {summary.ModelsEmpty} empty, {summary.ModelsErr} errors, {client.ApiCallCount} API calls.");
+        Log.Info($"Scan finished: {summary.ModelsOk} ok, {summary.ModelsEmpty} empty, {summary.ModelsErr} errors, {client.ApiCallCount} API calls " +
+                 $"({client.SearchCalls} searches, {client.ItemCalls} item lookups, {client.GroupCalls} group calls, {client.RetriedCalls} retries, {client.TokenCalls} token).");
+        lock (_localCheckerTally)
+        {
+            var tally = _localCheckerTally.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Value} {kv.Key}").ToList();
+            if (tally.Count > 0)
+                Log.Info($"Local checker this scan: {string.Join(" | ", tally)}.");
+        }
         if (Quota != null)
-            Log.Info($"API usage today: {Quota.UsedToday}/{Quota.DailyLimit} calls ({100.0 * Quota.UsedToday / Quota.DailyLimit:0.#}% of the daily limit).");
+        {
+            var kinds = Quota.KindTotalsToday();
+            Log.Info($"API usage today: {Quota.UsedToday}/{Quota.DailyLimit} calls ({100.0 * Quota.UsedToday / Quota.DailyLimit:0.#}% of the daily limit; " +
+                     $"{kinds.GetValueOrDefault("search")} searches, {kinds.GetValueOrDefault("item")} item lookups, {kinds.GetValueOrDefault("group")} group calls, {kinds.GetValueOrDefault("token")} token).");
+        }
         Report(total, total, "", "finished", isFinished: true);
         return summary;
+    }
+
+    /// <summary>Records a failed target and decides whether the whole scan should
+    /// stop: three consecutive 429s mean eBay is refusing the application for
+    /// real (burst or daily limit reached), and every further call only burns
+    /// quota for nothing (v3.1).</summary>
+    private bool RecordTargetError(string name, Exception ex, ScanSummary summary)
+    {
+        summary.ModelsErr++;
+        var msg = $"{name}: {ex.Message}";
+        summary.Errors.Add(msg);
+        Log.Error($"  {msg}");
+        if (ex is EbayApiException { HttpStatus: 429 })
+        {
+            _consecutive429++;
+            if (RateLimitedAbort)
+            {
+                Log.Warn($"  {AbortAfterConsecutive429} consecutive targets rate-limited by eBay (429) - stopping the scan to save the remaining quota. Today's counter: {Quota?.UsedToday ?? 0}/{Quota?.DailyLimit ?? 0}.");
+                return true;
+            }
+        }
+        else _consecutive429 = 0;
+        return false;
     }
 
     private IEnumerable<GpuModel> EnabledModels(AppSettings settings) =>
@@ -433,7 +475,7 @@ public sealed class ScanService
                 if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
                 l.CardCount = ListingFilter.DetectCardCount(l.Title);
                 l.RejectReason = filter.Evaluate(model, l, MarketMedian(model));
-                if (l.RejectReason != null) continue;               // certain junk: gone
+                if (l.RejectReason != null) { Tally("title junk"); continue; }   // certain junk: gone
                 if (l.FlagReason.Length == 0) clean.Add(l);          // counts toward stats
                 else
                 {
@@ -441,32 +483,39 @@ public sealed class ScanService
                     flagged.Add(l);                                  // review queue: visible, not counted
                 }
             }
-            // Enough clean listings and some review candidates -> stop paginating.
-            if (clean.Count >= 3 && flagged.Count >= 3 || results.Count < 100) break;
+            // v3.1 compression: the stats need three clean listings and page 1 is
+            // price-sorted - a second page is only bought when page 1 genuinely
+            // starved (rare, and never worth the extra call otherwise).
+            if (clean.Count >= 3 || results.Count < 100) break;
             if (ct.IsCancellationRequested) break;
         }
         clean.Sort((a, b) => a.PerCardTotal.CompareTo(b.PerCardTotal));
         flagged.Sort((a, b) => a.PerCardTotal.CompareTo(b.PerCardTotal));
 
-        await DeepVerifyCheapestAsync(client, filter, model, clean, flagged, ct);
+        await DeepVerifyCheapestAsync(client, filter, model, clean, flagged, settings, ct);
         return (clean, flagged, rawCount);
     }
 
     /// <summary>
-    /// Third defense layer AND shipping authority. The cheapest listings that would enter
-    /// price statistics (plus the top review candidates) are verified against their own
-    /// single-item details - category path and eBay item specifics. A cooling part that
-    /// slipped past the title filter (card-like title, listed under Graphics/Video Cards)
-    /// still exposes itself here: its own specifics say "Cooling Component Type: Fan".
-    /// The same call yields the item's real shipping cost, which the search endpoint omits
-    /// for many listings: the listing is patched and re-evaluated, promoting it from the
-    /// review queue back to clean when the cost turns out to be known.
+    /// Third defense layer, shipping authority AND the variation gate. The cheapest
+    /// listings that would enter price statistics (plus the top review candidates) are
+    /// verified against their own single-item details - category path and eBay item
+    /// specifics. A cooling part that slipped past the title filter (card-like title,
+    /// listed under Graphics/Video Cards) still exposes itself here: its own specifics
+    /// say "Cooling Component Type: Fan". The same call yields the item's real shipping
+    /// cost, which the search endpoint omits for many listings: the listing is patched
+    /// and re-evaluated, promoting it from the review queue back to clean when the cost
+    /// turns out to be known. The SAME call detects a multi-variation ("drop-down")
+    /// listing via primaryItemGroup - v3.1 owner spec: those are rejected outright
+    /// ("kick out the big multi listings, they are never worth it"), because the
+    /// search-side price of such a listing is only its CHEAPEST variant and can never
+    /// be attributed to this model honestly.
     /// Verified verdicts and shipping costs are cached in the database, so an item is only
     /// fetched once across scans. A verification hiccup (ended item, network error, rate
     /// limit) NEVER hides a listing - unverified items are kept as-is.
     /// </summary>
     private async Task DeepVerifyCheapestAsync(EbayClient client, ListingFilter filter, GpuModel model,
-        List<ListingCandidate> clean, List<ListingCandidate> flagged, CancellationToken ct)
+        List<ListingCandidate> clean, List<ListingCandidate> flagged, AppSettings settings, CancellationToken ct)
     {
         var median = MarketMedian(model);
         var toRemove = new List<ListingCandidate>();
@@ -475,13 +524,10 @@ public sealed class ScanService
         // Verify the 5 cheapest clean (enough headroom to still have a low-3 if some fail)
         // plus the 5 cheapest review candidates (keeps the review queue free of junk and
         // patches unknown shipping on the exact listings the user will look at first).
-        // v3.0 shipping transparency: ALSO every listing whose shipping cost the search
-        // response lacked (budget-capped, cached per item forever) - the single-item
-        // endpoint exposes a real cost for most of them (local-pickup-and-ship listings
-        // the owner confirmed were being lost to the review queue).
+        // v3.1: that is the whole budget - the v3.0 "also resolve every unknown-shipping
+        // listing" loop is what put a full scan at ~1,800 calls; shipping resolution now
+        // happens naturally for the price leaders (the only rows that feed statistics).
         var targets = clean.Take(5).Concat(flagged.Take(5)).ToList();
-        targets.AddRange(clean.Where(l => l.Shipping is null).Take(MaxShippingResolutionsPerTarget));
-        targets.AddRange(flagged.Where(l => l.Shipping is null).Take(MaxShippingResolutionsPerTarget));
         foreach (var l in targets.Distinct())
         {
             if (ct.IsCancellationRequested) break;
@@ -491,27 +537,47 @@ public sealed class ScanService
             // Ship cache semantics: >= 0 real cost, -1 = fetched but eBay exposes none,
             // null = never fetched for shipping (includes pre-v1.2 cache rows).
             double? shipInfo = null;
+            string? variationGroup = null;
             var cached = _db.GetVerification(l.ItemId);
             var needFetch = cached is null;
             if (cached is { } v)
             {
                 reason = v.ok ? null : v.reason;              // junk verdict already known
                 shipInfo = v.shipCost;
+                variationGroup = v.variationGroup;
                 if (l.Shipping is null && v.shipCost is null)
                     needFetch = true;                          // old cache row: refetch once to learn shipping
+                // v3.1: rows written before the variation column existed carry NULL -
+                // refetch once (only price leaders reach this loop) so the pick-list
+                // gate can see the group; '' means "verified not a variation".
+                if (v.variationGroup is null) needFetch = true;
             }
             else reason = null;
 
             if (needFetch)
             {
-                var details = await client.GetItemAsync(l.ItemId, ct);
+                // v3.1: the user's zip, so calculated shipping resolves to where the
+                // owner actually lives (a hard-coded 10001 left real costs "unknown").
+                var details = await client.GetItemAsync(l.ItemId, settings.ZipCode, ct);
                 if (details != null)
                 {
                     reason = ListingFilter.VerifyItemDetails(details.CategoryPath, details.Aspects);
                     shipInfo = details.ShippingCost is { } s ? (double)s : -1.0;
-                    _db.SaveVerification(l.ItemId, reason == null, reason ?? "", shipInfo);
+                    variationGroup = details.VariationGroupId;
+                    _db.SaveVerification(l.ItemId, reason == null, reason ?? "", shipInfo, details.VariationGroupId ?? "");
                 }
                 // details == null: unverifiable (ended item, hiccup) - keep the listing as-is
+            }
+
+            // v3.1 owner spec: multi-variation ("drop-down") listings are never priced
+            // honestly by the search response - kick them out entirely.
+            if (variationGroup is { Length: > 0 })
+            {
+                l.RejectReason = "multi-variation pick-list (price is only the cheapest variant)";
+                toRemove.Add(l);
+                Tally("multi-variation pick-list");
+                Log.Info($"  variation-listing reject: {TruncTitle(l.Title)}");
+                continue;
             }
 
             // Authoritative shipping: patch when the search response lacked it.
@@ -539,6 +605,7 @@ public sealed class ScanService
             {
                 l.RejectReason = $"verified junk: {reason}";
                 toRemove.Add(l);
+                Tally("deep-verified junk");
                 Log.Info($"  deep-verified reject: {TruncTitle(l.Title)} ({reason})");
             }
         }
@@ -552,9 +619,22 @@ public sealed class ScanService
         {
             if (flagged.Remove(l)) clean.Add(l);
         }
+
+        // v3.1 owner spec: a clean listing whose shipping cost not even the single-item
+        // endpoint exposes (local-pickup-only / exotic calculated setups) does not belong
+        // in the clean list - it was clogging every category. Demote it to the review
+        // queue with a stated reason; only fully-known listings stay clean.
+        foreach (var l in clean.Where(l => l.Shipping is null).ToList())
+        {
+            clean.Remove(l);
+            l.FlagReason = TruncFlags("shipping cost unknown (local pickup / calculated) - visible but not counted");
+            flagged.Add(l);
+            Tally("unknown shipping -> review");
+        }
         clean.Sort((a, b) => a.PerCardTotal.CompareTo(b.PerCardTotal));
         flagged.Sort((a, b) => a.PerCardTotal.CompareTo(b.PerCardTotal));
     }
+
 
     /// <summary>Median of any tracked id's recent clean averages (30 days) - works for
     /// GPUs, CPUs and part series alike (the price_points table is id-keyed).</summary>
@@ -607,13 +687,14 @@ public sealed class ScanService
     /// <summary>RAM sweep (v2.2): one search per (family x per-stick GB) group; each
     /// result is attributed to the exact (sticks x speed) series inside the group, so
     /// one search feeds every kit built from that stick size. Market medians for the
-    /// suspicious-price flag resolve lazily per attributed series.</summary>
-    private async Task<(List<PartListing> clean, List<PartListing> flagged, List<PartListing> variants, int rawCount)> FetchAndFilterRamAsync(
+    /// suspicious-price flag resolve lazily per attributed series. v3.1: multi-option
+    /// ("drop-down") titles are REJECTED by the filter - the owner spec says kick out
+    /// the big multi listings; they are never priced honestly by a search response.</summary>
+    private async Task<(List<PartListing> clean, List<PartListing> flagged, int rawCount)> FetchAndFilterRamAsync(
         EbayClient client, PartListingFilter filter, RamScanGroup group, AppSettings settings, CancellationToken ct)
     {
         var clean = new List<PartListing>();
         var flagged = new List<PartListing>();
-        var variants = new List<PartListing>();
         var seen = new HashSet<string>();
         int rawCount = 0;
 
@@ -625,7 +706,7 @@ public sealed class ScanService
             return medians[seriesId];
         }
 
-        for (int page = 0; page < 3; page++)
+        for (int page = 0; page < 2; page++)
         {
             var batch = await client.SearchAsync(PartsCatalog.SpecFor(group), settings.ZipCode,
                 settings.UsOnlyItems ? "US" : null, limit: 100, offset: page * 100, ct: ct);
@@ -635,31 +716,25 @@ public sealed class ScanService
                 if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
                 if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
                 var part = filter.Evaluate(group, l, MedianOf);
-                if (part == null || part.RejectReason != null) continue;   // other series / certain junk
-                if (part.IsVariantCandidate) { variants.Add(part); continue; }  // drop-down listing
+                if (part == null || part.RejectReason != null) { Tally("title junk"); continue; }   // other series / certain junk
                 if (part.FlagReason.Length == 0) clean.Add(part);
                 else { part.FlagReason = TruncFlags(part.FlagReason); flagged.Add(part); }
             }
-            // Enough across the group and some review candidates -> stop paginating.
-            if (clean.Count >= 8 && flagged.Count >= 2 || batch.Count < 100) break;
+            // v3.1 compression: 8 clean listings feed every (sticks x bucket) series of
+            // the group; a third page is almost never worth its call.
+            if (clean.Count >= 8 || batch.Count < 100) break;
             if (ct.IsCancellationRequested) break;
         }
         SortPartList(clean);
         SortPartList(flagged);
 
-        await DeepVerifyPartsAsync(client, c => filter.Evaluate(group, c, MedianOf), clean, flagged, variants, ct);
-        return (clean, flagged, variants, rawCount);
+        await DeepVerifyPartsAsync(client, c => filter.Evaluate(group, c, MedianOf), clean, flagged, settings, ct);
+        return (clean, flagged, rawCount);
     }
 
     /// <summary>How many gap searches one full scan may run (bounded burst; the
     /// quota soft-stop and the per-combination give-up rule keep the rest in check).</summary>
     public const int MaxRamGapSearchesPerScan = 12;
-
-    /// <summary>v3.0: how many shipping-unknown listings per search target get their
-    /// single-item shipping resolution per scan (cached forever after - the budget
-    /// cost decays to zero as the cache covers the market). The owner's database
-    /// held 4,397 such listings parked in the review queue.</summary>
-    public const int MaxShippingResolutionsPerTarget = 8;
 
     /// <summary>A combination is given up on after this many fruitless searches -
     /// it then only re-tries if a scan ever recorded something for it.</summary>
@@ -709,7 +784,7 @@ public sealed class ScanService
             var prev = PreviousCleanTotals(group.Series.Select(s => s.Id));
             try
             {
-                var (clean, flagged, _, rawCount) = await FetchAndFilterRamAsync(client, filter, group, settings, ct);
+                var (clean, flagged, rawCount) = await FetchAndFilterRamAsync(client, filter, group, settings, ct);
                 RecordPartList(runId, clean, flagged, rawCount);
                 _db.UpdateTargetStats(gap.Id, "ram-gap", (int)(client.ApiCallCount - callsBefore),
                     CountChanged(clean.Select(p => (p.Candidate.ItemId, (double)p.Total)), prev));
@@ -723,13 +798,12 @@ public sealed class ScanService
         if (run > 0) Log.Info($"RAM gap sweep: {run} fast-bucket searches this scan.");
     }
 
-    private async Task<(List<PartListing> clean, List<PartListing> flagged, List<PartListing> variants, int rawCount)> FetchAndFilterPartAsync(
+    private async Task<(List<PartListing> clean, List<PartListing> flagged, int rawCount)> FetchAndFilterPartAsync(
         EbayClient client, PartListingFilter filter, PartSeries series, AppSettings settings, CancellationToken ct)
     {
         var median = PartMarketMedian(series);
         var clean = new List<PartListing>();
         var flagged = new List<PartListing>();
-        var variants = new List<PartListing>();   // multi-capacity titles -> expansion candidates
         var seen = new HashSet<string>();
         int rawCount = 0;
         // v3.0.1: a series can carry MULTIPLE eBay queries (PSU: one per brand
@@ -737,7 +811,9 @@ public sealed class ScanService
         // 12023). `seen` dedups item ids across queries and pages.
         var specs = PartsCatalog.SpecsFor(series);
 
-        for (int page = 0; page < 3; page++)
+        // v3.1 compression: two pages max, and page 1 already carries the cheapest
+        // 100 per query - the price leaders the stats need are always there.
+        for (int page = 0; page < 2; page++)
         {
             int pageRaw = 0;
             foreach (var spec in specs)
@@ -750,21 +826,20 @@ public sealed class ScanService
                     if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
                     if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
                     var part = filter.Evaluate(series, l, median);
-                    if (part == null || part.RejectReason != null) continue;   // other series / certain junk
-                    if (part.IsVariantCandidate) { variants.Add(part); continue; }  // drop-down listing
+                    if (part == null || part.RejectReason != null) { Tally("title junk"); continue; }   // other series / certain junk
                     if (part.FlagReason.Length == 0) clean.Add(part);
                     else { part.FlagReason = TruncFlags(part.FlagReason); flagged.Add(part); }
                 }
             }
             rawCount += pageRaw;
-            if (clean.Count >= 8 && flagged.Count >= 2 || pageRaw < 100 * specs.Count) break;
+            if (clean.Count >= 6 || pageRaw < 100 * specs.Count) break;
             if (ct.IsCancellationRequested) break;
         }
         SortPartList(clean);
         SortPartList(flagged);
 
-        await DeepVerifyPartsAsync(client, c => filter.Evaluate(series, c, median), clean, flagged, variants, ct);
-        return (clean, flagged, variants, rawCount);
+        await DeepVerifyPartsAsync(client, c => filter.Evaluate(series, c, median), clean, flagged, settings, ct);
+        return (clean, flagged, rawCount);
     }
 
     /// <summary>Same deep verification as GPUs, with a separate verdict cache (a RAM
@@ -772,28 +847,26 @@ public sealed class ScanService
     /// for a RAM search). Also patches the authoritative shipping cost onto the
     /// cheapest listings, promoting unknown-shipping listings back to clean.
     ///
-    /// v1.7 - multi-variation ("drop-down") listings: the single-item response exposes
-    /// primaryItemGroup, and the item-group endpoint returns EVERY selection with its
-    /// own price, shipping and ?var= URL. The parent listing (whose search price is
-    /// only the cheapest variant) is removed and replaced by its per-selection items -
-    /// each selection counts as its own item that links to the same listing. Group
-    /// expansions are cached per scan run; the per-item verdict cache also remembers
-    /// which items ARE variation roots so later scans skip straight to the expansion.</summary>
+    /// v3.1 - the variation gate (owner spec): a listing the single-item endpoint
+    /// exposes as a multi-variation ("drop-down") group, or whose title lists several
+    /// capacities/wattages, is REJECTED outright. The per-selection expansion of
+    /// v2.4/v3.0 is gone: each expansion was an extra API call and the owner's verdict
+    /// is that the big multi listings are "never worth it" - the search price is only
+    /// the cheapest variant and can never be attributed honestly. Listings whose
+    /// shipping cost not even the single-item endpoint exposes are demoted to the
+    /// review queue instead of clogging the clean list.</summary>
     private async Task DeepVerifyPartsAsync(EbayClient client, Func<ListingCandidate, PartListing?> evaluate,
-        List<PartListing> clean, List<PartListing> flagged, List<PartListing> variants, CancellationToken ct)
+        List<PartListing> clean, List<PartListing> flagged, AppSettings settings, CancellationToken ct)
     {
         var toRemove = new List<PartListing>();
         var toPromote = new List<PartListing>();
 
-        // Process order: cheapest clean (the price leaders), the drop-down suspects
-        // (expansion candidates), then the top flagged ones.
+        // Process order: cheapest clean (the price leaders), then the top flagged ones.
+        // v3.1: that is the whole verification budget (5 + 3) - the v3.0 loop that also
+        // resolved every unknown-shipping listing is what cost ~6 calls per target;
+        // shipping resolution now happens for the price leaders only, cached forever.
         var targets = clean.Take(5).ToList();
-        targets.AddRange(variants.Take(3));
         targets.AddRange(flagged.Take(3));
-        // v3.0 shipping transparency: also every candidate whose shipping cost the
-        // search response lacked - budget-capped, cached per item forever.
-        targets.AddRange(clean.Where(p => p.Candidate.Shipping is null).Take(MaxShippingResolutionsPerTarget));
-        targets.AddRange(flagged.Where(p => p.Candidate.Shipping is null).Take(MaxShippingResolutionsPerTarget));
 
         foreach (var p in targets.Distinct())
         {
@@ -815,10 +888,10 @@ public sealed class ScanService
             }
             else reason = null;
 
-            EbayClient.ItemDetails? details = null;
             if (needFetch)
             {
-                details = await client.GetItemAsync(l.ItemId, ct);
+                // v3.1: the user's zip, so calculated shipping resolves correctly.
+                var details = await client.GetItemAsync(l.ItemId, settings.ZipCode, ct);
                 if (details != null)
                 {
                     reason = PartListingFilter.VerifyItemDetails(details.CategoryPath);
@@ -829,45 +902,16 @@ public sealed class ScanService
                 // details == null: unverifiable (ended item, hiccup) - keep the listing as-is
             }
 
-            // ---- multi-variation expansion ----
-            if (cachedGroup is { Length: > 0 } gid)
+            // v3.1 owner spec: multi-variation ("drop-down") listings are never priced
+            // honestly by the search response - kick them out entirely.
+            if (cachedGroup is { Length: > 0 })
             {
-                if (!_groupCache.TryGetValue(gid, out var groupVariants))
-                {
-                    groupVariants = await client.GetItemGroupAsync(gid, ct);
-                    _groupCache[gid] = groupVariants;
-                }
-                if (groupVariants.Count > 0)
-                {
-                    // The parent's price is only the cheapest variant - never attributable.
-                    toRemove.Add(p);
-                    foreach (var g in groupVariants)
-                    {
-                        var vc = VariantCandidate(l, g);
-                        var vp = evaluate(vc);
-                        if (vp == null || vp.RejectReason != null) continue;   // other capacity / junk variant
-                        if (vp.IsVariantCandidate) continue;                     // label still ambiguous
-                        if (vp.FlagReason.Length == 0) clean.Add(vp);
-                        else { vp.FlagReason = TruncFlags(vp.FlagReason); flagged.Add(vp); }
-                    }
-                    continue;
-                }
-                // Expansion returned nothing (hiccup): the parent cannot be priced per
-                // selection - keep it OUT of the stats but visible.
-                if (p.IsVariantCandidate)
-                {
-                    toRemove.Add(p);
-                    p.FlagReason = TruncFlags("multi-variation listing - per-selection prices unavailable");
-                    flagged.Add(p);
-                }
+                p.RejectReason = "multi-variation pick-list (price is only the cheapest variant)";
+                toRemove.Add(p);
+                Tally("multi-variation pick-list");
+                Log.Info($"  variation-listing reject: {TruncTitle(l.Title)}");
                 continue;
             }
-
-            // Not a variation: an unattributable multi-option title (options in the
-            // title, but the item has no drop-down) can never be priced - drop it.
-            // (PSU listings legitimately carry no capacity, so the variant flag - not
-            // the capacity - decides this.)
-            if (p.IsVariantCandidate) continue;
 
             // Authoritative shipping patch.
             if (l.Shipping is null && shipInfo is >= 0 and double ship)
@@ -883,37 +927,27 @@ public sealed class ScanService
             {
                 p.RejectReason = $"verified junk: {reason}";
                 toRemove.Add(p);
+                Tally("deep-verified junk");
                 Log.Info($"  deep-verified reject: {TruncTitle(l.Title)} ({reason})");
             }
         }
 
         foreach (var p in toRemove) { clean.Remove(p); flagged.Remove(p); }
         foreach (var p in toPromote) if (flagged.Remove(p)) clean.Add(p);
+
+        // v3.1 owner spec: clean means fully known - a listing whose shipping cost not
+        // even the single-item endpoint exposes goes to the review queue with a stated
+        // reason instead of clogging the clean list.
+        foreach (var p in clean.Where(p => p.Candidate.Shipping is null).ToList())
+        {
+            clean.Remove(p);
+            p.FlagReason = TruncFlags("shipping cost unknown (local pickup / calculated) - visible but not counted");
+            flagged.Add(p);
+            Tally("unknown shipping -> review");
+        }
         SortPartList(clean);
         SortPartList(flagged);
     }
-
-    /// <summary>Builds a ListingCandidate for one selection of a multi-variation
-    /// listing: its own itemId, its own price/shipping, a URL that links straight to
-    /// this exact selection, and the selection's label ("256GB", "i7-2600K") so the
-    /// parser can attribute it correctly despite the ambiguous parent title.</summary>
-    private static ListingCandidate VariantCandidate(ListingCandidate parent, EbayClient.GroupVariant g) => new()
-    {
-        ItemId = g.ItemId,
-        Title = g.Title,
-        Url = g.Url,
-        Price = g.Price,
-        Shipping = g.Shipping,
-        Currency = g.Currency,
-        Condition = g.Condition,
-        Seller = parent.Seller,
-        SellerFeedbackScore = parent.SellerFeedbackScore,
-        SellerFeedbackPct = parent.SellerFeedbackPct,
-        PrimaryCategory = parent.PrimaryCategory,
-        ItemEndDate = parent.ItemEndDate,
-        VariantLabel = g.VariantLabel,
-        IsVariant = true,
-    };
 
     /// <summary>Records the scan results for one search (RAM group or part series):
     /// snapshots + a price point for EVERY fine series the results attributed to
@@ -1076,21 +1110,21 @@ public sealed class ScanService
 
     /// <summary>How many catalog models a title refers to - more than one means a
     /// "you pick" listing whose price is only the cheapest variant (the classic
-    /// multi-model eBay pick-list; the group endpoint gives each selection its price).
-    /// v2.4: counts with FULL match semantics (strict OR loose-with-context, minus
-    /// excludes) via <see cref="CpuCatalog.CountMatchedModels"/> - the strict-only
-    /// count missed the AM4 shape ("Ryzen 5 5500 5600 5600X 5700 ...") and the
-    /// loose path then priced every high-value chip at the cheapest variant.</summary>
+    /// multi-model eBay pick-list). v3.1 owner spec: pick-lists are REJECTED outright
+    /// ("kick out the big multi listings, they are never worth it") - the v2.4
+    /// per-selection expansion is gone (each expansion was an extra API call, and
+    /// the owner's verdict is that these listings are never the deal they look like).
+    /// v2.4 note kept for history: counts with FULL match semantics (strict OR
+    /// loose-with-context, minus excludes) via <see cref="CpuCatalog.CountMatchedModels"/>.</summary>
     private int MatchedModelCount(CpuCatalog catalog, string title) =>
         catalog.CountMatchedModels(title);
 
-    private async Task<(List<ListingCandidate> clean, List<ListingCandidate> flagged, List<ListingCandidate> pickLists, int rawCount)> FetchAndFilterCpuAsync(
+    private async Task<(List<ListingCandidate> clean, List<ListingCandidate> flagged, int rawCount)> FetchAndFilterCpuAsync(
         EbayClient client, CpuListingFilter filter, CpuModel cpu, AppSettings settings, CancellationToken ct)
     {
         var median = MarketMedian(cpu.Id);
         var clean = new List<ListingCandidate>();
         var flagged = new List<ListingCandidate>();
-        var pickLists = new List<ListingCandidate>();   // multi-model "you pick" listings
         var seen = new HashSet<string>();
         int rawCount = 0;
         var catalog = CpuCatalog.LoadDefault();
@@ -1105,26 +1139,27 @@ public sealed class ScanService
                 if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
                 if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
                 l.CardCount = DetectCpuCount(l.Title);
-                // A title naming several models is a pick-list: expand, never attribute.
+                // v3.1: a title naming several models is a pick-list - kick it out
+                // (owner spec; was per-selection expansion).
                 if (!string.IsNullOrEmpty(l.Title) && MatchedModelCount(catalog, l.Title) > 1)
                 {
-                    l.FlagReason = "multi-model pick-list - priced per selection";
-                    pickLists.Add(l);
+                    Tally("multi-model pick-list");
                     continue;
                 }
                 l.RejectReason = filter.Evaluate(cpu, l, median is { } dm ? (double)dm : null);
-                if (l.RejectReason != null) continue;
+                if (l.RejectReason != null) { Tally("title junk"); continue; }
                 if (l.FlagReason.Length == 0) clean.Add(l);
                 else { l.FlagReason = TruncFlags(l.FlagReason); flagged.Add(l); }
             }
-            if (clean.Count >= 3 && flagged.Count >= 3 || results.Count < 100) break;
+            // v3.1 compression: three clean listings is all the stats need.
+            if (clean.Count >= 3 || results.Count < 100) break;
             if (ct.IsCancellationRequested) break;
         }
         clean.Sort((a, b) => a.Total.CompareTo(b.Total));
         flagged.Sort((a, b) => a.Total.CompareTo(b.Total));
 
-        await DeepVerifyCpuAsync(client, filter, cpu, clean, flagged, pickLists, ct);
-        return (clean, flagged, pickLists, rawCount);
+        await DeepVerifyCpuAsync(client, filter, cpu, clean, flagged, settings, ct);
+        return (clean, flagged, rawCount);
     }
 
     /// <summary>How many CPUs the listing sells ("pair of Xeons", "2x 3600", "10x
@@ -1151,22 +1186,20 @@ public sealed class ScanService
         return 1;
     }
 
-    /// <summary>Deep verification + variation expansion for CPU listings: category
-    /// check via the single-item endpoint, authoritative shipping, and pick-list
-    /// expansion - every selection priced through the group endpoint with its own
-    /// itemId, matched by its `model` aspect.</summary>
+    /// <summary>Deep verification for CPU listings: category check via the
+    /// single-item endpoint, authoritative shipping, and the v3.1 variation gate -
+    /// any multi-variation ("drop-down") listing is REJECTED outright (owner spec:
+    /// kick out the big multi listings, they are never worth it).</summary>
     private async Task DeepVerifyCpuAsync(EbayClient client, CpuListingFilter filter, CpuModel cpu,
-        List<ListingCandidate> clean, List<ListingCandidate> flagged, List<ListingCandidate> pickLists, CancellationToken ct)
+        List<ListingCandidate> clean, List<ListingCandidate> flagged, AppSettings settings, CancellationToken ct)
     {
         var median = MarketMedian(cpu.Id);
         var toRemove = new List<ListingCandidate>();
         var toPromote = new List<ListingCandidate>();
 
+        // v3.1: the verification budget is the price leaders plus the top review
+        // candidates - no more pick-list expansion fetches.
         var targets = clean.Take(5).ToList();
-        // v2.4: every pick-list found in the search gets expanded (was 3) - the AM4
-        // report showed several multi-variation listings per search, and the ones
-        // beyond the old cut just vanished instead of feeding per-variant prices.
-        targets.AddRange(pickLists.Take(8));
         targets.AddRange(flagged.Take(5));
 
         foreach (var l in targets)
@@ -1190,7 +1223,8 @@ public sealed class ScanService
 
             if (needFetch)
             {
-                var details = await client.GetItemAsync(l.ItemId, ct);
+                // v3.1: the user's zip, so calculated shipping resolves correctly.
+                var details = await client.GetItemAsync(l.ItemId, settings.ZipCode, ct);
                 if (details != null)
                 {
                     reason = VerifyCpuItemDetails(details.CategoryPath);
@@ -1200,36 +1234,14 @@ public sealed class ScanService
                 }
             }
 
-            // ---- pick-list / drop-down expansion ----
-            var isPickList = !string.IsNullOrEmpty(l.FlagReason) &&
-                             l.FlagReason.Contains("pick-list", StringComparison.OrdinalIgnoreCase);
-            if (cachedGroup is { Length: > 0 } gid || isPickList)
+            // v3.1 owner spec: multi-variation ("drop-down") listings are never priced
+            // honestly by the search response - kick them out entirely.
+            if (cachedGroup is { Length: > 0 })
             {
-                if (cachedGroup is { Length: > 1 })
-                {
-                    if (!_groupCache.TryGetValue(cachedGroup, out var groupVariants))
-                    {
-                        groupVariants = await client.GetItemGroupAsync(cachedGroup, ct);
-                        _groupCache[cachedGroup] = groupVariants;
-                    }
-                    if (groupVariants.Count > 0)
-                    {
-                        toRemove.Add(l);
-                        foreach (var g in groupVariants)
-                        {
-                            var vc = CpuVariant(l, g);
-                            var reject = filter.Evaluate(cpu, vc, median is { } dm3 ? (double)dm3 : null);
-                            if (reject != null) continue;   // other model / junk variant
-                            if (vc.FlagReason.Length == 0) clean.Add(vc);
-                            else { vc.FlagReason = TruncFlags(vc.FlagReason); flagged.Add(vc); }
-                        }
-                        continue;
-                    }
-                }
-                // No group prices available: keep the listing OUT of the stats but visible.
+                l.RejectReason = "multi-variation pick-list (price is only the cheapest variant)";
                 toRemove.Add(l);
-                l.FlagReason = TruncFlags("pick-list listing - per-selection prices unavailable");
-                flagged.Add(l);
+                Tally("multi-variation pick-list");
+                Log.Info($"  variation-listing reject: {TruncTitle(l.Title)}");
                 continue;
             }
 
@@ -1247,12 +1259,23 @@ public sealed class ScanService
             {
                 l.RejectReason = $"verified junk: {reason}";
                 toRemove.Add(l);
+                Tally("deep-verified junk");
                 Log.Info($"  deep-verified reject: {TruncTitle(l.Title)} ({reason})");
             }
         }
 
-        foreach (var l in toRemove) { clean.Remove(l); flagged.Remove(l); pickLists.Remove(l); }
+        foreach (var l in toRemove) { clean.Remove(l); flagged.Remove(l); }
         foreach (var l in toPromote) if (flagged.Remove(l)) clean.Add(l);
+
+        // v3.1 owner spec: clean means fully known - unknown-shipping listings are
+        // demoted to the review queue, not clogging the clean list.
+        foreach (var l in clean.Where(l => l.Shipping is null).ToList())
+        {
+            clean.Remove(l);
+            l.FlagReason = TruncFlags("shipping cost unknown (local pickup / calculated) - visible but not counted");
+            flagged.Add(l);
+            Tally("unknown shipping -> review");
+        }
         clean.Sort((a, b) => a.Total.CompareTo(b.Total));
         flagged.Sort((a, b) => a.Total.CompareTo(b.Total));
     }
@@ -1278,27 +1301,6 @@ public sealed class ScanService
         if (c.Contains("cpu") || c.Contains("processor")) return null;
         return null;
     }
-
-    /// <summary>A pick-list selection becomes its own candidate: its own itemId, price,
-    /// shipping, ?var= URL, and its `model` aspect as the match text.</summary>
-    private static ListingCandidate CpuVariant(ListingCandidate parent, EbayClient.GroupVariant g) => new()
-    {
-        ItemId = g.ItemId,
-        Title = g.Title,
-        Url = g.Url,
-        Price = g.Price,
-        Shipping = g.Shipping,
-        Currency = g.Currency,
-        Condition = g.Condition,
-        ConditionId = "3000",
-        Seller = parent.Seller,
-        SellerFeedbackScore = parent.SellerFeedbackScore,
-        SellerFeedbackPct = parent.SellerFeedbackPct,
-        PrimaryCategory = parent.PrimaryCategory,
-        ItemEndDate = parent.ItemEndDate,
-        VariantLabel = g.VariantLabel,
-        IsVariant = true,
-    };
 
     private void RecordCpu(long runId, CpuModel cpu, List<ListingCandidate> clean, List<ListingCandidate> flagged, int rawCount)
     {

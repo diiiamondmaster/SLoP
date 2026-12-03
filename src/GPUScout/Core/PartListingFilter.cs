@@ -41,11 +41,11 @@ public sealed class PartListing
     /// <summary>Drives only (v3.0): best-effort HDD age era ("c.2015-2018") or null.</summary>
     public string? DriveEra { get; init; }
 
-    /// <summary>True when the title lists several capacities/wattages (a "drop-down"
-    /// listing): the search price is only the cheapest selection and can never be
-    /// attributed to one bucket, so the pipeline expands it via the item-group
-    /// endpoint instead of counting it. PSUs always carry CapacityGb = 0, so this
-    /// flag - not the capacity - is the drop-down signal.</summary>
+    /// <summary>Legacy signal that a title lists several capacities/wattages (a
+    /// "drop-down" listing). v3.1: such listings now carry a RejectReason instead
+    /// (owner spec: kick out the big multi listings) and this flag stays false for
+    /// every listing that reaches the pipeline - kept so old snapshots and tests
+    /// keep compiling while the meaning changes to "was a drop-down, now rejected".</summary>
     public bool IsVariantCandidate { get; set; }
 
     public decimal Total => Candidate.Total;
@@ -338,18 +338,16 @@ public sealed class PartListingFilter
         if (part == null) return null;
 
         // The suspicious-price median is per attributed series (its own history).
-        var medianPerGb = part.IsVariantCandidate ? null : medianBySeriesId(part.Series.Id);
+        var medianPerGb = medianBySeriesId(part.Series.Id);
         return FinishEvaluation(part, title, condId, cond, medianPerGb);
     }
 
     /// <summary>Shared tail: sanity bounds + the review-flag assembly.</summary>
     private PartListing? FinishEvaluation(PartListing part, string title, string condId, string cond, double? marketMedianPerUnit)
     {
-        if (part.RejectReason != null) return part;     // e.g. unsupported kit size
-
-        // Multi-variation candidates (capacity not attributable from the title) skip
-        // the price bounds - their per-selection prices come from the group endpoint.
-        if (part.IsVariantCandidate) return part;
+        // v3.1: multi-option ("drop-down") titles arrive with a RejectReason set
+        // (owner spec: kick out the big multi listings) - bounds/flags never apply.
+        if (part.RejectReason != null) return part;
 
         // Price sanity: $/GB bounds are the scam floor AND the typo ceiling.
         var perGb = part.PerGb;
@@ -431,16 +429,16 @@ public sealed class PartListingFilter
             if (p.EccOrServer) return null;
         }
         if (p.SpeedAmbiguous || p.SpeedMt == 0) return null;
-        // Capacity: 0 = multi-option pick list -> variation expansion candidate, not a
-        // clean listing (the search price is only the cheapest variant).
+        // v3.1 owner spec: multi-capacity ("drop-down") titles are REJECTED, not
+        // expanded - the search price of such a listing is only its cheapest option
+        // and can never be attributed honestly ("kick out the big multi listings,
+        // they are never worth it"). The v2.4/v3.0 per-selection expansion is gone.
         if (p.TotalGb <= 0)
         {
             return new PartListing
             {
                 Candidate = l, Series = group.Series[0], CapacityGb = 0, Sticks = 1, SpeedMt = 0,
-                IsVariantCandidate = true,
-                RejectReason = null,
-                FlagReason = "multi-capacity listing (drop-down) - priced per selection, not per kit",
+                RejectReason = "multi-capacity pick-list (price is only the cheapest option)",
             };
         }
         if (p.Sticks is not (1 or 2 or 4 or 8)) return null;     // 3/6-stick kits unsupported
@@ -622,15 +620,15 @@ public sealed class PartListingFilter
         // "No Cords Included", "(Missing Cables)" - each one a hand-kicked listing).
         if (p.UnitOnly || p.CablesMissing) return null;
         if (!p.NameBrand) return null;                          // reliability gate
+        // v3.1 owner spec: multi-wattage ("drop-down") titles are REJECTED, not
+        // expanded - the search price of such a listing is only its cheapest option
+        // and can never be attributed to one wattage honestly.
         if (p.WattageAmbiguous)
         {
-            // Drop-down listing: flag it for the variation expansion (the group
-            // endpoint gives each wattage its own price).
             return new PartListing
             {
                 Candidate = l, Series = series, CapacityGb = 0,
-                IsVariantCandidate = true,
-                FlagReason = "multi-wattage listing (drop-down) - priced per selection, not per unit",
+                RejectReason = "multi-wattage pick-list (price is only the cheapest option)",
             };
         }
         // Wattage must be stated and match the bucket (~3%: "RM650x" says 650W,
@@ -667,16 +665,17 @@ public sealed class PartListingFilter
     private PartListing? EvaluateDrive(PartSeries series, ListingCandidate l, string title)
     {
         var p = PartListingParser.ParseDrive(title, l.VariantLabel);
+        // v3.1 owner spec: multi-capacity ("drop-down") titles are REJECTED, not
+        // expanded - the search price of such a listing is only its cheapest option
+        // and can never be attributed to one capacity bucket honestly.
         if (p.CapacityGb <= 0)
         {
-            // Multi-capacity pick list: flag for variation expansion instead of dropping.
             if (p.CapacityAmbiguous)
             {
                 return new PartListing
                 {
                     Candidate = l, Series = series, CapacityGb = 0,
-                    IsVariantCandidate = true,
-                    FlagReason = "multi-capacity listing (drop-down) - priced per selection, not per drive",
+                    RejectReason = "multi-capacity pick-list (price is only the cheapest option)",
                 };
             }
             return null;
