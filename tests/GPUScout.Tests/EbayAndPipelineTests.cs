@@ -31,6 +31,12 @@ public sealed class MockEbayServer : IDisposable
     /// Models the real API: the search endpoint omits shippingOptions for many listings
     /// while GET /item still returns a cost for a good share of them.</summary>
     public Dictionary<string, decimal> ItemShipping { get; } = new();
+    /// <summary>Per-item multi-variation group (itemId -> primaryItemGroup.itemGroupId).
+    /// v3.1: the item endpoint is the only place the group is exposed.</summary>
+    public Dictionary<string, string> ItemVariationGroup { get; } = new();
+    /// <summary>When set, every search responds 429 with eBay errorId 2001 ("the
+    /// request limit has been reached") - reproduces the owner's live storm.</summary>
+    public bool FailSearchesWith429;
     /// <summary>How many times each itemId was fetched via the single-item endpoint.</summary>
     public ConcurrentDictionary<string, int> ItemCalls { get; } = new();
 
@@ -99,6 +105,14 @@ public sealed class MockEbayServer : IDisposable
                 await WriteJson(ctx, @"{""errors"":[{""message"":""Invalid condition ID""}]}");
                 return;
             }
+            if (FailSearchesWith429)
+            {
+                // eBay's quota-exhaustion body (live-verified 2026-12-03): 429 with
+                // errorId 2001 "the request limit has been reached for the resource".
+                ctx.Response.StatusCode = 429;
+                await WriteJson(ctx, @"{""errors"":[{""errorId"":2001,""domain"":""ACCESS"",""category"":""REQUEST"",""message"":""Too many requests. The request limit has been reached for the resource.""}]}");
+                return;
+            }
             await WriteJson(ctx, SampleResults());
             return;
         }
@@ -123,6 +137,9 @@ public sealed class MockEbayServer : IDisposable
             object? shippingOptions = ItemShipping.TryGetValue(id, out var shipCost)
                 ? new[] { new { shippingCost = new { value = shipCost.ToString("0.00"), currency = "USD" } } }
                 : null;
+            object? primaryItemGroup = ItemVariationGroup.TryGetValue(id, out var gid)
+                ? new { itemGroupId = gid, itemGroupType = "SELLER_DEFINED_VARIATIONS" }
+                : null;
             var json = JsonSerializer.Serialize(new
             {
                 itemId = id,
@@ -131,6 +148,7 @@ public sealed class MockEbayServer : IDisposable
                 brand = "NVIDIA",
                 localizedAspects = aspects.Select(kv => new { name = kv.Key, value = kv.Value }),
                 shippingOptions,
+                primaryItemGroup,
             });
             await WriteJson(ctx, json);
             return;
@@ -764,7 +782,9 @@ public class DeepVerificationPipelineTests : IDisposable
 
         var point = _db.LatestPoints().Single(p => p.ModelId == "rtx-3080-10gb");
         Assert.Equal("111", point.Low1ItemId);                      // 444 dropped, 111 (432.98) is the new low
-        Assert.Equal(3, point.ListingsValid);                        // v3.0: 777 counts as a clean VISIBLE listing now
+        // v3.1: 777 (unknown shipping, unresolvable from the item endpoint) is
+        // demoted to the review queue - it no longer counts as a clean listing.
+        Assert.Equal(2, point.ListingsValid);
         Assert.Equal(432.98, point.Low1Total, 2);
         Assert.DoesNotContain(_db.LatestSnapshots("rtx-3080-10gb", 10), s => s.ItemId == "444");
 
@@ -774,7 +794,7 @@ public class DeepVerificationPipelineTests : IDisposable
         await scanner.RunScanAsync("test2", new[] { model }, new CancellationTokenSource());
         Assert.Equal(callsAfterFirst, server.ItemCalls["444"]);
         var cached = _db.GetVerification("444");
-        Assert.Equal((false, "verified category: Fans & Heatsinks", -1.0), cached); // -1 = fetched, eBay exposes no shipping
+        Assert.Equal((false, "verified category: Fans & Heatsinks", -1.0, ""), cached); // -1 = fetched, eBay exposes no shipping; "" = not a variation (v3.1)
     }
 
     [Fact]
@@ -791,18 +811,101 @@ public class DeepVerificationPipelineTests : IDisposable
 
         var point = _db.LatestPoints().Single(p => p.ModelId == "rtx-3080-10gb");
         Assert.Equal("444", point.Low1ItemId);                      // cheapest clean item survives
-        Assert.True(point.ListingsValid >= 3);
+        Assert.True(point.ListingsValid >= 2);
         Assert.True(_db.GetVerification("444") is { ok: true });
 
-        // Item 777 (search response exposes no shipping cost) stays VISIBLE as a
-        // clean listing (v3.0: unknown shipping is not a flag - the local-pickup
-        // report) but stays out of the stats: its price must never be recorded as
-        // if shipping were free, and its snapshot keeps the -1 unknown marker.
+        // Item 777 (search response exposes no shipping cost, and the item endpoint
+        // exposes none either) is DEMOTED to the review queue with a stated reason
+        // (v3.1 owner spec: unknown-shipping listings were clogging every category -
+        // visible, but never clean). Its price is never recorded as if shipping were
+        // free, and its snapshot keeps the -1 unknown marker.
         var snap777 = _db.LatestSnapshots("rtx-3080-10gb", 10).Single(s => s.ItemId == "777");
-        Assert.False(snap777.IsFlagged);                            // clean row, not amber
+        Assert.True(snap777.IsFlagged);                             // review queue now (was clean in v3.0)
+        Assert.Contains("shipping cost unknown", snap777.Flag);
         Assert.True(snap777.Ship < 0);                              // -1 = unknown, not free
         Assert.DoesNotContain(point.Low1ItemId, "777");            // never the stats' low1
         Assert.True(point.Low1Total < snap777.Total);
+    }
+
+    [Fact]
+    public async Task Pre_V31_Cache_Rows_Are_Refetched_Once_For_The_Variation_Flag()
+    {
+        // The owner's leaked listing shape: an item verified BEFORE v3.1 (row has no
+        // variation flag) that later turns out to be a multi-variation root. The
+        // deep-verify pass must refetch such rows once and then reject the listing.
+        using var server = new MockEbayServer();
+        var catalog = GpuCatalog.LoadDefault();
+        var model = catalog.Find("rtx-3080-10gb")!;
+        var scanner = new ScanService(catalog, _db, () => SettingsFor(server));
+
+        // Scan 1: normal - 444 verified clean, variation flag stored as "".
+        await scanner.RunScanAsync("test", new[] { model }, new CancellationTokenSource());
+        var firstCalls = server.ItemCalls["444"];
+        Assert.Equal(1, firstCalls);
+
+        // Simulate a pre-v3.1 row: the variation flag is NULL (unknown).
+        using (var c = _db.OpenPublic())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "UPDATE item_verifications SET variation_group = NULL WHERE item_id = '444'";
+            cmd.ExecuteNonQuery();
+        }
+        // The item endpoint now reveals 444 IS a variation root.
+        server.ItemVariationGroup["444"] = "g9";
+
+        await scanner.RunScanAsync("test2", new[] { model }, new CancellationTokenSource());
+
+        // The old row was refetched exactly once more...
+        Assert.Equal(firstCalls + 1, server.ItemCalls["444"]);
+        // ...and the now-known variation root is rejected from every clean row.
+        Assert.DoesNotContain(_db.LatestSnapshots("rtx-3080-10gb", 10), s => s.ItemId == "444" && s.Flag.Length == 0);
+        var point = _db.LatestPoints().Single(p => p.ModelId == "rtx-3080-10gb");
+        Assert.DoesNotContain(point.Low1ItemId, "444");
+        // The rejection is cached - a third scan never refetches it again.
+        await scanner.RunScanAsync("test3", new[] { model }, new CancellationTokenSource());
+        Assert.Equal(firstCalls + 1, server.ItemCalls["444"]);
+    }
+
+    [Fact]
+    public async Task Gpu_Variation_Listing_Is_Rejected_Outright()
+    {
+        // v3.1 owner spec: "I dont mind you just kicking out these big multi listings,
+        // they are never worth it" - a GPU listing the item endpoint exposes as a
+        // multi-variation group is rejected; its search price is only the cheapest
+        // variant and can never be attributed honestly (the leaked 176133336765 shape).
+        using var server = new MockEbayServer();
+        server.ItemVariationGroup["444"] = "g9";   // 444 is the cheapest clean listing
+        var catalog = GpuCatalog.LoadDefault();
+        var model = catalog.Find("rtx-3080-10gb")!;
+        var scanner = new ScanService(catalog, _db, () => SettingsFor(server));
+
+        await scanner.RunScanAsync("test", new[] { model }, new CancellationTokenSource());
+
+        // 444 never enters the stats or any clean row; 111 (432.98) is the low.
+        var point = _db.LatestPoints().Single(p => p.ModelId == "rtx-3080-10gb");
+        Assert.Equal("111", point.Low1ItemId);
+        Assert.DoesNotContain(_db.LatestSnapshots("rtx-3080-10gb", 10), s => s.ItemId == "444");
+        Assert.True(_db.GetVerification("444") is { ok: true });   // verified non-junk, still rejected as a pick-list
+    }
+
+    [Fact]
+    public async Task Scan_Aborts_After_Consecutive_429s_Instead_Of_Burning_Quota()
+    {
+        // v3.1: three consecutive targets rate-limited by eBay (errorId 2001) stop
+        // the scan - every further retry only burns quota that is already gone.
+        using var server = new MockEbayServer();
+        server.FailSearchesWith429 = true;
+        var catalog = GpuCatalog.LoadDefault();
+        var models = catalog.Models.Take(4).ToList();
+        var scanner = new ScanService(catalog, _db, () => SettingsFor(server));
+
+        var summary = await scanner.RunScanAsync("test", models, new CancellationTokenSource(TimeSpan.FromSeconds(60)));
+
+        // The third consecutive 429 aborts the sweep: exactly 3 targets errored,
+        // the fourth was never attempted (and its quota never spent).
+        Assert.Equal(3, summary.ModelsErr);
+        Assert.Equal(0, summary.ModelsOk);
+        Assert.All(summary.Errors, e => Assert.Contains("429", e));
     }
 
     [Fact]

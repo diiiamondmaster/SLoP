@@ -153,6 +153,26 @@ case before shipping.
 
 ---
 
+# v3.1 shipped notes
+
+**Shipped in v3.1** (owner round 6 - the quota + leak reports): multi-variation
+("drop-down") listings are rejected outright in every category (owner spec: "kick
+out the big multi listings, they are never worth it" - the per-selection expansion
+and its extra group call are gone); unknown-shipping listings are demoted to the
+review queue with a stated reason instead of clogging the clean list, and the
+single-item call uses the owner's ZIP so calculated shipping resolves correctly;
+the scan cost was compressed (verification budget = price leaders, pagination caps,
+no expansions) after the 1,791-call scan burned the day's quota; requests are paced
+600 ms apart and three consecutive 429'd targets abort the scan (live-verified:
+eBay returns 429 errorId 2001 while the app's counter reads 4,019/5,000 - eBay's
+ledger runs ahead of the app's); the usage tracker counts every call WITH its kind
+(search/item/group/token) and the Scan page plus the scan log show the breakdown
+and a per-scan "Local checker" readout of every reject/demotion; the NVMe-gen and
+PSU-modular list filters no longer fall back to wrong-attribute listings; and
+GPU verdict rows gained a variation_group column (pre-v3.1 rows refetch once).
+
+---
+
 # v3.0 shipped notes
 
 **Shipped in v3.0** (owner round 5 - the eBay-native search revamp, driven by the

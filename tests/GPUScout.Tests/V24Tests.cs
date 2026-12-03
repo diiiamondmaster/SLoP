@@ -365,11 +365,12 @@ public class V24PipelineTests : IDisposable
     };
 
     [Fact]
-    public async Task Multi_Variation_Cpu_Listing_Prices_Each_Selection_Not_The_Parent()
+    public async Task Multi_Variation_Cpu_Listing_Never_Reaches_Any_Stats()
     {
         // The exact shape the user reported: one listing, several selectable CPUs,
-        // the search price is the cheapest variant ($49 for the 5500) and the app
-        // used to record $49 for every high-value chip in the title.
+        // the search price is the cheapest variant ($49 for the 5500). v3.1 owner
+        // spec: kick out the big multi listings - the pick-list is rejected at the
+        // title gate, neither the parent NOR any per-selection variant is recorded.
         _server.ResultsByQuery["Ryzen 7 5800X"] = new List<object>
         {
             CpuItem("pick1", "AMD Ryzen 5 5500 5600 5600X Ryzen 7 5700 5800 AM4 CPU", "49.00"),
@@ -386,16 +387,12 @@ public class V24PipelineTests : IDisposable
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await scanner.RunScanAsync(new ScanRequest { Trigger = "manual" }, cts);
 
-        // The 5800X stat comes from the 5800X SELECTION at its own $199 price...
-        var point = _db.LatestPoints().Single(p => p.ModelId == "cpu-ryzen-7-5800x");
-        Assert.Equal("v1|v5800x", point.Low1ItemId);
-        Assert.Equal(199, point.Low1Total, 2);
-        Assert.Contains("5800X", point.Low1Title, StringComparison.OrdinalIgnoreCase);
-        // ...never the parent listing's $49 cheapest-variant price, and the parent
-        // listing itself never anchors anything.
-        Assert.Equal(199, point.AvgLow3, 2);
+        // No 5800X price point exists AT ALL - a missing price beats a wrong one,
+        // and the $49 parent price never anchors the 5800X (or anything else).
+        Assert.Empty(_db.LatestPoints().Where(p => p.ModelId == "cpu-ryzen-7-5800x"));
         var snaps = _db.LatestSnapshots("cpu-ryzen-7-5800x", 12);
         Assert.DoesNotContain(snaps, s => s.ItemId == "pick1");
+        Assert.Empty(snaps.Where(s => s.Flag.Length == 0));
     }
 
     [Fact]
@@ -541,11 +538,15 @@ public class V24UiWiringTests
     }
 
     [Fact]
-    public void Deep_Verify_Expands_Every_Pick_List_Found()
+    public void Deep_Verify_Rejects_Pick_Lists_Instead_Of_Expanding()
     {
+        // v3.1 owner spec: kick out the big multi listings - the scan no longer
+        // expands pick-lists through the group endpoint; it rejects them outright.
         var scanService = Source("src", "GPUScout", "Core", "ScanService.cs");
         if (scanService == null) return;
-        Assert.Matches(new Regex(@"pickLists\.Take\(8\)"), scanService);
+        Assert.DoesNotMatch(new Regex(@"pickLists\.Take"), scanService);
+        Assert.DoesNotMatch(new Regex(@"GetItemGroupAsync\("), scanService);
+        Assert.Matches(new Regex("multi-variation pick-list"), scanService);
     }
 
     [Fact]

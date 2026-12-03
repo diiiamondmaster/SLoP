@@ -1,8 +1,23 @@
-# Search methodology (v3.0 - the eBay-native filtering revamp)
+# Search methodology (v3.1 - the eBay-native filtering revamp)
 
 > **This is the home of the search methodology.** Every filter decision, every
 > per-category keyword table and the "how do I add a new filter" cookbook lives
 > here. When the owner asks for a new thing to filter for, start in this file.
+
+> **New in v3.1 (the 2026-12-03 incident + owner direction):**
+> - **Multi-variation ("drop-down") listings are REJECTED outright, in every
+>   category.** Owner spec: *"I dont mind you just kicking out these big multi
+>   listings, they are never worth it anyways."* Their search-side price is only
+>   the cheapest variant and can never be attributed honestly; the v2.4/v3.0
+>   per-selection expansion (one extra group call per variation root) is gone.
+> - **Unknown shipping no longer clogs the clean list.** A listing whose cost not
+>   even the single-item endpoint exposes is demoted to the review queue with a
+>   stated reason - visible, never counted. Clean now means fully known.
+> - **Deep-verify budget is capped to the price leaders** (5 clean + 3-5 flagged
+>   per target). The v3.0 "resolve every unknown-shipping listing" loop is what
+>   put one scan at ~1,800 calls and burned the day's quota in two scans.
+> - **Requests are paced** (~1.7/sec max) and a 429 storm aborts the scan - see
+>   API_QUOTA.md for the live evidence behind both.
 
 The core principle (owner spec, 2026-12): *"You are not going to write a better
 filter than eBay writes on its own API, ever."* eBay's own search machinery -
@@ -185,26 +200,34 @@ scan collapse into ~5. (Design intent; the per-model searches are live today.)
   supply is, per the owner's corpus (78 x79/x99 titles, dominated by new
   Chinese boards).
 
-### CPUs - unchanged, plus category 164
+### CPUs - category 164, pick-lists REJECTED (v3.1)
 
-The v2.4 pick-list expansion and lot rules stay; the search gains
-`category_ids=164` and the shared single-token exclusions.
+The search keeps `category_ids=164` and the shared single-token exclusions.
+**v3.1: a title naming several catalog models is a pick-list - rejected**
+(owner spec, replacing the v2.4 per-selection expansion): the listing's search
+price is only the cheapest selectable CPU, and the owner's verdict is that the
+big multi listings are never the deal they look like.
 
-## 3. The shipping-transparency fix (local pickup & ship listings)
+## 3. The shipping policy (v3.1 - clean means fully known)
 
-The old pipeline flagged every listing whose shipping cost the search endpoint
-does not expose - 4,397 good listings parked in the review queue in the owner's
-latest DB, many of them local-pickup-AND-ship listings. The fix:
+History: the old pipeline flagged every listing whose shipping cost the search
+endpoint does not expose - 4,397 good listings parked in the review queue in
+the owner's latest DB, many of them local-pickup-AND-ship listings. v3.0 fixed
+that by letting them through as clean-with-`+?ship`... and they then clogged
+every category's clean list (the owner's 2026-12-03 report). The v3.1 policy:
 
-1. The deep-verify pass now resolves shipping for **every null-shipping
-   candidate** (not just the cheapest 5+5), budget-capped per target per scan.
-   Results are cached per item in the DB forever - an item is fetched once
-   across all future scans (the "recorded listing" idea the owner called
-   genius). The single-item endpoint exposes a real cost for most of them.
+1. The deep-verify pass resolves shipping for the **price leaders only**
+   (the 5 cheapest clean + top review candidates per target) - cached per item
+   in the DB forever (the "recorded listing" idea the owner called genius).
+   The single-item endpoint exposes a real cost for a good share of them, and
+   v3.1 passes the owner's ZIP so calculated shipping resolves to where the
+   owner actually lives (a hard-coded 10001 used to leave real costs "unknown").
 2. A listing that still has no exposed cost **anywhere** (true local-pickup
-   only) is now shown as a normal listing with a `+?ship` marker instead of an
-   amber "excluded" row - visible in the main list, still kept out of the
-   price statistics (assuming a number would fabricate data).
+   only) is DEMOTED to the review queue with the stated reason "shipping cost
+   unknown (local pickup / calculated)" - visible with a `+?ship` marker, but
+   never in the clean list and never in the price statistics. The quota that
+   used to chase every unknown-shipping listing is now spent nowhere near as
+   fast.
 
 ## 4. How to add a filter (the cookbook)
 
@@ -232,3 +255,26 @@ sweep collapses 134 targeted searches into ~26 OR-grouped ones. That is the
 path from "1-2 scans a day" toward the 10-minute cadence the owner wants -
 the quota scheduler (docs/API_QUOTA.md) already paces by budget, so cheaper
 scans automatically become more frequent scans.
+
+### v3.1 measured call anatomy (the 2026-12-03 scan, 1,791 calls)
+
+| Cost | v3.0 (the 1,791-call scan) | v3.1 | Why |
+| --- | --- | --- | --- |
+| Search pages | ~270 (1-3 pages x target) | ~270, **max 1-2 pages**, break at 3-6 clean | page 1 is price-sorted; the leaders the stats need are always there |
+| Shipping resolutions | up to 16 per target (8 clean + 8 flagged) | **0 extra** - only the 5+3 price leaders get verified | the v3.0 loop was the dominant burner |
+| Variation group calls | 1 per variation root found | **0** - variation roots are rejected, not expanded | owner spec; also saves the group call |
+| 429 retries | 3 per failed search | **2, and the scan aborts after 3 consecutive 429s** | eBay errorId 2001 means the day is over on eBay's side |
+| **Typical cold target** | ~6.7 calls | **~1 search + up to 8 verifications** (decaying to ~1-2 as the cache fills) | |
+
+The verification cache is the long game: every item fetched once is a call the
+next hundred scans never spend again. A v3.1 warm scan trends toward
+~1 call per target - the shape the 10-minute cadence needs.
+
+### Available-but-unused filter tools (documented so the next change starts here)
+
+Everything the Browse API exposes that we already use is in section 1. What we
+deliberately do NOT use yet: `aspect_filter` (e.g. `Brand:` inside a category)
+which could merge the two PSU brand chunks into one search per wattage -
+**needs a live probe first** (same class of risk as the 12023 OR-group limit);
+`freeShipping:true` (wrong economics - we track the cost, not only free);
+`returnsAccepted`/`excludeSellers`/`soldItems` (quality gates we have not needed).

@@ -71,7 +71,7 @@ public class LiveApiProbeTests
             // Deep verification on the cheapest 5 clean + cheapest 2 flagged.
             foreach (var l in clean.Take(5).Concat(flagged.Take(2)).ToList())
             {
-                var d = await client.GetItemAsync(l.ItemId, CancellationToken.None);
+                var d = await client.GetItemAsync(l.ItemId, "10001", CancellationToken.None);
                 if (d is null) { _out.WriteLine($"  [unverified] {l.PerCardTotal,8:F2}  {Trunc(l.Title)}"); continue; }
                 var reason = ListingFilter.VerifyItemDetails(d.CategoryPath, d.Aspects);
                 if (reason != null)

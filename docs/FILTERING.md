@@ -213,14 +213,25 @@ history only the static floor applies.
 
 ## Gate 7 - deep verification (single-item API check)
 
-The cheapest 5 clean and 5 flagged candidates per model are verified against their own
-single-item API response (`GET /item/{id}`) before anything is recorded:
+The cheapest 5 clean and 3-5 flagged candidates per model are verified against their own
+single-item API response (`GET /item/{id}`) before anything is recorded (v3.1: that is
+the whole verification budget - the price leaders and the top review rows; the v3.0
+loop that also chased every unknown-shipping listing is what cost ~16 calls per target
+and put one scan at ~1,800 API calls):
 
 - **Category path**: the item's own category placement. A card-like title listed under
   *Fans & Heatsinks*, *Motherboards*, *Laptop Components*... is junk no matter how
   convincing the title - rejected as `verified category: <leaf>`.
 - **Item specifics**: "Compatible Product: Laptop" (never a desktop card) or
   "Type: Fan/Cooler/Heatsink/Water Block" (a part, not a card).
+- **Multi-variation group (v3.1)**: the same response exposes `primaryItemGroup`
+  when the listing is a "drop-down" pick-list. Those are REJECTED outright in every
+  category (owner spec: "kick out the big multi listings, they are never worth it") -
+  the search-side price of a variation listing is only its cheapest variant and can
+  never be attributed honestly. The per-selection expansion of v2.4/v3.0 is gone
+  (each expansion was also an extra API call). CPU multi-model pick-lists are caught
+  at the title gate for the same reason; RAM/drive/PSU multi-option titles carry a
+  RejectReason from the filter.
 - **Shipping cost**: the same response carries the item's real shipping options, which
   the search endpoint omits for many listings (see *Shipping transparency*).
 
@@ -228,34 +239,36 @@ Verification results and shipping costs are **cached per item** in the database,
 item is fetched once across scans (~5-10 extra API calls per model on first scan, near
 zero afterwards). A failed lookup (ended item, network hiccup, rate limit) **never**
 rejects a listing - an unverifiable item is kept exactly as the title filter judged it.
+GPU cache rows written before v3.1 carry no variation flag (NULL); such a row is
+refetched exactly once when the item next surfaces as a price leader, and ''
+("verified not a variation") is stored forever after.
 
 One deliberate non-signal: real cards and heatsink kits share the item specific
 "Cooling Component Included: Fan with Heatsink", so it is never used - rejecting on it
 would throw away perfectly good cards.
 
-## Shipping transparency (v1.2, reworked in v3.0)
+## Shipping transparency (v1.2, v3.0, reworked again in v3.1)
 
 Every price in the app is a **landed total**: item price + shipping to your zip code.
 For that to mean anything, the shipping cost must actually be known:
 
 1. The search endpoint returns a cost for ~90% of listings (free or flat-rate). Those
    totals are exact.
-2. For the rest the app asks the single-item endpoint, which exposes a cost for a good
-   share of them; the listing is patched and re-evaluated with the real total.
-3. v3.0 (the owner's local-pickup report: 4,397 good listings had been parked in the
-   review queue purely because the search endpoint exposed no shipping cost): the
-   deep-verification pass now resolves shipping for **every** null-shipping candidate
-   per search (budget-capped per target, cached per item forever - an item is fetched
-   once across all future scans). A listing whose cost eBay exposes **anywhere** is
-   therefore known. A listing with no exposed cost anywhere (true local-pickup-only)
-   is now a CLEAN, VISIBLE listing with a `+?ship` marker - not a review-queue flag -
-   and it never enters the statistics (Record/RecordPartList only average listings
-   with a known shipping cost; assuming a number would fabricate data).
+2. For the rest the app asks the single-item endpoint - **called with the owner's
+   ZIP code since v3.1** (a hard-coded 10001 used to resolve calculated shipping to
+   the wrong destination and leave real costs "unknown") - which exposes a cost for a
+   good share of them; the listing is patched and re-evaluated with the real total.
+3. A listing whose cost eBay exposes **anywhere** is known. A listing with no exposed
+   cost anywhere (true local-pickup-only) is **demoted to the review queue with the
+   stated reason "shipping cost unknown (local pickup / calculated)"** (v3.1 - they
+   were clogging every category's clean list under the v3.0 "let them through clean"
+   policy, per the owner's 2026-12-03 report). Visible with the `+?ship` marker,
+   never in the clean list, never in the statistics.
 
 Recorded averages therefore come from listings with a known shipping cost, and the
-visible lists show every good listing. Click an unknown-shipping listing through to
-eBay and check the shipping yourself - if it turns out free, it may well be the best
-deal on the page.
+clean lists show only fully-known listings. The review queue keeps the unknown-shipping
+rows visible with a stated reason - click through to eBay and check the shipping
+yourself; if it turns out free, it may well be the best deal on the page.
 
 ## What gets recorded
 
@@ -354,7 +367,7 @@ Same three-verdict model, tuned per category against live scans:
   semi / non) is a filterable listing attribute**; rejects units sold without cables
   ("UNIT ONLY", "NO CABLES", "No Cords Included", "(Missing Cables)" - each a
   hand-kicked listing), cable/extension products, SFX/TFX/Flex form factors, and
-  multi-wattage drop-down listings (expanded via the variation endpoint instead).
+  multi-wattage drop-down listings (REJECTED since v3.1 - see the variation note).
 - **CPUs** (126 PassMark-scored models): ES/engineering-sample, laptop chips, whole
   systems, coolers, "no CPU" motherboard listings, lots/matched pairs, and pick-list
   titles are rejected. Tray/OEM/pulled phrasing is deliberately NOT rejected - a tray
@@ -371,12 +384,11 @@ Same three-verdict model, tuned per category against live scans:
   multi-variation pick-list - one item with a dropdown of different CPUs whose
   search price is only the CHEAPEST variant. Those titles previously matched each
   high-value chip loosely and booked the cheapest variant's price for all of them
-  (scores 200-400 points high). Now they are routed to the per-selection expansion
-  (every pick-list found per search, not just the first three): each selection gets
-  its own price/link/label from the item-group endpoint, selections without a
-  readable model label are dropped rather than guessed, and an unexpandable
-  pick-list is held out of the stats (visible, flagged) - never recorded at the
-  parent price. Recorded polluted rows are scrubbed once (epoch 7).
+  (scores 200-400 points high). **v3.1: pick-lists are REJECTED outright**
+  (owner spec: "I dont mind you just kicking out these big multi listings, they
+  are never worth it") - the v2.4/v3.0 per-selection expansion (one extra
+  item-group call per variation root) is gone; a missing price always beats a
+  wrong one. Recorded polluted rows were scrubbed once (epoch 7).
 - **Motherboards** (11 socket series): **working boards with I/O shield only** - dead/
   defective/untested boards, boards missing socket pins, accessories (shields, cables,
   brackets), OEM/proprietary boards (OptiPlex/ThinkCentre/XPC/ProLiant/PowerEdge...),

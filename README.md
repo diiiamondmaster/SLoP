@@ -46,6 +46,37 @@ Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated de
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v3.1 - quota discipline, multi-listings out, clean means known
+
+Two scans (including the failed one) burned the whole day's API quota on 2026-12-03,
+and a multi-variation listing leaked through every filter. Both reports are fixed at
+the root, and the tracker is now verifiable (see
+**[docs/API_QUOTA.md](docs/API_QUOTA.md)** and
+**[docs/SEARCH_METHODOLOGY.md](docs/SEARCH_METHODOLOGY.md)** for the live evidence):
+
+- **Multi-variation ("drop-down") listings are REJECTED in every category.** Their
+  search price is only the cheapest variant and can never be attributed honestly -
+  the per-selection expansion is gone (each expansion was also an extra API call).
+- **Unknown-shipping listings no longer clog the clean list.** A listing whose cost
+  not even the single-item endpoint exposes moves to the review queue with a stated
+  reason - visible, never counted. The single-item call now uses YOUR zip code, so
+  calculated shipping resolves correctly far more often.
+- **A scan costs a fraction of what it did.** Verification is capped to the price
+  leaders, pagination stops as soon as the stats are fed, and 429s cost 2 retries
+  instead of 3 - the 1,791-call scan shape becomes ~300-500 cold and trends toward
+  ~1 call per target as the verification cache fills.
+- **429 storms are handled like adults.** Requests are spaced 600 ms apart, eBay's
+  "day is over" signal (429 errorId 2001 - received while the app's own counter read
+  4,019/5,000) stops the scan instead of burning quota, and three failed targets in
+  a row abort the sweep.
+- **The usage tracker answers "where did the quota go."** The Scan page line and the
+  scan-end log break the day down by call kind (searches / item lookups / group /
+  token), and every scan logs what the local checker rejected or demoted
+  ("84 multi-variation pick-list | 61 unknown shipping -> review | ...").
+- **The NVMe generation filter is honest now** (owner report: "doesn't seem right"):
+  a Gen4/Gen5 filter no longer falls back to the cheapest snapshot of any
+  generation; rows with no matching listing show no listing instead of a wrong one.
+
 ## New in v3.0.1 - the search syntax hotfix
 
 The first v3.0 build wrote keyword exclusions as one big comma group

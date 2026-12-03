@@ -159,20 +159,15 @@ public class PsuTests
     }
 
     [Fact]
-    public void Multi_Wattage_DropDown_Listings_Become_Variation_Candidates()
+    public void Multi_Wattage_DropDown_Listings_Are_Rejected_As_Pick_Lists()
     {
+        // v3.1 owner spec: kick out the big multi listings.
         var p = Eval("psu-650w", "Corsair RMx Series 650W 750W 850W - choose your wattage", 74.99m);
         Assert.NotNull(p);
         Assert.Equal(0, p!.CapacityGb);
-        Assert.Contains("multi-wattage", p.FlagReason);
-
-        // A variant label ("750W") attributes the selection with its own price.
-        var l = L("Corsair RMx Series 650W 750W 850W - choose your wattage", 89.99m);
-        l.VariantLabel = "750W";
-        l.IsVariant = true;
-        var vp = _filter.Evaluate(S("psu-750w"), l, null);
-        Assert.NotNull(vp);
-        Assert.Equal(89.99m, vp!.Total);
+        Assert.NotNull(p.RejectReason);
+        Assert.Contains("multi-wattage", p.RejectReason);
+        Assert.Equal("", p.FlagReason);
     }
 
     [Fact]

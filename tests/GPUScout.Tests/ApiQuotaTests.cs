@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using GPUScout.Core;
@@ -47,6 +48,30 @@ public class ApiQuotaTests : IDisposable
         _quota.Flush();
         var reloaded = new ApiQuota(_db) { DailyLimit = 5000 };
         Assert.Equal(137, reloaded.UsedToday);
+    }
+
+    [Fact]
+    public void Per_Kind_Breakdown_Counts_And_Survives_A_Restart()
+    {
+        // v3.1: the tracker says WHERE the day's quota went - search pages, item
+        // lookups, group calls and token requests - and the breakdown survives a
+        // restart exactly like the total does.
+        for (int i = 0; i < 10; i++) _quota.CountCall("search");
+        for (int i = 0; i < 7; i++) _quota.CountCall("item");
+        for (int i = 0; i < 2; i++) _quota.CountCall("token");
+        Assert.Equal(19, _quota.UsedToday);
+        var kinds = _quota.KindTotalsToday();
+        Assert.Equal(10, kinds["search"]);
+        Assert.Equal(7, kinds["item"]);
+        Assert.Equal(2, kinds["token"]);
+        Assert.Equal(0, kinds.TryGetValue("group", out var g) ? g : 0);
+        _quota.Flush();
+        var reloaded = new ApiQuota(_db) { DailyLimit = 5000 };
+        Assert.Equal(19, reloaded.UsedToday);
+        var kinds2 = reloaded.KindTotalsToday();
+        Assert.Equal(10, kinds2["search"]);
+        Assert.Equal(7, kinds2["item"]);
+        Assert.Equal(2, kinds2["token"]);
     }
 
     [Fact]
@@ -143,5 +168,15 @@ public class SchedulerQuotaTests
         db.FinishRun(runId2, 5, 0, 1, null);
         Assert.Single(db.RecentScanCosts(5));
         try { File.Delete(dbPath); } catch { }
+    }
+}
+
+public class TestAssemblySetupCheck
+{
+    [Fact]
+    public void Pacing_Is_Disabled_For_The_Test_Assembly()
+    {
+        // Sanity check for TestAssemblySetup's module initializer.
+        Assert.Equal(TimeSpan.Zero, EbayClient.MinRequestSpacing);
     }
 }

@@ -49,7 +49,7 @@ public class LiveJunkProbeTests
             _out.WriteLine($"\n#### QUERY: {q} -> {results.Count} results");
             foreach (var item in results.Take(6))
             {
-                var d = await client.GetItemAsync(item.ItemId, CancellationToken.None);
+                var d = await client.GetItemAsync(item.ItemId, "10001", CancellationToken.None);
                 if (d is null) { _out.WriteLine($"  {Trunc(item.Title)}\n    [unverified]"); continue; }
                 _out.WriteLine($"  {Trunc(item.Title)}");
                 _out.WriteLine($"    cat: {d.CategoryPath}");
@@ -63,7 +63,7 @@ public class LiveJunkProbeTests
         var reals = await client.SearchAsync(realQuery, 30, "10001", "US", limit: 10, offset: 0, ct: CancellationToken.None);
         foreach (var item in reals.Where(r => r.Title.ToLowerInvariant().Contains("1060")).Take(6))
         {
-            var d = await client.GetItemAsync(item.ItemId, CancellationToken.None);
+            var d = await client.GetItemAsync(item.ItemId, "10001", CancellationToken.None);
             if (d is null) continue;
             _out.WriteLine($"  {Trunc(item.Title)}");
             _out.WriteLine($"    cat: {d.CategoryPath}");

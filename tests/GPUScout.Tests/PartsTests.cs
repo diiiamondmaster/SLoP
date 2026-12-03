@@ -421,13 +421,16 @@ public class PartFilterTests
     }
 
     [Fact]
-    public void Ram_MultiCapacity_Title_Becomes_A_Variation_Candidate()
+    public void Ram_MultiCapacity_Title_Is_Rejected_As_A_Pick_List()
     {
+        // v3.1 owner spec: kick out the big multi listings - a pick-capacity title
+        // can never be priced honestly by the search response.
         var p = Eval("ram-ddr4-8gbx1-fast", "Samsung 16GB 32GB 64GB DDR4 3200 Desktop RAM - pick capacity", 25.00m);
         Assert.NotNull(p);
         Assert.Equal(0, p!.CapacityGb);
-        Assert.Equal("", p.RejectReason ?? "");
-        Assert.Contains("multi-capacity", p.FlagReason);
+        Assert.NotNull(p.RejectReason);
+        Assert.Contains("multi-capacity", p.RejectReason);
+        Assert.Equal("", p.FlagReason);
     }
 
     [Fact]
@@ -561,13 +564,15 @@ public class PartFilterTests
     }
 
     [Fact]
-    public void Drive_MultiCapacity_Title_Becomes_A_Variation_Candidate()
+    public void Drive_MultiCapacity_Title_Is_Rejected_As_A_Pick_List()
     {
+        // v3.1 owner spec: multi-option ("drop-down") titles are rejected outright.
         string cat = "Solid State Drives | Drives, Storage & Blank Media";
         var p = Eval("drv-nvme-1tb", "M.2 NVMe SSD 128GB 256GB 512GB 1TB - choose size", 24.99m, 0m, cat);
         Assert.NotNull(p);
         Assert.Equal(0, p!.CapacityGb);
-        Assert.Contains("multi-capacity", p.FlagReason);
+        Assert.NotNull(p.RejectReason);
+        Assert.Contains("multi-capacity", p.RejectReason);
     }
 
     [Fact]
@@ -881,9 +886,13 @@ public class PartPipelineTests : IDisposable
     }
 
     [Fact]
-    public async Task MultiVariation_Listing_Expands_Into_Per_Selection_Items()
+    public async Task MultiVariation_Listing_Is_Rejected_Not_Expanded()
     {
-        // A "drop-down" 1TB/2TB NVMe listing whose search price is only the 1TB variant.
+        // v3.1 owner spec ("kick out the big multi listings, they are never worth
+        // it"): a "drop-down" 1TB/2TB NVMe listing whose search price is only the
+        // 1TB variant is REJECTED outright - the price-point comes from the real
+        // single-config listings only. The v2.4/v3.0 per-selection expansion (one
+        // extra group call per variation root) is gone.
         _server.ResultsByQuery["1TB NVMe SSD"] = new List<object>
         {
             Item("g1", "OEM NVMe Gen4 M.2 SSD 1TB 2TB - choose capacity", "58.00", "0.00",
@@ -893,30 +902,25 @@ public class PartPipelineTests : IDisposable
             Item("v3", "WD Black SN850X 1TB NVMe Gen4 M.2 SSD", "69.00", "4.00",
                 "Computers/Tablets & Networking|Computer Components & Parts|Solid State Drives"),
         };
-        _server.ItemVariationGroup["g1"] = "777";
-        _server.GroupVariants["777"] = new List<object>
-        {
-            Variant("va", "OEM NVMe Gen4 M.2 SSD 1TB 2TB - choose capacity", "1TB", "58.00", "0.00"),
-            Variant("vb", "OEM NVMe Gen4 M.2 SSD 1TB 2TB - choose capacity", "2TB", "98.00", "0.00"),
-            Variant("vc", "OEM NVMe Gen4 M.2 SSD 1TB 2TB - choose capacity", "Adapter Only", "9.99", "0.00"),
-        };
+        _server.ItemVariationGroup["g1"] = "777";     // the item IS a variation root
 
         var scanner = new ScanService(GpuCatalog.LoadDefault(), _db, () => Settings(_server, ram: false, drives: true));
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var summary = await scanner.RunScanAsync("test", null, cts);
         Assert.True(summary.ModelsErr == 0, string.Join("; ", summary.Errors));
 
-        // The 1TB series got the REAL 1TB variant (58.00) - not the 2TB at the 1TB price.
+        // The 1TB series' price point comes from the real single-config listings
+        // only - the pick-list parent never enters, and no ?var= rows exist.
         var point = _db.LatestPoints().Single(p => p.ModelId == "drv-nvme-1tb");
-        Assert.Equal("v1|1234|va", point.Low1ItemId);
-        Assert.Equal(58.00, point.Low1Total, 2);
-        Assert.Contains("var=", point.Low1Url);
-        // cheapest totals: va=58, v2=66, v3=73 -> avg 65.67
-        Assert.Equal((58 + 66 + 73) / 3.0, point.AvgLow3, 2);
+        Assert.Equal("v2", point.Low1ItemId);
+        Assert.Equal(66.00, point.Low1Total, 2);
+        Assert.DoesNotContain(point.Low1Url, "var=");
+        // cheapest totals: v2=66, v3=73 -> the avg of what exists
+        Assert.Equal((66 + 73) / 2.0, point.AvgLow3, 2);
 
-        // The 2TB variant belongs to the 2TB series (that series' own query finds it via
-        // the same group) - here only the 1TB series was queried, so no 2TB point.
+        // The multi-option title never reaches ANY series' stats.
         Assert.DoesNotContain(_db.LatestPoints(), p => p.ModelId == "drv-nvme-2tb");
+        Assert.Empty(_db.LatestSnapshots("drv-nvme-1tb", 12).Where(s => s.ItemId == "g1" && s.Flag.Length == 0));
     }
 
     [Fact]
