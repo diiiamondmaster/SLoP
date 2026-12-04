@@ -179,19 +179,17 @@ public class WizardUiWiringTests
         Assert.Contains("ChkAdvanced", axaml);
         Assert.Contains("SlotGrid", axaml);
         // Step 2: owned hardware selector.
-        Assert.Contains("OwnedSection", axaml);
         Assert.Contains("OwnedPickers", axaml);
-        // Step 3: branching requirements.
+        // Step 3: branching requirements (v4.1 chips + popups).
         Assert.Contains("BudgetBox", axaml);
-        Assert.Contains("WorkloadCombo", axaml);
+        Assert.Contains("WorkloadPanel", axaml);
         Assert.Contains("SettingsSlider", axaml);
-        Assert.Contains("RamSlider", axaml);
+        Assert.Contains("RamChipsPanel", axaml);
         Assert.Contains("ChkAio", axaml);
-        Assert.Contains("ResolutionCombo", axaml);
-        Assert.Contains("RefreshCombo", axaml);
+        Assert.Contains("ResolutionPanel", axaml);
+        Assert.Contains("RefreshPanel", axaml);
         Assert.Contains("ChkDefect", axaml);
-        Assert.Contains("MonitorCountCombo", axaml);
-        Assert.Contains("MultiModeCombo", axaml);
+        Assert.Contains("BtnMonitorConfig", axaml);
         Assert.Contains("StorageCombo", axaml);
         // Results: build cards + what-if drawer + compare tray.
         Assert.Contains("BuildCards", axaml);
@@ -207,16 +205,21 @@ public class WizardUiWiringTests
         if (files == null) return;
         var code = files.Value.code;
         var m = System.Text.RegularExpressions.Regex.Match(code,
-            @"private void UpdateVisibility\(\)(.*?)\n    \}", System.Text.RegularExpressions.RegexOptions.Singleline);
-        Assert.True(m.Success, "UpdateVisibility() not found - parser drifted?");
+            @"private void RebuildStep3\(\)(.*?)\n    \}", System.Text.RegularExpressions.RegexOptions.Singleline);
+        Assert.True(m.Success, "RebuildStep3() not found - parser drifted?");
         var body = m.Groups[1].Value;
+        // Target display (resolution/refresh) is required whenever a GPU or CPU
+        // is active, or when a monitor is being bought (v4.1: it is not a
+        // monitor-only choice - it drives the CPU-GPU pairing).
+        Assert.Contains("TargetPanel.IsVisible = gpuActive || cpuActive || monitorNeed", body);
         // RAM panel: shown when RAM OR CPU is active (the sheet: RAM capacity
         // matters the moment either is in play).
         Assert.Contains("RamPanel.IsVisible = ramActive || cpuActive", body);
         // Cooling: shown when CPU or Cooler is active.
-        Assert.Contains("CoolingPanel.IsVisible = cpuActive", body);
-        // Monitor config: only when Monitor is Need or Owned.
-        Assert.Contains("MonitorPanel.IsVisible = _slots[WizardSlot.Monitor] != SlotState.Ignore", body);
+        Assert.Contains("CoolingPanel.IsVisible = cpuActive || coolerActive", body);
+        // Monitor purchase config: only when the Monitor slot is NEED (an owned
+        // or ignored monitor needs no size/secondary setup).
+        Assert.Contains("MonitorPanel.IsVisible = monitorNeed", body);
         // Storage: only when Storage is NEED (an owned drive needs no pick).
         Assert.Contains("StoragePanel.IsVisible = _slots[WizardSlot.Storage] == SlotState.Need", body);
     }
@@ -239,9 +242,9 @@ public class WizardUiWiringTests
         Assert.Contains("Adaptive / mixed (default)", code);
         Assert.Contains("Smoothness-first / medium-high", code);
         Assert.Contains("Competitive / low settings max FPS", code);
-        // The multi-monitor thrift-store tip banner.
-        var axaml = files.Value.axaml;
-        Assert.Contains("local resale and thrift stores", axaml);
+        // The multi-monitor thrift-store tip banner (v4.1: built in code so the
+        // monitor setup can live in a compact popup).
+        Assert.Contains("local resale and thrift stores", code);
         // The cooler warning (the sheet's exact policy copy) comes from the
         // solver, but the slot's display copy is in the core file.
         var corePath = LoadCoreFile("BuildWizard.cs");
@@ -257,9 +260,9 @@ public class WizardUiWiringTests
         if (files == null) return;
         var code = files.Value.code;
         // The exclude button adds the listing id to the session ban set and
-        // re-solves instantly.
+        // re-solves instantly (v4.1: results and overlays refresh together).
         Assert.Contains("ExcludedItemIds.Add(l.ItemId)", code);
-        Assert.Contains("ReSolve()", code);
+        Assert.Contains("ReSolveAndRefresh()", code);
         // The compare button pins to the static tray.
         Assert.Contains("Pinned.Add(new PinnedBuild", code);
     }
@@ -277,5 +280,36 @@ public class WizardUiWiringTests
         Assert.Contains("(GpuPsu, \"GPU + PSU upgrade\"", src);
         // The sheet's slot states: full build = every slot NEED.
         Assert.Contains("[WizardSlot.Extras] = SlotState.Ignore", src);
+    }
+
+    [Fact]
+    public void Wizard_Has_Separate_Steps_Results_And_A_Part_Peek()
+    {
+        var files = LoadWizardPage();
+        if (files == null) return;
+        var axaml = files.Value.axaml;
+        var code = files.Value.code;
+        // The run-through flow: three step panels plus a separate results page.
+        Assert.Contains("Step1Panel", axaml);
+        Assert.Contains("Step2Panel", axaml);
+        Assert.Contains("Step3Panel", axaml);
+        Assert.Contains("ResultsPanel", axaml);
+        Assert.Contains("OverlayHost", axaml);
+        Assert.Contains("OverlayContent", axaml);
+        // Results are title cards; clicking opens the detail; each part has a
+        // Peek mini parts list.
+        Assert.Contains("OpenBuildDetail(", code);
+        Assert.Contains("BuildPeek(", code);
+        Assert.Contains("OpenPeek(", code);
+        Assert.Contains("StartFresh()", code);
+    }
+
+    [Fact]
+    public void Wizard_Starts_Fresh_Every_Time_It_Is_Opened()
+    {
+        var main = FindRepoFile("src", "GPUScout", "MainWindow.axaml.cs");
+        if (main == null) return;
+        var src = File.ReadAllText(main);
+        Assert.Contains("WizardPage.StartFresh()", src);
     }
 }

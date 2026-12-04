@@ -114,7 +114,7 @@
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn SortMemberPath="BestTotal" Width="142">
+          <DataGridTemplateColumn Header="Best deal" SortMemberPath="BestTotal" Width="162">
             <DataGridTemplateColumn.Header>
               <TextBlock Text="Best deal" ToolTip.Tip="Lowest clean live listing, item price + shipping"/>
             </DataGridTemplateColumn.Header>
@@ -128,7 +128,7 @@
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
           <!-- RAM wants: price, then total capacity, then sticks, then speed. -->
-          <DataGridTemplateColumn SortMemberPath="KitGb" Width="90">
+          <DataGridTemplateColumn SortMemberPath="KitGb" Width="126">
             <DataGridTemplateColumn.Header>
               <TextBlock Text="Capacity" ToolTip.Tip="Total capacity of the best listing"/>
             </DataGridTemplateColumn.Header>
@@ -139,7 +139,7 @@
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
           <DataGridTextColumn Header="Sticks" Binding="{Binding SticksText}" Width="64"/>
-          <DataGridTextColumn Header="Speed" Binding="{Binding SpeedText}" Width="70"/>
+          <DataGridTextColumn Header="Speed" Binding="{Binding SpeedText}" Width="94"/>
           <DataGridTemplateColumn SortMemberPath="PerGbValue" Width="80">
             <DataGridTemplateColumn.Header>
               <TextBlock Text="$/GB" ToolTip.Tip="Best listing's price per gigabyte, item + shipping - the RAM default sort"/>
@@ -214,7 +214,7 @@
           <TextBlock Text="Only live listings are shown - ended items are hidden until the next scan."
                      FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap" MaxWidth="280"/>
         </StackPanel>
-        <ScrollViewer Grid.Row="0" Grid.Column="2" x:Name="ListingsScroll" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="0" Grid.Column="2" x:Name="ListingsScroll" VerticalScrollBarVisibility="Auto" Height="220">
           <ItemsControl x:Name="ListingsList">
             <ItemsControl.ItemTemplate>
               <DataTemplate>

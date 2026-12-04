@@ -38,8 +38,8 @@ public sealed class PartsRow
     };
     public string ShipInlineText => Best switch
     {
-        { Ship: <= 0 } => "+free ",
-        { Ship: > 0 and var s } => $"+${s:F2} ",
+        { Ship: <= 0 } => "free ship ",
+        { Ship: > 0 and var s } => $"${s:F2} ship ",
         _ => "",
     };
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -13,12 +14,15 @@ using GPUScout.Core;
 namespace GPUScout.Views;
 
 /// <summary>
-/// v4.0 - the build wizard page (Core/BuildWizard.cs, docs/BUILD_WIZARD.md):
-/// Step 1 presets + advanced slot overrides, Step 2 owned-hardware picker,
-/// Step 3 branching requirements, then the four archetype build cards with
-/// per-listing Exclude buttons, the what-if drawer and the session compare
-/// tray. The solver itself is synchronous and in-memory; the only async part
-/// is loading the market snapshot off the UI thread.
+/// v4.1 - the build wizard, rebuilt as a run-through flow: Goal -> (Owned) ->
+/// Requirements -> a separate results page. Every entry into the page starts a
+/// fresh wizard (MainWindow calls <see cref="StartFresh"/> on navigation).
+///
+/// Results are compact title cards first; clicking one opens the full build
+/// detail, and every part there has a "Peek" button that opens a mini parts
+/// list (similar parts + the live listing backups) without leaving the wizard.
+/// The solver's default card is the best price-to-performance build under
+/// budget, with a separate minimum-spend card for the price floor.
 /// </summary>
 public partial class WizardPage : UserControl
 {
@@ -43,6 +47,13 @@ public partial class WizardPage : UserControl
         ("+1", "Smoothness-first / medium-high"),
         ("+2", "Competitive / low settings max FPS"),
     };
+    private static readonly (string key, string label)[] MultiModes =
+    {
+        ("size", "Size match only"),
+        ("size-res", "Size + resolution match"),
+        ("trifecta", "Exact trifecta (size + res + Hz)"),
+        ("custom", "Custom per-display"),
+    };
 
     private static readonly (WizardSlot slot, string label)[] SlotOrder =
     {
@@ -54,13 +65,34 @@ public partial class WizardPage : UserControl
 
     private readonly Dictionary<WizardSlot, SlotState> _slots = WizardPresets.SlotsFor(WizardPresets.FullPc);
     private readonly Dictionary<WizardSlot, string> _owned = new();
-    private readonly Dictionary<WizardSlot, (TextBox search, ListBox list)> _ownedPickers = new();
     private readonly Dictionary<WizardSlot, ToggleButton[]> _slotButtons = new();
 
     private WizardRequest? _lastRequest;
+    private WizardResult? _lastResult;
     private WizardSolver? _solver;
     private int _presetIndex;
+    private int _step = 1;
     private bool _ready;
+
+    // Step 3 state (chips are rebuilt from these).
+    private string _workload = "Gaming";
+    private int _slider;
+    private int _ramGb = 32;
+    private int _monitorSize = 27;
+    private int _monitorCount = 1;
+    private int _secondarySize = 24;
+    private string _multiMode = "size-res";
+    private string _res = "1440p";
+    private string _refresh = "144-180";
+    private bool _allowDefects;
+    private bool _allowAio;
+    private string _storageTier = "1tb-nvme";
+
+    // Overlay state.
+    private string? _openArchetype;
+    private WizardSlot _peekSlot;
+    private string _peekPartId = "";
+    private FlyoutBase? _openFlyout;
 
     public WizardPage()
     {
@@ -68,25 +100,167 @@ public partial class WizardPage : UserControl
         BuildPresetButtons();
         BuildSlotGrid();
         Wire();
-        UpdateVisibility();
-        RenderCompareTray();
         _ready = true;
+        StartFresh();
     }
 
-    /// <summary>Called by the main window when the page is opened after a scan
-    /// (the dirty-page refresh system): reloads the market behind the current
-    /// request if the user has already solved once.</summary>
+    /// <summary>Called by the main window every time the wizard page is opened:
+    /// the wizard starts fresh (the owner's request - "when you come back to it
+    /// again it starts a fresh wizard"). Pinned builds in the compare tray are
+    /// session state and deliberately survive.</summary>
+    public void StartFresh()
+    {
+        _lastRequest = null;
+        _lastResult = null;
+        _solver = null;
+        _presetIndex = 0;
+        _owned.Clear();
+        _workload = "Gaming";
+        _slider = 0;
+        _ramGb = 32;
+        _monitorSize = 27;
+        _monitorCount = 1;
+        _secondarySize = 24;
+        _multiMode = "size-res";
+        _res = "1440p";
+        _refresh = "144-180";
+        _allowDefects = false;
+        _allowAio = false;
+        _storageTier = "1tb-nvme";
+
+        foreach (var (slot, _) in SlotOrder)
+            _slots[slot] = WizardPresets.SlotsFor(WizardPresets.FullPc)[slot];
+
+        BudgetBox.Text = "800";
+        ChkAdvanced.IsChecked = false;
+        ChkAio.IsChecked = false;
+        SlotGrid.IsVisible = false;
+        BuildPresetButtons();
+        SyncSlotGrid();
+        RebuildOwnedPickers();
+        RebuildStep3();
+        BuildCards.Children.Clear();
+        WhatIfList.Children.Clear();
+        WhatIfDrawer.IsVisible = false;
+        ResultsPanel.IsVisible = false;
+        SolveStatus.Text = "";
+        OverlayHost.IsVisible = false;
+        _openArchetype = null;
+        _peekPartId = "";
+        ShowStep(1);
+    }
+
+    /// <summary>Dirty-page refresh after a scan: only re-solve when the results
+    /// page is actually showing (the wizard form itself needs no data).</summary>
     public void RefreshData()
     {
-        if (_lastRequest != null) _ = SolveAsync(keepExclusions: true);
+        if (_step == 4 && _lastRequest != null) _ = SolveAsync(keepExclusions: true);
     }
 
     /// <summary>Dev automation (--shots DIR): solves once with the current form
-    /// values so the screenshot walk can capture a populated results panel.</summary>
-    public async System.Threading.Tasks.Task SolveForShots()
+    /// values so the screenshot walk can capture a populated results page.</summary>
+    public async Task SolveForShots()
     {
         await SolveAsync(keepExclusions: true);
-        await System.Threading.Tasks.Task.Delay(400);
+        await Task.Delay(400);
+    }
+
+    /// <summary>Dev automation: jump straight to a step (the form keeps its
+    /// current values) so the screenshot walk can capture each screen.</summary>
+    public void ShowStepForShots(int step) => ShowStep(step);
+
+    /// <summary>Dev automation: apply the Upgrade preset and show the owned
+    /// hardware step (the visual owned-part pickers).</summary>
+    public void ShowOwnedStepForShots()
+    {
+        _presetIndex = 1;
+        ApplyPreset(WizardPresets.Upgrade);
+        ShowStep(2);
+    }
+
+    /// <summary>Dev automation: return to the Full PC preset and show a step.</summary>
+    public void ShowFullPcStepForShots(int step)
+    {
+        _presetIndex = 0;
+        ApplyPreset(WizardPresets.FullPc);
+        ShowStep(step);
+    }
+
+    /// <summary>Dev automation: open an owned-part picker flyout (the visual
+    /// category chips / name list) for a screenshot.</summary>
+    public void OpenOwnedFlyoutForShots(WizardSlot slot)
+    {
+        var flyout = BuildOwnedFlyout(slot);
+        _openFlyout = flyout;
+        flyout.ShowAt(OwnedPickers);
+    }
+
+    /// <summary>Dev automation: open the first build's detail overlay.</summary>
+    public void OpenFirstBuildForShots()
+    {
+        var b = _lastResult?.Balanced ?? _lastResult?.AllBuilds.FirstOrDefault();
+        if (b != null) OpenBuildDetail(b);
+    }
+
+    /// <summary>Dev automation: open the GPU part's peek overlay.</summary>
+    public void OpenFirstPeekForShots()
+    {
+        var b = _lastResult?.Balanced ?? _lastResult?.AllBuilds.FirstOrDefault();
+        if (b == null) return;
+        var pick = b.Parts.GetValueOrDefault(WizardSlot.Gpu) ?? b.Parts.Values.FirstOrDefault();
+        if (pick != null) OpenPeek(pick.Slot, pick);
+    }
+
+    // ---------------- step navigation ----------------
+
+    private bool AnyOwned => SlotOrder.Any(s => _slots[s.slot] == SlotState.Owned);
+
+    private void ShowStep(int step)
+    {
+        _openFlyout?.Hide();
+        _openFlyout = null;
+        _step = step;
+        Step1Panel.IsVisible = step == 1;
+        Step2Panel.IsVisible = step == 2;
+        Step3Panel.IsVisible = step == 3;
+        ResultsPanel.IsVisible = step == 4;
+        UpdateHeader();
+        BodyScroll.Offset = new Vector(0, 0);
+    }
+
+    private void UpdateHeader()
+    {
+        BtnHeaderBack.IsVisible = _step != 1;
+        switch (_step)
+        {
+            case 1:
+                StepTitleText.Text = "What are you building?";
+                StepSubText.Text = "Pick a preset, then flip any slot between NEED, OWNED and IGNORE.";
+                break;
+            case 2:
+                StepTitleText.Text = "Lock in what you already own";
+                StepSubText.Text = "Owned parts cost $0 and still enforce their hard compatibility rules.";
+                break;
+            case 3:
+                StepTitleText.Text = "Your requirements";
+                StepSubText.Text = "Budget is a ceiling, not a target - the wizard finds the best value under it.";
+                break;
+            default:
+                StepTitleText.Text = "Your builds";
+                StepSubText.Text = "Best value first. Click a build to see every part, its backups and the live listings.";
+                break;
+        }
+
+        var total = AnyOwned ? 3 : 2;
+        var index = _step == 1 ? 1 : _step == 2 ? 2 : _step == 3 ? (AnyOwned ? 3 : 2) : 0;
+        StepCountText.Text = _step == 4 ? "Results" : $"Step {index} of {total}";
+    }
+
+    private void BackFromCurrentStep()
+    {
+        if (_step == 2) ShowStep(1);
+        else if (_step == 3) ShowStep(AnyOwned ? 2 : 1);
+        else if (_step == 4) ShowStep(3);
     }
 
     // ---------------- Step 1 ----------------
@@ -97,26 +271,46 @@ public partial class WizardPage : UserControl
         for (int i = 0; i < WizardPresets.All.Length; i++)
         {
             var (id, label, hint) = WizardPresets.All[i];
-            var b = new ToggleButton { Classes = { "seg" }, Content = label, Margin = new Thickness(0, 0, 8, 4) };
-            ToolTip.SetTip(b, hint);
-            var idx = i;
-            b.IsCheckedChanged += (_, _) =>
+            var slots = WizardPresets.SlotsFor(id);
+            var need = string.Join(", ", SlotOrder.Where(s => slots[s.slot] == SlotState.Need).Select(s => s.label));
+            var content = new StackPanel { Spacing = 2 };
+            content.Children.Add(new TextBlock
             {
-                if (b.IsChecked != true) return;
+                Text = label, FontSize = 13, FontWeight = FontWeight.SemiBold,
+                Foreground = ResourceBrush("App.Text"),
+            });
+            content.Children.Add(new TextBlock
+            {
+                Text = hint, FontSize = 10.5, Foreground = ResourceBrush("App.Faint"),
+                TextWrapping = TextWrapping.Wrap, MaxWidth = 300,
+            });
+            content.Children.Add(new TextBlock
+            {
+                Text = "NEED: " + need, FontSize = 9.5, Foreground = ResourceBrush("App.Faint"),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+
+            var b = new Button { Classes = { "preset" }, Content = content, Tag = id };
+            if (i == _presetIndex) b.Classes.Add("selected");
+            var idx = i;
+            b.Click += (_, _) =>
+            {
                 _presetIndex = idx;
-                foreach (var slot in SlotOrder) _slots[slot.slot] = WizardPresets.SlotsFor(id)[slot.slot];
-                _owned.Clear();
-                foreach (var pickers in _ownedPickers.Values)
-                {
-                    pickers.search.Text = "";
-                    if (pickers.list.SelectedIndex >= 0) pickers.list.SelectedIndex = -1;
-                }
-                SyncSlotGrid();
-                UpdateVisibility();
+                ApplyPreset(id);
             };
             PresetPanel.Children.Add(b);
         }
-        if (PresetPanel.Children.Count > 0) ((ToggleButton)PresetPanel.Children[0]).IsChecked = true;
+    }
+
+    private void ApplyPreset(string id)
+    {
+        foreach (var slot in SlotOrder) _slots[slot.slot] = WizardPresets.SlotsFor(id)[slot.slot];
+        _owned.Clear();
+        SyncSlotGrid();
+        RebuildOwnedPickers();
+        RebuildStep3();
+        BuildPresetButtons();
+        UpdateHeader();
     }
 
     private void BuildSlotGrid()
@@ -125,8 +319,12 @@ public partial class WizardPage : UserControl
         _slotButtons.Clear();
         foreach (var (slot, label) in SlotOrder)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            var name = new TextBlock { Text = label, Width = 100, FontSize = 12, Foreground = ResourceBrush("App.Dim"), VerticalAlignment = VerticalAlignment.Center };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            var name = new TextBlock
+            {
+                Text = label, Width = 96, FontSize = 11.5, Foreground = ResourceBrush("App.Dim"),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
             row.Children.Add(name);
             var buttons = new ToggleButton[3];
             for (int state = 0; state < 3; state++)
@@ -140,7 +338,7 @@ public partial class WizardPage : UserControl
                         SlotState.Owned => "Owned",
                         _ => "Ignore",
                     },
-                    Margin = new Thickness(0, 0, 4, 0),
+                    Padding = new Thickness(10, 3.5), FontSize = 11,
                 };
                 ToolTip.SetTip(b, st switch
                 {
@@ -153,8 +351,10 @@ public partial class WizardPage : UserControl
                     if (b.IsChecked != true) return;
                     foreach (var other in buttons) if (!ReferenceEquals(other, b)) other.IsChecked = false;
                     _slots[slot] = st;
-                    if (st != SlotState.Owned && _owned.ContainsKey(slot)) _owned.Remove(slot);
-                    UpdateVisibility();
+                    if (st != SlotState.Owned) _owned.Remove(slot);
+                    RebuildOwnedPickers();
+                    RebuildStep3();
+                    UpdateHeader();
                 };
                 buttons[state] = b;
                 row.Children.Add(b);
@@ -173,163 +373,458 @@ public partial class WizardPage : UserControl
                     buttons[state].IsChecked = _slots[slot] == (SlotState)state;
     }
 
-    // ---------------- Step 2: owned pickers ----------------
+    // ---------------- Step 2: owned hardware ----------------
 
-    private sealed record OwnedChoice(string id, string label, string detail);
+    private sealed record OwnedChoice(string Id, string Label, string Detail);
 
     private static List<OwnedChoice> OwnedChoices(WizardSlot slot) => slot switch
     {
         WizardSlot.Gpu => AppServices.Catalog.Models
-            .Select(m => new OwnedChoice(m.Id, m.Name, $"{m.VramGb}GB - score {PerfScores.GpuScore(m):0}")).ToList(),
+            .Select(m => new OwnedChoice(m.Id, m.Name, $"{m.VramGb}GB {m.VramType} - score {PerfScores.GpuScore(m):0}"))
+            .ToList(),
         WizardSlot.Cpu => Core.CpuCatalog.LoadDefault().Models
-            .Select(m => new OwnedChoice(m.Id, m.Name, $"{m.Socket} - gaming {m.Cgs:0} / work {m.Mts:0}")).ToList(),
+            .Select(m => new OwnedChoice(m.Id, m.Name, $"{m.Socket} - gaming {m.Cgs:0}"))
+            .ToList(),
         WizardSlot.Motherboard => Core.PartsCatalog.MotherboardSeries
-            .Select(s => new OwnedChoice(s.Id, s.Name, "socket " + s.CapacityLabel)).ToList(),
+            .GroupBy(s => s.CapacityLabel)
+            .Select(g => new OwnedChoice(g.First().Id, g.Key, "socket"))
+            .ToList(),
         WizardSlot.Ram => Core.PartsCatalog.RamSeries
-            .Select(s => new OwnedChoice(s.Id, s.Name, s.TypeName)).ToList(),
+            .GroupBy(s => s.TypeName + "|" + s.CapacityLabel)
+            .Select(g => new OwnedChoice(g.First().Id, $"{g.First().TypeName} - {g.First().CapacityLabel}",
+                g.First().Sticks + " stick" + (g.First().Sticks > 1 ? "s" : "")))
+            .ToList(),
         WizardSlot.Storage => Core.PartsCatalog.DriveSeries
-            .Select(s => new OwnedChoice(s.Id, s.Name, s.CapacityLabel)).ToList(),
+            .GroupBy(s => s.TypeName + "|" + s.CapacityLabel)
+            .Select(g => new OwnedChoice(g.First().Id, $"{g.First().TypeName} {g.First().CapacityLabel}", "owned drive"))
+            .ToList(),
         WizardSlot.Psu => Core.PartsCatalog.PsuSeries
-            .Select(s => new OwnedChoice(s.WattageW.ToString(), $"PSU {s.WattageW}W", "wattage")).ToList(),
+            .GroupBy(s => s.WattageW)
+            .Select(g => new OwnedChoice(g.Key.ToString(), $"{g.Key}W PSU", "wattage"))
+            .ToList(),
         _ => new List<OwnedChoice>(),
     };
+
+    private static (string name, string detail)? OwnedDisplay(WizardSlot slot, string id)
+    {
+        switch (slot)
+        {
+            case WizardSlot.Gpu:
+                var g = AppServices.Catalog.Find(id);
+                return g == null ? null : (g.Name, $"{g.VramGb}GB {g.VramType} - score {PerfScores.GpuScore(g):0}");
+            case WizardSlot.Cpu:
+                var c = Core.CpuCatalog.LoadDefault().Find(id);
+                return c == null ? null : (c.Name, $"{c.Socket} - gaming {c.Cgs:0} / work {c.Mts:0}");
+            case WizardSlot.Motherboard:
+                var m = Core.PartsCatalog.Find(id);
+                return m == null ? null : (m.Name, "Socket " + m.CapacityLabel);
+            case WizardSlot.Ram:
+                var r = Core.PartsCatalog.Find(id);
+                return r == null ? null : (r.Name, $"{r.TypeName} - {r.CapacityLabel}");
+            case WizardSlot.Storage:
+                var st = Core.PartsCatalog.Find(id);
+                return st == null ? null : (st.Name, st.CapacityLabel);
+            case WizardSlot.Psu:
+                return int.TryParse(id, out var w) ? ($"{w}W PSU", $"{w}W") : null;
+            default:
+                return null;
+        }
+    }
+
+    private static string SlotLabel(WizardSlot slot) =>
+        SlotOrder.First(s => s.slot == slot).label;
 
     private void RebuildOwnedPickers()
     {
         OwnedPickers.Children.Clear();
-        _ownedPickers.Clear();
-        OwnedSection.IsVisible = SlotOrder.Any(s => _slots[s.slot] == SlotState.Owned);
-        if (!OwnedSection.IsVisible) return;
-
-        foreach (var (slot, label) in SlotOrder)
+        foreach (var (slot, _) in SlotOrder)
         {
             if (_slots[slot] != SlotState.Owned) continue;
-            if (slot is WizardSlot.Monitor or WizardSlot.Case or WizardSlot.Cooler or WizardSlot.Extras)
-            {
-                // Free-form owned slots: the monitor's res/Hz come from the
-                // monitor panel; case/cooler/extras just exist at $0.
-                continue;
-            }
-
-            var header = new TextBlock
-            {
-                Text = label + " you own", FontSize = 12.5, FontWeight = FontWeight.SemiBold,
-                Margin = new Thickness(0, 4, 0, 2),
-            };
-            var search = new TextBox { Watermark = "Search " + label.ToLowerInvariant() + "...", Width = 320 };
-            var list = new ListBox { MaxHeight = 150, Width = 460 };
-            var choices = OwnedChoices(slot);
-
-            void ApplyFilter()
-            {
-                var q = (search.Text ?? "").Trim();
-                var items = (q.Length == 0 ? choices : choices.Where(c => c.label.Contains(q, StringComparison.OrdinalIgnoreCase)
-                    || c.detail.Contains(q, StringComparison.OrdinalIgnoreCase))).Take(40).ToList();
-                list.ItemsSource = items;
-                // re-select the currently locked part
-                if (_owned.TryGetValue(slot, out var id))
-                    list.SelectedIndex = items.FindIndex(c => c.id == id);
-            }
-
-            search.TextChanged += (_, _) => ApplyFilter();
-            list.SelectionChanged += (_, _) =>
-            {
-                if (list.SelectedItem is OwnedChoice c) _owned[slot] = c.id;
-            };
-            ApplyFilter();
-            if (_owned.ContainsKey(slot) && list.SelectedIndex < 0)
-            {
-                // keep a locked part from a preset switch visible
-                var idx = choices.FindIndex(c => c.id == _owned[slot]);
-                if (idx >= 0) { list.ItemsSource = choices.Take(40).ToList(); list.SelectedIndex = Math.Min(idx, 39); }
-            }
-
-            var panel = new StackPanel { Spacing = 4 };
-            panel.Children.Add(header);
-            panel.Children.Add(search);
-            panel.Children.Add(list);
-            OwnedPickers.Children.Add(panel);
-            _ownedPickers[slot] = (search, list);
+            OwnedPickers.Children.Add(OwnedCard(slot));
         }
     }
 
-    // ---------------- Step 3 wiring ----------------
+    private Border OwnedCard(WizardSlot slot)
+    {
+        var card = new Border
+        {
+            Background = new SolidColorBrush(Color.Parse("#FF14161C")),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10, 8),
+            BorderBrush = ResourceBrush("App.BorderSoft"),
+            BorderThickness = new Thickness(1),
+        };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var left = new StackPanel { Spacing = 1 };
+        left.Children.Add(new TextBlock
+        {
+            Text = SlotLabel(slot).ToUpperInvariant(), FontSize = 9, Foreground = ResourceBrush("App.Faint"),
+            LetterSpacing = 0.6,
+        });
+
+        var selected = _owned.TryGetValue(slot, out var id) ? OwnedDisplay(slot, id) : null;
+        var nameText = selected?.name ?? (slot is WizardSlot.Cooler or WizardSlot.Case or WizardSlot.Monitor
+            ? "Owned - no details needed"
+            : "Not selected yet");
+        left.Children.Add(new TextBlock
+        {
+            Text = nameText, FontSize = 12.5, FontWeight = FontWeight.SemiBold,
+            Foreground = selected == null && slot is not (WizardSlot.Cooler or WizardSlot.Case or WizardSlot.Monitor)
+                ? ResourceBrush("App.Warn") : ResourceBrush("App.Text"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        var detail = selected?.detail ?? (slot switch
+        {
+            WizardSlot.Monitor => "The target display sets its resolution and refresh",
+            WizardSlot.Cooler => "Owned - cooler fit hooks are null-safe",
+            WizardSlot.Case => "Owned - GPU length / cooler height checks pass when unknown",
+            _ => "Pick the detail the solver needs",
+        });
+        left.Children.Add(new TextBlock
+        {
+            Text = detail, FontSize = 10.5, Foreground = ResourceBrush("App.Faint"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        grid.Children.Add(left);
+
+        if (slot is not (WizardSlot.Cooler or WizardSlot.Case or WizardSlot.Monitor))
+        {
+            var change = new Button
+            {
+                Classes = { "pill" }, Content = selected == null ? "Choose" : "Change",
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0),
+            };
+            change.Click += (_, _) =>
+            {
+                var flyout = BuildOwnedFlyout(slot);
+                _openFlyout = flyout;
+                flyout.ShowAt(change);
+            };
+            Grid.SetColumn(change, 1);
+            grid.Children.Add(change);
+        }
+
+        card.Child = grid;
+        return card;
+    }
+
+    private Flyout BuildOwnedFlyout(WizardSlot slot)
+    {
+        var flyout = new Flyout { Placement = PlacementMode.Bottom };
+        var choices = OwnedChoices(slot);
+
+        if (slot is WizardSlot.Gpu or WizardSlot.Cpu)
+        {
+            var panel = new StackPanel { Spacing = 6, Width = 420 };
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Choose your " + SlotLabel(slot).ToLowerInvariant(), FontSize = 12.5, FontWeight = FontWeight.SemiBold,
+            });
+            var search = new TextBox { Watermark = "Search by name...", };
+            panel.Children.Add(search);
+            var scroll = new ScrollViewer { MaxHeight = 300 };
+            var list = new StackPanel { Spacing = 2 };
+            scroll.Content = list;
+            panel.Children.Add(scroll);
+
+            void Apply()
+            {
+                list.Children.Clear();
+                var q = (search.Text ?? "").Trim();
+                var filtered = (q.Length == 0 ? choices : choices.Where(c =>
+                    c.Label.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    c.Detail.Contains(q, StringComparison.OrdinalIgnoreCase))).Take(80).ToList();
+                foreach (var c in filtered)
+                {
+                    var row = new Button
+                    {
+                        Classes = { "ghost" }, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                        Padding = new Thickness(8, 5),
+                    };
+                    var stack = new StackPanel { Spacing = 0 };
+                    stack.Children.Add(new TextBlock { Text = c.Label, FontSize = 12, FontWeight = FontWeight.SemiBold });
+                    stack.Children.Add(new TextBlock { Text = c.Detail, FontSize = 10.5, Foreground = ResourceBrush("App.Faint") });
+                    row.Content = stack;
+                    row.Click += (_, _) =>
+                    {
+                        _owned[slot] = c.Id;
+                        flyout.Hide();
+                        RebuildOwnedPickers();
+                    };
+                    list.Children.Add(row);
+                }
+                if (filtered.Count == 0)
+                    list.Children.Add(new TextBlock { Text = "No matching part.", FontSize = 11, Foreground = ResourceBrush("App.Faint") });
+            }
+
+            search.TextChanged += (_, _) => Apply();
+            Apply();
+            flyout.Content = panel;
+        }
+        else
+        {
+            var panel = new StackPanel { Spacing = 8, Width = 360 };
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Choose your " + SlotLabel(slot).ToLowerInvariant(), FontSize = 12.5, FontWeight = FontWeight.SemiBold,
+            });
+            var wrap = new WrapPanel();
+            foreach (var c in choices)
+            {
+                var chip = Chip(c.Label, _owned.TryGetValue(slot, out var cur) && cur == c.Id, () =>
+                {
+                    _owned[slot] = c.Id;
+                    flyout.Hide();
+                    RebuildOwnedPickers();
+                });
+                wrap.Children.Add(chip);
+            }
+            panel.Children.Add(wrap);
+            flyout.Content = panel;
+        }
+
+        return flyout;
+    }
+
+    private static ToggleButton Chip(string text, bool selected, Action action)
+    {
+        var b = new ToggleButton
+        {
+            Classes = { "seg" }, Content = text, Padding = new Thickness(9, 3.5),
+            FontSize = 11.5, IsChecked = selected,
+        };
+        b.IsCheckedChanged += (_, _) =>
+        {
+            if (b.IsChecked == true) action();
+        };
+        return b;
+    }
+
+    // ---------------- Step 3 ----------------
+
+    private void RebuildStep3()
+    {
+        if (!_ready) return;
+
+        var gpuActive = _slots[WizardSlot.Gpu] != SlotState.Ignore;
+        var cpuActive = _slots[WizardSlot.Cpu] != SlotState.Ignore;
+        var ramActive = _slots[WizardSlot.Ram] != SlotState.Ignore;
+        var coolerActive = _slots[WizardSlot.Cooler] != SlotState.Ignore;
+        var monitorNeed = _slots[WizardSlot.Monitor] == SlotState.Need;
+
+        TargetPanel.IsVisible = gpuActive || cpuActive || monitorNeed;
+        MonitorPanel.IsVisible = monitorNeed;
+        RamPanel.IsVisible = ramActive || cpuActive;
+        CoolingPanel.IsVisible = cpuActive || coolerActive;
+        StoragePanel.IsVisible = _slots[WizardSlot.Storage] == SlotState.Need;
+
+        // Workload chips.
+        WorkloadPanel.Children.Clear();
+        foreach (var (key, label) in new[] { ("Gaming", "Gaming"), ("Hybrid", "Hybrid / streaming"), ("Workstation", "Workstation") })
+            WorkloadPanel.Children.Add(Chip(label, _workload == key, () => { _workload = key; RebuildStep3(); }));
+
+        // Target display chips.
+        ResolutionPanel.Children.Clear();
+        foreach (var r in new[] { "1080p", "1440p", "4K" })
+            ResolutionPanel.Children.Add(Chip(r, _res == r, () => { _res = r; RebuildStep3(); }));
+
+        RefreshPanel.Children.Clear();
+        foreach (var (key, label) in new[] { ("60-75", "60-75Hz"), ("90-120", "90-120Hz"), ("144-180", "144-180Hz"), ("240+", "240Hz+") })
+            RefreshPanel.Children.Add(Chip(label, _refresh == key, () => { _refresh = key; RebuildStep3(); }));
+
+        // Monitor size.
+        MonitorSizePanel.Children.Clear();
+        foreach (var size in new[] { 24, 27, 32, 34 })
+        {
+            var s = size;
+            MonitorSizePanel.Children.Add(Chip(s + "\"", _monitorSize == s, () => { _monitorSize = s; RebuildStep3(); }));
+        }
+        BtnMonitorConfig.Content = $"{_monitorCount} display{(_monitorCount > 1 ? "s" : "")} - configure";
+        ChkDefect.IsChecked = _allowDefects;
+
+        // RAM chips.
+        RamChipsPanel.Children.Clear();
+        foreach (var step in RamSteps)
+        {
+            var gb = int.Parse(step);
+            RamChipsPanel.Children.Add(Chip(gb + " GB", _ramGb == gb, () => { _ramGb = gb; RebuildStep3(); }));
+        }
+        var ramIdx = Math.Clamp(Array.IndexOf(RamSteps, _ramGb.ToString()), 0, RamTooltips.Length - 1);
+        RamHintText.Text = RamTooltips[ramIdx];
+        RamTooltipText.Text = RamTooltips[ramIdx] + " " +
+            "If the requested capacity cannot be built from live listings, the wizard steps down (64 GB -> 32 GB -> 16 GB) and shows a warning badge - it never invents a price.";
+
+        // Storage combo.
+        StorageCombo.SelectedIndex = _storageTier switch
+        {
+            "512gb-nvme" => 0, "2tb-nvme" => 2, "512gb-sata" => 3, "1tb-sata" => 4,
+            "1tb-m2sata" => 5, "2tb-hdd" => 6, "4tb-hdd" => 7, _ => 1,
+        };
+
+        SettingsSlider.Value = _slider;
+        SliderValueText.Text = SliderTexts[_slider + 2].label;
+    }
+
+    private void ShowMonitorFlyout()
+    {
+        var flyout = new Flyout { Placement = PlacementMode.Bottom };
+        flyout.Content = MonitorFlyoutContent(flyout);
+        _openFlyout = flyout;
+        flyout.ShowAt(BtnMonitorConfig);
+    }
+
+    private Control MonitorFlyoutContent(Flyout flyout)
+    {
+        var panel = new StackPanel { Spacing = 10, Width = 400 };
+        panel.Children.Add(new TextBlock { Text = "Monitor setup", FontSize = 13, FontWeight = FontWeight.SemiBold });
+
+        var countRow = new WrapPanel();
+        for (int n = 1; n <= 4; n++)
+        {
+            var count = n;
+            countRow.Children.Add(Chip(count.ToString(), _monitorCount == count, () =>
+            {
+                _monitorCount = count;
+                flyout.Content = MonitorFlyoutContent(flyout);
+                RebuildStep3();
+            }));
+        }
+        panel.Children.Add(LabeledRow("Displays", countRow));
+
+        if (_monitorCount > 1)
+        {
+            var secondary = new Button
+            {
+                Classes = { "pill" },
+                Content = "Secondary displays...",
+                HorizontalAlignment = HorizontalAlignment.Left,
+            };
+            secondary.Click += (_, _) =>
+            {
+                var sf = new Flyout { Placement = PlacementMode.Bottom };
+                sf.Content = SecondaryFlyoutContent(sf);
+                sf.ShowAt(secondary);
+            };
+            panel.Children.Add(secondary);
+        }
+
+        var defect = new CheckBox
+        {
+            Content = "Allow minor defects (dead pixels / thin lines)",
+            IsChecked = _allowDefects, FontSize = 12,
+        };
+        defect.IsCheckedChanged += (_, _) => _allowDefects = defect.IsChecked == true;
+        panel.Children.Add(defect);
+
+        panel.Children.Add(TipBanner("Tip: local resale and thrift stores often have secondary 1080p monitors for $10-20 - often cheaper than any shipping-included listing."));
+        return panel;
+    }
+
+    private Control SecondaryFlyoutContent(Flyout flyout)
+    {
+        var panel = new StackPanel { Spacing = 10, Width = 400 };
+        panel.Children.Add(new TextBlock { Text = "Secondary displays", FontSize = 13, FontWeight = FontWeight.SemiBold });
+        panel.Children.Add(new TextBlock
+        {
+            Text = "How should the wizard match the extra displays across separate listings?",
+            FontSize = 11, Foreground = ResourceBrush("App.Dim"), TextWrapping = TextWrapping.Wrap,
+        });
+        var wrap = new WrapPanel();
+        foreach (var (key, label) in MultiModes)
+        {
+            wrap.Children.Add(Chip(label, _multiMode == key, () =>
+            {
+                _multiMode = key;
+                flyout.Content = SecondaryFlyoutContent(flyout);
+                RebuildStep3();
+            }));
+        }
+        panel.Children.Add(wrap);
+
+        if (_multiMode == "custom")
+        {
+            var sizeRow = new WrapPanel();
+            foreach (var size in new[] { 22, 24, 27, 32 })
+            {
+                var s = size;
+                sizeRow.Children.Add(Chip(s + "\"", _secondarySize == s, () =>
+                {
+                    _secondarySize = s;
+                    flyout.Content = SecondaryFlyoutContent(flyout);
+                }));
+            }
+            panel.Children.Add(LabeledRow("Secondary size", sizeRow));
+        }
+
+        panel.Children.Add(TipBanner("Tip: a big main monitor plus cheap secondary 1080p panels is the usual custom layout - check local resale for the side displays."));
+        return panel;
+    }
+
+    private static Border TipBanner(string text) => new()
+    {
+        Classes = { "tip" },
+        Child = new TextBlock
+        {
+            Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 11,
+            Foreground = ResourceBrushStatic("App.Tip"),
+        },
+    };
+
+    private static StackPanel LabeledRow(string label, Control content)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        row.Children.Add(new TextBlock
+        {
+            Text = label, FontSize = 11.5, Foreground = ResourceBrushStatic("App.Faint"),
+            VerticalAlignment = VerticalAlignment.Center, Width = 96,
+        });
+        row.Children.Add(content);
+        return row;
+    }
+
+    // ---------------- wiring ----------------
 
     private void Wire()
     {
         ChkAdvanced.IsCheckedChanged += (_, _) =>
         {
-            var on = ChkAdvanced.IsChecked == true;
-            SlotGrid.IsVisible = on;
-            AdvancedHint.IsVisible = on;
+            SlotGrid.IsVisible = ChkAdvanced.IsChecked == true;
         };
-        BudgetBox.TextChanged += (_, _) => { };
-        WorkloadCombo.SelectionChanged += (_, _) => { };
+        BtnNext1.Click += (_, _) =>
+        {
+            RebuildOwnedPickers();
+            ShowStep(AnyOwned ? 2 : 3);
+        };
+        BtnNext2.Click += (_, _) => ShowStep(3);
+        BtnBack2.Click += (_, _) => ShowStep(1);
+        BtnBack3.Click += (_, _) => ShowStep(AnyOwned ? 2 : 1);
+        BtnHeaderBack.Click += (_, _) => BackFromCurrentStep();
+        BtnResultsBack.Click += (_, _) => ShowStep(3);
+        BtnNewRun.Click += (_, _) => StartFresh();
+
         SettingsSlider.PropertyChanged += (_, e) =>
         {
-            if (e.Property.Name == "Value") UpdateSliderLabel();
+            if (e.Property.Name != "Value") return;
+            _slider = (int)Math.Clamp(SettingsSlider.Value, -2, 2);
+            SliderValueText.Text = SliderTexts[_slider + 2].label;
         };
-        RamSlider.PropertyChanged += (_, e) =>
+        ChkAio.IsCheckedChanged += (_, _) => _allowAio = ChkAio.IsChecked == true;
+        ChkDefect.IsCheckedChanged += (_, _) => _allowDefects = ChkDefect.IsChecked == true;
+        StorageCombo.SelectionChanged += (_, _) =>
         {
-            if (e.Property.Name == "Value") UpdateRamLabel();
+            _storageTier = StorageCombo.SelectedIndex switch
+            {
+                0 => "512gb-nvme", 2 => "2tb-nvme", 3 => "512gb-sata", 4 => "1tb-sata",
+                5 => "1tb-m2sata", 6 => "2tb-hdd", 7 => "4tb-hdd", _ => "1tb-nvme",
+            };
         };
-        ChkAio.IsCheckedChanged += (_, _) => { };
-        ChkDefect.IsCheckedChanged += (_, _) => { };
-        MonitorCountCombo.SelectionChanged += (_, _) => UpdateVisibility();
+        BtnMonitorConfig.Click += (_, _) => ShowMonitorFlyout();
         BtnSolve.Click += (_, _) => _ = SolveAsync(keepExclusions: false);
-        BtnReset.Click += (_, _) =>
-        {
-            _lastRequest = null;
-            _owned.Clear();
-            _presetIndex = 0;
-            if (PresetPanel.Children.Count > 0) ((ToggleButton)PresetPanel.Children[0]).IsChecked = true;
-            foreach (var (slot, _) in SlotOrder) _slots[slot] = WizardPresets.SlotsFor(WizardPresets.FullPc)[slot];
-            SyncSlotGrid();
-            BudgetBox.Text = "800";
-            WorkloadCombo.SelectedIndex = 0;
-            SettingsSlider.Value = 0;
-            RamSlider.Value = 2;
-            ChkAio.IsChecked = false;
-            ChkDefect.IsChecked = false;
-            ResolutionCombo.SelectedIndex = 1;
-            RefreshCombo.SelectedIndex = 2;
-            MonitorCountCombo.SelectedIndex = 0;
-            MultiModeCombo.SelectedIndex = 1;
-            StorageCombo.SelectedIndex = 1;
-            ResultsPanel.IsVisible = false;
-            UpdateVisibility();
-            SolveStatus.Text = "";
-        };
         BtnClearCompare.Click += (_, _) => { Pinned.Clear(); RenderCompareTray(); };
-    }
-
-    private void UpdateSliderLabel()
-    {
-        var idx = (int)Math.Clamp(SettingsSlider.Value, -2, 2) + 2;
-        SliderValueText.Text = SliderTexts[idx].label;
-    }
-
-    private void UpdateRamLabel()
-    {
-        var idx = (int)Math.Clamp(RamSlider.Value, 0, 4);
-        RamValueText.Text = RamSteps[idx] + " GB";
-        RamTooltipLive.Text = RamTooltips[idx];
-        RamTooltipText.Text = RamTooltips[idx] + " " +
-            "If the requested capacity cannot be built from live listings, the wizard steps down (64 GB -> 32 GB -> 16 GB) and shows a warning badge - it never invents a price.";
-    }
-
-    private void UpdateVisibility()
-    {
-        RebuildOwnedPickers();
-        Step2Hint.IsVisible = OwnedSection.IsVisible != true;
-
-        var cpuActive = _slots[WizardSlot.Cpu] != SlotState.Ignore;
-        var ramActive = _slots[WizardSlot.Ram] != SlotState.Ignore;
-        RamPanel.IsVisible = ramActive || cpuActive;
-        CoolingPanel.IsVisible = cpuActive || _slots[WizardSlot.Cooler] != SlotState.Ignore;
-        MonitorPanel.IsVisible = _slots[WizardSlot.Monitor] != SlotState.Ignore;
-        MultiMonitorPanel.IsVisible = MonitorCountCombo.SelectedIndex > 0;
-        StoragePanel.IsVisible = _slots[WizardSlot.Storage] == SlotState.Need;
+        OverlayHost.PointerPressed += (_, e) =>
+        {
+            if (ReferenceEquals(e.Source, OverlayHost)) CloseOverlay();
+        };
     }
 
     // ---------------- solving ----------------
@@ -343,32 +838,18 @@ public partial class WizardPage : UserControl
             Slots = new Dictionary<WizardSlot, SlotState>(_slots),
             OwnedIds = new Dictionary<WizardSlot, string>(_owned),
             BudgetUsd = double.TryParse((BudgetBox.Text ?? "").Trim(), out var b) && b > 0 ? b : 800,
-            Workload = WorkloadCombo.SelectedIndex switch
-            {
-                1 => "Hybrid", 2 => "Workstation", _ => "Gaming",
-            },
-            SettingsSlider = (int)Math.Clamp(SettingsSlider.Value, -2, 2),
-            RamCapacityGb = int.Parse(RamSteps[(int)Math.Clamp(RamSlider.Value, 0, 4)]),
-            AllowUsedAio = ChkAio.IsChecked == true,
-            MonitorResolution = ResolutionCombo.SelectedIndex switch
-            {
-                0 => "1080p", 2 => "4K", _ => "1440p",
-            },
-            RefreshTier = RefreshCombo.SelectedIndex switch
-            {
-                0 => "60-75", 1 => "90-120", 3 => "240+", _ => "144-180",
-            },
-            AllowMinorDefectPanels = ChkDefect.IsChecked == true,
-            MonitorCount = MonitorCountCombo.SelectedIndex + 1,
-            MultiMonitorMode = MultiModeCombo.SelectedIndex switch
-            {
-                0 => "size", 2 => "trifecta", 3 => "custom", _ => "size-res",
-            },
-            StorageTier = StorageCombo.SelectedIndex switch
-            {
-                0 => "512gb-nvme", 2 => "2tb-nvme", 3 => "512gb-sata", 4 => "1tb-sata",
-                5 => "1tb-m2sata", 6 => "2tb-hdd", 7 => "4tb-hdd", _ => "1tb-nvme",
-            },
+            Workload = _workload,
+            SettingsSlider = _slider,
+            RamCapacityGb = _ramGb,
+            AllowUsedAio = _allowAio,
+            MonitorResolution = _res,
+            RefreshTier = _refresh,
+            AllowMinorDefectPanels = _allowDefects,
+            MonitorCount = _monitorCount,
+            MultiMonitorMode = _multiMode,
+            MonitorSizeIn = _monitorSize,
+            SecondarySizeIn = _secondarySize,
+            StorageTier = _storageTier,
         };
         if (keepExclusions && _lastRequest != null)
             foreach (var id in _lastRequest.ExcludedItemIds) req.ExcludedItemIds.Add(id);
@@ -390,11 +871,13 @@ public partial class WizardPage : UserControl
                 return new WizardSolver(AppServices.Catalog, Core.CpuCatalog.LoadDefault(), market);
             });
             _solver = solver;
-            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var sw = Stopwatch.StartNew();
             var result = solver.Solve(req);
             sw.Stop();
             SolveStatus.Text = $"Solved in {sw.ElapsedMilliseconds} ms";
-            RenderResults(result, req);
+            _lastResult = result;
+            ShowStep(4);
+            RenderResults(result);
         }
         catch (Exception ex)
         {
@@ -407,20 +890,30 @@ public partial class WizardPage : UserControl
         }
     }
 
-    /// <summary>Instant re-solve after an Exclude click - the market snapshot
-    /// is already in memory, so only the solve runs (the sheet's &lt;50ms).</summary>
-    private void ReSolve()
+    /// <summary>Instant re-solve after an Exclude click - the market snapshot is
+    /// already in memory, so only the solve runs (the sheet's &lt;50ms).</summary>
+    private void ReSolveAndRefresh()
     {
         if (_solver == null || _lastRequest == null) return;
         var result = _solver.Solve(_lastRequest);
-        RenderResults(result, _lastRequest);
+        _lastResult = result;
+        RenderResults(result);
+        if (OverlayHost.IsVisible && _peekPartId.Length > 0)
+        {
+            OverlayContent.Content = BuildPeek(_peekSlot, _peekPartId);
+        }
+        else if (OverlayHost.IsVisible && _openArchetype != null)
+        {
+            var b = result.AllBuilds.FirstOrDefault(x => x.Archetype == _openArchetype);
+            if (b != null) OverlayContent.Content = BuildDetail(b);
+            else CloseOverlay();
+        }
     }
 
-    // ---------------- results rendering ----------------
+    // ---------------- results ----------------
 
-    private void RenderResults(WizardResult result, WizardRequest req)
+    private void RenderResults(WizardResult result)
     {
-        ResultsPanel.IsVisible = true;
         BuildCards.Children.Clear();
         WhatIfList.Children.Clear();
 
@@ -428,9 +921,9 @@ public partial class WizardPage : UserControl
         if (builds.Count == 0)
         {
             ResultsSummary.Text = "no complete build - see the warnings below";
-            var empty = new Border
+            BuildCards.Children.Add(new Border
             {
-                Classes = { "card" }, Padding = new Thickness(14, 10),
+                Classes = { "card" }, Padding = new Thickness(14, 10), MaxWidth = 720,
                 Child = new TextBlock
                 {
                     Text = "Nothing could be solved with these requirements. " +
@@ -438,254 +931,576 @@ public partial class WizardPage : UserControl
                            " Try a higher budget, set owned parts to OWNED, or run a scan first.",
                     TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = ResourceBrush("App.Dim"),
                 },
-            };
-            BuildCards.Children.Add(empty);
+            });
         }
         else
         {
-            ResultsSummary.Text = $"{builds.Count} builds - GPU score vs budget shown per card; every price is the live cheapest clean listing";
-            foreach (var b in builds) BuildCards.Children.Add(BuildCard(b, result));
+            ResultsSummary.Text = $"{builds.Count} builds - best value first - budget ${_lastRequest?.BudgetUsd:0} - " +
+                                  $"{_lastRequest?.MonitorResolution} {_lastRequest?.RefreshTier}Hz - every price is the live cheapest clean listing";
+            foreach (var b in builds) BuildCards.Children.Add(BuildCard(b));
         }
 
         foreach (var pivot in result.Pivots)
         {
-            var tb = new TextBlock
+            WhatIfList.Children.Add(new TextBlock
             {
                 Text = pivot, TextWrapping = TextWrapping.Wrap, FontSize = 11.5,
                 Foreground = ResourceBrush("App.Dim"), Margin = new Thickness(0, 0, 0, 2),
-            };
-            WhatIfList.Children.Add(tb);
+            });
         }
         WhatIfDrawer.IsVisible = result.Pivots.Count > 0;
     }
 
-    private Border BuildCard(BuildCandidate b, WizardResult result)
+    private Control BuildCard(BuildCandidate b)
     {
-        var overBudget = b.TotalUsd > _lastRequest!.BudgetUsd;
-        var root = new Border { Classes = { "card" }, Padding = new Thickness(14, 12) };
+        var over = b.TotalUsd > (_lastRequest?.BudgetUsd ?? 0);
+        var grid = new Grid();
+        var main = new Button { Classes = { "buildcard" }, Width = 330, HorizontalAlignment = HorizontalAlignment.Stretch };
+
+        var stack = new StackPanel { Spacing = 3 };
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        top.Children.Add(new TextBlock
+        {
+            Text = b.ArchetypeLabel, FontSize = 11.5, FontWeight = FontWeight.SemiBold,
+            Foreground = b.Archetype == "balanced" ? ResourceBrush("App.Accent") : ResourceBrush("App.Dim"),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var price = new TextBlock
+        {
+            Text = $"${b.TotalUsd:0}", FontSize = 17, FontWeight = FontWeight.Bold, Classes = { "mono" },
+            Foreground = over ? ResourceBrush("App.Warn") : ResourceBrush("App.Good"),
+        };
+        Grid.SetColumn(price, 1);
+        top.Children.Add(price);
+        stack.Children.Add(top);
+
+        stack.Children.Add(new TextBlock
+        {
+            Text = $"system {b.SystemScore:0}  -  {b.ValueScore:0.0} pts/$100",
+            FontSize = 11, Classes = { "mono" }, Foreground = ResourceBrush("App.Dim"),
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = PartsSummary(b), FontSize = 10.5, Foreground = ResourceBrush("App.Faint"),
+            TextWrapping = TextWrapping.Wrap, MaxHeight = 32, TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = BudgetLine(b), FontSize = 10,
+            Foreground = over ? ResourceBrush("App.Warn") : ResourceBrush("App.Good"),
+        });
+        main.Content = stack;
+        main.Click += (_, _) => OpenBuildDetail(b);
+        grid.Children.Add(main);
+
+        var pin = new Button
+        {
+            Classes = { "ghost", "small" }, Content = "+ Pin",
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 6, 6),
+        };
+        pin.Click += (_, _) => PinBuild(b);
+        pin.ZIndex = 1;
+        grid.Children.Add(pin);
+        return grid;
+    }
+
+    private static string PartsSummary(BuildCandidate b)
+    {
+        var bits = new List<string>();
+        foreach (var (slot, _) in SlotOrder)
+        {
+            if (!b.Parts.TryGetValue(slot, out var p)) continue;
+            // Untracked slots (cooler/case/monitor) are warnings, not parts -
+            // keep the glanceable card to the priced/owned parts only.
+            if (p.State == SlotState.Need && p.PriceUsd == null) continue;
+            bits.Add(slot switch
+            {
+                WizardSlot.Gpu => p.Name.Replace("GeForce ", "").Replace("Radeon ", ""),
+                WizardSlot.Cpu => p.Name,
+                WizardSlot.Motherboard => p.Name,
+                WizardSlot.Ram => p.Detail,
+                WizardSlot.Storage => p.Detail,
+                WizardSlot.Psu => p.Detail,
+                _ => p.Name,
+            });
+        }
+        return string.Join(" - ", bits);
+    }
+
+    private string BudgetLine(BuildCandidate b)
+    {
+        var budget = _lastRequest?.BudgetUsd ?? 0;
+        var diff = budget - b.TotalUsd;
+        return diff >= 0 ? $"${diff:0} under budget" : $"${-diff:0} over budget (within the 8% slack)";
+    }
+
+    private void OpenBuildDetail(BuildCandidate b)
+    {
+        _openArchetype = b.Archetype;
+        _peekPartId = "";
+        OverlayContent.Content = BuildDetail(b);
+        OverlayHost.IsVisible = true;
+    }
+
+    private Control BuildDetail(BuildCandidate b)
+    {
+        var over = b.TotalUsd > (_lastRequest?.BudgetUsd ?? 0);
+        var card = new Border { Classes = { "card" }, MaxWidth = 940, Padding = new Thickness(16) };
         var stack = new StackPanel { Spacing = 8 };
 
-        // header: archetype + totals
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto") };
-        var title = new StackPanel { Orientation = Orientation.Vertical, Spacing = 2 };
-        title.Children.Add(new TextBlock
-        {
-            Text = b.ArchetypeLabel, FontSize = 14.5, FontWeight = FontWeight.Bold,
-            Foreground = overBudget ? ResourceBrush("App.Warn") : ResourceBrush("App.Text"),
-        });
+        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto") };
+        var back = new Button { Classes = { "ghost" }, Content = "< Results", VerticalAlignment = VerticalAlignment.Center };
+        back.Click += (_, _) => CloseOverlay();
+        head.Children.Add(back);
+
+        var title = new StackPanel { Spacing = 1, Margin = new Thickness(10, 0, 0, 0) };
+        title.Children.Add(new TextBlock { Text = b.ArchetypeLabel, FontSize = 16, FontWeight = FontWeight.Bold });
         title.Children.Add(new TextBlock
         {
             Text = b.ArchetypeHint, FontSize = 11, Foreground = ResourceBrush("App.Faint"),
-            TextWrapping = TextWrapping.Wrap, MaxWidth = 560,
+            TextWrapping = TextWrapping.Wrap, MaxWidth = 520,
         });
-        header.Children.Add(title);
+        Grid.SetColumn(title, 1);
+        head.Children.Add(title);
 
-        var totalText = new TextBlock
+        var metrics = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        metrics.Children.Add(new TextBlock
         {
-            Text = $"${b.TotalUsd:0}", FontSize = 17, FontWeight = FontWeight.Bold, Classes = { "mono" },
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0),
-            Foreground = overBudget ? ResourceBrush("App.Warn") : ResourceBrush("App.Good"),
-        };
-        ToolTip.SetTip(totalText, overBudget ? "Over your budget, within the 8% grace slack" : "Total of the primary listings, shipping included");
-        Grid.SetColumn(totalText, 1);
-        header.Children.Add(totalText);
-
-        var sysText = new TextBlock
+            Text = $"${b.TotalUsd:0}", FontSize = 20, FontWeight = FontWeight.Bold, Classes = { "mono" },
+            Foreground = over ? ResourceBrush("App.Warn") : ResourceBrush("App.Good"),
+        });
+        metrics.Children.Add(new TextBlock
         {
-            Text = $"sys {b.SystemScore:0}", FontSize = 13, FontWeight = FontWeight.SemiBold,
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0),
-        };
-        ToolTip.SetTip(sysText, "System Performance Score: " +
-                      $"{PerfScores.SystemScoreWeights(_lastRequest!.Workload).gpu * 100:0}% GPU score + " +
-                      $"{PerfScores.SystemScoreWeights(_lastRequest.Workload).cpu * 100:0}% effective CPU");
-        Grid.SetColumn(sysText, 2);
-        header.Children.Add(sysText);
-
-        var valueText = new TextBlock
+            Text = $"system {b.SystemScore:0}", FontSize = 13, Foreground = ResourceBrush("App.Dim"),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        metrics.Children.Add(new TextBlock
         {
-            Text = $"value {b.ValueScore:0.0}", FontSize = 12, Classes = { "mono" },
+            Text = $"{b.ValueScore:0.0} pts/$100", FontSize = 12, Classes = { "mono" },
             Foreground = ResourceBrush("App.Dim"), VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(12, 0, 0, 0),
-        };
-        ToolTip.SetTip(valueText, "Value Score: System Performance Score per $100 of total price");
-        Grid.SetColumn(valueText, 3);
-        header.Children.Add(valueText);
-        stack.Children.Add(header);
+        });
+        Grid.SetColumn(metrics, 2);
+        head.Children.Add(metrics);
 
-        // part cards
-        foreach (var slot in SlotOrder)
+        var pin = new Button
         {
-            if (!b.Parts.TryGetValue(slot.slot, out var pick)) continue;
-            stack.Children.Add(PartCard(pick));
-        }
+            Classes = { "ghost", "small" }, Content = "+ Compare",
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0),
+        };
+        pin.Click += (_, _) => PinBuild(b);
+        Grid.SetColumn(pin, 3);
+        head.Children.Add(pin);
+        stack.Children.Add(head);
 
-        // warnings
         foreach (var w in b.Warnings)
         {
             stack.Children.Add(new TextBlock
             {
                 Text = "! " + w, TextWrapping = TextWrapping.Wrap, FontSize = 11,
-                Foreground = ResourceBrush("App.Warn"), Margin = new Thickness(0, 0, 0, 2),
+                Foreground = ResourceBrush("App.Warn"),
             });
         }
 
-        // actions
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var compare = new Button
+        stack.Children.Add(new TextBlock
         {
-            Classes = { "ghost" }, Content = "+ Compare",
-        };
-        ToolTip.SetTip(compare, "Pin this build to the compare tray - it stays across wizard runs");
-        compare.Click += (_, _) =>
+            Text = "PARTS", FontSize = 9.5, FontWeight = FontWeight.SemiBold,
+            Foreground = ResourceBrush("App.Faint"), LetterSpacing = 0.7, Margin = new Thickness(0, 4, 0, 0),
+        });
+        foreach (var (slot, _) in SlotOrder)
         {
-            Pinned.Add(new PinnedBuild
-            {
-                ArchetypeLabel = b.ArchetypeLabel,
-                RequestSummary = $"{_lastRequest!.Workload} - {_lastRequest.MonitorResolution} {_lastRequest.RefreshTier}Hz - ${_lastRequest.BudgetUsd:0} budget",
-                TotalUsd = b.TotalUsd,
-                GpuScore = b.GpuScore,
-                CpuCgs = b.CpuCgs,
-                SystemScore = b.SystemScore,
-                ValueScore = b.ValueScore,
-                PartsSummary = string.Join(" | ", b.Parts.Values.Select(p => $"{p.Name} ${p.EffectivePrice:0}")),
-            });
-            RenderCompareTray();
-        };
-        actions.Children.Add(compare);
-        stack.Children.Add(actions);
+            if (b.Parts.TryGetValue(slot, out var pick))
+                stack.Children.Add(PartRow(slot, pick));
+        }
 
-        root.Child = stack;
-        return root;
+        var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };
+        var back2 = new Button { Classes = { "ghost" }, Content = "< Back to results" };
+        back2.Click += (_, _) => CloseOverlay();
+        footer.Children.Add(back2);
+        stack.Children.Add(footer);
+
+        card.Child = stack;
+        return card;
     }
 
-    private Border PartCard(PartPick pick)
+    private Border PartRow(WizardSlot slot, PartPick pick)
     {
-        var card = new Border
+        var row = new Border
         {
             Background = new SolidColorBrush(Color.Parse("#FF14161C")),
             CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 7),
             BorderBrush = ResourceBrush("App.BorderSoft"), BorderThickness = new Thickness(1),
         };
-        var stack = new StackPanel { Spacing = 3 };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto,Auto") };
 
-        // header line: name + detail + price + score
-        var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
-        var nameStack = new StackPanel { Orientation = Orientation.Vertical };
-        nameStack.Children.Add(new TextBlock
+        var left = new StackPanel { Spacing = 1 };
+        left.Children.Add(new TextBlock
         {
-            Text = pick.Name, FontSize = 12.5, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis,
+            Text = SlotLabel(slot).ToUpperInvariant(), FontSize = 9, Foreground = ResourceBrush("App.Faint"),
+            LetterSpacing = 0.6,
         });
-        nameStack.Children.Add(new TextBlock
+        left.Children.Add(new TextBlock
         {
-            Text = pick.Detail, FontSize = 10.5, Foreground = ResourceBrush("App.Faint"),
+            Text = pick.Name, FontSize = 12, FontWeight = FontWeight.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
         });
-        head.Children.Add(nameStack);
+        left.Children.Add(new TextBlock
+        {
+            Text = pick.Detail, FontSize = 10, Foreground = ResourceBrush("App.Faint"),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        });
+        grid.Children.Add(left);
 
         var price = new TextBlock
         {
             Text = pick.State == SlotState.Owned ? "owned ($0)"
                 : pick.PriceUsd == null ? "not tracked"
                 : $"${pick.EffectivePrice:0}" + (pick.CombinedListings > 1 ? " (2 listings)" : ""),
-            FontSize = 13, FontWeight = FontWeight.SemiBold, Classes = { "mono" },
+            FontSize = 12.5, FontWeight = FontWeight.SemiBold, Classes = { "mono" },
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0),
-            Foreground = pick.PriceUsd == null ? ResourceBrush("App.Warn") : ResourceBrush("App.Text"),
+            Foreground = pick.PriceUsd == null && pick.State == SlotState.Need
+                ? ResourceBrush("App.Warn") : ResourceBrush("App.Text"),
         };
         Grid.SetColumn(price, 1);
-        head.Children.Add(price);
+        grid.Children.Add(price);
 
         if (pick.Score > 0 && !string.IsNullOrEmpty(pick.ScoreLabel))
         {
             var score = new TextBlock
             {
-                Text = $"{pick.Score:0} {pick.ScoreLabel}", FontSize = 12, Classes = { "mono" },
+                Text = $"{pick.Score:0} {pick.ScoreLabel}", FontSize = 11, Classes = { "mono" },
                 Foreground = ResourceBrush("App.Dim"), VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(10, 0, 0, 0),
             };
             Grid.SetColumn(score, 2);
-            head.Children.Add(score);
+            grid.Children.Add(score);
         }
-        stack.Children.Add(head);
 
-        // per-slot warnings (RAM step-down etc.)
-        foreach (var w in pick.Warnings)
+        var peek = new Button
         {
-            stack.Children.Add(new TextBlock
+            Classes = { "ghost", "small" }, Content = "Peek",
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0),
+        };
+        ToolTip.SetTip(peek, "Open a mini parts list for this slot - similar parts and the live backups");
+        peek.Click += (_, _) => OpenPeek(slot, pick);
+        Grid.SetColumn(peek, 3);
+        grid.Children.Add(peek);
+
+        var exclude = new Button
+        {
+            Classes = { "ghost", "small" }, Content = "Exclude",
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0),
+            IsEnabled = pick.Listings.Count > 0,
+        };
+        ToolTip.SetTip(exclude, "Exclude the shown listing - the next-best backup takes its place");
+        exclude.Click += (_, _) =>
+        {
+            var listing = pick.Chosen ?? pick.Listings.FirstOrDefault();
+            if (listing == null) return;
+            _lastRequest?.ExcludedItemIds.Add(listing.ItemId);
+            ReSolveAndRefresh();
+        };
+        Grid.SetColumn(exclude, 4);
+        grid.Children.Add(exclude);
+
+        row.Child = grid;
+        return row;
+    }
+
+    // ---------------- part peek (the mini parts list) ----------------
+
+    private sealed record PeekPart(string Id, string Name, string Detail, double? Price, double Score = 0);
+
+    private void OpenPeek(WizardSlot slot, PartPick pick)
+    {
+        _peekSlot = slot;
+        _peekPartId = pick.Id;
+        OverlayContent.Content = BuildPeek(slot, pick.Id);
+        OverlayHost.IsVisible = true;
+    }
+
+    private Control BuildPeek(WizardSlot slot, string partId)
+    {
+        var card = new Border { Classes = { "card" }, MaxWidth = 1040, Padding = new Thickness(0) };
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
+
+        // header
+        var head = new Border
+        {
+            Background = ResourceBrush("App.Panel"), Padding = new Thickness(14, 10),
+            BorderBrush = ResourceBrush("App.BorderSoft"), BorderThickness = new Thickness(0, 0, 0, 1),
+        };
+        var hg = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+        var back = new Button { Classes = { "ghost" }, Content = "< Back to build", VerticalAlignment = VerticalAlignment.Center };
+        back.Click += (_, _) => ClosePeek();
+        hg.Children.Add(back);
+        var title = new StackPanel { Spacing = 1, Margin = new Thickness(10, 0, 0, 0) };
+        title.Children.Add(new TextBlock
+        {
+            Text = SlotLabel(slot).ToUpperInvariant(), FontSize = 9, Foreground = ResourceBrush("App.Faint"),
+            LetterSpacing = 0.7,
+        });
+        title.Children.Add(new TextBlock
+        {
+            Text = PeekParts(slot, partId).FirstOrDefault(p => p.Id == partId)?.Name ?? "Part",
+            FontSize = 15, FontWeight = FontWeight.SemiBold,
+        });
+        Grid.SetColumn(title, 1);
+        hg.Children.Add(title);
+        head.Child = hg;
+        Grid.SetRow(head, 0);
+        grid.Children.Add(head);
+
+        // body
+        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("300,16,*"), Margin = new Thickness(14) };
+
+        var left = new StackPanel { Spacing = 6 };
+        var search = new TextBox { Watermark = "Search similar parts..." };
+        left.Children.Add(search);
+        var leftScroll = new ScrollViewer { MaxHeight = 470 };
+        var leftList = new StackPanel { Spacing = 2 };
+        leftScroll.Content = leftList;
+        left.Children.Add(leftScroll);
+
+        var right = new StackPanel { Spacing = 6 };
+        var rightScroll = new ScrollViewer { MaxHeight = 470 };
+        var rightList = new StackPanel { Spacing = 4 };
+        rightScroll.Content = rightList;
+        right.Children.Add(rightScroll);
+
+        var all = PeekParts(slot, partId);
+        void ApplyLeft()
+        {
+            leftList.Children.Clear();
+            var q = (search.Text ?? "").Trim();
+            var filtered = (q.Length == 0 ? all : all.Where(p =>
+                p.Name.Contains(q, StringComparison.OrdinalIgnoreCase))).Take(12).ToList();
+            foreach (var p in filtered)
             {
-                Text = "! " + w, TextWrapping = TextWrapping.Wrap, FontSize = 10.5,
-                Foreground = ResourceBrush("App.Warn"),
+                var row = new Button
+                {
+                    Classes = { "ghost" }, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Padding = new Thickness(8, 5),
+                    Background = p.Id == partId ? ResourceBrush("App.AccentSoft") : null,
+                };
+                var stack = new StackPanel { Spacing = 0 };
+                stack.Children.Add(new TextBlock
+                {
+                    Text = p.Name, FontSize = 11.5, FontWeight = FontWeight.SemiBold,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                });
+                stack.Children.Add(new TextBlock
+                {
+                    Text = p.Detail, FontSize = 10, Foreground = ResourceBrush("App.Faint"),
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                });
+                row.Content = stack;
+                row.Click += (_, _) =>
+                {
+                    _peekPartId = p.Id;
+                    OverlayContent.Content = BuildPeek(slot, p.Id);
+                };
+                leftList.Children.Add(row);
+            }
+            if (filtered.Count == 0)
+                leftList.Children.Add(new TextBlock
+                {
+                    Text = "No similar tracked parts.", FontSize = 11, Foreground = ResourceBrush("App.Faint"),
+                });
+        }
+        search.TextChanged += (_, _) => ApplyLeft();
+        ApplyLeft();
+        body.Children.Add(left);
+        Grid.SetColumn(right, 2);
+        body.Children.Add(right);
+
+        var listings = _solver?.Market.ListingsFor(partId)
+            .Where(l => !_lastRequest?.ExcludedItemIds.Contains(l.ItemId) ?? true)
+            .Take(8).ToList() ?? new List<ListingSnapshotRow>();
+
+        // A small summary card fills the top of the listings column so the
+        // pane reads as a part, not just a list of rows.
+        var summaryPart = all.FirstOrDefault(p => p.Id == partId);
+        if (summaryPart != null)
+        {
+            var summaryCard = new Border
+            {
+                Background = new SolidColorBrush(Color.Parse("#FF14161C")),
+                BorderBrush = ResourceBrush("App.BorderSoft"), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 7),
+            };
+            var summaryStack = new StackPanel { Spacing = 2 };
+            summaryStack.Children.Add(new TextBlock
+            {
+                Text = summaryPart.Name, FontSize = 12.5, FontWeight = FontWeight.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            summaryStack.Children.Add(new TextBlock
+            {
+                Text = summaryPart.Detail + $" - {listings.Count} live listing" + (listings.Count == 1 ? "" : "s"),
+                FontSize = 10.5, Foreground = ResourceBrush("App.Faint"), TextWrapping = TextWrapping.Wrap,
+            });
+            summaryCard.Child = summaryStack;
+            rightList.Children.Add(summaryCard);
+        }
+
+        if (listings.Count == 0)
+        {
+            rightList.Children.Add(new TextBlock
+            {
+                Text = "No live listing for this part in the current scan.",
+                FontSize = 11.5, Foreground = ResourceBrush("App.Faint"), TextWrapping = TextWrapping.Wrap,
             });
         }
-
-        // listings: the primary pick + backups, each with its own exclude button
-        var n = Math.Min(pick.Listings.Count, pick.CombinedListings > 1 ? 2 : 1);
-        for (int i = 0; i < Math.Max(n, pick.Listings.Count > 0 ? 1 : 0); i++)
+        for (int i = 0; i < listings.Count; i++)
         {
-            if (i >= pick.Listings.Count) break;
-            var l = pick.Listings[i];
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto") };
-
-            var link = new Button
+            var l = listings[i];
+            var row = new Border
             {
-                Classes = { "ghost" }, Content = new TextBlock
-                {
-                    Text = l.Title, FontSize = 10.5, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 460,
-                },
+                Background = new SolidColorBrush(Color.Parse("#FF12141A")),
+                BorderBrush = ResourceBrush("App.BorderSoft"), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6),
             };
-            ToolTip.SetTip(link, "Open this listing on eBay");
-            link.Click += (_, _) => MainWindow.OpenUrl(l.Url);
-            row.Children.Add(link);
-
-            var total = new TextBlock
+            var rg = new Grid { ColumnDefinitions = new ColumnDefinitions("26,*,78,Auto,Auto") };
+            rg.Children.Add(new TextBlock
             {
-                Text = $"${l.Total:0}", FontSize = 11, Classes = { "mono" },
-                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0),
+                Text = (i + 1).ToString(), FontSize = 12, FontWeight = FontWeight.Bold,
+                Foreground = ResourceBrush("App.Dim"), VerticalAlignment = VerticalAlignment.Center,
+            });
+            var titleStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0) };
+            Grid.SetColumn(titleStack, 1);
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = l.Title, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = l.Condition, FontSize = 9.5, Foreground = ResourceBrush("App.Faint"),
+            });
+            rg.Children.Add(titleStack);
+            var price = new TextBlock
+            {
+                Text = $"${l.Total:0}", FontSize = 11.5, Classes = { "mono" },
+                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right,
             };
-            Grid.SetColumn(total, 1);
-            row.Children.Add(total);
-
-            if (l.Condition.Length > 0)
-            {
-                var cond = new TextBlock
-                {
-                    Text = l.Condition, FontSize = 10, Foreground = ResourceBrush("App.Faint"),
-                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0),
-                };
-                Grid.SetColumn(cond, 2);
-                row.Children.Add(cond);
-            }
-
-            // The Exclude button: bans this listing id in-session and promotes
-            // the next backup (re-solve is instant).
-            var exclude = new Button
-            {
-                Content = "\U0001F6AB", FontSize = 11, Padding = new Thickness(6, 2),
-            };
-            ToolTip.SetTip(exclude, "Exclude this listing - the next-best backup takes its place");
-            exclude.Click += (_, _) =>
+            Grid.SetColumn(price, 2);
+            rg.Children.Add(price);
+            var open = new Button { Content = "Open", Classes = { "small" }, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
+            open.Click += (_, _) => MainWindow.OpenUrl(l.Url);
+            Grid.SetColumn(open, 3);
+            rg.Children.Add(open);
+            var ex = new Button { Content = "Exclude", Classes = { "ghost", "small" }, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
+            ex.Click += (_, _) =>
             {
                 _lastRequest?.ExcludedItemIds.Add(l.ItemId);
-                ReSolve();
+                ReSolveAndRefresh();
             };
-            Grid.SetColumn(exclude, 3);
-            row.Children.Add(exclude);
-            stack.Children.Add(row);
+            Grid.SetColumn(ex, 4);
+            rg.Children.Add(ex);
+            row.Child = rg;
+            rightList.Children.Add(row);
         }
 
-        if (pick.Listings.Count > 1 && pick.CombinedListings == 1)
+        Grid.SetRow(body, 1);
+        grid.Children.Add(body);
+
+        var footer = new Border
         {
-            stack.Children.Add(new TextBlock
-            {
-                Text = $"+ {pick.Listings.Count - 1} backup listing(s) - excluding the shown one promotes the next",
-                FontSize = 10, Foreground = ResourceBrush("App.Faint"),
-            });
-        }
+            Background = ResourceBrush("App.Panel"), Padding = new Thickness(14, 8),
+            BorderBrush = ResourceBrush("App.BorderSoft"), BorderThickness = new Thickness(0, 1, 0, 0),
+        };
+        var footerStack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var close = new Button { Classes = { "ghost" }, Content = "< Back to build" };
+        close.Click += (_, _) => ClosePeek();
+        footerStack.Children.Add(close);
+        footerStack.Children.Add(new TextBlock
+        {
+            Text = "Browsing only - picking a similar part here does not change the build.",
+            FontSize = 10.5, Foreground = ResourceBrush("App.Faint"), VerticalAlignment = VerticalAlignment.Center,
+        });
+        footer.Child = footerStack;
+        Grid.SetRow(footer, 2);
+        grid.Children.Add(footer);
 
-        card.Child = stack;
+        card.Child = grid;
         return card;
     }
 
+    private List<PeekPart> PeekParts(WizardSlot slot, string? selectedId = null)
+    {
+        IEnumerable<PeekPart> parts = slot switch
+        {
+            WizardSlot.Gpu => AppServices.Catalog.Models.Where(m => m.DefaultEnabled)
+                .Select(m => new PeekPart(m.Id, m.Name,
+                    $"{m.VramGb}GB - score {PerfScores.GpuScore(m):0}" +
+                    (MarketPrice(m.Id) is { } p ? $" - ${p:0}" : ""), MarketPrice(m.Id), PerfScores.GpuScore(m))),
+            WizardSlot.Cpu => Core.CpuCatalog.LoadDefault().Models
+                .Select(m => new PeekPart(m.Id, m.Name,
+                    $"{m.Socket} - gaming {m.Cgs:0}" +
+                    (MarketPrice(m.Id) is { } p ? $" - ${p:0}" : ""), MarketPrice(m.Id), m.Cgs)),
+            WizardSlot.Motherboard => Core.PartsCatalog.MotherboardSeries
+                .Select(s => new PeekPart(s.Id, s.Name,
+                    $"Socket {s.CapacityLabel}" + (MarketPrice(s.Id) is { } p ? $" - ${p:0}" : ""), MarketPrice(s.Id))),
+            WizardSlot.Ram => Core.PartsCatalog.RamSeries
+                .Select(s => new PeekPart(s.Id, s.Name,
+                    $"{s.TypeName} - {s.CapacityLabel}" + (MarketPrice(s.Id) is { } p ? $" - ${p:0}" : ""), MarketPrice(s.Id))),
+            WizardSlot.Storage => Core.PartsCatalog.DriveSeries
+                .Select(s => new PeekPart(s.Id, s.Name,
+                    s.CapacityLabel + (MarketPrice(s.Id) is { } p ? $" - ${p:0}" : ""), MarketPrice(s.Id))),
+            WizardSlot.Psu => Core.PartsCatalog.PsuSeries
+                .Select(s => new PeekPart(s.Id, s.Name,
+                    $"{s.WattageW}W" + (MarketPrice(s.Id) is { } p ? $" - ${p:0}" : ""), MarketPrice(s.Id))),
+            _ => Enumerable.Empty<PeekPart>(),
+        };
+        var selectedScore = parts.FirstOrDefault(p => p.Id == selectedId)?.Score ?? 0;
+        return parts
+            .OrderBy(p => selectedId != null && p.Id == selectedId ? 0 : 1)
+            .ThenBy(p => selectedScore > 0 && p.Score > 0 ? Math.Abs(p.Score - selectedScore) : double.MaxValue)
+            .ThenBy(p => p.Price is null)
+            .ThenBy(p => p.Name)
+            .ToList();
+    }
+
+    private double? MarketPrice(string id) => _solver?.Market.LivePrice(id);
+
+    private void ClosePeek()
+    {
+        if (_openArchetype != null && _lastResult != null)
+        {
+            var b = _lastResult.AllBuilds.FirstOrDefault(x => x.Archetype == _openArchetype);
+            if (b != null)
+            {
+                OverlayContent.Content = BuildDetail(b);
+                return;
+            }
+        }
+        CloseOverlay();
+    }
+
+    private void CloseOverlay()
+    {
+        OverlayHost.IsVisible = false;
+        _openArchetype = null;
+        _peekPartId = "";
+    }
+
     // ---------------- compare tray ----------------
+
+    private void PinBuild(BuildCandidate b)
+    {
+        Pinned.Add(new PinnedBuild
+        {
+            ArchetypeLabel = b.ArchetypeLabel,
+            RequestSummary = $"{_lastRequest?.Workload} - {_lastRequest?.MonitorResolution} {_lastRequest?.RefreshTier}Hz - ${_lastRequest?.BudgetUsd:0} budget",
+            TotalUsd = b.TotalUsd,
+            GpuScore = b.GpuScore,
+            CpuCgs = b.CpuCgs,
+            SystemScore = b.SystemScore,
+            ValueScore = b.ValueScore,
+            PartsSummary = string.Join(" | ", b.Parts.Values.Select(p => $"{p.Name} ${p.EffectivePrice:0}")),
+        });
+        RenderCompareTray();
+    }
 
     private void RenderCompareTray()
     {
@@ -705,7 +1520,7 @@ public partial class WizardPage : UserControl
             });
             stack.Children.Add(new TextBlock
             {
-                Text = $"sys {pin.SystemScore:0} - value {pin.ValueScore:0.0} - GPU {pin.GpuScore:0} - CPU {pin.CpuCgs:0}",
+                Text = $"system {pin.SystemScore:0} - {pin.ValueScore:0.0} pts/$100 - GPU {pin.GpuScore:0} - CPU {pin.CpuCgs:0}",
                 FontSize = 10.5, Classes = { "mono" }, Foreground = ResourceBrush("App.Dim"),
             });
             stack.Children.Add(new TextBlock
@@ -734,4 +1549,6 @@ public partial class WizardPage : UserControl
             return b;
         return Brushes.Gray;
     }
+
+    private static IBrush ResourceBrushStatic(string key) => ResourceBrush(key);
 }

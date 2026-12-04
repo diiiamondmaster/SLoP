@@ -98,7 +98,7 @@ public partial class MainWindow : Window
         NavCpu.Click += (_, _) => ShowCategory(NavCpu);
         NavBoards.Click += (_, _) => ShowCategory(NavBoards);
         NavScan.Click += (_, _) => ShowPage(ScanPage, NavScan);
-        NavWizard.Click += (_, _) => ShowPage(WizardPage, NavWizard);
+        NavWizard.Click += (_, _) => { WizardPage.StartFresh(); ShowPage(WizardPage, NavWizard); };
         NavSettings.Click += (_, _) => ShowPage(SettingsPage, NavSettings);
 
         // Subtitles re-read once the async page loads complete (the row counts the
@@ -309,7 +309,7 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(_activePage, ScanPage))
             PageSubtitle.Text = "Manual runs, the automatic schedule and the activity log";
         else if (ReferenceEquals(_activePage, WizardPage))
-            PageSubtitle.Text = "Slot-state builds priced from your live scanned listings - GPU 1080 Ti = 100, CPU Ryzen 5 3600 = 100";
+            PageSubtitle.Text = "Run the wizard: goal, owned parts, requirements - builds priced from your live listings";
         else if (ReferenceEquals(_activePage, SettingsPage))
             PageSubtitle.Text = "eBay connection, scanning behavior, filters and data";
         else
@@ -336,7 +336,7 @@ public partial class MainWindow : Window
         {
             var stats = AppServices.Database.Stats();
             FooterInfo.Text =
-                $"{stats.points:N0} price points | {stats.runs:N0} scans | {stats.sizeBytes / 1024.0 / 1024.0:F1} MB database | {AppServices.Catalog.Models.Count} GPU models | {Core.PartsCatalog.RamSeries.Count()} RAM kit configs | {Core.PartsCatalog.DriveSeries.Count()} drive buckets";
+                $"{stats.points:N0} price points | {stats.runs:N0} {(stats.runs == 1 ? "scan" : "scans")} | {stats.sizeBytes / 1024.0 / 1024.0:F1} MB database | {AppServices.Catalog.Models.Count} GPU models | {Core.PartsCatalog.RamSeries.Count()} RAM kit configs | {Core.PartsCatalog.DriveSeries.Count()} drive buckets";
         }
         catch { }
     }
@@ -473,14 +473,29 @@ public partial class MainWindow : Window
             ShowPage(ScanPage, NavScan);
             await Dwell("15-scan");
 
-            // v4.0: the build wizard - one shot of the requirements form, one
-            // with solved builds on the demo database.
+            // v4.1: the build wizard - the step flow, the requirements screen,
+            // the results page, a build detail and a part peek.
             ShowPage(WizardPage, NavWizard);
             shown["wizard"] = WizardPage.IsVisible;
-            await Dwell("17-wizard");
+            await Dwell("17-wizard-step1");
+
+            WizardPage.ShowOwnedStepForShots();
+            await Dwell("18-wizard-owned");
+
+            WizardPage.OpenOwnedFlyoutForShots(WizardSlot.Motherboard);
+            await Dwell("23-wizard-owned-flyout");
+
+            WizardPage.ShowFullPcStepForShots(3);
+            await Dwell("19-wizard-requirements");
 
             await WizardPage.SolveForShots();
-            await Dwell("18-wizard-results");
+            await Dwell("20-wizard-results");
+
+            WizardPage.OpenFirstBuildForShots();
+            await Dwell("21-wizard-build-detail");
+
+            WizardPage.OpenFirstPeekForShots();
+            await Dwell("22-wizard-part-peek");
 
             ShowPage(SettingsPage, NavSettings);
             await Dwell("16-settings");

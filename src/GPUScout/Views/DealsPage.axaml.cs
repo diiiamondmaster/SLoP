@@ -26,10 +26,11 @@ public sealed class DealsRow
     public string LowestText => BestLive is { } b ? $"${b.Total:F2}"
         : Point == null ? "-" : $"${Point.Low1Total:F2}";
     public string ShipInlineText => BestLive is { } s
-        ? (s.Ship <= 0 ? "+free " : $"+${s.Ship:F2} ")
-        : Point == null ? "" : (Point.Low1Ship <= 0 ? "+free " : $"+${Point.Low1Ship:F2} ");
-    public double PerfValue => Point == null || Model.TimeSpyGraphics == 0 || Point.AvgLow3 <= 0 ? double.MinValue : Score / Point.AvgLow3;
-    public string PerfText => Point == null ? "-" : $"{PerfValue:F1}";
+        ? (s.Ship <= 0 ? "free ship " : $"${s.Ship:F2} ship ")
+        : Point == null ? "" : (Point.Low1Ship <= 0 ? "free ship " : $"${Point.Low1Ship:F2} ship ");
+    public double PerfValue => Point == null || Model.TimeSpyGraphics == 0 || Point.AvgLow3 <= 0
+        ? double.MinValue : PerfScores.PointsPerHundred(Score, Point.AvgLow3);
+    public string PerfText => Point == null ? "-" : $"{PerfValue:F0}";
     public IBrush PerfBrush { get; set; } = Brushes.Transparent;
     public IBrush LowestBrush => Point == null ? DimBrushValue : GoodBrushValue;
 
@@ -190,7 +191,7 @@ public partial class DealsPage : UserControl
     public string SummaryText()
     {
         var withListing = _all.Count(r => r.Point != null);
-        return $"{_all.Count} models tracked | {withListing} with a live clean listing | sorted by score/$";
+        return $"{_all.Count} models tracked | {withListing} with a live clean listing | sorted by pts/$100";
     }
 
     private void OpenSelected()
@@ -333,7 +334,7 @@ public partial class DealsPage : UserControl
         var best = _visible.Where(r => r.Point != null).OrderByDescending(r => r.PerfValue).FirstOrDefault();
         BestValueText.Text = best == null
             ? "no live listings match"
-            : $"best value: {best.ModelName} - {best.PerfValue:F1} pts/$";
+            : $"best value: {best.ModelName} - {best.PerfValue:F0} pts/$100";
     }
 
     private static readonly IBrush GoodBrush = new SolidColorBrush(Color.Parse("#FF4ADE80"));

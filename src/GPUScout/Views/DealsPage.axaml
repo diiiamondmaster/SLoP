@@ -48,8 +48,8 @@
             <TextBox x:Name="FilterPriceMax" Width="72" Watermark="any"/>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
-            <TextBlock Text="Score/$" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
-            <TextBox x:Name="FilterPerfMin" Width="60" Watermark="pts"/>
+            <TextBlock Text="Pts/$100" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+            <TextBox x:Name="FilterPerfMin" Width="80" Watermark="pts/$100"/>
           </StackPanel>
 
           <ToggleButton x:Name="FilterInStock" Classes="seg" Content="Has live listing" Margin="0,0,8,6" VerticalAlignment="Center"/>
@@ -99,7 +99,7 @@
       <Border Classes="stat">
         <TextBlock x:Name="BestValueText" Text="" FontSize="12" Foreground="{StaticResource App.Dim}"/>
       </Border>
-      <TextBlock x:Name="SortHint" Text="Sorted by score/$ - click a column header to re-sort"
+      <TextBlock x:Name="SortHint" Text="Sorted by pts/$100 - click a column header to re-sort"
                  FontSize="11.5" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" Margin="4,0,0,0"/>
     </StackPanel>
 
@@ -118,7 +118,7 @@
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
           <DataGridTextColumn Header="Brand" Binding="{Binding Brand}" Width="78"/>
-          <DataGridTemplateColumn Header="Best deal" SortMemberPath="LowestTotal" Width="132">
+          <DataGridTemplateColumn Header="Best deal" SortMemberPath="LowestTotal" Width="150">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
                 <StackPanel Orientation="Horizontal" Spacing="0" VerticalAlignment="Center" HorizontalAlignment="Right">
@@ -134,14 +134,14 @@
           <DataGridTemplateColumn SortMemberPath="PerfValue" Width="84">
             <DataGridTemplateColumn.Header>
               <StackPanel Orientation="Horizontal" Spacing="5">
-                <TextBlock Text="Score/$" VerticalAlignment="Center" ToolTip.Tip="GPU score per dollar of trend avg. Higher = more performance per dollar."/>
+                <TextBlock Text="Pts/$100" VerticalAlignment="Center" ToolTip.Tip="GPU performance points delivered per $100 of trend average price. Higher = more performance per dollar."/>
                 <Button Classes="hint" Content="?">
                   <Button.Flyout>
                     <Flyout Placement="Bottom">
                       <StackPanel MaxWidth="360" Spacing="6">
-                        <TextBlock Text="Score per dollar" FontWeight="SemiBold" FontSize="12.5"/>
+                        <TextBlock Text="Points per $100" FontWeight="SemiBold" FontSize="12.5"/>
                         <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource App.Dim}"
-                                   Text="GPU score (1080 Ti = 100, see the Score column) divided by the trend average price of the lowest 3 clean listings. The default sort: higher is more delivered performance per dollar."/>
+                                   Text="GPU score (GTX 1080 Ti = 100, see the Score column) divided by the trend average price of the lowest 3 clean listings, times 100. Read it as: this card delivers N points of GPU performance for every $100 you spend. The default sort: higher is more delivered performance per dollar."/>
                       </StackPanel>
                     </Flyout>
                   </Button.Flyout>
@@ -276,7 +276,7 @@
         </StackPanel>
 
         <!-- listings -->
-        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Height="250">
           <StackPanel>
             <TextBlock Text="Only live listings are shown - ended items are hidden until the next scan."
                        FontSize="10.5" Foreground="{StaticResource App.Faint}" Margin="0,0,0,6"/>

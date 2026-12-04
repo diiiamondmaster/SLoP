@@ -27,13 +27,13 @@ public sealed class CpuRow
     public string BestTotalText => BestLive is { } b ? $"${b.Total:F2}"
         : Point == null ? "-" : (Point.Low1IsLot ? "lot" : $"${Point.Low1Total:F2}");
     public string ShipInlineText => BestLive is { } s
-        ? (s.Ship <= 0 ? "+free " : $"+${s.Ship:F2} ")
-        : (Point == null || Point.Low1IsLot) ? "" : (Point.Low1Ship <= 0 ? "+free " : $"+${Point.Low1Ship:F2} ");
+        ? (s.Ship <= 0 ? "free ship " : $"${s.Ship:F2} ship ")
+        : (Point == null || Point.Low1IsLot) ? "" : (Point.Low1Ship <= 0 ? "free ship " : $"${Point.Low1Ship:F2} ship ");
 
     /// <summary>Price-to-performance, gaming: CGS per dollar of trend avg
     /// (v3.3 - the default sort, was PassMark multi pts/$).</summary>
-    public double GamingPerDollar => Point != null && Point.AvgLow3 > 0 ? Model.Cgs / Point.AvgLow3 : double.MinValue;
-    public string GamingPerDollarText => Point == null ? "-" : $"{GamingPerDollar:F2}";
+    public double GamingPerDollar => Point != null && Point.AvgLow3 > 0 ? PerfScores.PointsPerHundred(Model.Cgs, Point.AvgLow3) : double.MinValue;
+    public string GamingPerDollarText => Point == null ? "-" : $"{GamingPerDollar:F0}";
     public IBrush GamingPerDollarBrush { get; set; } = Brushes.Transparent;
 
     /// <summary>v3.3: Combined Gaming Score (PerfScores.cs) - Ryzen 3600 = 100.</summary>
@@ -134,7 +134,7 @@ public partial class CpuListPage : UserControl
     public string SummaryText()
     {
         var withListing = _all.Count(r => r.Point != null);
-        return $"{_all.Count} CPUs across {_catalog.Select(m => m.Socket).Distinct().Count()} sockets | {withListing} with a live listing | sorted by gaming score/$";
+        return $"{_all.Count} CPUs across {_catalog.Select(m => m.Socket).Distinct().Count()} sockets | {withListing} with a live listing | sorted by gaming pts/$100";
     }
 
     /// <summary>Loads rows OFF the UI thread (v1.9: mirrors the GPU deal list).</summary>
@@ -232,7 +232,7 @@ public partial class CpuListPage : UserControl
         var best = _visible.Where(r => r.Point != null).OrderByDescending(r => r.GamingPerDollar).FirstOrDefault();
         BestValueText.Text = best == null
             ? "no live listings match"
-            : $"best value: {best.ModelName} - {best.GamingPerDollar:F2} gaming pts/$";
+            : $"best value: {best.ModelName} - {best.GamingPerDollar:F0} gaming pts/$100";
         if (_selected != null)
         {
             var again = list.FirstOrDefault(r => r.Model.Id == _selected.Model.Id);
@@ -262,7 +262,7 @@ public partial class CpuListPage : UserControl
         DetailsSpecs.Text =
             $"{m.Brand} | {m.Socket} | {m.Cores}C / {m.L3Mb:0.#}MB LLC / {m.MemType} / {m.TdpW} W | " +
             $"gaming {m.Cgs:F0} / work {m.Mts:F0} (PassMark {m.PassmarkMulti:N0} multi / {m.PassmarkSingle:N0} single) | " +
-            $"trend ${row.Point?.AvgLow3 ?? 0:F0} = {row.GamingPerDollar:F2} gaming pts/$";
+            $"trend ${row.Point?.AvgLow3 ?? 0:F0} = {row.GamingPerDollar:F0} gaming pts/$100";
         BtnOpenLowest.IsEnabled = row.BestLive != null || row.Point != null;
         BtnCopyLink.IsEnabled = BtnOpenLowest.IsEnabled;
         RebuildListings(m.Id);
