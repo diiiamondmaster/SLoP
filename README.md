@@ -22,8 +22,11 @@ no .NET install, no prerequisites.
 ![CPU Price History](docs/screenshots/cpu-history.png)
 
 GPUScout scans eBay for the lowest-priced **working used** GPUs, tracks market prices
-over time, and ranks every card by price-to-performance using baked-in 3DMark Time Spy
-scores. Every listing gets one of three verdicts: **rejected** (broken/parts-only/
+over time, and ranks every card by price-to-performance on **anchored performance
+scales** (GPU: GTX 1080 Ti = 100, a sigmoid blend of 3DMark Time Spy + Steel Nomad;
+CPU: Ryzen 5 3600 = 100, separate gaming and multi-tasking scores -
+**[docs/PERF_SCORES.md](docs/PERF_SCORES.md)**). Every listing gets one of three
+verdicts: **rejected** (broken/parts-only/
 box-only/laptop/whole-PC/digital-scam junk - never shown), **flagged for review**
 (untested, scam-level prices, brand-new sellers, wrong eBay category, comparison
 titles - shown in amber but never counted), or **clean** (counts toward the recorded
@@ -45,6 +48,32 @@ deals stay visible in the review queue.
 Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
+
+## New in v3.3 - linear performance scores + metric explanation buttons
+
+Both hardware scales are now anchored to a mid-range standard = **100 with no upper
+ceiling** (details and data provenance: **[docs/PERF_SCORES.md](docs/PERF_SCORES.md)**):
+
+- **GPU score (GTX 1080 Ti = 100):** a dynamic sigmoid blend of Time Spy and 4K
+  Steel Nomad graphics scores - Time Spy is honest at the budget end, Steel Nomad
+  at the high end, and the crossover sits exactly at the 1080 Ti anchor. 69 of the
+  78 catalog models carry the official UL Solutions Steel Nomad median
+  (fetched from benchmarks.ul.com); cards without one score on Time Spy alone
+  (zero-trap guard). RTX 4090 lands at ~415, a 1060 6GB at ~41.
+- **CPU gaming score (CGS, Ryzen 5 3600 = 100):** a Throughput half (multi-core,
+  sqrt-compressed) and a Consistency half (single-thread + per-core L3 - the
+  3D V-Cache effect), gated by a parallelism factor that stops legacy 4-cores
+  from outranking their feed rate. 22-core Xeons score what they game at, not
+  what they render at.
+- **CPU multi-tasking score (MTS, same 3600 = 100):** 80% multi + 20% single,
+  no gaming heuristics - read it against CGS to see whether a chip is built for
+  games or for work.
+- **Every performance column header has a small ? button** that opens a flyout
+  explaining the metric in plain language.
+- The GPU list gains the Score column and a Score min filter (Score/$ is now on
+  the anchored scale, still the default sort); the CPU list gains Gaming / Work /
+  Gaming/$ columns and a Min gaming filter; the details panes show the full score
+  breakdowns.
 
 ## New in v3.2 - shipping settled, NVMe generations as entries, 173 CPUs
 

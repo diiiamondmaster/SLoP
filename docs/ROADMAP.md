@@ -257,3 +257,14 @@ work stays pointed the same way):
 The nav rail carries a compact "ON THE ROADMAP" caption for exactly this list, so
 the app itself shows where it is going; each item gets its own rail section when it
 actually ships.
+
+---
+
+**Shipped in v3.3** (item 3 of the direction list): the anchored performance
+scales - GPU score (1080 Ti = 100, Time Spy x Steel Nomad sigmoid blend, the UL
+Solutions medians in the catalog) and CPU CGS/MTS (Ryzen 3600 = 100, gaming and
+multi-tasking as separate scores) - with metric explanation buttons on every
+performance header. The design record is docs/PERF_SCORES.md; the CPU catalog now
+carries the spec columns (cores / L3 / memory type / TDP / chiplet count) the
+build wizard's pairing and PSU math needs. Items 1 (coolers/cases/monitors
+categories) and 4 (the build wizard itself) are next.

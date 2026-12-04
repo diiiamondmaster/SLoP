@@ -1,8 +1,14 @@
 # 3DMark Time Spy Graphics scores - sources and confidence
 
+> **v3.3:** Time Spy is now one of the two inputs of the anchored GPU score
+> (the sigmoid blend hands authority to 4K Steel Nomad as cards climb past the
+> GTX 1080 Ti anchor). The score's design home is
+> **[docs/PERF_SCORES.md](PERF_SCORES.md)**; this file stays as the provenance
+> record for the Time Spy values themselves.
+
 GPUScout bakes in the **Time Spy Graphics** score (the GPU sub-score - NOT the combined
-"total" score and NOT Time Spy Extreme) for each of the 78 models. The values are used
-for the $/1k pts ranking on the Deal List.
+"total" score and NOT Time Spy Extreme) for each of the 78 models. The values feed
+the GPU score and the raw Time Spy column on the Deal List.
 
 ## v1.3.0 - what changed and why
 
