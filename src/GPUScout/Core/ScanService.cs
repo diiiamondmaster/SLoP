@@ -1497,7 +1497,7 @@ public sealed class ScanService
             ListingsFound = rawCount,
             ListingsValid = clean.Count,
         });
-        Log.Info($"  {cpu.Name} [{cpu.Socket}]: avg(lowest {top.Count}) ${avgLow3:F2} | {cpu.PassmarkMulti:N0} PassMark = {cpu.MultiPerDollar(avgLow3):F1} pts/$" +
+        Log.Info($"  {cpu.Name} [{cpu.Socket}]: avg(lowest {top.Count}) ${avgLow3:F2} | gaming {cpu.Cgs:F0}/work {cpu.Mts:F0} = {cpu.Cgs / avgLow3:F2} pts/$" +
                  (flagged.Count > 0 ? $" | {flagged.Count} flagged" : "") +
                  $" ({TruncTitle(low1.Title)})");
     }

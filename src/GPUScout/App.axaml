@@ -113,6 +113,29 @@
     </Style>
 
     <!-- ============ buttons ============ -->
+    <!-- v3.3: the small round "?" metric-explanation button that sits next to
+         performance category headers - opens a Flyout with the metric's copy. -->
+    <Style Selector="Button.hint">
+      <Setter Property="Background" Value="#FF1B1E26"/>
+      <Setter Property="BorderBrush" Value="{StaticResource App.Border}"/>
+      <Setter Property="Foreground" Value="{StaticResource App.Dim}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="999"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Width" Value="17"/>
+      <Setter Property="Height" Value="17"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="FontSize" Value="10.5"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.hint:pointerover">
+      <Setter Property="Background" Value="{StaticResource App.AccentSoft}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource App.AccentDeep}"/>
+      <Setter Property="Foreground" Value="#FFD6E4FF"/>
+    </Style>
+
     <Style Selector="Button">
       <Setter Property="Background" Value="#FF20232C"/>
       <Setter Property="Foreground" Value="{StaticResource App.Text}"/>

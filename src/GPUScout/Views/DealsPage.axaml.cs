@@ -28,10 +28,22 @@ public sealed class DealsRow
     public string ShipInlineText => BestLive is { } s
         ? (s.Ship <= 0 ? "+free " : $"+${s.Ship:F2} ")
         : Point == null ? "" : (Point.Low1Ship <= 0 ? "+free " : $"+${Point.Low1Ship:F2} ");
-    public double PerfValue => Point == null || Model.TimeSpyGraphics == 0 || Point.AvgLow3 <= 0 ? double.MinValue : Model.TimeSpyGraphics / Point.AvgLow3;
+    public double PerfValue => Point == null || Model.TimeSpyGraphics == 0 || Point.AvgLow3 <= 0 ? double.MinValue : Score / Point.AvgLow3;
     public string PerfText => Point == null ? "-" : $"{PerfValue:F1}";
     public IBrush PerfBrush { get; set; } = Brushes.Transparent;
     public IBrush LowestBrush => Point == null ? DimBrushValue : GoodBrushValue;
+
+    /// <summary>v3.3: the anchored GPU score (1080 Ti = 100, uncapped) - sigmoid
+    /// blend of Time Spy and Steel Nomad, Time Spy alone when no SN median
+    /// exists (PerfScores.cs / docs/PERF_SCORES.md).</summary>
+    public double Score => PerfScores.GpuScore(Model);
+    public string ScoreText => $"{Score:F0}";
+    public IBrush ScoreBrush { get; set; } = Brushes.Transparent;
+    /// <summary>Steel Nomad's share of the score's authority (the sigmoid weight).
+    /// Shows "TS" for cards with no SN median.</summary>
+    public string ScoreBasisText => Model.SteelNomad > 0
+        ? $"{(PerfScores.GpuSteelNomadWeight(Model.TimeSpyGraphics) * 100):F0}% Steel Nomad"
+        : "Time Spy only";
     public int TimeSpy => Model.TimeSpyGraphics;
     public string TimeSpyText => Model.TimeSpyGraphics.ToString("N0", CultureInfo.InvariantCulture);
     public double VramGb => Model.VramGb;
@@ -130,7 +142,8 @@ public partial class DealsPage : UserControl
         FilterSearch.TextChanged += (_, _) => _searchDebounce.Start();
         foreach (var name in new[] { nameof(FilterVramMin), nameof(FilterVramMax), nameof(FilterSpeedMin),
                                      nameof(FilterBwMin), nameof(FilterTsMin), nameof(FilterTsMax),
-                                     nameof(FilterTdpMax), nameof(FilterPriceMax), nameof(FilterPerfMin) })
+                                     nameof(FilterTdpMax), nameof(FilterPriceMax), nameof(FilterPerfMin),
+                                     nameof(FilterScoreMin) })
         {
             var tb = this.GetControl<TextBox>(name);
             tb.TextChanged += (_, _) => _searchDebounce.Start();
@@ -149,6 +162,7 @@ public partial class DealsPage : UserControl
             FilterVramMin.Text = FilterVramMax.Text = "";
             FilterSpeedMin.Text = FilterBwMin.Text = "";
             FilterTsMin.Text = FilterTsMax.Text = FilterTdpMax.Text = FilterPriceMax.Text = FilterPerfMin.Text = "";
+            FilterScoreMin.Text = "";
             FilterInStock.IsChecked = false;
             Rebuild();
         };
@@ -260,6 +274,7 @@ public partial class DealsPage : UserControl
         var tsMax = ParseNum(FilterTsMax);
         var tdpMax = ParseNum(FilterTdpMax); var priceMax = ParseNum(FilterPriceMax);
         var perfMin = ParseNum(FilterPerfMin);
+        var scoreMin = ParseNum(FilterScoreMin);
         bool inStock = FilterInStock.IsChecked == true;
 
         IEnumerable<DealsRow> rows = _all;
@@ -275,15 +290,18 @@ public partial class DealsPage : UserControl
         if (tdpMax is { } wmax) rows = rows.Where(r => r.Model.TdpW <= wmax);
         if (priceMax is { } pmax) rows = rows.Where(r => r.Point != null && r.LowestTotal <= pmax);
         if (perfMin is { } fmin) rows = rows.Where(r => r.Point != null && r.PerfValue >= fmin);
+        if (scoreMin is { } scmin) rows = rows.Where(r => r.Score >= scmin);
         if (inStock) rows = rows.Where(r => r.Point != null);
 
         var list = rows.OrderByDescending(r => r.PerfValue).ToList();
 
-        // Color the perf column: most points per dollar = green, worst = amber
+        // Color the perf column: most points per dollar = green, worst = amber.
+        // v3.3: the Score column colors on its own scale too.
         var priced = list.Where(r => r.Point != null).ToList();
         if (priced.Count > 0)
         {
             var ordered = priced.OrderByDescending(r => r.PerfValue).ToList();
+            var scoreOrdered = list.OrderByDescending(r => r.Score).ToList();
             foreach (var r in list)
             {
                 var idx = ordered.IndexOf(r);
@@ -292,6 +310,9 @@ public partial class DealsPage : UserControl
                 r.PerfBrush = frac < 0.25 ? GoodBrush
                     : frac > 0.75 ? WarnBrush
                     : TextBrush;
+                var sidx = scoreOrdered.IndexOf(r);
+                var sfrac = (double)sidx / Math.Max(1, scoreOrdered.Count - 1);
+                r.ScoreBrush = sfrac < 0.15 ? GoodBrush : TextBrush;
             }
         }
 
@@ -336,7 +357,9 @@ public partial class DealsPage : UserControl
         DetailsName.Text = m.Name;
         DetailsSpecs.Text =
             $"{m.Brand} | {m.VramGb} GB {m.VramType} @ {m.VramSpeedGbps:0.##} Gbps ({m.BandwidthGBs:0} GB/s) | {m.TdpW} W TDP | " +
-            $"Time Spy {m.TimeSpyGraphics:N0} | MSRP ${m.MsrpUsd} ({m.ReleaseYear})";
+            $"score {row.Score:F0} ({row.ScoreBasisText}) | Time Spy {m.TimeSpyGraphics:N0}" +
+            (m.SteelNomad > 0 ? $" | Steel Nomad {m.SteelNomad:N0}" : "") +
+            $" | MSRP ${m.MsrpUsd} ({m.ReleaseYear})";
         var hasListing = row.Point != null;
         BtnOpenLowest.IsEnabled = hasListing;
         BtnCopyLink.IsEnabled = hasListing;

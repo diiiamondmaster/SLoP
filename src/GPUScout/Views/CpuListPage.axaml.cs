@@ -30,15 +30,21 @@ public sealed class CpuRow
         ? (s.Ship <= 0 ? "+free " : $"+${s.Ship:F2} ")
         : (Point == null || Point.Low1IsLot) ? "" : (Point.Low1Ship <= 0 ? "+free " : $"+${Point.Low1Ship:F2} ");
 
-    /// <summary>Price-to-performance, multi-core: PassMark CPU Mark per dollar of trend avg.</summary>
-    public double MultiPerDollar => Point != null && Point.AvgLow3 > 0 ? Model.PassmarkMulti / Point.AvgLow3 : double.MinValue;
-    public string MultiPerDollarText => Point == null ? "-" : $"{MultiPerDollar:F1}";
-    public IBrush MultiPerDollarBrush { get; set; } = Brushes.Transparent;
+    /// <summary>Price-to-performance, gaming: CGS per dollar of trend avg
+    /// (v3.3 - the default sort, was PassMark multi pts/$).</summary>
+    public double GamingPerDollar => Point != null && Point.AvgLow3 > 0 ? Model.Cgs / Point.AvgLow3 : double.MinValue;
+    public string GamingPerDollarText => Point == null ? "-" : $"{GamingPerDollar:F2}";
+    public IBrush GamingPerDollarBrush { get; set; } = Brushes.Transparent;
 
-    /// <summary>Price-to-performance, single-core.</summary>
-    public double SinglePerDollar => Point != null && Point.AvgLow3 > 0 ? Model.PassmarkSingle / Point.AvgLow3 : double.MinValue;
-    public string SinglePerDollarText => Point == null ? "-" : $"{SinglePerDollar:F2}";
-    public IBrush SinglePerDollarBrush { get; set; } = Brushes.Transparent;
+    /// <summary>v3.3: Combined Gaming Score (PerfScores.cs) - Ryzen 3600 = 100.</summary>
+    public double Cgs => Model.Cgs;
+    public string CgsText => $"{Model.Cgs:F0}";
+    public IBrush CgsBrush { get; set; } = Brushes.Transparent;
+
+    /// <summary>v3.3: Multi-Tasking Score - Ryzen 3600 = 100.</summary>
+    public double Mts => Model.Mts;
+    public string MtsText => $"{Model.Mts:F0}";
+    public IBrush MtsBrush { get; set; } = Brushes.Transparent;
 
     public int PassmarkMulti => Model.PassmarkMulti;
     public string MultiText => Model.PassmarkMulti.ToString("N0", CultureInfo.InvariantCulture);
@@ -95,7 +101,7 @@ public partial class CpuListPage : UserControl
             ComboSocket.Items.Add(new ComboBoxItem { Content = s });
         ComboSocket.SelectedIndex = 0;
 
-        foreach (var name in new[] { nameof(MinMulti), nameof(MinSingle), nameof(MaxPrice), nameof(SearchBox) })
+        foreach (var name in new[] { nameof(MinGaming), nameof(MinSingle), nameof(MaxPrice), nameof(SearchBox) })
         {
             var tb = this.GetControl<TextBox>(name);
             tb.TextChanged += (_, _) => _searchDebounce.Start();
@@ -108,7 +114,7 @@ public partial class CpuListPage : UserControl
             SearchBox.Text = "";
             ComboSocket.SelectedIndex = 0;
             ComboBrand.SelectedIndex = 0;
-            MinMulti.Text = MinSingle.Text = MaxPrice.Text = "";
+            MinGaming.Text = MinSingle.Text = MaxPrice.Text = "";
             ChkLiveOnly.IsChecked = false;
             Rebuild();
         };
@@ -128,7 +134,7 @@ public partial class CpuListPage : UserControl
     public string SummaryText()
     {
         var withListing = _all.Count(r => r.Point != null);
-        return $"{_all.Count} CPUs across {_catalog.Select(m => m.Socket).Distinct().Count()} sockets | {withListing} with a live listing | sorted by multi-core pts/$";
+        return $"{_all.Count} CPUs across {_catalog.Select(m => m.Socket).Distinct().Count()} sockets | {withListing} with a live listing | sorted by gaming score/$";
     }
 
     /// <summary>Loads rows OFF the UI thread (v1.9: mirrors the GPU deal list).</summary>
@@ -185,7 +191,7 @@ public partial class CpuListPage : UserControl
         var search = (SearchBox.Text ?? "").Trim().ToLowerInvariant();
         var socket = (ComboSocket.SelectedItem as ComboBoxItem)?.Content?.ToString();
         var brand = ComboBrand.SelectedIndex switch { 1 => "Intel", 2 => "AMD", _ => null };
-        var minMulti = ParseNum(MinMulti);
+        var minGaming = ParseNum(MinGaming);
         var minSingle = ParseNum(MinSingle);
         var maxPrice = ParseNum(MaxPrice);
         bool liveOnly = ChkLiveOnly.IsChecked == true;
@@ -194,35 +200,39 @@ public partial class CpuListPage : UserControl
         if (!string.IsNullOrEmpty(socket) && socket != "All sockets") rows = rows.Where(r => r.Socket == socket);
         if (brand != null) rows = rows.Where(r => r.Brand == brand);
         if (search.Length > 0) rows = rows.Where(r => r.ModelName.ToLowerInvariant().Contains(search));
-        if (minMulti is { } mm) rows = rows.Where(r => r.Model.PassmarkMulti >= mm);
+        if (minGaming is { } mg) rows = rows.Where(r => r.Model.Cgs >= mg);
         if (minSingle is { } ms) rows = rows.Where(r => r.Model.PassmarkSingle >= ms);
         if (maxPrice is { } mp) rows = rows.Where(r => r.BestTotal <= mp);
         if (liveOnly) rows = rows.Where(r => r.Point != null);
 
-        // Default order: price-to-performance (multi-core), like the GPU list's score/$.
-        var list = rows.OrderByDescending(r => r.MultiPerDollar).ToList();
+        // Default order: price-to-performance on the gaming score (v3.3: was
+        // multi-core pts/$).
+        var list = rows.OrderByDescending(r => r.GamingPerDollar).ToList();
 
         // Color both perf columns: best = green, worst = amber.
-        var priced = list.Where(r => r.Point != null).OrderByDescending(r => r.MultiPerDollar).ToList();
+        var priced = list.Where(r => r.Point != null).OrderByDescending(r => r.GamingPerDollar).ToList();
         if (priced.Count > 0)
         {
+            var cgsOrdered = list.OrderByDescending(r => r.Cgs).ToList();
             foreach (var r in list)
             {
                 var idx = priced.IndexOf(r);
-                if (idx < 0) { r.MultiPerDollarBrush = DimTextBrush; r.SinglePerDollarBrush = DimTextBrush; continue; }
+                if (idx < 0) { r.GamingPerDollarBrush = DimTextBrush; r.CgsBrush = DimTextBrush; r.MtsBrush = DimTextBrush; continue; }
                 var frac = (double)idx / Math.Max(1, priced.Count - 1);
-                r.MultiPerDollarBrush = frac < 0.25 ? GoodBrush : frac > 0.75 ? WarnBrush : TextBrush;
-                r.SinglePerDollarBrush = r.MultiPerDollarBrush;
+                r.GamingPerDollarBrush = frac < 0.25 ? GoodBrush : frac > 0.75 ? WarnBrush : TextBrush;
+                var cidx = cgsOrdered.IndexOf(r);
+                r.CgsBrush = (double)cidx / Math.Max(1, cgsOrdered.Count - 1) < 0.15 ? GoodBrush : TextBrush;
+                r.MtsBrush = r.CgsBrush;
             }
         }
 
         _visible = list;
         Grid.ItemsSource = list;
         CountText.Text = $"{_visible.Count} of {_all.Count} CPUs";
-        var best = _visible.Where(r => r.Point != null).OrderByDescending(r => r.MultiPerDollar).FirstOrDefault();
+        var best = _visible.Where(r => r.Point != null).OrderByDescending(r => r.GamingPerDollar).FirstOrDefault();
         BestValueText.Text = best == null
             ? "no live listings match"
-            : $"best value: {best.ModelName} - {best.MultiPerDollar:F1} multi pts/$";
+            : $"best value: {best.ModelName} - {best.GamingPerDollar:F2} gaming pts/$";
         if (_selected != null)
         {
             var again = list.FirstOrDefault(r => r.Model.Id == _selected.Model.Id);
@@ -250,9 +260,9 @@ public partial class CpuListPage : UserControl
         _selected = row;
         DetailsName.Text = m.Name;
         DetailsSpecs.Text =
-            $"{m.Brand} | {m.Socket} | PassMark {m.PassmarkMulti:N0} (multi) / {m.PassmarkSingle:N0} (single) | " +
-            $"trend ${row.Point?.AvgLow3 ?? 0:F0} = {m.MultiPerDollar(row.Point?.AvgLow3 ?? 0):F1} multi pts/$, " +
-            $"{m.SinglePerDollar(row.Point?.AvgLow3 ?? 0):F2} single pts/$";
+            $"{m.Brand} | {m.Socket} | {m.Cores}C / {m.L3Mb:0.#}MB LLC / {m.MemType} / {m.TdpW} W | " +
+            $"gaming {m.Cgs:F0} / work {m.Mts:F0} (PassMark {m.PassmarkMulti:N0} multi / {m.PassmarkSingle:N0} single) | " +
+            $"trend ${row.Point?.AvgLow3 ?? 0:F0} = {row.GamingPerDollar:F2} gaming pts/$";
         BtnOpenLowest.IsEnabled = row.BestLive != null || row.Point != null;
         BtnCopyLink.IsEnabled = BtnOpenLowest.IsEnabled;
         RebuildListings(m.Id);

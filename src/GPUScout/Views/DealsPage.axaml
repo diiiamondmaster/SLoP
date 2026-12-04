@@ -37,11 +37,11 @@
               <ComboBoxItem Content="24 GB+"/>
             </ComboBox>
           </StackPanel>
-          <!-- Time Spy minimum: numeric so ANY threshold can be typed (v1.7 - the
-               old 8/12/16/20k presets were too coarse). -->
+          <!-- Performance score minimum (v3.3: the GPU score - 1080 Ti = 100). The
+               raw Time Spy min/max filters live in the More panel. -->
           <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
-            <TextBlock Text="Time Spy min" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
-            <TextBox x:Name="FilterTsMin" Width="76" Watermark="any pts"/>
+            <TextBlock Text="Score min" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+            <TextBox x:Name="FilterScoreMin" Width="64" Watermark="pts"/>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
             <TextBlock Text="Max $" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
@@ -81,7 +81,9 @@
               <TextBox x:Name="FilterTdpMax" Width="56" Watermark="W"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,0,6" VerticalAlignment="Center">
-              <TextBlock Text="Time Spy max" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <TextBlock Text="Time Spy min" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <TextBox x:Name="FilterTsMin" Width="64" Watermark="pts"/>
+              <TextBlock Text="max" FontSize="12" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
               <TextBox x:Name="FilterTsMax" Width="64" Watermark="pts"/>
             </StackPanel>
           </WrapPanel>
@@ -127,9 +129,24 @@
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
+          <!-- v3.3: Time Spy is now a secondary raw column; the Score/$ value
+               filter uses the anchored GPU score. -->
           <DataGridTemplateColumn SortMemberPath="PerfValue" Width="84">
             <DataGridTemplateColumn.Header>
-              <TextBlock Text="Score/$" ToolTip.Tip="Time Spy graphics score per dollar of trend avg. Higher = more performance per dollar."/>
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="Score/$" VerticalAlignment="Center" ToolTip.Tip="GPU score per dollar of trend avg. Higher = more performance per dollar."/>
+                <Button Classes="hint" Content="?">
+                  <Button.Flyout>
+                    <Flyout Placement="Bottom">
+                      <StackPanel MaxWidth="360" Spacing="6">
+                        <TextBlock Text="Score per dollar" FontWeight="SemiBold" FontSize="12.5"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource App.Dim}"
+                                   Text="GPU score (1080 Ti = 100, see the Score column) divided by the trend average price of the lowest 3 clean listings. The default sort: higher is more delivered performance per dollar."/>
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
+              </StackPanel>
             </DataGridTemplateColumn.Header>
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
@@ -138,9 +155,49 @@
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="Score" Width="76">
+            <DataGridTemplateColumn.Header>
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="Score" VerticalAlignment="Center"/>
+                <Button Classes="hint" Content="?">
+                  <Button.Flyout>
+                    <Flyout Placement="Bottom">
+                      <StackPanel MaxWidth="380" Spacing="7">
+                        <TextBlock Text="GPU performance score" FontWeight="SemiBold" FontSize="12.5"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource App.Dim}"
+                                   Text="Our GPU score uses the GTX 1080 Ti as a universal 100-point benchmark standard with no upper limit. Because entry-level cards choke on heavy 4K tests and flagship cards outgrow lighter 1440p tests, we use a dynamic sigmoid blend that smoothly transitions from 3DMark Time Spy at the budget end to 4K Steel Nomad at the high end - giving every card from a GT 1030 (~11) to an RTX 4090 (~415) an accurate, apples-to-apples performance rating."/>
+                        <Border Classes="hsep"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource App.Faint}"
+                                   Text="Time Spy and Steel Nomad graphics scores are the official UL Solutions medians. 100 = GTX 1080 Ti, 200 = twice it, 50 = half. Cards without a published Steel Nomad median (legacy 2GB/DX11) are rated on Time Spy alone."/>
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
+              </StackPanel>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding ScoreText}" FontWeight="SemiBold" Foreground="{Binding ScoreBrush}"
+                           Classes="mono" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
           <DataGridTemplateColumn SortMemberPath="TimeSpy" Width="80">
             <DataGridTemplateColumn.Header>
-              <TextBlock Text="Time Spy" ToolTip.Tip="3DMark Time Spy graphics score"/>
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="Time Spy" VerticalAlignment="Center" ToolTip.Tip="3DMark Time Spy graphics score (raw)"/>
+                <Button Classes="hint" Content="?">
+                  <Button.Flyout>
+                    <Flyout Placement="Bottom">
+                      <StackPanel MaxWidth="330" Spacing="6">
+                        <TextBlock Text="3DMark Time Spy (graphics)" FontWeight="SemiBold" FontSize="12.5"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource App.Dim}"
+                                   Text="The raw 1440p DX12 graphics score - one of the two inputs of the Score column. Accurate at the budget end; flagships outgrow it, which is why the score blends in 4K Steel Nomad authority as cards climb past the 1080 Ti anchor."/>
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
+              </StackPanel>
             </DataGridTemplateColumn.Header>
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>

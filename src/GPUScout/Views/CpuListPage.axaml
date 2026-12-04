@@ -26,8 +26,8 @@
           </ComboBox>
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
-          <TextBlock Text="Min PassMark" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
-          <TextBox x:Name="MinMulti" Width="76" Watermark="any pts"/>
+          <TextBlock Text="Min gaming" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+          <TextBox x:Name="MinGaming" Width="70" Watermark="any pts"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
           <TextBlock Text="Min single" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
@@ -50,7 +50,7 @@
       <Border Classes="stat">
         <TextBlock x:Name="BestValueText" Text="" FontSize="12" Foreground="{StaticResource App.Dim}"/>
       </Border>
-      <TextBlock x:Name="SortHint" Text="Sorted by multi-core score per dollar - click a column header to re-sort"
+      <TextBlock x:Name="SortHint" Text="Sorted by gaming score per dollar - click a column header to re-sort"
                  FontSize="11.5" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" Margin="4,0,0,0"/>
     </StackPanel>
 
@@ -85,24 +85,77 @@
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn SortMemberPath="MultiPerDollar" Width="86">
+          <DataGridTemplateColumn SortMemberPath="GamingPerDollar" Width="88">
             <DataGridTemplateColumn.Header>
-              <TextBlock Text="Multi pts/$" ToolTip.Tip="PassMark CPU Mark (multi-core) per dollar of trend avg. Higher = more performance per dollar."/>
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="Gaming/$" VerticalAlignment="Center"/>
+                <Button Classes="hint" Content="?">
+                  <Button.Flyout>
+                    <Flyout Placement="Bottom">
+                      <StackPanel MaxWidth="340" Spacing="6">
+                        <TextBlock Text="Gaming score per dollar" FontWeight="SemiBold" FontSize="12.5"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource App.Dim}"
+                                   Text="The CPU gaming score (Ryzen 5 3600 = 100, see the Gaming column) divided by the trend average price of the lowest 3 clean listings. The default sort: higher is more delivered gaming performance per dollar."/>
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
+              </StackPanel>
             </DataGridTemplateColumn.Header>
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
-                <TextBlock Text="{Binding MultiPerDollarText}" FontWeight="SemiBold" Foreground="{Binding MultiPerDollarBrush}"
+                <TextBlock Text="{Binding GamingPerDollarText}" FontWeight="SemiBold" Foreground="{Binding GamingPerDollarBrush}"
                            VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTemplateColumn SortMemberPath="SinglePerDollar" Width="86">
+          <DataGridTemplateColumn SortMemberPath="Cgs" Width="86">
             <DataGridTemplateColumn.Header>
-              <TextBlock Text="Single pts/$" ToolTip.Tip="PassMark single-thread rating per dollar of trend avg"/>
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="Gaming" VerticalAlignment="Center"/>
+                <Button Classes="hint" Content="?">
+                  <Button.Flyout>
+                    <Flyout Placement="Bottom">
+                      <StackPanel MaxWidth="380" Spacing="7">
+                        <TextBlock Text="CPU gaming score (CGS)" FontWeight="SemiBold" FontSize="12.5"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource App.Dim}"
+                                   Text="Gaming requires both high average frame rates and stutter-free consistency. We split CPU performance into two equal halves anchored to a Ryzen 5 3600 (100 points): a Throughput half weighted toward multi-core speed for average FPS, and a Consistency half weighted toward single-thread speed and per-core L3 cache (like 3D V-Cache) for 1% lows. A built-in parallelism gate penalizes older 2-core and 4-core chips that struggle to feed modern game engines."/>
+                        <Border Classes="hsep"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource App.Faint}"
+                                   Text="100 = Ryzen 5 3600. Inputs: PassMark single/multi-thread, physical cores, L3 cache, memory generation - no ceiling, so new chips simply climb higher."/>
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
+              </StackPanel>
             </DataGridTemplateColumn.Header>
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
-                <TextBlock Text="{Binding SinglePerDollarText}" Foreground="{Binding SinglePerDollarBrush}"
+                <TextBlock Text="{Binding CgsText}" FontWeight="SemiBold" Foreground="{Binding CgsBrush}"
+                           VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="Mts" Width="86">
+            <DataGridTemplateColumn.Header>
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="Work" VerticalAlignment="Center"/>
+                <Button Classes="hint" Content="?">
+                  <Button.Flyout>
+                    <Flyout Placement="Bottom">
+                      <StackPanel MaxWidth="360" Spacing="7">
+                        <TextBlock Text="CPU multi-tasking score (MTS)" FontWeight="SemiBold" FontSize="12.5"/>
+                        <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource App.Dim}"
+                                   Text="Unlike games, rendering, encoding, and heavy workstation tasks scale linearly with total core throughput. Anchored to the same Ryzen 5 3600 (100 points) baseline, MTS weights 80% multi-thread throughput and 20% single-thread responsiveness so you can immediately tell whether a chip is built for pure gaming, heavy productivity, or both."/>
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
+              </StackPanel>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding MtsText}" FontWeight="SemiBold" Foreground="{Binding MtsBrush}"
                            VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
