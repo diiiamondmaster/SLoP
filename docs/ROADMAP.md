@@ -287,3 +287,17 @@ the shared socket-name query). Remaining from the direction list: item 1
 (coolers/cases/monitors categories - the wizard's cooler/case/monitor slots and
 the build engine are already waiting for the data) and item 5 (Linux build /
 hosted web version).
+
+---
+
+**Shipped in v4.1** (the owner's prototype review): the wizard rebuilt as a
+run-through flow (Goal -> Owned -> Requirements -> a separate results page, fresh
+on every navigation), compact title cards with click-to-expand build details, a
+per-part **Peek** mini parts list (similar parts + scrollable live backups),
+visual owned-part pickers (GPU/CPU names, motherboard socket chips, RAM
+type/capacity chips, storage type/size chips, PSU wattage chips), the target
+display (resolution/refresh) required whenever a GPU or CPU is in the build
+instead of being wired to the monitor part, neutral blue tip banners, the
+listing-pane scrolling fix, and the readable **pts/$100** price-to-performance
+scale (the old 0.4 score-per-dollar). The solver's default card is now the best
+price-to-performance build under budget - the budget is a ceiling, not a target.

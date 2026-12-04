@@ -55,6 +55,45 @@ Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated de
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v4.1 - the wizard you run through, and a readable value metric
+
+**The build wizard is now a run-through flow, not one long form.** Goal ->
+(your owned parts) -> requirements -> a separate results page. Every time you open
+the wizard it starts fresh - nothing from the previous run leaks into the new one.
+
+- **Compact title cards first:** every build is a glanceable card (price, system
+  score, pts/$100, the parts on one line, how far under budget it is). Click a
+  card to expand the full build.
+- **Part peek:** every part in a build has a **Peek** button that opens a mini
+  parts list - similar parts on the left, the live listing backups on the right,
+  scrollable, with a Back button. No full-page parts list, and you never leave
+  the wizard.
+- **Target display, not a monitor option:** resolution and refresh are required
+  whenever a GPU or CPU is in the build, because they set the CPU-GPU pairing
+  target. The monitor purchase (size, count, secondary displays) is a separate
+  compact popup that only appears when you are actually buying a monitor.
+- **Owned parts by the detail that matters:** pick the GPU/CPU by name, the
+  motherboard by socket, RAM by type + capacity, storage by type + size, and the
+  PSU by wattage - visual chips in small popups, never internal ids.
+- **Price-to-performance you can read:** the old Score/$ of 0.4 is now
+  **pts/$100** - a GTX 1080 Ti at $260 reads 38.5 points of GPU performance per
+  $100. The wizard's value score is on the same scale.
+- **Budget is a ceiling, not a target:** the default card is the best
+  price-to-performance build under budget, not the most expensive build that
+  still fits. The cards show how much is left under budget.
+- **Tips are tips:** the amber tip banners are now neutral blue - amber stays
+  reserved for real warnings.
+- **Scrolling fixed:** the listing pane under every parts list now has a bounded,
+  scrollable viewport instead of clipping its rows.
+
+![Build Wizard - step 1](docs/screenshots/wizard.png)
+
+![Build Wizard - results](docs/screenshots/wizard-results.png)
+
+![Build Wizard - build detail](docs/screenshots/wizard-build.png)
+
+![Build Wizard - part peek](docs/screenshots/wizard-peek.png)
+
 ## New in v4.0 - the build wizard + the LGA 1151 generation split
 
 **The build wizard** (full design record: **[docs/BUILD_WIZARD.md](docs/BUILD_WIZARD.md)**)

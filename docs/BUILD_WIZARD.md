@@ -102,8 +102,13 @@ height and case limits pass automatically whenever the field is null in the data
 
 ## The four build archetypes
 
-1. **Balanced sweet spot** - the highest System Performance Score strictly inside
-   the budget.
+1. **Balanced sweet spot** - the **best price-to-performance build** strictly
+   inside the budget. v4.1 owner direction: the budget is a ceiling, not a
+   target - the solver tries to hit the minimum price that satisfies the
+   selected specs, and when it can go below the budget it takes the best value
+   instead of spending to the budget number. (It does not show a literal
+   cheapest-possible card: a $174 GT 1030 build is the price floor but not a
+   build that satisfies a 1440p/144Hz target.)
 2. **Max FPS / GPU-heavy** - pushes the pairing window toward maximum GPU power.
 3. **Platform / CPU longevity** - the stronger CPU/motherboard/RAM base.
 4. **Smart stretch (+5-8%)** - major tier jumps (≥ +15% GPU score over the best
@@ -113,13 +118,41 @@ Below them, the expandable **What-If drawer** lists 2-3 contextual pivots - the
 monitor refresh trade-off, the Xeon E5 server-bundle route, minor-defect panels,
 or the quantified stretch.
 
+## The v4.1 run-through flow
+
+The wizard is a sequence of screens, not one long form:
+
+1. **Goal** - the four preset cards, plus a *Customize slots* toggle that flips
+   any slot between NEED / OWNED / IGNORE.
+2. **Owned hardware** - only when at least one slot is OWNED. Each owned slot is
+   a compact card with a *Choose* button that opens a small popup: a searchable
+   name list for the GPU/CPU, **socket chips** for the motherboard, **type +
+   capacity chips** for RAM, **type + size chips** for storage, and **wattage
+   chips** for the PSU - the details the solver actually needs, never internal
+   ids.
+3. **Requirements** - budget (a ceiling), workload, the settings slider, RAM,
+   cooling, storage, and the **target display**. Resolution and refresh are
+   required whenever a GPU or CPU is in the build because they set the pairing
+   target; they are **not** a monitor-only choice. The monitor purchase itself
+   (size, display count, secondary-display matching, minor-defect toggle) lives
+   in a compact popup that only appears when the Monitor slot is NEED.
+4. **Results** - a separate screen with compact title cards. Clicking a card
+   opens the full build detail; every part row has a **Peek** button that opens
+   a mini parts list (similar parts on the left, the live listing backups on the
+   right, scrollable) with a Back button.
+
+Opening the wizard from the navigation always starts a fresh run; the session
+compare tray is the only state that survives.
+
 ## System metrics (from PERF_SCORES.md)
 
 - `Effective_CPU = W_game * CGS + W_work * MTS` (Gaming 1.0/0.0, Hybrid 0.7/0.3,
   Workstation 0.3/0.7)
 - `System_Performance_Score = 0.65 * GPU_Score + 0.35 * Effective_CPU`
   (Workstation flips to 0.40/0.60)
-- `Value_Score = System_Performance_Score / Total_Price * 100`
+- `Value_Score = System_Performance_Score / Total_Price * 100` - points of
+  system performance per $100, the same readable scale as the list columns'
+  **pts/$100** (a GTX 1080 Ti at $260 reads 38.5).
 
 ## Live exclude & the compare tray
 
