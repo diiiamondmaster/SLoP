@@ -217,7 +217,7 @@ scan collapse into ~5. (Design intent; the per-model searches are live today.)
   usable PSU at a wattage-honest price). Multi-word, so the phrase rules are
   local.
 
-### Motherboards - working, with I/O shield; new x79/x99
+### Motherboards - working, with I/O shield; new x79/x99; LGA 1151 split
 
 - Unchanged identity rules (working, shield included, no OEM/proprietary,
   no combos). "IO-Shield" in the title is a positive signal (11 of 458 in the
@@ -226,6 +226,20 @@ scan collapse into ~5. (Design intent; the per-model searches are live today.)
   the used set) - the HUANANZHI/Jingsha/JGINYUE new-board market is where the
   supply is, per the owner's corpus (78 x79/x99 titles, dominated by new
   Chinese boards).
+- **v4.0 - LGA 1151 is TWO series** (the build wizard's generation split): v1
+  (6th/7th gen, 100/200-series chipsets) and v2 (8th/9th gen, 300-series). Both
+  share ONE query - `LGA 1151 motherboard`, the established per-socket pattern,
+  chosen deliberately over chipset OR-group queries because it is immune to
+  eBay keyword-tokenization quirks ("H110M" is a different token than "H110" -
+  most budget boards carry the M suffix, and a chipset-OR query risks missing
+  the whole budget end of the market). The generation is ROUTED locally by the
+  `MoboParser` chipset tokens: an H110M/B250M/Z270/C236 title routes to v1, an
+  H310M/B360M/Z390/C246 title routes to v2, and a bare "LGA 1151" with no
+  chipset names no generation - rejected on both series (ambiguity routes to
+  rejection, never a guess). Price-sorted per-series stats still work: each
+  series parses the shared result stream and records its own lowest-3-clean.
+  One extra search call per scan versus the 11-series days; both new series
+  stay used-only.
 
 ### CPUs - category 164, pick-lists REJECTED (v3.1)
 

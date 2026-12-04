@@ -268,3 +268,22 @@ performance header. The design record is docs/PERF_SCORES.md; the CPU catalog no
 carries the spec columns (cores / L3 / memory type / TDP / chiplet count) the
 build wizard's pairing and PSU math needs. Items 1 (coolers/cases/monitors
 categories) and 4 (the build wizard itself) are next.
+
+---
+
+**Shipped in v4.0** (item 4 of the direction list - the magnum opus): the
+**build wizard** (docs/BUILD_WIZARD.md) - the slot-state engine (NEED / OWNED /
+IGNORE per slot), goal presets, the searchable owned-parts picker, branching
+requirements (budget with the 8% grace slack, workload + settings slider, RAM
+capacity with step-down, cooling, monitor configuration, storage tier), the
+CPU-GPU pairing solver with the constant-floor linear-slope target, tolerance
+bands and the anti-downgrade guard, hard compatibility rules (socket, the LGA
+1151 v1/v2 generation split, DDR generation, RDIMM platform rules, PSU wattage
+with smart upsize), four build archetypes + a what-if drawer + the session
+compare tray, and live Exclude buttons with instant re-solves. The same release
+splits LGA 1151 into its two generations across the CPU list, the socket filters
+and the motherboard series (one series per generation, local chipset routing,
+the shared socket-name query). Remaining from the direction list: item 1
+(coolers/cases/monitors categories - the wizard's cooler/case/monitor slots and
+the build engine are already waiting for the data) and item 5 (Linux build /
+hosted web version).

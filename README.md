@@ -9,6 +9,10 @@ no .NET install, no prerequisites.
 
 ![Deal List](docs/screenshots/deal-list.png)
 
+![Build Wizard](docs/screenshots/wizard.png)
+
+![Build Wizard Results](docs/screenshots/wizard-results.png)
+
 ![RAM List](docs/screenshots/ram-list.png)
 
 ![RAM Price History](docs/screenshots/ram-history.png)
@@ -22,10 +26,12 @@ no .NET install, no prerequisites.
 ![CPU Price History](docs/screenshots/cpu-history.png)
 
 GPUScout scans eBay for the lowest-priced **working used** GPUs, tracks market prices
-over time, and ranks every card by price-to-performance on **anchored performance
-scales** (GPU: GTX 1080 Ti = 100, a sigmoid blend of 3DMark Time Spy + Steel Nomad;
-CPU: Ryzen 5 3600 = 100, separate gaming and multi-tasking scores -
-**[docs/PERF_SCORES.md](docs/PERF_SCORES.md)**). Every listing gets one of three
+over time, ranks every card by price-to-performance on **anchored performance
+scales**, and **builds complete PCs from your live scanned prices** with the
+build wizard (GPU: GTX 1080 Ti = 100, a sigmoid blend of 3DMark Time Spy + Steel
+Nomad; CPU: Ryzen 5 3600 = 100, separate gaming and multi-tasking scores -
+**[docs/PERF_SCORES.md](docs/PERF_SCORES.md)**; the wizard:
+**[docs/BUILD_WIZARD.md](docs/BUILD_WIZARD.md)**). Every listing gets one of three
 verdicts: **rejected** (broken/parts-only/
 box-only/laptop/whole-PC/digital-scam junk - never shown), **flagged for review**
 (untested, scam-level prices, brand-new sellers, wrong eBay category, comparison
@@ -48,6 +54,40 @@ deals stay visible in the review queue.
 Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
+
+## New in v4.0 - the build wizard + the LGA 1151 generation split
+
+**The build wizard** (full design record: **[docs/BUILD_WIZARD.md](docs/BUILD_WIZARD.md)**)
+builds complete PCs straight from your live scanned prices:
+
+- **Slot states:** every slot (GPU, CPU, motherboard, RAM, storage, PSU, case,
+  cooler, monitor) is NEED (solver picks and price-optimizes from live listings),
+  OWNED (your existing part, $0, still enforcing compatibility) or IGNORE - with
+  four quick presets (Full PC build / Upgrade existing PC / CPU+mobo+RAM combo /
+  GPU+PSU upgrade) plus an advanced toggle for per-slot overrides and a searchable
+  owned-parts picker.
+- **The pairing solver:** `Target CPU = 35 + Slope_res x GPU_Score x M_hz x
+  Bias_slider` with ±25% tolerance (±32% on cheap platforms, ±18% above $1,500),
+  the ultra-budget cushion, and the anti-downgrade guard (no weaker CPU for
+  trivial savings). Budget searches run to +8% so one great listing slightly over
+  budget is never hidden.
+- **Hard compatibility, never mixed into the scoring math:** socket, **LGA 1151
+  generation**, DDR generation, RDIMM platform rules, PSU wattage (450W floor,
+  GPU+CPU TDP+150W, smart upsize to 650-850W when within $5/+8%).
+- **Never-invent-prices:** RAM steps down when the capacity cannot be built from
+  live listings; coolers/cases/monitors are not scanned yet, so those slots carry
+  clear warnings instead of fabricated dollars.
+- **Four build archetypes** (Balanced sweet spot / Max FPS / Platform longevity /
+  Smart stretch +5-8%), a what-if drawer, **Exclude** buttons that ban a listing
+  in-session and promote the next backup instantly, and a session **compare
+  tray** that keeps pinned builds across runs.
+
+**LGA 1151 split (the wizard's critical rule):** the CPU list, socket filters and
+motherboard series now carry **LGA 1151 v1** (6th/7th gen, 100/200-series
+chipsets) and **LGA 1151 v2** (8th/9th gen, 300-series) as separate entries with
+their own price histories - a v1 board never takes a v2 CPU. Both series share
+one query; the chipset token in each title routes the generation locally, and a
+bare "LGA 1151" title with no chipset is rejected rather than guessed.
 
 ## New in v3.3 - linear performance scores + metric explanation buttons
 

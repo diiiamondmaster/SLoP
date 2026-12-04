@@ -389,7 +389,8 @@ Same three-verdict model, tuned per category against live scans:
   are never worth it") - the v2.4/v3.0 per-selection expansion (one extra
   item-group call per variation root) is gone; a missing price always beats a
   wrong one. Recorded polluted rows were scrubbed once (epoch 7).
-- **Motherboards** (11 socket series): **working boards with I/O shield only** - dead/
+- **Motherboards** (13 socket series - v4.0 splits LGA 1151 into its two
+  generations): **working boards with I/O shield only** - dead/
   defective/untested boards, boards missing socket pins, accessories (shields, cables,
   brackets), OEM/proprietary boards (OptiPlex/ThinkCentre/XPC/ProLiant/PowerEdge...),
   laptop boards, and CPU/RAM combo listings ("+ Celeron G1820", "with Xeon
@@ -397,6 +398,20 @@ Same three-verdict model, tuned per category against live scans:
   supported") is not - a board's own specs legitimately name CPUs and RAM. **x79/x99
   searches include NEW-condition listings** (owner spec: the new Chinese-board
   market is where that supply is); every other socket stays used-only.
+  **LGA 1151 generation split (v4.0, the build wizard's critical compatibility
+  rule):** v1 (6th/7th gen Skylake/Kaby Lake - 100/200-series chipsets H110/B150/
+  H170/Z170/B250/H270/Z270, Xeon C232/C236) and v2 (8th/9th gen Coffee Lake -
+  300-series H310/B360/B365/H370/Z370/Z390, Xeon C242/C246) are separate series
+  with their own price histories. Both ride the shared "LGA 1151 motherboard"
+  query; the chipset token routes each listing locally (layer-4 routing: route
+  look-alikes, reject what belongs to none) - a bare "LGA 1151" title that names
+  no chipset names no generation and is rejected rather than guessed onto either
+  series. The CPU catalog's sockets split identically ("LGA 1151 v1" /
+  "LGA 1151 v2"), so the wizard's socket matching strictly enforces matching
+  generations. (The same change fixed the C246 token, which was wrongly listed
+  under LGA 3647 - C246 is a Coffee Lake Xeon E chipset - and added digit
+  boundaries to the short 1155/1150 tokens h61/h67/h77/h81/b85, which were
+  matching inside H610M/H670/H770/H810/B850.)
 
 ## The v2.1 filter framework (how to add a category, and how to keep one clean)
 
