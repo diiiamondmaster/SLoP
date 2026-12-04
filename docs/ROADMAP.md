@@ -133,6 +133,14 @@ moves to every 4 hours to keep more headroom.
 
 ## Shipped
 
+- **v3.2.0 (2026-12-04)** - shipping settled (local-pickup-only listings rejected
+  at search-consume time via the live-verified `pickupOptions`/`deliveryOptions`
+  markers; ships-and-pickup kept; deliveryCountry probed and found useless);
+  NVMe generations as separate (gen x capacity) series with unchanged search cost;
+  CPU catalog 126 -> 173 models across 12 sockets (x79 v2 line, LGA 1151, 11th-gen
+  LGA 1200...) with the E5 v1/v2 and X-suffix matching fixes; the ScanCpus toggle
+  leak fixed (~173 wasted calls per scan when CPUs were "off").
+
 - **v1.7.0** - GPU laptop lockout + seller rules + RAM capacity rework + drive floors (live-probed).
 - **v1.8.0** - PSU tracker, ten common wattages, 22-brand allow-list (live-probed).
 - **v1.9.0** - CPU tracker, 126 PassMark-scored models across 11 sockets, two price-to-performance

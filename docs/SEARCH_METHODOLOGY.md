@@ -1,9 +1,25 @@
-# Search methodology (v3.1 - the eBay-native filtering revamp)
+# Search methodology (v3.2 - the eBay-native filtering revamp)
 
 > **This is the home of the search methodology.** Every filter decision, every
 > per-category keyword table and the "how do I add a new filter" cookbook lives
 > here. When the owner asks for a new thing to filter for, start in this file.
 
+> **New in v3.2 (the 2026-12-04 owner direction):**
+> - **Local-pickup-only listings are rejected at search-consume time** (owner spec:
+>   *"filter out local shipping and keep listings that have both, and just shipping
+>   once and for all"*). The live-verified markers: the SEARCH response's
+>   `pickupOptions` (present exactly on listings offering seller-arranged pickup)
+>   combined with no parsable shipping cost; the single-item response's
+>   `estimatedAvailabilities[].deliveryOptions` (`SELLER_ARRANGED_LOCAL_PICKUP` only
+>   = no shipping service at all) is the authoritative confirmation at deep-verify,
+>   cached forever. Ships-and-pickup listings keep their real cost.
+>   **`filter=deliveryCountry:US` does NOT exclude local-pickup-only listings** -
+>   probed live (the docs promise more than the filter delivers); the probes are
+>   checked in as `scripts/ebay_shipping_probe*.py`.
+> - **NVMe generations are SEPARATE series** (generation x capacity) with the scan
+>   unit still one search per capacity - the group pattern the RAM side already
+>   used. See section 2's drive notes.
+>
 > **New in v3.1 (the 2026-12-03 incident + owner direction):**
 > - **Multi-variation ("drop-down") listings are REJECTED outright, in every
 >   category.** Owner spec: *"I dont mind you just kicking out these big multi
@@ -161,12 +177,23 @@ scan collapse into ~5. (Design intent; the per-model searches are live today.)
   the deep-verify "Form Factor" aspect remains the authoritative backstop.
 - Reg ECC families search `8GB DDR4 ECC Registered` as before.
 
-### Storage - NVMe merged, generation as a filter
+### Storage - NVMe generations as separate entries (v3.2)
 
-- All NVMe generations are ONE type ("NVMe SSD") with capacity-bucket series;
-  **PCIe generation (3/4/5) becomes a filterable attribute of each listing**
-  (title tokens + the known-model table - 980 PRO = Gen4, T700 = Gen5...).
-- SATA HDD, 2.5" SATA SSD and M.2 SATA stay separate types.
+- **One series per (PCIe generation x capacity)** - "NVMe SSD Gen4 1TB" is its own
+  entry with its own price history (owner spec: *"separate entries for all the
+  speeds and capacities... see them all at once and then be able to filter by
+  them"*). All rows show at once (Category: NVMe SSD + Capacity: All); the PCIe-gen
+  combo filters whole rows on the list, and the chart gained per-gen pills + a gen
+  filter row.
+- **The SCAN unit is unchanged: one search per capacity** ("1TB NVMe SSD") - the
+  parsed generation (explicit title token > known-model table > Gen3 default) routes
+  each result to its gen series, exactly like RAM groups attribute to (sticks x
+  speed) series. 12 tracked series still cost 4 searches.
+- The listing-level generation parse is unchanged: title tokens + the
+  known-model table (980 PRO = Gen4, T700 = Gen5...; unstated = Gen3, the cheap
+  used pool), and the per-listing Gen badge shows in the details drawer.
+- SATA HDD, 2.5" SATA SSD and M.2 SATA stay separate types (one series per
+  capacity, scanned through the same group mechanism).
 - **HDD age (best effort, owner: "don't focus too hard")**: a small
   model-family -> market-era table estimates the age of the common drive
   families (e.g. Caviar Green era) and shows it with the listing. Never a
@@ -208,26 +235,58 @@ The search keeps `category_ids=164` and the shared single-token exclusions.
 price is only the cheapest selectable CPU, and the owner's verdict is that the
 big multi listings are never the deal they look like.
 
-## 3. The shipping policy (v3.1 - clean means fully known)
+## 3. The shipping policy (v3.2 - the settlement)
 
 History: the old pipeline flagged every listing whose shipping cost the search
-endpoint does not expose - 4,397 good listings parked in the review queue in
-the owner's latest DB, many of them local-pickup-AND-ship listings. v3.0 fixed
-that by letting them through as clean-with-`+?ship`... and they then clogged
-every category's clean list (the owner's 2026-12-03 report). The v3.1 policy:
+endpoint does not expose - 4,397 good listings parked in the review queue, many
+of them local-pickup-AND-ship listings. v3.0 let them through as
+clean-with-`+?ship`... and they clogged every clean list. v3.1 demoted the
+unknowns to review. v3.2 settles it - the owner: *"figure out how to filter out
+local shipping and keep listings that have both, and just shipping once and for
+all."*
 
-1. The deep-verify pass resolves shipping for the **price leaders only**
-   (the 5 cheapest clean + top review candidates per target) - cached per item
-   in the DB forever (the "recorded listing" idea the owner called genius).
-   The single-item endpoint exposes a real cost for a good share of them, and
-   v3.1 passes the owner's ZIP so calculated shipping resolves to where the
-   owner actually lives (a hard-coded 10001 used to leave real costs "unknown").
-2. A listing that still has no exposed cost **anywhere** (true local-pickup
-   only) is DEMOTED to the review queue with the stated reason "shipping cost
-   unknown (local pickup / calculated)" - visible with a `+?ship` marker, but
-   never in the clean list and never in the price statistics. The quota that
-   used to chase every unknown-shipping listing is now spent nowhere near as
-   fast.
+**The live research (2026-12-04, 8 API calls, the owner's keys):**
+
+- `filter=deliveryCountry:US` (and `deliveryPostalCode`) do **NOT** exclude
+  local-pickup-only listings - the reported listing itself still returned. No
+  server-side filter does this job.
+- The search summary carries **`pickupOptions`** (`[{pickupLocationType:
+  "ARRANGED_LOCATION"}]`) exactly on listings offering seller-arranged local
+  pickup - the shippable listings in the same probe carried none. Pickup-only
+  listings have **no `shippingOptions` at all** in the summary.
+- The single-item response carries the authoritative
+  **`estimatedAvailabilities[].deliveryOptions`**: `["SELLER_ARRANGED_LOCAL_PICKUP"]`
+  only = local pickup ONLY (no shipping service exists - the reported listing's
+  exact shape, with no shippingOptions array either); a `SHIP_TO_HOME` entry
+  means a real shipping service exists. A $0 "Local Pickup" row inside
+  `shippingOptions` never counts as the shipping cost.
+- The probes are checked in: `scripts/ebay_shipping_probe.py` (the item dump),
+  `scripts/ebay_shipping_probe2.py` (the deliveryCountry negative result),
+  `scripts/ebay_shipping_probe3.py` (deliveryPostalCode + the shippable shapes).
+  Keys come from the EBAY_APP_ID / EBAY_CERT_ID environment variables only.
+
+**The policy:**
+
+1. **Search-consume gate (zero API cost):** `pickupOptions` present AND no parsable
+   shipping cost in the summary -> local-pickup-only -> the listing never enters
+   any list (every pipeline: GPUs, CPUs, RAM, drives, PSUs, boards - tallied in
+   the scan log as "local pickup only - no shipping"). `pickupOptions` WITH a
+   cost = ships-and-pickup ("both") - kept, priced with the real cost.
+   Trade-off, stated: the rare pickup+calculated-unpriced "both" listing rides
+   the same reject - keeping the deep-verify budget capped was worth more.
+2. **Deep-verify gate (authoritative, cached):** the single-item response's
+   deliveryOptions - if every option is `SELLER_ARRANGED_LOCAL_PICKUP`, the
+   listing is rejected with "local pickup only - no shipping (verified)" and
+   the verdict is cached forever, so later scans never re-fetch it.
+3. The deep-verify pass resolves shipping for the **price leaders only**
+   (5 cheapest clean + top review candidates per target) - cached per item in
+   the DB forever, with the owner's ZIP so calculated shipping resolves to
+   where the owner actually lives.
+4. A listing whose cost is exposed **nowhere** (genuinely calculated-unknown)
+   is demoted to the review queue with the stated reason "shipping cost
+   unknown (calculated shipping)" - visible with `+?ship`, never counted. The
+   local-pickup share of that queue never gets there anymore - it was rejected
+   at the gate.
 
 ## 4. How to add a filter (the cookbook)
 

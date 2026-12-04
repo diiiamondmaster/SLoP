@@ -46,6 +46,36 @@ Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated de
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v3.2 - shipping settled, NVMe generations as entries, 173 CPUs
+
+Local-pickup-only listings are gone for good, the NVMe list has a separate entry per
+generation AND per capacity, and the CPU catalog covers 12 sockets. The shipping
+work is live-verified against the real API (see
+**[docs/SEARCH_METHODOLOGY.md](docs/SEARCH_METHODOLOGY.md)** - the probe scripts are
+checked in):
+
+- **Local shipping is filtered out.** Listings that can only be picked up (the
+  owner-reported shape) never enter any list - eBay's search response marks them
+  with `pickupOptions`, and the single-item endpoint's delivery options are the
+  authoritative confirmation (cached). Listings that ship AND offer pickup stay,
+  priced with their real shipping; genuinely-calculated-unknown shipping still
+  shows in the review queue. `filter=deliveryCountry` was probed live and does
+  NOT do this - the fix rides the response markers instead.
+- **NVMe: "NVMe SSD Gen4 1TB" is its own entry** with its own price history -
+  every generation x capacity combination visible at once (Category: NVMe SSD +
+  Capacity: All) and filterable (PCIe-gen combo on the list, gen pills + filter row
+  on the chart). Zero extra API calls: one search per capacity attributes each
+  listing to its generation locally. Your existing NVMe history migrates itself.
+- **The CPU catalog grew from 126 to 173 models, every score re-scraped from
+  PassMark's charts:** the entire missing x79 v2 Xeon line + the v1 staples +
+  i7-4960X, the new **LGA 1151** socket (21 models, 6th-9th gen + Xeon E3 v5/v6),
+  11th-gen LGA 1200, i5-3570/K, Ryzen 2700X + 3600X. Two matching bugs fixed on
+  the way (a bare "E5-2680 LGA 2011" would have matched two models; X-suffix CPUs
+  like the i7-4960X never matched their own titles).
+- **The CPU scan toggle works now** - a genuine bug found while profiling: with CPU
+  scanning disabled, every scan still swept all CPU targets anyway (~173 wasted
+  searches + ~43 s of pauses per full scan). Off means off.
+
 ## New in v3.1 - quota discipline, multi-listings out, clean means known
 
 Two scans (including the failed one) burned the whole day's API quota on 2026-12-03,

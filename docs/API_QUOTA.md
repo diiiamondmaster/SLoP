@@ -1,4 +1,4 @@
-# eBay API quota management (v3.1)
+# eBay API quota management (v3.2)
 
 GPUScout makes every eBay request against the Browse API, whose limits are published
 by eBay's "API Call Limits" documentation and verified against live behavior:
@@ -39,6 +39,15 @@ design facts:
    finishes in minutes. (The v2.1.1 removal of the *app-side* hourly cap was about
    scans taking hours; v3.1 instead compressed the scan cost - below - so a small
    spacing no longer stretches anything.)
+
+## The ScanCpus toggle leak (v3.2 - found and fixed)
+
+Profiling a single-target scan that took 72 seconds found a real quota leak: the
+scan driver read the enabled-CPU list **without checking `settings.ScanCpus`** -
+with CPU scanning disabled in Settings, every full scan still swept all 173 CPU
+targets anyway (a search + a 250 ms pause each: ~173 wasted calls + ~43 s of
+pauses per scan). The v3.2 fix honors the toggle like every other category. If
+you had CPUs off to save quota, your scans just got ~173 calls cheaper.
 
 ## How the app spends the budget
 
