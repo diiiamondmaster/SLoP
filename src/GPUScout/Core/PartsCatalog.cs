@@ -476,7 +476,16 @@ public static class PartsCatalog
 
     /// <summary>Motherboards: one series per socket. x79/x99 include NEW
     /// condition ids (owner spec: "take new listings for the x79 and x99
-    /// boards, as those are much more common").</summary>
+    /// boards, as those are much more common").
+    /// v4.0: LGA 1151 is TWO series - v1 (6th/7th gen, 100/200-series chipsets)
+    /// and v2 (8th/9th gen, 300-series) - the build wizard's critical generation
+    /// split. Both share the socket-name query "LGA 1151 motherboard" (the
+    /// established per-socket pattern, immune to chipset-token keyword
+    /// quirks); the generation is ROUTED locally by the MoboParser's chipset
+    /// tokens - a title naming H110M routes to v1, one naming Z390 routes to
+    /// v2, and a bare "LGA 1151" with no chipset names no generation and is
+    /// rejected rather than attributed to either (filter doctrine layer 4:
+    /// route look-alikes, reject only what belongs to none).</summary>
     public static readonly MoboTypeDef[] MoboTypes =
     {
         new() { Id = "motherboard", Name = "Motherboard",
@@ -484,6 +493,8 @@ public static class PartsCatalog
                 {
                     ("LGA 1155", "LGA 1155 motherboard", false),
                     ("LGA 1150", "LGA 1150 motherboard", false),
+                    ("LGA 1151 v1", "LGA 1151 motherboard", false),
+                    ("LGA 1151 v2", "LGA 1151 motherboard", false),
                     ("LGA 1200", "LGA 1200 motherboard", false),
                     ("LGA 1700", "LGA 1700 motherboard", false),
                     ("LGA 1851", "LGA 1851 motherboard", false),
@@ -494,7 +505,7 @@ public static class PartsCatalog
                     ("AM5", "AM5 motherboard", false),
                     ("sTR4", "X399 motherboard", false),
                 },
-                SearchFloorsUsd = new[] { 28, 28, 35, 45, 60, 50, 55, 90, 35, 60, 70 } },
+                SearchFloorsUsd = new[] { 28, 28, 28, 30, 35, 45, 60, 50, 55, 90, 35, 60, 70 } },
     };
 
     public static readonly IReadOnlyList<PartSeries> All = Build();

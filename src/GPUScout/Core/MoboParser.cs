@@ -28,17 +28,31 @@ public static partial class MoboParser
     private static readonly RegexOptions O = RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant;
 
     /// <summary>Socket identity tokens per tracked socket: chipsets are unique to a
-    /// socket, so a "Z690" or "B550" token pins the socket without any LGA wording.</summary>
+    /// socket, so a "Z690" or "B550" token pins the socket without any LGA wording.
+    /// v4.0: LGA 1151 splits into its two generations - 100/200-series chipsets
+    /// (H110/B150/H170/Z170/B250/H270/Z270, Xeon C232/C236) are v1 (6th/7th gen),
+    /// 300-series (H310/B360/B365/H370/Z370/Z390, Xeon C242/C246) are v2 (8th/9th
+    /// gen). The bare "1151" token is deliberately in NEITHER set: a title that
+    /// names no chipset cannot have its generation attributed, so it is rejected
+    /// rather than guessed onto either series' price history (filter doctrine:
+    /// ambiguity routes to rejection, never to a wrong series). Note the C246
+    /// correction: C246 is a Coffee Lake Xeon E chipset (LGA 1151 v2) - it was
+    /// previously (wrongly) listed under LGA 3647. The same sweep added digit
+    /// boundaries to the short 1155/1150 tokens (h61/h67/h77/h81/b85): they
+    /// were matching INSIDE longer 1700/1851/AM5 chipset names (H610M, H670,
+    /// H770, H810, B850), making every such board "ambiguous" and rejected.</summary>
     public static readonly (string socket, string tokens)[] SocketTokens =
     {
-        ("LGA 1155",  @"h61|h67|p67|z68|b75|h77|z77|q67|\b1155\b|c202|c204"),
-        ("LGA 1150",  @"h81|b85|h87|z87|h97|z97|\b1150\b"),
+        ("LGA 1155",  @"h61(?!\d)|h67(?!\d)|p67|z68|b75|h77(?!\d)|z77|q67|\b1155\b|c202|c204"),
+        ("LGA 1150",  @"h81(?!\d)|b85(?!\d)|h87|z87|h97|z97|\b1150\b"),
+        ("LGA 1151 v1", @"h110|b150|h170|z170|q170|q150|b250|h270|z270|q270|q250|c232|c236"),
+        ("LGA 1151 v2", @"h310c?|b360|b365|h370|z370|z390|q370|c242|c246"),
         ("LGA 1200",  @"h410|b460|h470|z490|b560|h510|z590|w480|\b1200\b"),
         ("LGA 1700",  @"h610|b660|h670|z690|b760|h770|z790|w680|w790|\b1700\b"),
         ("LGA 1851",  @"z890|b860|h810|w880|q870|\b1851\b"),
         ("LGA 2011",  @"x79(?!-?3)|\b2011\b(?!-?\s?3)"),
         ("LGA 2011-3", @"x99|c612|2011-?3|2011\s+v[34]"),
-        ("LGA 3647",  @"c621|c622|c422|c246|\b3647\b"),
+        ("LGA 3647",  @"c621|c622|c422|\b3647\b"),
         ("AM4",       @"\bam4\b|a320|b350|x370|b450|x470|a520|b550|x570(?![^a-z])"),
         ("AM5",       @"\bam5\b|a620|b650|x670|b850|x870"),
         ("sTR4",      @"x399|\btr4\b"),

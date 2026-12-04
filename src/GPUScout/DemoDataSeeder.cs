@@ -163,14 +163,31 @@ public static class DemoDataSeeder
     {
         "LGA 1155" => 38, "LGA 1150" => 42, "LGA 1200" => 68, "LGA 1700" => 118,
         "LGA 1851" => 155, "LGA 2011" => 82, "LGA 2011-3" => 98, "LGA 3647" => 210,
-        "AM4" => 72, "AM5" => 138, "sTR4" => 240, _ => 60,
+        "AM4" => 72, "AM5" => 138, "sTR4" => 240,
+        // v4.0: the LGA 1151 generation split - v1 (H110/B250/Z270...) sits
+        // between 1150 and 1200, v2 (H310/B360/Z390...) a step above it.
+        "LGA 1151 v1" => 48, "LGA 1151 v2" => 58, _ => 60,
     };
+
+    /// <summary>v4.0: demo board titles carry real chipset tokens (H110M routes
+    /// to the v1 series, B360M to v2) so the demo data mirrors exactly what the
+    /// live filter records for the two LGA 1151 generations.</summary>
+    private static readonly string[] Lga1151V1Chipsets = { "H110M", "B250M", "H270", "Z270", "C236" };
+    private static readonly string[] Lga1151V2Chipsets = { "H310M", "B360M", "B365M", "Z390", "C242" };
 
     private static string DemoMoboTitle(PartSeries s, string ff)
     {
         var brands = new[] { "ASUS", "MSI", "Gigabyte", "ASRock", "EVGA", "Supermicro" };
         var b = brands[Rnd.Next(brands.Length)];
-        return $"[demo] {b} {s.CapacityLabel} {ff} motherboard with I/O shield - tested working";
+        var chipset = s.CapacityLabel switch
+        {
+            "LGA 1151 v1" => Lga1151V1Chipsets[Rnd.Next(Lga1151V1Chipsets.Length)],
+            "LGA 1151 v2" => Lga1151V2Chipsets[Rnd.Next(Lga1151V2Chipsets.Length)],
+            _ => "",
+        };
+        return chipset.Length > 0
+            ? $"[demo] {b} {chipset} {ff} LGA 1151 motherboard with I/O shield - tested working"
+            : $"[demo] {b} {s.CapacityLabel} {ff} motherboard with I/O shield - tested working";
     }
 
     private static double PsuBasePrice(PartSeries s) => s.WattageW switch
