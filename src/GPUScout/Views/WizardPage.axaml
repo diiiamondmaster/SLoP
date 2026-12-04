@@ -1,0 +1,250 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="GPUScout.Views.WizardPage">
+  <Grid RowDefinitions="*,Auto">
+
+    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="2,0,2,4" Spacing="10">
+
+        <!-- ================= STEP 1: build goal ================= -->
+        <Border Classes="card" Padding="14,12">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="1 - What are you building?" FontSize="14" FontWeight="SemiBold"/>
+              <Button Classes="hint" Content="?">
+                <Button.Flyout>
+                  <Flyout Placement="Bottom">
+                    <StackPanel MaxWidth="360" Spacing="6">
+                      <TextBlock Text="The slot-state wizard" FontWeight="SemiBold" FontSize="12.5"/>
+                      <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource App.Dim}"
+                                 Text="Every slot (GPU, CPU, motherboard, RAM, storage, PSU, case, cooler, monitor) is in one of three states: NEED - the solver picks and price-optimizes it from your live scanned listings; OWNED - you lock in the hardware you already have (price $0, but it still enforces compatibility: socket, DDR generation, PSU wattage); IGNORE - out of the build and the budget entirely."/>
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+            </StackPanel>
+
+            <WrapPanel x:Name="PresetPanel"/>
+
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,2,0,0">
+              <ToggleButton x:Name="ChkAdvanced" Classes="seg" Content="Advanced: set every slot myself"
+                            ToolTip.Tip="Flip any individual slot between NEED, OWNED and IGNORE"/>
+              <TextBlock Text="Advanced slot overrides replace the preset's defaults." FontSize="11"
+                         Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" IsVisible="False"
+                         x:Name="AdvancedHint"/>
+            </StackPanel>
+
+            <TextBlock x:Name="Step2Hint" FontSize="11" Foreground="{StaticResource App.Faint}" Margin="0,2,0,0"
+                       Text="Step 2 (lock in the parts you already own) appears here once any slot is set to OWNED - e.g. with the Upgrade presets."/>
+
+            <!-- slot-state grid (advanced mode) -->
+            <Border x:Name="SlotGrid" IsVisible="False" Background="#FF101116" CornerRadius="8" Padding="10,8"
+                    BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1" Margin="0,2,0,0">
+              <StackPanel x:Name="SlotRows" Spacing="4"/>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- ================= STEP 2: owned hardware ================= -->
+        <Border x:Name="OwnedSection" Classes="card" Padding="14,12" IsVisible="False">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="2 - Lock in the hardware you already own" FontSize="14" FontWeight="SemiBold"/>
+              <Button Classes="hint" Content="?">
+                <Button.Flyout>
+                  <Flyout Placement="Bottom">
+                    <StackPanel MaxWidth="340" Spacing="6">
+                      <TextBlock Text="Owned parts cost $0 and set constraints" FontWeight="SemiBold" FontSize="12.5"/>
+                      <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource App.Dim}"
+                                 Text="Search your part by name. The owned part still enforces its hard rules on the solver: an owned LGA 1151 v1 board never takes a v2 CPU, an owned DDR4 kit pins the CPU's memory generation, an owned PSU must be able to feed the chosen GPU, and an owned monitor sets the resolution/refresh the CPU-GPU pairing targets."/>
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+            </StackPanel>
+            <StackPanel x:Name="OwnedPickers" Spacing="8"/>
+          </StackPanel>
+        </Border>
+
+        <!-- ================= STEP 3: requirements ================= -->
+        <Border Classes="card" Padding="14,12">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="3 - Your requirements" FontSize="14" FontWeight="SemiBold"/>
+              <Button Classes="hint" Content="?">
+                <Button.Flyout>
+                  <Flyout Placement="Bottom">
+                    <StackPanel MaxWidth="360" Spacing="6">
+                      <TextBlock Text="Only the inputs for your active slots are shown" FontWeight="SemiBold" FontSize="12.5"/>
+                      <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource App.Dim}"
+                                 Text="The solver searches up to 8% over your budget so one great listing slightly over budget is never hidden. All money allocation is driven by the live prices in your database - no fixed dollar carve-outs per category, ever."/>
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+            </StackPanel>
+
+            <!-- budget -->
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="Total budget" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <TextBox x:Name="BudgetBox" Width="100" Text="800" Classes="mono"/>
+              <TextBlock Text="USD - searches up to +8% (the grace slack)" FontSize="11"
+                         Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <!-- workload + settings slider -->
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="Workload" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <ComboBox x:Name="WorkloadCombo" MinWidth="150" SelectedIndex="0">
+                <ComboBoxItem Content="Gaming"/>
+                <ComboBoxItem Content="Hybrid / streaming"/>
+                <ComboBoxItem Content="Workstation"/>
+              </ComboBox>
+              <TextBlock x:Name="SliderLabel" Text="Settings / priority" FontSize="12" Foreground="{StaticResource App.Dim}"
+                         VerticalAlignment="Center" Margin="12,0,0,0"/>
+              <Slider x:Name="SettingsSlider" Minimum="-2" Maximum="2" Width="170" Value="0"
+                      TickFrequency="1" IsSnapToTickEnabled="True"/>
+              <TextBlock x:Name="SliderValueText" Text="Adaptive / mixed" FontSize="11.5" Foreground="{StaticResource App.Dim}"
+                         VerticalAlignment="Center" MinWidth="200"/>
+            </StackPanel>
+
+            <!-- RAM capacity slider (shown when RAM or CPU is active) -->
+            <StackPanel x:Name="RamPanel" Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="RAM capacity" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <Slider x:Name="RamSlider" Minimum="0" Maximum="4" Width="170" Value="2"
+                      TickFrequency="1" IsSnapToTickEnabled="True"/>
+              <TextBlock x:Name="RamValueText" Text="32 GB" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <Button Classes="hint" Content="?">
+                <Button.Flyout>
+                  <Flyout Placement="Bottom">
+                    <StackPanel MaxWidth="330" Spacing="5">
+                      <TextBlock Text="How much RAM?" FontWeight="SemiBold" FontSize="12.5"/>
+                      <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource App.Dim}" x:Name="RamTooltipText"
+                                 Text="If the requested capacity cannot be built from live listings, the wizard steps down (64 GB -> 32 GB -> 16 GB) and shows a warning badge - it never invents a price."/>
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+              <TextBlock x:Name="RamTooltipLive" FontSize="11" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"
+                         Text="Ideal - big modern games + Discord, browser tabs, and everything open at once."/>
+            </StackPanel>
+
+            <!-- cooling (shown when CPU or Cooler is active) -->
+            <StackPanel x:Name="CoolingPanel" Orientation="Horizontal" Spacing="8">
+              <ToggleButton x:Name="ChkAio" Classes="seg" Content="Allow used AIO liquid coolers"/>
+              <TextBlock Text="Air cooling is the default. Used AIOs trade pump-wear risk for thermal headroom on high-TDP chips."
+                         FontSize="11" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" MaxWidth="560" TextWrapping="Wrap"/>
+            </StackPanel>
+
+            <!-- monitor configuration (shown when Monitor is Need or Owned) -->
+            <Border x:Name="MonitorPanel" Background="#FF101116" CornerRadius="8" Padding="10,8"
+                    BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1">
+              <StackPanel Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="Monitor" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+                  <ComboBox x:Name="ResolutionCombo" MinWidth="90" SelectedIndex="1">
+                    <ComboBoxItem Content="1080p"/>
+                    <ComboBoxItem Content="1440p"/>
+                    <ComboBoxItem Content="4K"/>
+                  </ComboBox>
+                  <ComboBox x:Name="RefreshCombo" MinWidth="110" SelectedIndex="2">
+                    <ComboBoxItem Content="60-75Hz"/>
+                    <ComboBoxItem Content="90-120Hz"/>
+                    <ComboBoxItem Content="144-180Hz"/>
+                    <ComboBoxItem Content="240Hz+"/>
+                  </ComboBox>
+                  <Button Classes="hint" Content="?">
+                    <Button.Flyout>
+                      <Flyout Placement="Bottom">
+                        <StackPanel MaxWidth="340" Spacing="6">
+                          <TextBlock Text="Why the wizard asks" FontWeight="SemiBold" FontSize="12.5"/>
+                          <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource App.Dim}"
+                                     Text="Resolution and refresh set the CPU the GPU needs (higher resolutions need less CPU per point of GPU power; higher refresh needs more). 60-75Hz: standard, everyday smooth. 90-120Hz: fluid, crisp motion. 144-180Hz: high refresh, responsive. 240Hz+: ultra-buttery, competitive."/>
+                        </StackPanel>
+                      </Flyout>
+                    </Button.Flyout>
+                  </Button>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                  <ToggleButton x:Name="ChkDefect" Classes="seg" Content="Allow minor defects (dead pixels / thin lines)"/>
+                  <TextBlock Text="Barely noticeable in-game - unlocks much higher specs for cheap."
+                             FontSize="11" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" MaxWidth="430" TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel x:Name="MultiMonitorPanel" Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="Displays" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+                  <ComboBox x:Name="MonitorCountCombo" MinWidth="60" SelectedIndex="0">
+                    <ComboBoxItem Content="1"/>
+                    <ComboBoxItem Content="2"/>
+                    <ComboBoxItem Content="3"/>
+                    <ComboBoxItem Content="4"/>
+                  </ComboBox>
+                  <ComboBox x:Name="MultiModeCombo" MinWidth="210" SelectedIndex="1">
+                    <ComboBoxItem Content="Size match only"/>
+                    <ComboBoxItem Content="Size + resolution match"/>
+                    <ComboBoxItem Content="Exact trifecta (size+res+Hz)"/>
+                    <ComboBoxItem Content="Custom per-display"/>
+                  </ComboBox>
+                </StackPanel>
+                <Border Background="#FF1A1608" CornerRadius="6" Padding="8,5" IsVisible="True" x:Name="MonitorTipBanner">
+                  <TextBlock TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource App.Warn}"
+                             Text="Tip: local resale and thrift stores often have secondary 1080p monitors for $10-20 - often cheaper than any shipping-included listing."/>
+                </Border>
+              </StackPanel>
+            </Border>
+
+            <!-- storage (shown when Storage is Need) -->
+            <StackPanel x:Name="StoragePanel" Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="Storage" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <ComboBox x:Name="StorageCombo" MinWidth="170" SelectedIndex="1">
+                <ComboBoxItem Content="512GB NVMe"/>
+                <ComboBoxItem Content="1TB NVMe"/>
+                <ComboBoxItem Content="2TB NVMe"/>
+                <ComboBoxItem Content="512GB SATA SSD"/>
+                <ComboBoxItem Content="1TB SATA SSD"/>
+                <ComboBoxItem Content="1TB M.2 SATA"/>
+                <ComboBoxItem Content="2TB HDD"/>
+                <ComboBoxItem Content="4TB HDD"/>
+              </ComboBox>
+            </StackPanel>
+
+            <!-- solve -->
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
+              <Button x:Name="BtnSolve" Classes="accent big" Content="Solve my build"/>
+              <Button x:Name="BtnReset" Classes="ghost" Content="Start over"/>
+              <TextBlock x:Name="SolveStatus" Text="" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- ================= results ================= -->
+        <StackPanel x:Name="ResultsPanel" Spacing="10" IsVisible="False">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="Your builds" FontSize="14" FontWeight="SemiBold"/>
+            <TextBlock x:Name="ResultsSummary" Text="" FontSize="11.5" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
+          </StackPanel>
+          <StackPanel x:Name="BuildCards" Spacing="10"/>
+
+          <!-- what-if / more ideas drawer -->
+          <Expander x:Name="WhatIfDrawer" Header="What if - more ideas" IsExpanded="False">
+            <StackPanel x:Name="WhatIfList" Spacing="6" Margin="0,6,0,0"/>
+          </Expander>
+        </StackPanel>
+
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- ================= compare tray ================= -->
+    <Border Grid.Row="1" Classes="card" Padding="12,8" IsVisible="False" x:Name="CompareTray"
+            BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="0,1,0,0" Background="{StaticResource App.Panel}">
+      <StackPanel Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="Compare list" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <TextBlock Text="pinned builds stay here across runs" FontSize="11" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
+          <Button x:Name="BtnClearCompare" Classes="ghost small" Content="Clear" HorizontalAlignment="Right"/>
+        </StackPanel>
+        <WrapPanel x:Name="CompareList"/>
+      </StackPanel>
+    </Border>
+
+  </Grid>
+</UserControl>

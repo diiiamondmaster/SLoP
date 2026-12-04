@@ -76,6 +76,7 @@ public partial class MainWindow : Window
             (MoboListPage, NavBoards, "Motherboards"),
             (MoboHistoryPage, NavBoards, "Board price history"),
             (ScanPage, NavScan, "Scan & activity"),
+            (WizardPage, NavWizard, "Build wizard"),
             (SettingsPage, NavSettings, "Settings"),
         };
 
@@ -97,6 +98,7 @@ public partial class MainWindow : Window
         NavCpu.Click += (_, _) => ShowCategory(NavCpu);
         NavBoards.Click += (_, _) => ShowCategory(NavBoards);
         NavScan.Click += (_, _) => ShowPage(ScanPage, NavScan);
+        NavWizard.Click += (_, _) => ShowPage(WizardPage, NavWizard);
         NavSettings.Click += (_, _) => ShowPage(SettingsPage, NavSettings);
 
         // Subtitles re-read once the async page loads complete (the row counts the
@@ -185,7 +187,7 @@ public partial class MainWindow : Window
 
     private Control[] AllDataPages() => new Control[]
     { DealsPage, HistoryPage, RamListPage, RamHistoryPage, DrivesListPage, DrivesHistoryPage,
-      PsuListPage, PsuHistoryPage, CpuListPage, CpuHistoryPage, MoboListPage, MoboHistoryPage };
+      PsuListPage, PsuHistoryPage, CpuListPage, CpuHistoryPage, MoboListPage, MoboHistoryPage, WizardPage };
 
     /// <summary>Refreshes every page's data (used after destructive actions like a history reset).</summary>
     public void RefreshPages()
@@ -219,6 +221,7 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(page, CpuHistoryPage)) CpuHistoryPage.RefreshData();
         else if (ReferenceEquals(page, MoboListPage)) MoboListPage.RefreshData();
         else if (ReferenceEquals(page, MoboHistoryPage)) MoboHistoryPage.RefreshData();
+        else if (ReferenceEquals(page, WizardPage)) WizardPage.RefreshData();
     }
 
     /// <summary>Navigates to a category: nav highlight, the category's page for the
@@ -305,6 +308,8 @@ public partial class MainWindow : Window
             PageSubtitle.Text = "Average of the 3 lowest clean working boards per socket, shipping included";
         else if (ReferenceEquals(_activePage, ScanPage))
             PageSubtitle.Text = "Manual runs, the automatic schedule and the activity log";
+        else if (ReferenceEquals(_activePage, WizardPage))
+            PageSubtitle.Text = "Slot-state builds priced from your live scanned listings - GPU 1080 Ti = 100, CPU Ryzen 5 3600 = 100";
         else if (ReferenceEquals(_activePage, SettingsPage))
             PageSubtitle.Text = "eBay connection, scanning behavior, filters and data";
         else
@@ -467,6 +472,15 @@ public partial class MainWindow : Window
 
             ShowPage(ScanPage, NavScan);
             await Dwell("15-scan");
+
+            // v4.0: the build wizard - one shot of the requirements form, one
+            // with solved builds on the demo database.
+            ShowPage(WizardPage, NavWizard);
+            shown["wizard"] = WizardPage.IsVisible;
+            await Dwell("17-wizard");
+
+            await WizardPage.SolveForShots();
+            await Dwell("18-wizard-results");
 
             ShowPage(SettingsPage, NavSettings);
             await Dwell("16-settings");

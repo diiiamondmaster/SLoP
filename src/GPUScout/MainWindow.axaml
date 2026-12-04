@@ -125,6 +125,12 @@
                   <TextBlock Text="Scan &amp; activity"/>
                 </StackPanel>
               </Button>
+              <Button x:Name="NavWizard" Classes="nav">
+                <StackPanel Orientation="Horizontal" Spacing="11">
+                  <Path Classes="ticon" Data="{StaticResource Icon.Deals}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                  <TextBlock Text="Build wizard"/>
+                </StackPanel>
+              </Button>
               <Button x:Name="NavSettings" Classes="nav">
                 <StackPanel Orientation="Horizontal" Spacing="11">
                   <Path Classes="ticon" Data="{StaticResource Icon.Settings}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
@@ -133,17 +139,17 @@
               </Button>
 
               <!-- The direction GPUScout is heading (kept visible on purpose):
-                   more part categories (coolers, cases, monitors, cables, small parts)
-                   and then combo pickers and a full build wizard on top of the price
-                   data. One compact caption - the categories each get their own rail
-                   section when they actually ship. -->
+                   more part categories (coolers, cases, monitors, small parts)
+                   and a laptop mini-wizard on top of the price data. One compact
+                   caption - the categories each get their own rail section when
+                   they actually ship. -->
               <Border Background="#FF101116" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="0,1,0,0"
                       Padding="14,10,14,12" Margin="0,8,0,0">
                 <StackPanel Orientation="Vertical" Spacing="2">
                   <TextBlock Text="ON THE ROADMAP" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource App.Faint}"
                              LetterSpacing="0.8" ToolTip.Tip="Categories and tools planned next - not built yet"/>
                   <TextBlock Text="Coolers &#183; cases &amp; monitors &#183; small parts" FontSize="10.5" Foreground="#FF555963" TextWrapping="Wrap"/>
-                  <TextBlock Text="Combo finder &#183; build wizard" FontSize="10.5" Foreground="#FF555963" TextWrapping="Wrap"/>
+                  <TextBlock Text="Laptop mini-wizard on the build engine" FontSize="10.5" Foreground="#FF555963" TextWrapping="Wrap"/>
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -175,6 +181,7 @@
         <v:PartsListPage x:Name="MoboListPage" IsVisible="False"/>
         <v:PartsHistoryPage x:Name="MoboHistoryPage" IsVisible="False"/>
         <v:ScanPage x:Name="ScanPage" IsVisible="False"/>
+        <v:WizardPage x:Name="WizardPage" IsVisible="False"/>
         <v:SettingsPage x:Name="SettingsPage" IsVisible="False"/>
       </Grid>
     </Grid>
