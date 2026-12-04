@@ -19,6 +19,20 @@ public sealed class CpuModel
     public int PassmarkMulti { get; set; }
     /// <summary>PassMark single-thread rating.</summary>
     public int PassmarkSingle { get; set; }
+    // ---- v3.3 spec columns (the CGS/MTS scoring inputs, docs/PERF_SCORES.md) ----
+    /// <summary>Physical core count (P+E on hybrid Intel parts). CGS input.</summary>
+    public int Cores { get; set; }
+    /// <summary>Last-level cache MB: L3, falling back to L2 when L3 is 0.
+    /// CGS cache multiplier input.</summary>
+    public double L3Mb { get; set; }
+    /// <summary>"DDR3" | "DDR4" | "DDR5" | "DDR4/DDR5" (dual-capable). CGS
+    /// memory multiplier input and the wizard's RAM-generation compatibility.</summary>
+    public string MemType { get; set; } = "";
+    /// <summary>Board power (watts) - the wizard's PSU sizing input.</summary>
+    public int TdpW { get; set; }
+    /// <summary>Chiplet count (Ryzen CCDs; Threadripper dies). >1 with >8 cores
+    /// applies the cross-CCD gaming penalty in CGS.</summary>
+    public int Ccd { get; set; } = 1;
     public string SearchQuery { get; set; } = "";
 
     // Compiled at load time
@@ -31,6 +45,11 @@ public sealed class CpuModel
     public double MultiPerDollar(double trendUsd) => trendUsd > 0 ? PassmarkMulti / trendUsd : 0;
     /// <summary>Price-to-performance, single-core: single-thread rating per dollar.</summary>
     public double SinglePerDollar(double trendUsd) => trendUsd > 0 ? PassmarkSingle / trendUsd : 0;
+
+    /// <summary>Combined Gaming Score, anchored Ryzen 5 3600 = 100 (v3.3).</summary>
+    public double Cgs => PerfScores.Cgs(this);
+    /// <summary>Multi-Tasking Score, anchored Ryzen 5 3600 = 100 (v3.3).</summary>
+    public double Mts => PerfScores.Mts(this);
 }
 
 /// <summary>Loads the baked-in CPU catalog (embedded JSON, PassMark multi + single scores)

@@ -34,7 +34,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 0
   },
   {
    "defaultEnabled": true,
@@ -67,7 +68,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 113
   },
   {
    "defaultEnabled": true,
@@ -102,7 +104,8 @@
    "altVramGb": [
     2,
     4
-   ]
+   ],
+   "steelNomad": 309
   },
   {
    "defaultEnabled": true,
@@ -137,7 +140,8 @@
    ],
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
-   ]
+   ],
+   "steelNomad": 0
   },
   {
    "defaultEnabled": true,
@@ -173,7 +177,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 803
   },
   {
    "defaultEnabled": true,
@@ -205,7 +210,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1339
   },
   {
    "defaultEnabled": true,
@@ -236,7 +242,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1467
   },
   {
    "defaultEnabled": true,
@@ -268,7 +275,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1631
   },
   {
    "defaultEnabled": true,
@@ -299,7 +307,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 2225
   },
   {
    "defaultEnabled": true,
@@ -338,7 +347,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 0
   },
   {
    "defaultEnabled": true,
@@ -371,7 +381,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 2403
   },
   {
    "defaultEnabled": true,
@@ -401,7 +412,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 0
   },
   {
    "defaultEnabled": true,
@@ -433,7 +445,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 320
   },
   {
    "defaultEnabled": true,
@@ -463,7 +476,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 323
   },
   {
    "defaultEnabled": true,
@@ -497,7 +511,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1046
   },
   {
    "defaultEnabled": true,
@@ -529,7 +544,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1246
   },
   {
    "defaultEnabled": true,
@@ -560,7 +576,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1307
   },
   {
    "defaultEnabled": true,
@@ -592,7 +609,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1703
   },
   {
    "defaultEnabled": true,
@@ -622,7 +640,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1984
   },
   {
    "defaultEnabled": true,
@@ -654,7 +673,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 2094
   },
   {
    "defaultEnabled": true,
@@ -684,7 +704,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 2383
   },
   {
    "defaultEnabled": true,
@@ -717,7 +738,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 2558
   },
   {
    "defaultEnabled": true,
@@ -747,7 +769,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 2727
   },
   {
    "defaultEnabled": true,
@@ -778,7 +801,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 3497
   },
   {
    "defaultEnabled": true,
@@ -806,7 +830,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 3829
   },
   {
    "defaultEnabled": true,
@@ -839,7 +864,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1338
   },
   {
    "defaultEnabled": true,
@@ -871,7 +897,8 @@
    ],
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
-   ]
+   ],
+   "steelNomad": 0
   },
   {
    "defaultEnabled": true,
@@ -905,7 +932,8 @@
    ],
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
-   ]
+   ],
+   "steelNomad": 0
   },
   {
    "defaultEnabled": true,
@@ -938,7 +966,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1978
   },
   {
    "defaultEnabled": true,
@@ -969,7 +998,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 2691
   },
   {
    "defaultEnabled": true,
@@ -1001,7 +1031,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 3182
   },
   {
    "defaultEnabled": true,
@@ -1032,7 +1063,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 3501
   },
   {
    "defaultEnabled": true,
@@ -1065,7 +1097,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 4442
   },
   {
    "defaultEnabled": true,
@@ -1099,7 +1132,8 @@
    ],
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
-   ]
+   ],
+   "steelNomad": 4442
   },
   {
    "defaultEnabled": true,
@@ -1130,7 +1164,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 5092
   },
   {
    "defaultEnabled": true,
@@ -1162,7 +1197,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 5112
   },
   {
    "defaultEnabled": true,
@@ -1193,7 +1229,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 5763
   },
   {
    "defaultEnabled": true,
@@ -1225,7 +1262,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 2309
   },
   {
    "defaultEnabled": true,
@@ -1258,7 +1296,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 0
   },
   {
    "defaultEnabled": true,
@@ -1291,7 +1330,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "excludePatterns": []
+   "excludePatterns": [],
+   "steelNomad": 0
   },
   {
    "defaultEnabled": true,
@@ -1324,7 +1364,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 3845
   },
   {
    "defaultEnabled": true,
@@ -1356,7 +1397,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 4650
   },
   {
    "defaultEnabled": true,
@@ -1389,7 +1431,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 5040
   },
   {
    "defaultEnabled": true,
@@ -1419,7 +1462,8 @@
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
    "excludePatterns": [],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 5588
   },
   {
    "defaultEnabled": true,
@@ -1451,7 +1495,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 6585
   },
   {
    "defaultEnabled": true,
@@ -1481,7 +1526,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 6621
   },
   {
    "defaultEnabled": true,
@@ -1511,7 +1557,8 @@
    "contextPatterns": [
     "nvidia|geforce|\\bgtx\\b|\\brtx\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|msi|asus|gigabyte|evga|zotac|palit|gainward|\\bpny\\b|inno3d|galax|kfa2|colorful|yeston|maxsun|peladn|\\bdell\\b|\\bhp\\b|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|founders|armor|ventus|strix|aorus|eagle|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 9225
   },
   {
    "defaultEnabled": true,
@@ -1546,7 +1593,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 883
   },
   {
    "defaultEnabled": true,
@@ -1580,7 +1628,8 @@
    ],
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
-   ]
+   ],
+   "steelNomad": 883
   },
   {
    "defaultEnabled": true,
@@ -1615,7 +1664,8 @@
    ],
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
-   ]
+   ],
+   "steelNomad": 1004
   },
   {
    "defaultEnabled": true,
@@ -1649,7 +1699,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1004
   },
   {
    "defaultEnabled": true,
@@ -1682,7 +1733,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1079
   },
   {
    "defaultEnabled": true,
@@ -1712,7 +1764,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1514
   },
   {
    "defaultEnabled": true,
@@ -1742,7 +1795,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1675
   },
   {
    "defaultEnabled": true,
@@ -1770,7 +1824,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 2318
   },
   {
    "defaultEnabled": true,
@@ -1805,7 +1860,8 @@
    ],
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
-   ]
+   ],
+   "steelNomad": 1023
   },
   {
    "defaultEnabled": true,
@@ -1839,7 +1895,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1023
   },
   {
    "defaultEnabled": true,
@@ -1872,7 +1929,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1663
   },
   {
    "defaultEnabled": true,
@@ -1905,7 +1963,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1852
   },
   {
    "defaultEnabled": true,
@@ -1936,7 +1995,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 2114
   },
   {
    "defaultEnabled": true,
@@ -1968,7 +2028,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 0
   },
   {
    "defaultEnabled": true,
@@ -2001,7 +2062,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 343
   },
   {
    "defaultEnabled": true,
@@ -2034,7 +2096,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1486
   },
   {
    "defaultEnabled": true,
@@ -2067,7 +2130,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1792
   },
   {
    "defaultEnabled": true,
@@ -2099,7 +2163,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 1853
   },
   {
    "defaultEnabled": true,
@@ -2132,7 +2197,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 2424
   },
   {
    "defaultEnabled": true,
@@ -2164,7 +2230,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 2539
   },
   {
    "defaultEnabled": true,
@@ -2197,7 +2264,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 3181
   },
   {
    "defaultEnabled": true,
@@ -2228,7 +2296,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 3669
   },
   {
    "defaultEnabled": true,
@@ -2259,7 +2328,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 4055
   },
   {
    "defaultEnabled": true,
@@ -2291,7 +2361,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 4217
   },
   {
    "defaultEnabled": true,
@@ -2324,7 +2395,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 2312
   },
   {
    "defaultEnabled": true,
@@ -2357,7 +2429,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 2355
   },
   {
    "defaultEnabled": true,
@@ -2388,7 +2461,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 3322
   },
   {
    "defaultEnabled": true,
@@ -2419,7 +2493,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 4152
   },
   {
    "defaultEnabled": true,
@@ -2452,7 +2527,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 4805
   },
   {
    "defaultEnabled": true,
@@ -2482,7 +2558,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 5635
   },
   {
    "defaultEnabled": true,
@@ -2510,7 +2587,8 @@
    "contextPatterns": [
     "\\bamd\\b|radeon|\\bati\\b|graphics|gpu\\b|video\\s?card|graphic\\s?card|gddr|vram|hbm|pcie|pci-?e|displayport|hdmi|\\bdvi\\b|\\bdp\\b|gaming|\\boc\\b|\\bitx\\b|low\\s?profile|\\blp\\b|\\bxfx\\b|sapphire|powercolor|asrock|\\bhis\\b|diamond|visiontek|peladn|showkings|single\\s?fan|dual\\s?fan|triple\\s?fan|twin\\s?fan|nitro|pulse|thicc|red\\s?devil|hellhound|phantom|\\bmech\\b|swft|qick|\\bmerc\\b|challenger|gaming\\s?[xz]\\b|\\b\\d{1,2}\\s*g[bb]?\\b"
    ],
-   "requirePatterns": []
+   "requirePatterns": [],
+   "steelNomad": 6866
   }
  ]
 }

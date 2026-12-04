@@ -17,6 +17,11 @@ public sealed class GpuModel
     public double BandwidthGBs { get; set; }
     public int TdpW { get; set; }
     public int TimeSpyGraphics { get; set; }
+    /// <summary>3DMark Steel Nomad DX12 graphics score (v3.3, the official UL
+    /// Solutions median - docs/PERF_SCORES.md). 0 = no published median (legacy
+    /// 2GB/DX11 cards, cut-down variants without their own UL page): the score
+    /// formula's zero-trap guard then falls back to Time Spy alone.</summary>
+    public int SteelNomad { get; set; }
     public int MsrpUsd { get; set; }
     public int ReleaseYear { get; set; }
     public string SearchQuery { get; set; } = "";

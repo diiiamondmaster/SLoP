@@ -8,7 +8,12 @@
    "socket": "LGA 1155",
    "passmarkMulti": 3843,
    "passmarkSingle": 1567,
-   "searchQuery": "i5-2400"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "i5-2400",
+   "l3Mb": 6
   },
   {
    "id": "cpu-i5-2500k",
@@ -17,7 +22,12 @@
    "socket": "LGA 1155",
    "passmarkMulti": 4144,
    "passmarkSingle": 1696,
-   "searchQuery": "i5-2500K"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "i5-2500K",
+   "l3Mb": 6
   },
   {
    "id": "cpu-i5-3570",
@@ -26,7 +36,12 @@
    "socket": "LGA 1155",
    "passmarkMulti": 4926,
    "passmarkSingle": 2038,
-   "searchQuery": "i5-3570"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 77,
+   "ccd": 1,
+   "searchQuery": "i5-3570",
+   "l3Mb": 6
   },
   {
    "id": "cpu-i5-3570k",
@@ -35,7 +50,12 @@
    "socket": "LGA 1155",
    "passmarkMulti": 4970,
    "passmarkSingle": 2044,
-   "searchQuery": "i5-3570K"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 77,
+   "ccd": 1,
+   "searchQuery": "i5-3570K",
+   "l3Mb": 6
   },
   {
    "id": "cpu-i7-2600",
@@ -44,7 +64,12 @@
    "socket": "LGA 1155",
    "passmarkMulti": 5315,
    "passmarkSingle": 1729,
-   "searchQuery": "i7-2600"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "i7-2600",
+   "l3Mb": 8
   },
   {
    "id": "cpu-i7-2600k",
@@ -53,7 +78,12 @@
    "socket": "LGA 1155",
    "passmarkMulti": 5478,
    "passmarkSingle": 1741,
-   "searchQuery": "i7-2600K"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "i7-2600K",
+   "l3Mb": 8
   },
   {
    "id": "cpu-i7-2700k",
@@ -62,7 +92,12 @@
    "socket": "LGA 1155",
    "passmarkMulti": 5690,
    "passmarkSingle": 1811,
-   "searchQuery": "i7-2700K"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "i7-2700K",
+   "l3Mb": 8
   },
   {
    "id": "cpu-i7-3770",
@@ -71,7 +106,12 @@
    "socket": "LGA 1155",
    "passmarkMulti": 6411,
    "passmarkSingle": 2070,
-   "searchQuery": "i7-3770"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 77,
+   "ccd": 1,
+   "searchQuery": "i7-3770",
+   "l3Mb": 8
   },
   {
    "id": "cpu-i7-3770k",
@@ -80,7 +120,12 @@
    "socket": "LGA 1155",
    "passmarkMulti": 6526,
    "passmarkSingle": 2077,
-   "searchQuery": "i7-3770K"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 77,
+   "ccd": 1,
+   "searchQuery": "i7-3770K",
+   "l3Mb": 8
   },
   {
    "id": "cpu-e3-1230",
@@ -89,7 +134,12 @@
    "socket": "LGA 1155",
    "passmarkMulti": 5142,
    "passmarkSingle": 1662,
-   "searchQuery": "Xeon E3-1230"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 80,
+   "ccd": 1,
+   "searchQuery": "Xeon E3-1230",
+   "l3Mb": 8
   },
   {
    "id": "cpu-e3-1230-v2",
@@ -98,7 +148,12 @@
    "socket": "LGA 1155",
    "passmarkMulti": 6169,
    "passmarkSingle": 1977,
-   "searchQuery": "Xeon E3-1230 v2"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 69,
+   "ccd": 1,
+   "searchQuery": "Xeon E3-1230 v2",
+   "l3Mb": 8
   },
   {
    "id": "cpu-i3-8100",
@@ -107,7 +162,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 6052,
    "passmarkSingle": 2184,
-   "searchQuery": "i3-8100"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i3-8100",
+   "l3Mb": 6
   },
   {
    "id": "cpu-i5-6500",
@@ -116,7 +176,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 5597,
    "passmarkSingle": 2087,
-   "searchQuery": "i5-6500"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i5-6500",
+   "l3Mb": 6
   },
   {
    "id": "cpu-i5-6600k",
@@ -125,7 +190,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 6310,
    "passmarkSingle": 2314,
-   "searchQuery": "i5-6600K"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 91,
+   "ccd": 1,
+   "searchQuery": "i5-6600K",
+   "l3Mb": 6
   },
   {
    "id": "cpu-i5-7400",
@@ -134,7 +204,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 5483,
    "passmarkSingle": 2067,
-   "searchQuery": "i5-7400"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i5-7400",
+   "l3Mb": 6
   },
   {
    "id": "cpu-i5-7500",
@@ -143,7 +218,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 6046,
    "passmarkSingle": 2244,
-   "searchQuery": "i5-7500"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i5-7500",
+   "l3Mb": 6
   },
   {
    "id": "cpu-i5-7600k",
@@ -152,7 +232,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 6815,
    "passmarkSingle": 2537,
-   "searchQuery": "i5-7600K"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "i5-7600K",
+   "l3Mb": 6
   },
   {
    "id": "cpu-i5-8400",
@@ -161,7 +246,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 9235,
    "passmarkSingle": 2363,
-   "searchQuery": "i5-8400"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i5-8400",
+   "l3Mb": 9
   },
   {
    "id": "cpu-i5-8600k",
@@ -170,7 +260,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 10134,
    "passmarkSingle": 2565,
-   "searchQuery": "i5-8600K"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "i5-8600K",
+   "l3Mb": 9
   },
   {
    "id": "cpu-i5-9400f",
@@ -179,7 +274,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 9462,
    "passmarkSingle": 2420,
-   "searchQuery": "i5-9400F"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i5-9400F",
+   "l3Mb": 9
   },
   {
    "id": "cpu-i5-9600k",
@@ -188,7 +288,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 10653,
    "passmarkSingle": 2720,
-   "searchQuery": "i5-9600K"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "i5-9600K",
+   "l3Mb": 9
   },
   {
    "id": "cpu-i7-6700",
@@ -197,7 +302,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 8033,
    "passmarkSingle": 2274,
-   "searchQuery": "i7-6700"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i7-6700",
+   "l3Mb": 8
   },
   {
    "id": "cpu-i7-6700k",
@@ -206,7 +316,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 8936,
    "passmarkSingle": 2494,
-   "searchQuery": "i7-6700K"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 91,
+   "ccd": 1,
+   "searchQuery": "i7-6700K",
+   "l3Mb": 8
   },
   {
    "id": "cpu-i7-7700",
@@ -215,7 +330,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 8635,
    "passmarkSingle": 2440,
-   "searchQuery": "i7-7700"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i7-7700",
+   "l3Mb": 8
   },
   {
    "id": "cpu-i7-7700k",
@@ -224,7 +344,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 9633,
    "passmarkSingle": 2698,
-   "searchQuery": "i7-7700K"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 91,
+   "ccd": 1,
+   "searchQuery": "i7-7700K",
+   "l3Mb": 8
   },
   {
    "id": "cpu-i7-8700",
@@ -233,7 +358,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 12730,
    "passmarkSingle": 2624,
-   "searchQuery": "i7-8700"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i7-8700",
+   "l3Mb": 12
   },
   {
    "id": "cpu-i7-8700k",
@@ -242,7 +372,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 13552,
    "passmarkSingle": 2712,
-   "searchQuery": "i7-8700K"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "i7-8700K",
+   "l3Mb": 12
   },
   {
    "id": "cpu-i7-9700",
@@ -251,7 +386,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 13163,
    "passmarkSingle": 2742,
-   "searchQuery": "i7-9700"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i7-9700",
+   "l3Mb": 12
   },
   {
    "id": "cpu-i7-9700k",
@@ -260,7 +400,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 14396,
    "passmarkSingle": 2855,
-   "searchQuery": "i7-9700K"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "i7-9700K",
+   "l3Mb": 12
   },
   {
    "id": "cpu-i9-9900k",
@@ -269,7 +414,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 18015,
    "passmarkSingle": 2907,
-   "searchQuery": "i9-9900K"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "i9-9900K",
+   "l3Mb": 16
   },
   {
    "id": "cpu-e3-1230-v5",
@@ -278,7 +428,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 7942,
    "passmarkSingle": 2193,
-   "searchQuery": "Xeon E3-1230 v5"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 80,
+   "ccd": 1,
+   "searchQuery": "Xeon E3-1230 v5",
+   "l3Mb": 8
   },
   {
    "id": "cpu-e3-1230-v6",
@@ -287,7 +442,12 @@
    "socket": "LGA 1151",
    "passmarkMulti": 8084,
    "passmarkSingle": 2220,
-   "searchQuery": "Xeon E3-1230 v6"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 71,
+   "ccd": 1,
+   "searchQuery": "Xeon E3-1230 v6",
+   "l3Mb": 8
   },
   {
    "id": "cpu-i5-4460",
@@ -296,7 +456,12 @@
    "socket": "LGA 1150",
    "passmarkMulti": 4929,
    "passmarkSingle": 1902,
-   "searchQuery": "i5-4460"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 84,
+   "ccd": 1,
+   "searchQuery": "i5-4460",
+   "l3Mb": 6
   },
   {
    "id": "cpu-i5-4590",
@@ -305,7 +470,12 @@
    "socket": "LGA 1150",
    "passmarkMulti": 5380,
    "passmarkSingle": 2079,
-   "searchQuery": "i5-4590"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 84,
+   "ccd": 1,
+   "searchQuery": "i5-4590",
+   "l3Mb": 6
   },
   {
    "id": "cpu-i5-4690k",
@@ -314,7 +484,12 @@
    "socket": "LGA 1150",
    "passmarkMulti": 5684,
    "passmarkSingle": 2184,
-   "searchQuery": "i5-4690K"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 88,
+   "ccd": 1,
+   "searchQuery": "i5-4690K",
+   "l3Mb": 6
   },
   {
    "id": "cpu-i7-4770",
@@ -323,7 +498,12 @@
    "socket": "LGA 1150",
    "passmarkMulti": 7070,
    "passmarkSingle": 2171,
-   "searchQuery": "i7-4770"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 84,
+   "ccd": 1,
+   "searchQuery": "i7-4770",
+   "l3Mb": 8
   },
   {
    "id": "cpu-i7-4770k",
@@ -332,7 +512,12 @@
    "socket": "LGA 1150",
    "passmarkMulti": 7152,
    "passmarkSingle": 2161,
-   "searchQuery": "i7-4770K"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 84,
+   "ccd": 1,
+   "searchQuery": "i7-4770K",
+   "l3Mb": 8
   },
   {
    "id": "cpu-i7-4790",
@@ -341,7 +526,12 @@
    "socket": "LGA 1150",
    "passmarkMulti": 7258,
    "passmarkSingle": 2226,
-   "searchQuery": "i7-4790"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 84,
+   "ccd": 1,
+   "searchQuery": "i7-4790",
+   "l3Mb": 8
   },
   {
    "id": "cpu-i7-4790k",
@@ -350,7 +540,12 @@
    "socket": "LGA 1150",
    "passmarkMulti": 8059,
    "passmarkSingle": 2463,
-   "searchQuery": "i7-4790K"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 88,
+   "ccd": 1,
+   "searchQuery": "i7-4790K",
+   "l3Mb": 8
   },
   {
    "id": "cpu-e3-1231-v3",
@@ -359,7 +554,12 @@
    "socket": "LGA 1150",
    "passmarkMulti": 7025,
    "passmarkSingle": 2138,
-   "searchQuery": "Xeon E3-1231 v3"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 80,
+   "ccd": 1,
+   "searchQuery": "Xeon E3-1231 v3",
+   "l3Mb": 8
   },
   {
    "id": "cpu-i3-10100",
@@ -368,7 +568,12 @@
    "socket": "LGA 1200",
    "passmarkMulti": 8474,
    "passmarkSingle": 2586,
-   "searchQuery": "i3-10100"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i3-10100",
+   "l3Mb": 6
   },
   {
    "id": "cpu-i3-10100f",
@@ -377,7 +582,12 @@
    "socket": "LGA 1200",
    "passmarkMulti": 8701,
    "passmarkSingle": 2578,
-   "searchQuery": "i3-10100F"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i3-10100F",
+   "l3Mb": 6
   },
   {
    "id": "cpu-i5-10400",
@@ -386,7 +596,12 @@
    "socket": "LGA 1200",
    "passmarkMulti": 11951,
    "passmarkSingle": 2555,
-   "searchQuery": "i5-10400"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i5-10400",
+   "l3Mb": 12
   },
   {
    "id": "cpu-i5-10400f",
@@ -395,7 +610,12 @@
    "socket": "LGA 1200",
    "passmarkMulti": 12092,
    "passmarkSingle": 2541,
-   "searchQuery": "i5-10400F"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i5-10400F",
+   "l3Mb": 12
   },
   {
    "id": "cpu-i5-10600k",
@@ -404,7 +624,12 @@
    "socket": "LGA 1200",
    "passmarkMulti": 14236,
    "passmarkSingle": 2910,
-   "searchQuery": "i5-10600K"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 125,
+   "ccd": 1,
+   "searchQuery": "i5-10600K",
+   "l3Mb": 12
   },
   {
    "id": "cpu-i5-11400",
@@ -413,7 +638,12 @@
    "socket": "LGA 1200",
    "passmarkMulti": 16600,
    "passmarkSingle": 2979,
-   "searchQuery": "i5-11400"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i5-11400",
+   "l3Mb": 12
   },
   {
    "id": "cpu-i5-11400f",
@@ -422,7 +652,12 @@
    "socket": "LGA 1200",
    "passmarkMulti": 16859,
    "passmarkSingle": 2979,
-   "searchQuery": "i5-11400F"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i5-11400F",
+   "l3Mb": 12
   },
   {
    "id": "cpu-i7-11700k",
@@ -431,7 +666,12 @@
    "socket": "LGA 1200",
    "passmarkMulti": 24301,
    "passmarkSingle": 3385,
-   "searchQuery": "i7-11700K"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 125,
+   "ccd": 1,
+   "searchQuery": "i7-11700K",
+   "l3Mb": 16
   },
   {
    "id": "cpu-i9-11900k",
@@ -440,7 +680,12 @@
    "socket": "LGA 1200",
    "passmarkMulti": 24884,
    "passmarkSingle": 3500,
-   "searchQuery": "i9-11900K"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 125,
+   "ccd": 1,
+   "searchQuery": "i9-11900K",
+   "l3Mb": 16
   },
   {
    "id": "cpu-i7-10700",
@@ -449,7 +694,12 @@
    "socket": "LGA 1200",
    "passmarkMulti": 15961,
    "passmarkSingle": 2879,
-   "searchQuery": "i7-10700"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i7-10700",
+   "l3Mb": 16
   },
   {
    "id": "cpu-i7-10700k",
@@ -458,7 +708,12 @@
    "socket": "LGA 1200",
    "passmarkMulti": 18473,
    "passmarkSingle": 3034,
-   "searchQuery": "i7-10700K"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 125,
+   "ccd": 1,
+   "searchQuery": "i7-10700K",
+   "l3Mb": 16
   },
   {
    "id": "cpu-i9-10850k",
@@ -467,7 +722,12 @@
    "socket": "LGA 1200",
    "passmarkMulti": 21854,
    "passmarkSingle": 3066,
-   "searchQuery": "i9-10850K"
+   "cores": 10,
+   "memType": "DDR4",
+   "tdpW": 125,
+   "ccd": 1,
+   "searchQuery": "i9-10850K",
+   "l3Mb": 20
   },
   {
    "id": "cpu-i9-10900",
@@ -476,7 +736,12 @@
    "socket": "LGA 1200",
    "passmarkMulti": 18995,
    "passmarkSingle": 2975,
-   "searchQuery": "i9-10900"
+   "cores": 10,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "i9-10900",
+   "l3Mb": 20
   },
   {
    "id": "cpu-i9-10900k",
@@ -485,7 +750,12 @@
    "socket": "LGA 1200",
    "passmarkMulti": 22205,
    "passmarkSingle": 3107,
-   "searchQuery": "i9-10900K"
+   "cores": 10,
+   "memType": "DDR4",
+   "tdpW": 125,
+   "ccd": 1,
+   "searchQuery": "i9-10900K",
+   "l3Mb": 20
   },
   {
    "id": "cpu-i3-12100",
@@ -494,7 +764,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 12557,
    "passmarkSingle": 3250,
-   "searchQuery": "i3-12100"
+   "cores": 4,
+   "memType": "DDR4/DDR5",
+   "tdpW": 89,
+   "ccd": 1,
+   "searchQuery": "i3-12100",
+   "l3Mb": 12
   },
   {
    "id": "cpu-i3-12100f",
@@ -503,7 +778,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 13948,
    "passmarkSingle": 3431,
-   "searchQuery": "i3-12100F"
+   "cores": 4,
+   "memType": "DDR4/DDR5",
+   "tdpW": 89,
+   "ccd": 1,
+   "searchQuery": "i3-12100F",
+   "l3Mb": 12
   },
   {
    "id": "cpu-i5-12400",
@@ -512,7 +792,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 18838,
    "passmarkSingle": 3466,
-   "searchQuery": "i5-12400"
+   "cores": 6,
+   "memType": "DDR4/DDR5",
+   "tdpW": 117,
+   "ccd": 1,
+   "searchQuery": "i5-12400",
+   "l3Mb": 18
   },
   {
    "id": "cpu-i5-12400f",
@@ -521,7 +806,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 19513,
    "passmarkSingle": 3483,
-   "searchQuery": "i5-12400F"
+   "cores": 6,
+   "memType": "DDR4/DDR5",
+   "tdpW": 117,
+   "ccd": 1,
+   "searchQuery": "i5-12400F",
+   "l3Mb": 18
   },
   {
    "id": "cpu-i5-12600k",
@@ -530,7 +820,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 27502,
    "passmarkSingle": 3917,
-   "searchQuery": "i5-12600K"
+   "cores": 10,
+   "memType": "DDR4/DDR5",
+   "tdpW": 150,
+   "ccd": 1,
+   "searchQuery": "i5-12600K",
+   "l3Mb": 20
   },
   {
    "id": "cpu-i5-13400",
@@ -539,7 +834,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 23896,
    "passmarkSingle": 3590,
-   "searchQuery": "i5-13400"
+   "cores": 10,
+   "memType": "DDR4/DDR5",
+   "tdpW": 148,
+   "ccd": 1,
+   "searchQuery": "i5-13400",
+   "l3Mb": 20
   },
   {
    "id": "cpu-i5-13400f",
@@ -548,7 +848,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 24872,
    "passmarkSingle": 3628,
-   "searchQuery": "i5-13400F"
+   "cores": 10,
+   "memType": "DDR4/DDR5",
+   "tdpW": 148,
+   "ccd": 1,
+   "searchQuery": "i5-13400F",
+   "l3Mb": 20
   },
   {
    "id": "cpu-i5-13600k",
@@ -557,7 +862,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 37425,
    "passmarkSingle": 4110,
-   "searchQuery": "i5-13600K"
+   "cores": 14,
+   "memType": "DDR4/DDR5",
+   "tdpW": 181,
+   "ccd": 1,
+   "searchQuery": "i5-13600K",
+   "l3Mb": 24
   },
   {
    "id": "cpu-i5-14600k",
@@ -566,7 +876,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 38322,
    "passmarkSingle": 4262,
-   "searchQuery": "i5-14600K"
+   "cores": 14,
+   "memType": "DDR4/DDR5",
+   "tdpW": 181,
+   "ccd": 1,
+   "searchQuery": "i5-14600K",
+   "l3Mb": 24
   },
   {
    "id": "cpu-i7-12700",
@@ -575,7 +890,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 29719,
    "passmarkSingle": 3839,
-   "searchQuery": "i7-12700"
+   "cores": 12,
+   "memType": "DDR4/DDR5",
+   "tdpW": 180,
+   "ccd": 1,
+   "searchQuery": "i7-12700",
+   "l3Mb": 25
   },
   {
    "id": "cpu-i7-12700k",
@@ -584,7 +904,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 34214,
    "passmarkSingle": 4001,
-   "searchQuery": "i7-12700K"
+   "cores": 12,
+   "memType": "DDR4/DDR5",
+   "tdpW": 190,
+   "ccd": 1,
+   "searchQuery": "i7-12700K",
+   "l3Mb": 25
   },
   {
    "id": "cpu-i7-13700k",
@@ -593,7 +918,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 45567,
    "passmarkSingle": 4324,
-   "searchQuery": "i7-13700K"
+   "cores": 16,
+   "memType": "DDR4/DDR5",
+   "tdpW": 253,
+   "ccd": 1,
+   "searchQuery": "i7-13700K",
+   "l3Mb": 30
   },
   {
    "id": "cpu-i7-14700k",
@@ -602,7 +932,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 51875,
    "passmarkSingle": 4453,
-   "searchQuery": "i7-14700K"
+   "cores": 20,
+   "memType": "DDR4/DDR5",
+   "tdpW": 253,
+   "ccd": 1,
+   "searchQuery": "i7-14700K",
+   "l3Mb": 33
   },
   {
    "id": "cpu-i9-12900",
@@ -611,7 +946,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 33578,
    "passmarkSingle": 4002,
-   "searchQuery": "i9-12900"
+   "cores": 16,
+   "memType": "DDR4/DDR5",
+   "tdpW": 241,
+   "ccd": 1,
+   "searchQuery": "i9-12900",
+   "l3Mb": 30
   },
   {
    "id": "cpu-i9-12900k",
@@ -620,7 +960,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 41085,
    "passmarkSingle": 4127,
-   "searchQuery": "i9-12900K"
+   "cores": 16,
+   "memType": "DDR4/DDR5",
+   "tdpW": 241,
+   "ccd": 1,
+   "searchQuery": "i9-12900K",
+   "l3Mb": 30
   },
   {
    "id": "cpu-i9-13900k",
@@ -629,7 +974,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 58003,
    "passmarkSingle": 4593,
-   "searchQuery": "i9-13900K"
+   "cores": 24,
+   "memType": "DDR4/DDR5",
+   "tdpW": 253,
+   "ccd": 1,
+   "searchQuery": "i9-13900K",
+   "l3Mb": 36
   },
   {
    "id": "cpu-i9-14900k",
@@ -638,7 +988,12 @@
    "socket": "LGA 1700",
    "passmarkMulti": 58134,
    "passmarkSingle": 4689,
-   "searchQuery": "i9-14900K"
+   "cores": 24,
+   "memType": "DDR4/DDR5",
+   "tdpW": 253,
+   "ccd": 1,
+   "searchQuery": "i9-14900K",
+   "l3Mb": 36
   },
   {
    "id": "cpu-ultra-5-245k",
@@ -647,7 +1002,12 @@
    "socket": "LGA 1851",
    "passmarkMulti": 42968,
    "passmarkSingle": 4710,
-   "searchQuery": "Ultra 5 245K"
+   "cores": 14,
+   "memType": "DDR5",
+   "tdpW": 159,
+   "ccd": 1,
+   "searchQuery": "Ultra 5 245K",
+   "l3Mb": 24
   },
   {
    "id": "cpu-ultra-7-265k",
@@ -656,7 +1016,12 @@
    "socket": "LGA 1851",
    "passmarkMulti": 58563,
    "passmarkSingle": 4928,
-   "searchQuery": "Ultra 7 265K"
+   "cores": 20,
+   "memType": "DDR5",
+   "tdpW": 250,
+   "ccd": 1,
+   "searchQuery": "Ultra 7 265K",
+   "l3Mb": 30
   },
   {
    "id": "cpu-ultra-9-285k",
@@ -665,7 +1030,12 @@
    "socket": "LGA 1851",
    "passmarkMulti": 67223,
    "passmarkSingle": 5088,
-   "searchQuery": "Ultra 9 285K"
+   "cores": 24,
+   "memType": "DDR5",
+   "tdpW": 250,
+   "ccd": 1,
+   "searchQuery": "Ultra 9 285K",
+   "l3Mb": 36
   },
   {
    "id": "cpu-i7-3820",
@@ -674,7 +1044,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 5795,
    "passmarkSingle": 1739,
-   "searchQuery": "i7-3820"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 130,
+   "ccd": 1,
+   "searchQuery": "i7-3820",
+   "l3Mb": 10
   },
   {
    "id": "cpu-i7-3930k",
@@ -683,7 +1058,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 8175,
    "passmarkSingle": 1737,
-   "searchQuery": "i7-3930K"
+   "cores": 6,
+   "memType": "DDR3",
+   "tdpW": 130,
+   "ccd": 1,
+   "searchQuery": "i7-3930K",
+   "l3Mb": 12
   },
   {
    "id": "cpu-i7-3960x",
@@ -692,7 +1072,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 8436,
    "passmarkSingle": 1778,
-   "searchQuery": "i7-3960X"
+   "cores": 6,
+   "memType": "DDR3",
+   "tdpW": 130,
+   "ccd": 1,
+   "searchQuery": "i7-3960X",
+   "l3Mb": 15
   },
   {
    "id": "cpu-i7-4820k",
@@ -701,7 +1086,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 6499,
    "passmarkSingle": 1943,
-   "searchQuery": "i7-4820K"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 130,
+   "ccd": 1,
+   "searchQuery": "i7-4820K",
+   "l3Mb": 10
   },
   {
    "id": "cpu-i7-4930k",
@@ -710,7 +1100,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 9378,
    "passmarkSingle": 1963,
-   "searchQuery": "i7-4930K"
+   "cores": 6,
+   "memType": "DDR3",
+   "tdpW": 130,
+   "ccd": 1,
+   "searchQuery": "i7-4930K",
+   "l3Mb": 12
   },
   {
    "id": "cpu-i7-4960x",
@@ -719,7 +1114,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 9932,
    "passmarkSingle": 2055,
-   "searchQuery": "i7-4960X"
+   "cores": 6,
+   "memType": "DDR3",
+   "tdpW": 130,
+   "ccd": 1,
+   "searchQuery": "i7-4960X",
+   "l3Mb": 15
   },
   {
    "id": "cpu-e5-1620",
@@ -728,7 +1128,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 5842,
    "passmarkSingle": 1754,
-   "searchQuery": "Xeon E5-1620"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 130,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-1620",
+   "l3Mb": 10
   },
   {
    "id": "cpu-e5-1650",
@@ -737,7 +1142,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 8053,
    "passmarkSingle": 1723,
-   "searchQuery": "Xeon E5-1650"
+   "cores": 6,
+   "memType": "DDR3",
+   "tdpW": 130,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-1650",
+   "l3Mb": 12
   },
   {
    "id": "cpu-e5-2620",
@@ -746,7 +1156,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 5335,
    "passmarkSingle": 1115,
-   "searchQuery": "Xeon E5-2620"
+   "cores": 6,
+   "memType": "DDR3",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2620",
+   "l3Mb": 15
   },
   {
    "id": "cpu-e5-2630",
@@ -755,7 +1170,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 6096,
    "passmarkSingle": 1299,
-   "searchQuery": "Xeon E5-2630"
+   "cores": 6,
+   "memType": "DDR3",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2630",
+   "l3Mb": 15
   },
   {
    "id": "cpu-e5-2640",
@@ -764,7 +1184,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 6261,
    "passmarkSingle": 1335,
-   "searchQuery": "Xeon E5-2640"
+   "cores": 6,
+   "memType": "DDR3",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2640",
+   "l3Mb": 15
   },
   {
    "id": "cpu-e5-2650",
@@ -773,7 +1198,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 7416,
    "passmarkSingle": 1204,
-   "searchQuery": "Xeon E5-2650"
+   "cores": 8,
+   "memType": "DDR3",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2650",
+   "l3Mb": 20
   },
   {
    "id": "cpu-e5-2660",
@@ -782,7 +1212,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 8016,
    "passmarkSingle": 1366,
-   "searchQuery": "Xeon E5-2660"
+   "cores": 8,
+   "memType": "DDR3",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2660",
+   "l3Mb": 20
   },
   {
    "id": "cpu-e5-2667",
@@ -791,7 +1226,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 7481,
    "passmarkSingle": 1578,
-   "searchQuery": "Xeon E5-2667"
+   "cores": 6,
+   "memType": "DDR3",
+   "tdpW": 130,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2667",
+   "l3Mb": 15
   },
   {
    "id": "cpu-e5-2670",
@@ -800,7 +1240,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 8878,
    "passmarkSingle": 1467,
-   "searchQuery": "Xeon E5-2670"
+   "cores": 8,
+   "memType": "DDR3",
+   "tdpW": 115,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2670",
+   "l3Mb": 20
   },
   {
    "id": "cpu-e5-2680",
@@ -809,7 +1254,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 9271,
    "passmarkSingle": 1559,
-   "searchQuery": "Xeon E5-2680"
+   "cores": 8,
+   "memType": "DDR3",
+   "tdpW": 130,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2680",
+   "l3Mb": 20
   },
   {
    "id": "cpu-e5-2687w",
@@ -818,7 +1268,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 10044,
    "passmarkSingle": 1666,
-   "searchQuery": "Xeon E5-2687W"
+   "cores": 8,
+   "memType": "DDR3",
+   "tdpW": 150,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2687W",
+   "l3Mb": 20
   },
   {
    "id": "cpu-e5-2690",
@@ -827,7 +1282,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 9702,
    "passmarkSingle": 1652,
-   "searchQuery": "Xeon E5-2690"
+   "cores": 8,
+   "memType": "DDR3",
+   "tdpW": 135,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2690",
+   "l3Mb": 20
   },
   {
    "id": "cpu-e5-1620-v2",
@@ -836,7 +1296,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 6509,
    "passmarkSingle": 2012,
-   "searchQuery": "Xeon E5-1620 v2"
+   "cores": 4,
+   "memType": "DDR3",
+   "tdpW": 130,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-1620 v2",
+   "l3Mb": 10
   },
   {
    "id": "cpu-e5-1650-v2",
@@ -845,7 +1310,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 9305,
    "passmarkSingle": 2033,
-   "searchQuery": "Xeon E5-1650 v2"
+   "cores": 6,
+   "memType": "DDR3",
+   "tdpW": 130,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-1650 v2",
+   "l3Mb": 12
   },
   {
    "id": "cpu-e5-2620-v2",
@@ -854,7 +1324,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 6239,
    "passmarkSingle": 1290,
-   "searchQuery": "Xeon E5-2620 v2"
+   "cores": 6,
+   "memType": "DDR3",
+   "tdpW": 80,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2620 v2",
+   "l3Mb": 15
   },
   {
    "id": "cpu-e5-2650-v2",
@@ -863,7 +1338,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 9758,
    "passmarkSingle": 1670,
-   "searchQuery": "Xeon E5-2650 v2"
+   "cores": 8,
+   "memType": "DDR3",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2650 v2",
+   "l3Mb": 20
   },
   {
    "id": "cpu-e5-2660-v2",
@@ -872,7 +1352,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 10329,
    "passmarkSingle": 1484,
-   "searchQuery": "Xeon E5-2660 v2"
+   "cores": 10,
+   "memType": "DDR3",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2660 v2",
+   "l3Mb": 25
   },
   {
    "id": "cpu-e5-2667-v2",
@@ -881,7 +1366,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 12140,
    "passmarkSingle": 2003,
-   "searchQuery": "Xeon E5-2667 v2"
+   "cores": 8,
+   "memType": "DDR3",
+   "tdpW": 130,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2667 v2",
+   "l3Mb": 25
   },
   {
    "id": "cpu-e5-2670-v2",
@@ -890,7 +1380,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 11230,
    "passmarkSingle": 1608,
-   "searchQuery": "Xeon E5-2670 v2"
+   "cores": 10,
+   "memType": "DDR3",
+   "tdpW": 110,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2670 v2",
+   "l3Mb": 25
   },
   {
    "id": "cpu-e5-2680-v2",
@@ -899,7 +1394,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 12520,
    "passmarkSingle": 1775,
-   "searchQuery": "Xeon E5-2680 v2"
+   "cores": 10,
+   "memType": "DDR3",
+   "tdpW": 115,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2680 v2",
+   "l3Mb": 25
   },
   {
    "id": "cpu-e5-2687w-v2",
@@ -908,7 +1408,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 12286,
    "passmarkSingle": 2030,
-   "searchQuery": "Xeon E5-2687W v2"
+   "cores": 8,
+   "memType": "DDR3",
+   "tdpW": 150,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2687W v2",
+   "l3Mb": 25
   },
   {
    "id": "cpu-e5-2690-v2",
@@ -917,7 +1422,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 13293,
    "passmarkSingle": 1854,
-   "searchQuery": "Xeon E5-2690 v2"
+   "cores": 10,
+   "memType": "DDR3",
+   "tdpW": 130,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2690 v2",
+   "l3Mb": 25
   },
   {
    "id": "cpu-e5-2695-v2",
@@ -926,7 +1436,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 13346,
    "passmarkSingle": 1613,
-   "searchQuery": "Xeon E5-2695 v2"
+   "cores": 12,
+   "memType": "DDR3",
+   "tdpW": 115,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2695 v2",
+   "l3Mb": 30
   },
   {
    "id": "cpu-e5-2697-v2",
@@ -935,7 +1450,12 @@
    "socket": "LGA 2011 (X79)",
    "passmarkMulti": 14249,
    "passmarkSingle": 1782,
-   "searchQuery": "Xeon E5-2697 v2"
+   "cores": 12,
+   "memType": "DDR3",
+   "tdpW": 130,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2697 v2",
+   "l3Mb": 30
   },
   {
    "id": "cpu-i7-5820k",
@@ -944,7 +1464,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 9828,
    "passmarkSingle": 1992,
-   "searchQuery": "i7-5820K"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 140,
+   "ccd": 1,
+   "searchQuery": "i7-5820K",
+   "l3Mb": 15
   },
   {
    "id": "cpu-i7-5930k",
@@ -953,7 +1478,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 10335,
    "passmarkSingle": 2051,
-   "searchQuery": "i7-5930K"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 140,
+   "ccd": 1,
+   "searchQuery": "i7-5930K",
+   "l3Mb": 15
   },
   {
    "id": "cpu-i7-6800k",
@@ -962,7 +1492,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 10691,
    "passmarkSingle": 2247,
-   "searchQuery": "i7-6800K"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 140,
+   "ccd": 1,
+   "searchQuery": "i7-6800K",
+   "l3Mb": 15
   },
   {
    "id": "cpu-i7-6850k",
@@ -971,7 +1506,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 11400,
    "passmarkSingle": 2390,
-   "searchQuery": "i7-6850K"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 140,
+   "ccd": 1,
+   "searchQuery": "i7-6850K",
+   "l3Mb": 15
   },
   {
    "id": "cpu-i7-6900k",
@@ -980,7 +1520,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 14620,
    "passmarkSingle": 2342,
-   "searchQuery": "i7-6900K"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 140,
+   "ccd": 1,
+   "searchQuery": "i7-6900K",
+   "l3Mb": 20
   },
   {
    "id": "cpu-e5-1620-v3",
@@ -989,7 +1534,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 6955,
    "passmarkSingle": 1996,
-   "searchQuery": "Xeon E5-1620 v3"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 140,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-1620 v3",
+   "l3Mb": 10
   },
   {
    "id": "cpu-e5-1650-v3",
@@ -998,7 +1548,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 10352,
    "passmarkSingle": 2118,
-   "searchQuery": "Xeon E5-1650 v3"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 140,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-1650 v3",
+   "l3Mb": 15
   },
   {
    "id": "cpu-e5-2620-v3",
@@ -1007,7 +1562,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 7745,
    "passmarkSingle": 1690,
-   "searchQuery": "Xeon E5-2620 v3"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 85,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2620 v3",
+   "l3Mb": 15
   },
   {
    "id": "cpu-e5-2650-v3",
@@ -1016,7 +1576,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 11611,
    "passmarkSingle": 1631,
-   "searchQuery": "Xeon E5-2650 v3"
+   "cores": 10,
+   "memType": "DDR4",
+   "tdpW": 105,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2650 v3",
+   "l3Mb": 25
   },
   {
    "id": "cpu-e5-2666-v3",
@@ -1025,7 +1590,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 14007,
    "passmarkSingle": 1955,
-   "searchQuery": "Xeon E5-2666 v3"
+   "cores": 10,
+   "memType": "DDR4",
+   "tdpW": 135,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2666 v3",
+   "l3Mb": 25
   },
   {
    "id": "cpu-e5-2678-v3",
@@ -1034,7 +1604,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 14602,
    "passmarkSingle": 1763,
-   "searchQuery": "Xeon E5-2678 v3"
+   "cores": 12,
+   "memType": "DDR4",
+   "tdpW": 120,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2678 v3",
+   "l3Mb": 30
   },
   {
    "id": "cpu-e5-2680-v3",
@@ -1043,7 +1618,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 14743,
    "passmarkSingle": 1794,
-   "searchQuery": "Xeon E5-2680 v3"
+   "cores": 12,
+   "memType": "DDR4",
+   "tdpW": 120,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2680 v3",
+   "l3Mb": 30
   },
   {
    "id": "cpu-e5-2690-v3",
@@ -1052,7 +1632,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 16039,
    "passmarkSingle": 1918,
-   "searchQuery": "Xeon E5-2690 v3"
+   "cores": 12,
+   "memType": "DDR4",
+   "tdpW": 135,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2690 v3",
+   "l3Mb": 30
   },
   {
    "id": "cpu-e5-2697-v3",
@@ -1061,7 +1646,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 18180,
    "passmarkSingle": 1968,
-   "searchQuery": "Xeon E5-2697 v3"
+   "cores": 14,
+   "memType": "DDR4",
+   "tdpW": 145,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2697 v3",
+   "l3Mb": 35
   },
   {
    "id": "cpu-e5-2698-v3",
@@ -1070,7 +1660,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 18850,
    "passmarkSingle": 1933,
-   "searchQuery": "Xeon E5-2698 v3"
+   "cores": 16,
+   "memType": "DDR4",
+   "tdpW": 135,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2698 v3",
+   "l3Mb": 40
   },
   {
    "id": "cpu-e5-2699-v3",
@@ -1079,7 +1674,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 20054,
    "passmarkSingle": 1876,
-   "searchQuery": "Xeon E5-2699 v3"
+   "cores": 18,
+   "memType": "DDR4",
+   "tdpW": 145,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2699 v3",
+   "l3Mb": 45
   },
   {
    "id": "cpu-e5-2680-v4",
@@ -1088,7 +1688,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 17072,
    "passmarkSingle": 1929,
-   "searchQuery": "Xeon E5-2680 v4"
+   "cores": 14,
+   "memType": "DDR4",
+   "tdpW": 120,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2680 v4",
+   "l3Mb": 35
   },
   {
    "id": "cpu-e5-2690-v4",
@@ -1097,7 +1702,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 19182,
    "passmarkSingle": 2066,
-   "searchQuery": "Xeon E5-2690 v4"
+   "cores": 14,
+   "memType": "DDR4",
+   "tdpW": 135,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2690 v4",
+   "l3Mb": 35
   },
   {
    "id": "cpu-e5-2697-v4",
@@ -1106,7 +1716,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 21450,
    "passmarkSingle": 2032,
-   "searchQuery": "Xeon E5-2697 v4"
+   "cores": 18,
+   "memType": "DDR4",
+   "tdpW": 145,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2697 v4",
+   "l3Mb": 45
   },
   {
    "id": "cpu-e5-2699-v4",
@@ -1115,7 +1730,12 @@
    "socket": "LGA 2011-3 (X99)",
    "passmarkMulti": 24576,
    "passmarkSingle": 1960,
-   "searchQuery": "Xeon E5-2699 v4"
+   "cores": 22,
+   "memType": "DDR4",
+   "tdpW": 145,
+   "ccd": 1,
+   "searchQuery": "Xeon E5-2699 v4",
+   "l3Mb": 55
   },
   {
    "id": "cpu-silver-4110",
@@ -1124,7 +1744,12 @@
    "socket": "LGA 3647",
    "passmarkMulti": 10336,
    "passmarkSingle": 1604,
-   "searchQuery": "Xeon Silver 4110"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 85,
+   "ccd": 1,
+   "searchQuery": "Xeon Silver 4110",
+   "l3Mb": 11
   },
   {
    "id": "cpu-silver-4116",
@@ -1133,7 +1758,12 @@
    "socket": "LGA 3647",
    "passmarkMulti": 14944,
    "passmarkSingle": 1680,
-   "searchQuery": "Xeon Silver 4116"
+   "cores": 12,
+   "memType": "DDR4",
+   "tdpW": 85,
+   "ccd": 1,
+   "searchQuery": "Xeon Silver 4116",
+   "l3Mb": 16.5
   },
   {
    "id": "cpu-gold-5118",
@@ -1142,7 +1772,12 @@
    "socket": "LGA 3647",
    "passmarkMulti": 16724,
    "passmarkSingle": 1772,
-   "searchQuery": "Xeon Gold 5118"
+   "cores": 12,
+   "memType": "DDR4",
+   "tdpW": 105,
+   "ccd": 1,
+   "searchQuery": "Xeon Gold 5118",
+   "l3Mb": 16.5
   },
   {
    "id": "cpu-gold-5122",
@@ -1151,7 +1786,12 @@
    "socket": "LGA 3647",
    "passmarkMulti": 8875,
    "passmarkSingle": 2140,
-   "searchQuery": "Xeon Gold 5122"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 105,
+   "ccd": 1,
+   "searchQuery": "Xeon Gold 5122",
+   "l3Mb": 16.5
   },
   {
    "id": "cpu-gold-6138",
@@ -1160,7 +1800,12 @@
    "socket": "LGA 3647",
    "passmarkMulti": 23317,
    "passmarkSingle": 2009,
-   "searchQuery": "Xeon Gold 6138"
+   "cores": 20,
+   "memType": "DDR4",
+   "tdpW": 125,
+   "ccd": 1,
+   "searchQuery": "Xeon Gold 6138",
+   "l3Mb": 27.5
   },
   {
    "id": "cpu-gold-6142",
@@ -1169,7 +1814,12 @@
    "socket": "LGA 3647",
    "passmarkMulti": 25218,
    "passmarkSingle": 2032,
-   "searchQuery": "Xeon Gold 6142"
+   "cores": 16,
+   "memType": "DDR4",
+   "tdpW": 150,
+   "ccd": 1,
+   "searchQuery": "Xeon Gold 6142",
+   "l3Mb": 22
   },
   {
    "id": "cpu-gold-6148",
@@ -1178,7 +1828,12 @@
    "socket": "LGA 3647",
    "passmarkMulti": 28093,
    "passmarkSingle": 2068,
-   "searchQuery": "Xeon Gold 6148"
+   "cores": 20,
+   "memType": "DDR4",
+   "tdpW": 150,
+   "ccd": 1,
+   "searchQuery": "Xeon Gold 6148",
+   "l3Mb": 27.5
   },
   {
    "id": "cpu-platinum-8160",
@@ -1187,7 +1842,12 @@
    "socket": "LGA 3647",
    "passmarkMulti": 29419,
    "passmarkSingle": 2066,
-   "searchQuery": "Xeon Platinum 8160"
+   "cores": 24,
+   "memType": "DDR4",
+   "tdpW": 150,
+   "ccd": 1,
+   "searchQuery": "Xeon Platinum 8160",
+   "l3Mb": 33
   },
   {
    "id": "cpu-ryzen-3-1200",
@@ -1196,7 +1856,12 @@
    "socket": "AM4",
    "passmarkMulti": 6270,
    "passmarkSingle": 1925,
-   "searchQuery": "Ryzen 3 1200"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 3 1200",
+   "l3Mb": 8
   },
   {
    "id": "cpu-ryzen-3-1300x",
@@ -1205,7 +1870,12 @@
    "socket": "AM4",
    "passmarkMulti": 6927,
    "passmarkSingle": 2122,
-   "searchQuery": "Ryzen 3 1300X"
+   "cores": 4,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 3 1300X",
+   "l3Mb": 8
   },
   {
    "id": "cpu-ryzen-5-1600",
@@ -1214,7 +1884,12 @@
    "socket": "AM4",
    "passmarkMulti": 12239,
    "passmarkSingle": 2063,
-   "searchQuery": "Ryzen 5 1600"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 5 1600",
+   "l3Mb": 16
   },
   {
    "id": "cpu-ryzen-5-2600",
@@ -1223,7 +1898,12 @@
    "socket": "AM4",
    "passmarkMulti": 13115,
    "passmarkSingle": 2233,
-   "searchQuery": "Ryzen 5 2600"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 5 2600",
+   "l3Mb": 16
   },
   {
    "id": "cpu-ryzen-5-3600",
@@ -1232,7 +1912,12 @@
    "socket": "AM4",
    "passmarkMulti": 17643,
    "passmarkSingle": 2557,
-   "searchQuery": "Ryzen 5 3600"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 5 3600",
+   "l3Mb": 32
   },
   {
    "id": "cpu-ryzen-5-3600x",
@@ -1241,7 +1926,12 @@
    "socket": "AM4",
    "passmarkMulti": 18108,
    "passmarkSingle": 2645,
-   "searchQuery": "Ryzen 5 3600X"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 95,
+   "ccd": 1,
+   "searchQuery": "Ryzen 5 3600X",
+   "l3Mb": 32
   },
   {
    "id": "cpu-ryzen-5-5500",
@@ -1250,7 +1940,12 @@
    "socket": "AM4",
    "passmarkMulti": 19246,
    "passmarkSingle": 3062,
-   "searchQuery": "Ryzen 5 5500"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 5 5500",
+   "l3Mb": 16
   },
   {
    "id": "cpu-ryzen-5-5600",
@@ -1259,7 +1954,12 @@
    "socket": "AM4",
    "passmarkMulti": 21488,
    "passmarkSingle": 3254,
-   "searchQuery": "Ryzen 5 5600"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 5 5600",
+   "l3Mb": 32
   },
   {
    "id": "cpu-ryzen-5-5600x",
@@ -1268,7 +1968,12 @@
    "socket": "AM4",
    "passmarkMulti": 21819,
    "passmarkSingle": 3366,
-   "searchQuery": "Ryzen 5 5600X"
+   "cores": 6,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 5 5600X",
+   "l3Mb": 32
   },
   {
    "id": "cpu-ryzen-7-1700",
@@ -1277,7 +1982,12 @@
    "socket": "AM4",
    "passmarkMulti": 14722,
    "passmarkSingle": 1995,
-   "searchQuery": "Ryzen 7 1700"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 7 1700",
+   "l3Mb": 16
   },
   {
    "id": "cpu-ryzen-7-2700",
@@ -1286,7 +1996,12 @@
    "socket": "AM4",
    "passmarkMulti": 15573,
    "passmarkSingle": 2169,
-   "searchQuery": "Ryzen 7 2700"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 7 2700",
+   "l3Mb": 16
   },
   {
    "id": "cpu-ryzen-7-2700x",
@@ -1295,7 +2010,12 @@
    "socket": "AM4",
    "passmarkMulti": 17403,
    "passmarkSingle": 2411,
-   "searchQuery": "Ryzen 7 2700X"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 105,
+   "ccd": 1,
+   "searchQuery": "Ryzen 7 2700X",
+   "l3Mb": 16
   },
   {
    "id": "cpu-ryzen-7-3700x",
@@ -1304,7 +2024,12 @@
    "socket": "AM4",
    "passmarkMulti": 22372,
    "passmarkSingle": 2654,
-   "searchQuery": "Ryzen 7 3700X"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 7 3700X",
+   "l3Mb": 32
   },
   {
    "id": "cpu-ryzen-7-3800x",
@@ -1313,7 +2038,12 @@
    "socket": "AM4",
    "passmarkMulti": 22941,
    "passmarkSingle": 2709,
-   "searchQuery": "Ryzen 7 3800X"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 105,
+   "ccd": 1,
+   "searchQuery": "Ryzen 7 3800X",
+   "l3Mb": 32
   },
   {
    "id": "cpu-ryzen-7-5700x",
@@ -1322,7 +2052,12 @@
    "socket": "AM4",
    "passmarkMulti": 26536,
    "passmarkSingle": 3386,
-   "searchQuery": "Ryzen 7 5700X"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 7 5700X",
+   "l3Mb": 32
   },
   {
    "id": "cpu-ryzen-7-5800x",
@@ -1331,7 +2066,12 @@
    "socket": "AM4",
    "passmarkMulti": 27648,
    "passmarkSingle": 3449,
-   "searchQuery": "Ryzen 7 5800X"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 105,
+   "ccd": 1,
+   "searchQuery": "Ryzen 7 5800X",
+   "l3Mb": 32
   },
   {
    "id": "cpu-ryzen-7-5800x3d",
@@ -1340,7 +2080,12 @@
    "socket": "AM4",
    "passmarkMulti": 28293,
    "passmarkSingle": 3235,
-   "searchQuery": "Ryzen 7 5800X3D"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 105,
+   "ccd": 1,
+   "searchQuery": "Ryzen 7 5800X3D",
+   "l3Mb": 96
   },
   {
    "id": "cpu-ryzen-9-3900x",
@@ -1349,7 +2094,12 @@
    "socket": "AM4",
    "passmarkMulti": 32462,
    "passmarkSingle": 2702,
-   "searchQuery": "Ryzen 9 3900X"
+   "cores": 12,
+   "memType": "DDR4",
+   "tdpW": 105,
+   "ccd": 2,
+   "searchQuery": "Ryzen 9 3900X",
+   "l3Mb": 64
   },
   {
    "id": "cpu-ryzen-9-5900x",
@@ -1358,7 +2108,12 @@
    "socket": "AM4",
    "passmarkMulti": 38879,
    "passmarkSingle": 3465,
-   "searchQuery": "Ryzen 9 5900X"
+   "cores": 12,
+   "memType": "DDR4",
+   "tdpW": 105,
+   "ccd": 2,
+   "searchQuery": "Ryzen 9 5900X",
+   "l3Mb": 64
   },
   {
    "id": "cpu-ryzen-9-5950x",
@@ -1367,7 +2122,12 @@
    "socket": "AM4",
    "passmarkMulti": 45224,
    "passmarkSingle": 3476,
-   "searchQuery": "Ryzen 9 5950X"
+   "cores": 16,
+   "memType": "DDR4",
+   "tdpW": 105,
+   "ccd": 2,
+   "searchQuery": "Ryzen 9 5950X",
+   "l3Mb": 64
   },
   {
    "id": "cpu-ryzen-5-7500f",
@@ -1376,7 +2136,12 @@
    "socket": "AM5",
    "passmarkMulti": 26486,
    "passmarkSingle": 3822,
-   "searchQuery": "Ryzen 5 7500F"
+   "cores": 6,
+   "memType": "DDR5",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 5 7500F",
+   "l3Mb": 32
   },
   {
    "id": "cpu-ryzen-5-7600",
@@ -1385,7 +2150,12 @@
    "socket": "AM5",
    "passmarkMulti": 26962,
    "passmarkSingle": 3907,
-   "searchQuery": "Ryzen 5 7600"
+   "cores": 6,
+   "memType": "DDR5",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 5 7600",
+   "l3Mb": 32
   },
   {
    "id": "cpu-ryzen-5-7600x",
@@ -1394,7 +2164,12 @@
    "socket": "AM5",
    "passmarkMulti": 28250,
    "passmarkSingle": 4127,
-   "searchQuery": "Ryzen 5 7600X"
+   "cores": 6,
+   "memType": "DDR5",
+   "tdpW": 105,
+   "ccd": 1,
+   "searchQuery": "Ryzen 5 7600X",
+   "l3Mb": 32
   },
   {
    "id": "cpu-ryzen-7-7700",
@@ -1403,7 +2178,12 @@
    "socket": "AM5",
    "passmarkMulti": 34304,
    "passmarkSingle": 4049,
-   "searchQuery": "Ryzen 7 7700"
+   "cores": 8,
+   "memType": "DDR5",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 7 7700",
+   "l3Mb": 32
   },
   {
    "id": "cpu-ryzen-7-7700x",
@@ -1412,7 +2192,12 @@
    "socket": "AM5",
    "passmarkMulti": 35464,
    "passmarkSingle": 4174,
-   "searchQuery": "Ryzen 7 7700X"
+   "cores": 8,
+   "memType": "DDR5",
+   "tdpW": 105,
+   "ccd": 1,
+   "searchQuery": "Ryzen 7 7700X",
+   "l3Mb": 32
   },
   {
    "id": "cpu-ryzen-7-7800x3d",
@@ -1421,7 +2206,12 @@
    "socket": "AM5",
    "passmarkMulti": 34281,
    "passmarkSingle": 3759,
-   "searchQuery": "Ryzen 7 7800X3D"
+   "cores": 8,
+   "memType": "DDR5",
+   "tdpW": 120,
+   "ccd": 1,
+   "searchQuery": "Ryzen 7 7800X3D",
+   "l3Mb": 96
   },
   {
    "id": "cpu-ryzen-9-7900x",
@@ -1430,7 +2220,12 @@
    "socket": "AM5",
    "passmarkMulti": 51202,
    "passmarkSingle": 4225,
-   "searchQuery": "Ryzen 9 7900X"
+   "cores": 12,
+   "memType": "DDR5",
+   "tdpW": 170,
+   "ccd": 2,
+   "searchQuery": "Ryzen 9 7900X",
+   "l3Mb": 64
   },
   {
    "id": "cpu-ryzen-9-7950x",
@@ -1439,7 +2234,12 @@
    "socket": "AM5",
    "passmarkMulti": 62112,
    "passmarkSingle": 4250,
-   "searchQuery": "Ryzen 9 7950X"
+   "cores": 16,
+   "memType": "DDR5",
+   "tdpW": 170,
+   "ccd": 2,
+   "searchQuery": "Ryzen 9 7950X",
+   "l3Mb": 64
   },
   {
    "id": "cpu-ryzen-5-9600x",
@@ -1448,7 +2248,12 @@
    "socket": "AM5",
    "passmarkMulti": 29999,
    "passmarkSingle": 4568,
-   "searchQuery": "Ryzen 5 9600X"
+   "cores": 6,
+   "memType": "DDR5",
+   "tdpW": 105,
+   "ccd": 1,
+   "searchQuery": "Ryzen 5 9600X",
+   "l3Mb": 32
   },
   {
    "id": "cpu-ryzen-7-9700x",
@@ -1457,7 +2262,12 @@
    "socket": "AM5",
    "passmarkMulti": 36906,
    "passmarkSingle": 4642,
-   "searchQuery": "Ryzen 7 9700X"
+   "cores": 8,
+   "memType": "DDR5",
+   "tdpW": 65,
+   "ccd": 1,
+   "searchQuery": "Ryzen 7 9700X",
+   "l3Mb": 32
   },
   {
    "id": "cpu-ryzen-7-9800x3d",
@@ -1466,7 +2276,12 @@
    "socket": "AM5",
    "passmarkMulti": 39912,
    "passmarkSingle": 4420,
-   "searchQuery": "Ryzen 7 9800X3D"
+   "cores": 8,
+   "memType": "DDR5",
+   "tdpW": 120,
+   "ccd": 1,
+   "searchQuery": "Ryzen 7 9800X3D",
+   "l3Mb": 96
   },
   {
    "id": "cpu-ryzen-9-9950x",
@@ -1475,7 +2290,12 @@
    "socket": "AM5",
    "passmarkMulti": 65677,
    "passmarkSingle": 4726,
-   "searchQuery": "Ryzen 9 9950X"
+   "cores": 16,
+   "memType": "DDR5",
+   "tdpW": 170,
+   "ccd": 2,
+   "searchQuery": "Ryzen 9 9950X",
+   "l3Mb": 64
   },
   {
    "id": "cpu-ryzen-9-9950x3d",
@@ -1484,7 +2304,12 @@
    "socket": "AM5",
    "passmarkMulti": 70110,
    "passmarkSingle": 4736,
-   "searchQuery": "Ryzen 9 9950X3D"
+   "cores": 16,
+   "memType": "DDR5",
+   "tdpW": 170,
+   "ccd": 2,
+   "searchQuery": "Ryzen 9 9950X3D",
+   "l3Mb": 128
   },
   {
    "id": "cpu-threadripper-1900x",
@@ -1493,7 +2318,12 @@
    "socket": "sTR4 (X399)",
    "passmarkMulti": 16842,
    "passmarkSingle": 2331,
-   "searchQuery": "Threadripper 1900X"
+   "cores": 8,
+   "memType": "DDR4",
+   "tdpW": 180,
+   "ccd": 1,
+   "searchQuery": "Threadripper 1900X",
+   "l3Mb": 16
   },
   {
    "id": "cpu-threadripper-1920",
@@ -1502,7 +2332,12 @@
    "socket": "sTR4 (X399)",
    "passmarkMulti": 22066,
    "passmarkSingle": 2299,
-   "searchQuery": "Threadripper 1920"
+   "cores": 12,
+   "memType": "DDR4",
+   "tdpW": 180,
+   "ccd": 2,
+   "searchQuery": "Threadripper 1920",
+   "l3Mb": 32
   },
   {
    "id": "cpu-threadripper-1920x",
@@ -1511,7 +2346,12 @@
    "socket": "sTR4 (X399)",
    "passmarkMulti": 22950,
    "passmarkSingle": 2306,
-   "searchQuery": "Threadripper 1920X"
+   "cores": 12,
+   "memType": "DDR4",
+   "tdpW": 180,
+   "ccd": 2,
+   "searchQuery": "Threadripper 1920X",
+   "l3Mb": 32
   },
   {
    "id": "cpu-threadripper-1950x",
@@ -1520,7 +2360,12 @@
    "socket": "sTR4 (X399)",
    "passmarkMulti": 27791,
    "passmarkSingle": 2285,
-   "searchQuery": "Threadripper 1950X"
+   "cores": 16,
+   "memType": "DDR4",
+   "tdpW": 180,
+   "ccd": 2,
+   "searchQuery": "Threadripper 1950X",
+   "l3Mb": 32
   },
   {
    "id": "cpu-threadripper-2920x",
@@ -1529,7 +2374,12 @@
    "socket": "sTR4 (X399)",
    "passmarkMulti": 25162,
    "passmarkSingle": 2478,
-   "searchQuery": "Threadripper 2920X"
+   "cores": 12,
+   "memType": "DDR4",
+   "tdpW": 250,
+   "ccd": 2,
+   "searchQuery": "Threadripper 2920X",
+   "l3Mb": 32
   },
   {
    "id": "cpu-threadripper-2950x",
@@ -1538,7 +2388,12 @@
    "socket": "sTR4 (X399)",
    "passmarkMulti": 29254,
    "passmarkSingle": 2447,
-   "searchQuery": "Threadripper 2950X"
+   "cores": 16,
+   "memType": "DDR4",
+   "tdpW": 250,
+   "ccd": 2,
+   "searchQuery": "Threadripper 2950X",
+   "l3Mb": 32
   },
   {
    "id": "cpu-threadripper-2970wx",
@@ -1547,7 +2402,12 @@
    "socket": "sTR4 (X399)",
    "passmarkMulti": 30944,
    "passmarkSingle": 2336,
-   "searchQuery": "Threadripper 2970WX"
+   "cores": 24,
+   "memType": "DDR4",
+   "tdpW": 250,
+   "ccd": 4,
+   "searchQuery": "Threadripper 2970WX",
+   "l3Mb": 64
   },
   {
    "id": "cpu-threadripper-2990wx",
@@ -1556,7 +2416,12 @@
    "socket": "sTR4 (X399)",
    "passmarkMulti": 31819,
    "passmarkSingle": 2272,
-   "searchQuery": "Threadripper 2990WX"
+   "cores": 32,
+   "memType": "DDR4",
+   "tdpW": 250,
+   "ccd": 4,
+   "searchQuery": "Threadripper 2990WX",
+   "l3Mb": 64
   }
  ]
 }

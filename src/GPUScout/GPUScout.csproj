@@ -7,8 +7,8 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>GPUScout</AssemblyName>
     <RootNamespace>GPUScout</RootNamespace>
-    <Version>3.2.0</Version>
-    <InformationalVersion>3.2.0</InformationalVersion>
+    <Version>3.3.0</Version>
+    <InformationalVersion>3.3.0</InformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/app.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
