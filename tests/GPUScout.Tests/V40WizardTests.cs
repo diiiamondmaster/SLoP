@@ -428,8 +428,11 @@ public class V40WizardTests
         };
         var res2 = Solver(StandardMarket()).Solve(req);
         Assert.NotNull(res2.Balanced);
-        Assert.Equal("rtx-4090", res2.Balanced!.Parts[WizardSlot.Gpu].Id);
-        Assert.InRange(res2.Balanced.Parts[WizardSlot.Psu].Score, 750, 850);
+        // v4.1: Balanced is the best-value build, not the max-GPU build - the
+        // 4090 platform is the Max FPS card here. Find it in the candidate set.
+        var b4090 = res2.AllBuilds.FirstOrDefault(x => x.Parts.GetValueOrDefault(WizardSlot.Gpu)?.Id == "rtx-4090");
+        Assert.NotNull(b4090);
+        Assert.InRange(b4090!.Parts[WizardSlot.Psu].Score, 750, 850);
     }
 
     [Fact]
@@ -670,5 +673,56 @@ public class V40WizardTests
         if (res.Balanced != null)
             Assert.True(res.Balanced.TotalUsd <= 560, $"balanced {res.Balanced.TotalUsd}");
         Assert.All(res.AllBuilds, b => Assert.True(b.TotalUsd <= 560 * WizardRequest.GraceSlack + 0.01));
+    }
+
+    // ---------------- v4.1: minimum price + best value, not budget-maxing ----------------
+
+    [Fact]
+    public void Balanced_Is_The_Best_Value_Build_And_Does_Not_Try_To_Hit_The_Budget()
+    {
+        var res = Solver(StandardMarket()).Solve(FullPc(800));
+        var balanced = res.Balanced!;
+        Assert.True(balanced.TotalUsd <= 800);
+        // The owner's v4.1 direction: the budget is a ceiling, not a target.
+        Assert.True(balanced.TotalUsd < 800,
+            $"balanced ${balanced.TotalUsd} should stay under the $800 ceiling instead of spending to it");
+        // It is the best price-to-performance of the selected archetypes that
+        // fit strictly inside the budget.
+        if (res.Platform != null)
+            Assert.True(balanced.ValueScore >= res.Platform.ValueScore - 1e-9);
+    }
+
+    [Fact]
+    public void Points_Per_Hundred_Makes_Price_To_Performance_Readable()
+    {
+        // A GTX 1080 Ti (score 100) at $260 reads 38.5 pts/$100 instead of the
+        // old meaningless 0.4 score-per-dollar.
+        Assert.Equal(38.46, PerfScores.PointsPerHundred(100, 260), 2);
+        Assert.Equal(100, PerfScores.PointsPerHundred(100, 100));
+        Assert.Equal(0, PerfScores.PointsPerHundred(100, 0));
+    }
+
+    [Fact]
+    public void Target_Display_Drives_The_Pairing_When_No_Monitor_Is_Bought()
+    {
+        // v4.1: resolution/refresh are required whenever a GPU or CPU is in the
+        // build - not only when a monitor is being purchased.
+        var req = FullPc(800);
+        req.Slots[WizardSlot.Monitor] = SlotState.Ignore;
+        var res = Solver(StandardMarket()).Solve(req);
+        var b = res.Balanced!;
+        var target = PairingTarget.Target(b.GpuScore, "1440p", "144-180", 0);
+        Assert.InRange(b.CpuCgs, target * 0.68 - 1, target * 1.32 + 1);
+    }
+
+    [Fact]
+    public void Wizard_Request_Clones_The_Monitor_Size_Fields()
+    {
+        var req = FullPc(800);
+        req.MonitorSizeIn = 32;
+        req.SecondarySizeIn = 27;
+        var clone = req.Clone();
+        Assert.Equal(32, clone.MonitorSizeIn);
+        Assert.Equal(27, clone.SecondarySizeIn);
     }
 }

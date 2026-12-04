@@ -194,4 +194,16 @@ public static class PerfScores
     /// <summary>Value Score: system performance delivered per 100 dollars.</summary>
     public static double ValueScore(double systemScore, double totalSystemPrice) =>
         totalSystemPrice > 0 ? systemScore / totalSystemPrice * 100.0 : 0;
+
+    /// <summary>
+    /// Price-to-performance on the anchored scales, expressed as performance
+    /// points delivered per $100 of live price. The old score-per-dollar column
+    /// printed 0.4 for a GTX 1080 Ti at $260 - a number with no intuitive
+    /// meaning. On the same scale, points per $100 reads 38.5: "this card
+    /// delivers 38.5 points of GPU performance for every $100 you spend".
+    /// It stays inside the performance system's bounds: it is a pure ratio of
+    /// the anchored score to the live price, with no new weights or anchors.
+    /// </summary>
+    public static double PointsPerHundred(double score, double priceUsd) =>
+        priceUsd > 0 ? score / priceUsd * 100.0 : 0;
 }

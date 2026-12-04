@@ -147,6 +147,11 @@ public sealed class WizardRequest
     /// <summary>Multi-monitor match mode (the sheet's 4 modes; meaningful once
     /// monitors are a tracked category - the state machine is ready for it).</summary>
     public string MultiMonitorMode { get; set; } = "size-res"; // size | size-res | trifecta | custom
+    /// <summary>Primary monitor size in inches (display-only; the sheet's size
+    /// matching input). The solver never prices monitors.</summary>
+    public int MonitorSizeIn { get; set; } = 27;
+    /// <summary>Secondary display size in inches for the custom per-display mode.</summary>
+    public int SecondarySizeIn { get; set; } = 24;
 
     // Step 3 - storage preference (shown when Storage is Need; the sheet leaves
     // the exact pick to the solver, which cannot price "storage" abstractly).
@@ -172,6 +177,8 @@ public sealed class WizardRequest
         AllowMinorDefectPanels = AllowMinorDefectPanels,
         MonitorCount = MonitorCount,
         MultiMonitorMode = MultiMonitorMode,
+        MonitorSizeIn = MonitorSizeIn,
+        SecondarySizeIn = SecondarySizeIn,
         StorageTier = StorageTier,
         ExcludedItemIds = new HashSet<string>(ExcludedItemIds),
     };
@@ -392,6 +399,11 @@ public sealed class WizardSolver
     private readonly CpuCatalog _cpus;
     private readonly WizardMarket _market;
 
+    /// <summary>The market snapshot the solver runs over. The wizard's part
+    /// "peek" overlay reads it to show similar parts and the live listing
+    /// backups without re-querying the database.</summary>
+    public WizardMarket Market => _market;
+
     public WizardSolver(GpuCatalog gpus, CpuCatalog cpus, WizardMarket market)
     {
         _gpus = gpus;
@@ -415,9 +427,16 @@ public sealed class WizardSolver
         var builds = EnumerateBuilds(ctx, maxBudget: req.BudgetUsd * WizardRequest.GraceSlack);
         var strict = builds.Where(b => b.TotalUsd <= req.BudgetUsd).ToList();
 
-        // 1. Balanced Sweet Spot: highest SystemScore strictly <= budget.
-        res.Balanced = strict.OrderByDescending(b => b.SystemScore)
-            .ThenBy(b => b.TotalUsd).FirstOrDefault();
+        // 1. Balanced sweet spot: the BEST PRICE-TO-PERFORMANCE build that fits
+        //    strictly inside the budget. v4.1 owner direction: the solver must try
+        //    to hit the minimum price that satisfies the selected specs, not the
+        //    budget number - so the default card is the best value, not the most
+        //    expensive build that still fits.
+        res.Balanced = strict
+            .OrderByDescending(b => b.ValueScore)
+            .ThenByDescending(b => b.SystemScore)
+            .ThenBy(b => b.TotalUsd)
+            .FirstOrDefault();
 
         // 2. Max FPS / GPU-heavy: pushes the window toward maximum GPU power.
         res.MaxFps = builds.OrderByDescending(b => b.GpuScore)
@@ -438,7 +457,7 @@ public sealed class WizardSolver
         // Each archetype slot gets its own clone (the same build may win two
         // archetypes; the labels and warning lists must stay independent).
         res.Balanced = Label(res.Balanced, "balanced", "Balanced sweet spot",
-            "The highest System Performance Score that fits strictly inside your budget.");
+            "The best price-to-performance build that fits your budget - it does not try to spend every dollar.");
         res.MaxFps = Label(res.MaxFps, "max-fps", "Max FPS / GPU-heavy",
             "Pushes the CPU-GPU pairing window toward maximum GPU power.");
         res.Platform = Label(res.Platform, "platform", "Platform / CPU longevity",
@@ -962,7 +981,7 @@ public sealed class WizardSolver
         public PartPick MonitorPick() => _monitorPick ??= new PartPick
         {
             Slot = WizardSlot.Monitor, State = SlotState.Need, PriceUsd = null,
-            Name = $"Monitor {Req.MonitorResolution} {Req.RefreshTier}Hz" +
+            Name = $"{Req.MonitorSizeIn}\" {Req.MonitorResolution} {Req.RefreshTier}Hz" +
                    (Req.MonitorCount > 1 ? $" x{Req.MonitorCount}" : ""),
             Detail = MultiMonitorModeLabelOf(Req.MultiMonitorMode),
             Warnings = { "Monitors are not scanned yet - your resolution/refresh choice still drives the CPU-GPU pairing below." },
