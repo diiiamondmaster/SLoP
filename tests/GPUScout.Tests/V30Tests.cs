@@ -71,8 +71,8 @@ public class V30Tests
         Assert.Equal(new[] { 56083 }, hdd.CategoryIds);
         Assert.Contains("sas", hdd.Query);
 
-        // SSD (merged NVMe): Internal SSDs + the "Upgrade for <system>" clone token.
-        var nvme = PartsCatalog.SpecFor(S("drv-nvme-1tb"));
+        // SSD (NVMe groups since v3.2): Internal SSDs + the "Upgrade for <system>" clone token.
+        var nvme = PartsCatalog.SpecFor(PartsCatalog.DriveGroups.First(g => g.Id == "drvgrp-nvme-1tb"));
         Assert.Equal(new[] { 175669 }, nvme.CategoryIds);
         Assert.Contains("upgrade", nvme.Query);
         Assert.Equal("1TB NVMe SSD", nvme.Query[..12]);
@@ -94,7 +94,7 @@ public class V30Tests
         Assert.StartsWith("(NZXT,", psuSpecs[1].Query);
         Assert.All(psuSpecs, sp => Assert.DoesNotContain("-(", sp.Query));
         // Every non-PSU series still has exactly one query.
-        Assert.Single(PartsCatalog.SpecsFor(S("drv-nvme-1tb")));
+        Assert.Single(PartsCatalog.SpecsFor(S("drv-nvme3-1tb")));
 
         // Motherboard: Computer Motherboards.
         var mobo = PartsCatalog.SpecFor(S("mobo-am4"));
@@ -258,31 +258,43 @@ public class V30Tests
         Assert.Equal("", non!.ModularType);
     }
 
-    // ---------------- NVMe merged type, generation as attribute ----------------
+    // ---------------- v3.2: NVMe generations are separate series ----------------
 
     [Fact]
-    public void Nvme_Generations_Share_One_Type_With_Gen_Attribute()
+    public void Nvme_Generations_Are_Separate_Series_Per_Capacity()
     {
-        // One type, four capacity buckets - the generation is a listing attribute.
-        Assert.Equal(4, PartsCatalog.DriveSeries.Count(s => s.TypeId == "nvme"));
-        Assert.Null(PartsCatalog.Find("drv-nvme3-1tb"));
-        Assert.Null(PartsCatalog.Find("drv-nvme4-1tb"));
-        Assert.Null(PartsCatalog.Find("drv-nvme5-1tb"));
+        // Owner clarification: separate entries for every speed (generation) AND
+        // capacity - "NVMe Gen4 1TB" is its own series, its own price history.
+        Assert.Equal(12, PartsCatalog.DriveSeries.Count(s => s.TypeId == "nvme"));
+        Assert.Null(PartsCatalog.Find("drv-nvme-1tb"));       // the merged id is gone
+        Assert.NotNull(PartsCatalog.Find("drv-nvme3-1tb"));
+        Assert.NotNull(PartsCatalog.Find("drv-nvme4-1tb"));
+        Assert.NotNull(PartsCatalog.Find("drv-nvme5-1tb"));
+        Assert.Equal(4, PartsCatalog.Find("drv-nvme4-1tb")!.Gen);
+        Assert.Equal("NVMe SSD Gen4 1TB", PartsCatalog.Find("drv-nvme4-1tb")!.Name);
 
-        var gen4 = _filter.Evaluate(S("drv-nvme-1tb"), L("Samsung 980 PRO 1TB NVMe M.2 SSD", 58.00m,
+        // A Gen4-model listing attributes to the Gen4 series and nothing else.
+        var gen4 = _filter.Evaluate(S("drv-nvme4-1tb"), L("Samsung 980 PRO 1TB NVMe M.2 SSD", 58.00m,
             category: "Internal (Desktop) Solid State Drives | Computers/Tablets & Networking"), null);
         Assert.NotNull(gen4);
         Assert.Equal(4, gen4!.PcieGen);
+        Assert.Null(_filter.Evaluate(S("drv-nvme3-1tb"), L("Samsung 980 PRO 1TB NVMe M.2 SSD", 58.00m,
+            category: "Internal (Desktop) Solid State Drives | Computers/Tablets & Networking"), null));
+        Assert.Null(_filter.Evaluate(S("drv-nvme5-1tb"), L("Samsung 980 PRO 1TB NVMe M.2 SSD", 58.00m,
+            category: "Internal (Desktop) Solid State Drives | Computers/Tablets & Networking"), null));
 
-        var gen5 = _filter.Evaluate(S("drv-nvme-2tb"), L("Crucial T700 2TB NVMe Gen5 M.2 SSD", 150.00m,
+        var gen5 = _filter.Evaluate(S("drv-nvme5-2tb"), L("Crucial T700 2TB NVMe Gen5 M.2 SSD", 150.00m,
             category: "Internal (Desktop) Solid State Drives | Computers/Tablets & Networking"), null);
         Assert.NotNull(gen5);
         Assert.Equal(5, gen5!.PcieGen);
 
-        var unmarked = _filter.Evaluate(S("drv-nvme-512gb"), L("Samsung 512GB NVMe M.2 SSD OEM pull", 25.00m,
+        // The unmarked used pool defaults to Gen3 - and ONLY the Gen3 series takes it.
+        var unmarked = _filter.Evaluate(S("drv-nvme3-512gb"), L("Samsung 512GB NVMe M.2 SSD OEM pull", 25.00m,
             category: "Internal (Desktop) Solid State Drives | Computers/Tablets & Networking"), null);
         Assert.NotNull(unmarked);
-        Assert.Equal(3, unmarked!.PcieGen);   // the unmarked used pool defaults to Gen3
+        Assert.Equal(3, unmarked!.PcieGen);
+        Assert.Null(_filter.Evaluate(S("drv-nvme4-512gb"), L("Samsung 512GB NVMe M.2 SSD OEM pull", 25.00m,
+            category: "Internal (Desktop) Solid State Drives | Computers/Tablets & Networking"), null));
     }
 
     [Fact]
@@ -338,8 +350,8 @@ public class V30Tests
         // RAM: every family's (sizes x sticks x 2 buckets).
         var expected = PartsCatalog.RamTypes.Sum(t => t.PerStickGb.Length * t.Sticks.Length * 2);
         Assert.Equal(expected, PartsCatalog.RamSeries.Count());
-        // Drives: HDD 6 + SATA SSD 4 + NVMe 4 + M.2 SATA 4 = 18 (was 22 with 3 NVMe types).
-        Assert.Equal(18, PartsCatalog.DriveSeries.Count());
+        // Drives: HDD 6 + SATA SSD 4 + NVMe 12 (3 gens x 4 caps, v3.2) + M.2 SATA 4 = 26.
+        Assert.Equal(26, PartsCatalog.DriveSeries.Count());
         Assert.Equal(10, PartsCatalog.PsuSeries.Count());
         Assert.Equal(11, PartsCatalog.MotherboardSeries.Count());
     }
@@ -405,7 +417,7 @@ public class V30DbTests : IDisposable
         Assert.Contains("ram-ddr4-8gbx2-fast", ids);   // 3200 >= 3000 -> fast
         Assert.Contains("ram-ddr4-8gbx2-std", ids);   // 2400 -> std
         Assert.Contains("ram-ddr5-16gbx2-fast", ids); // 6000 >= 6000 -> fast
-        Assert.Contains("drv-nvme-1tb", ids);        // merged type
+        Assert.Contains("drv-nvme3-1tb", ids);   // epoch-8 merged it, epoch-9 split it by pcie_gen (absent -> Gen3)
         Assert.Contains("ram-ddr4-reg-16gbx1-std", ids); // reg boundary is 3200: 2133 -> std
         Assert.DoesNotContain(ids, id => id == "ram-ddr4-8gbx2-3200");
     }

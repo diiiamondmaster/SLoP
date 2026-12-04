@@ -55,7 +55,7 @@ public class PriorityScanTests : IDisposable
     {
         // High-yield target (3.0), low-yield target (0.02), never-scanned targets (1.5).
         _db.UpdateTargetStats("ramgrp-ddr4-8gb", "ram-group", calls: 10, changes: 30);
-        _db.UpdateTargetStats("drv-hdd-2tb", "part", calls: 50, changes: 1);
+        _db.UpdateTargetStats("drvgrp-hdd-2tb", "drive-group", calls: 50, changes: 1);
         var settings = new AppSettings { ScanGpus = false, ScanRam = true, ScanDrives = true, ScanPsus = false, ScanCpus = false, ScanMotherboards = false };
         var planner = new ScanPlanner(_db, () => settings, new GpuCatalog(new List<GpuModel>()));
 
@@ -64,10 +64,10 @@ public class PriorityScanTests : IDisposable
         Assert.Equal("ramgrp-ddr4-8gb", ranked[0].Id);
         Assert.True(ranked[0].Priority > 3.0);
         // ...never-scanned targets carry a modest explore bonus (1.5) in between...
-        var neverScanned = ranked.First(t => t.Id == "drv-hdd-4tb");
+        var neverScanned = ranked.First(t => t.Id == "drvgrp-hdd-4tb");
         Assert.True(neverScanned.Priority >= 1.0 && neverScanned.Priority < 3.0);
         // ...and the measured low-yield target sinks below both.
-        var lowYield = ranked.First(t => t.Id == "drv-hdd-2tb");
+        var lowYield = ranked.First(t => t.Id == "drvgrp-hdd-2tb");
         Assert.True(lowYield.Priority < neverScanned.Priority);
     }
 
@@ -77,7 +77,7 @@ public class PriorityScanTests : IDisposable
         // Two measured targets with sky-high yield (10+) outrank the never-scanned
         // horde (1.5), so they get packed first.
         _db.UpdateTargetStats("ramgrp-ddr4-8gb", "ram-group", calls: 5, changes: 60);   // est 5 calls, yield 12
-        _db.UpdateTargetStats("drv-hdd-2tb", "part", calls: 5, changes: 55);            // est 5 calls, yield 11
+        _db.UpdateTargetStats("drvgrp-hdd-2tb", "drive-group", calls: 5, changes: 55);    // est 5 calls, yield 11
         var settings = new AppSettings { ScanGpus = false, ScanRam = true, ScanDrives = true, ScanPsus = false, ScanCpus = false, ScanMotherboards = false };
         var planner = new ScanPlanner(_db, () => settings, new GpuCatalog(new List<GpuModel>()));
 
@@ -86,7 +86,7 @@ public class PriorityScanTests : IDisposable
         var req = planner.BuildPriorityScan(60)!;
         Assert.True(req.IsPartial);
         Assert.Contains(req.RamGroups, g => g.Id == "ramgrp-ddr4-8gb");
-        Assert.Contains(req.PartSeries, s => s.Id == "drv-hdd-2tb");
+        Assert.Contains(req.DriveGroups, g => g.Id == "drvgrp-hdd-2tb");
         // The pack respects the budget: estimated calls stay within it.
         Assert.True(req.TargetCount >= 2);
 

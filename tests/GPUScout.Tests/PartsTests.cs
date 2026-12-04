@@ -556,11 +556,11 @@ public class PartFilterTests
         Assert.Null(Eval("drv-hdd-4tb", "WD WD40EFRX WD Red 4TB NAS SATA - PARTS ONLY, DEAD", 30.00m, 5.99m, cat));
         Assert.Null(Eval("drv-sata-ssd-1tb", "1TB HDD/SSD 2.5\" SATA Hard Drive Laptop with Windows 11 Pro Installed UEFI", 17.99m, 0m, cat));
         Assert.Null(Eval("drv-sata-ssd-1tb", "Cisco A03-D1TBSATA 7.2K SATA 1TB 2.5'' Tray only", 6.00m, 0m, cat));
-        Assert.Null(Eval("drv-nvme-1tb", "Box Only - Crucial T500 PRO SSD 1TB PCIe - BOX, PACKAGING, and MANUAL ONLY, No SSD", 9.99m, 0m, cat));
-        Assert.Null(Eval("drv-nvme-2tb", "880242-001 HP 2TB 2.5\" NVMe SSD Tray Only 651699-003 ***Pulled***", 24.99m, 0m, cat));
-        Assert.Null(Eval("drv-nvme-1tb", "HP 844779-001 L32771-001 Dual M.2 to PCIE SSD Adapter Kit", 19.99m, 0m, cat));
-        Assert.Null(Eval("drv-nvme-1tb", "SSK 250GB Portable External NVME SSD, up to 1050MB/s", 49.46m, 0m, cat));
-        Assert.Null(Eval("drv-nvme-1tb", "Apple MacBook Pro iMac Samsung MZ-DPC128T 128GB SSD", 23.88m, 0m, cat));
+        Assert.Null(Eval("drv-nvme3-1tb", "Box Only - Crucial T500 PRO SSD 1TB PCIe - BOX, PACKAGING, and MANUAL ONLY, No SSD", 9.99m, 0m, cat));
+        Assert.Null(Eval("drv-nvme3-2tb", "880242-001 HP 2TB 2.5\" NVMe SSD Tray Only 651699-003 ***Pulled***", 24.99m, 0m, cat));
+        Assert.Null(Eval("drv-nvme3-1tb", "HP 844779-001 L32771-001 Dual M.2 to PCIE SSD Adapter Kit", 19.99m, 0m, cat));
+        Assert.Null(Eval("drv-nvme3-1tb", "SSK 250GB Portable External NVME SSD, up to 1050MB/s", 49.46m, 0m, cat));
+        Assert.Null(Eval("drv-nvme3-1tb", "Apple MacBook Pro iMac Samsung MZ-DPC128T 128GB SSD", 23.88m, 0m, cat));
     }
 
     [Fact]
@@ -568,7 +568,7 @@ public class PartFilterTests
     {
         // v3.1 owner spec: multi-option ("drop-down") titles are rejected outright.
         string cat = "Solid State Drives | Drives, Storage & Blank Media";
-        var p = Eval("drv-nvme-1tb", "M.2 NVMe SSD 128GB 256GB 512GB 1TB - choose size", 24.99m, 0m, cat);
+        var p = Eval("drv-nvme3-1tb", "M.2 NVMe SSD 128GB 256GB 512GB 1TB - choose size", 24.99m, 0m, cat);
         Assert.NotNull(p);
         Assert.Equal(0, p!.CapacityGb);
         Assert.NotNull(p.RejectReason);
@@ -579,8 +579,8 @@ public class PartFilterTests
     public void Drive_Capacity_Must_Match_The_Bucket()
     {
         string cat = "Solid State Drives | Drives, Storage & Blank Media";
-        Assert.Null(Eval("drv-nvme-512gb", "Samsung PM961 256GB M.2 PCIe NVMe Internal SSD", 33.95m, 0m, cat));
-        var p = Eval("drv-nvme-1tb", "Kioxia BG4 1TB NVMe Solid State Drive SSD 2230", 42.00m, 0m, cat);
+        Assert.Null(Eval("drv-nvme3-512gb", "Samsung PM961 256GB M.2 PCIe NVMe Internal SSD", 33.95m, 0m, cat));
+        var p = Eval("drv-nvme3-1tb", "Kioxia BG4 1TB NVMe Solid State Drive SSD 2230", 42.00m, 0m, cat);
         Assert.NotNull(p);   // unmarked NVMe defaults to Gen3
     }
 
@@ -591,10 +591,10 @@ public class PartFilterTests
         // listing attribute (explicit token > known model > the Gen3 default of the
         // cheap used pool). Conflicting evidence rejects.
         string cat = "Solid State Drives | Drives, Storage & Blank Media";
-        Assert.Equal(4, Eval("drv-nvme-2tb", "KingSpec XG 7000 2TB M.2 2280 PCIe Gen4 SSD", 59.99m, 0m, cat)!.PcieGen);
-        Assert.Equal(4, Eval("drv-nvme-1tb", "Samsung 980 PRO 1TB NVMe M.2 2280 SSD", 69.00m, 0m, cat)!.PcieGen);
-        Assert.Equal(3, Eval("drv-nvme-1tb", "Ramaxel AM620 1TB M.2 80mm Solid State Drive RPITJ256MEE10WX", 40.00m, 0m, cat)!.PcieGen);
-        Assert.Equal(3, Eval("drv-nvme-1tb", "Crucial P3 Plus 1TB NVMe M.2 SSD", 55.00m, 0m, cat)!.PcieGen);
+        Assert.Equal(4, Eval("drv-nvme4-2tb", "KingSpec XG 7000 2TB M.2 2280 PCIe Gen4 SSD", 59.99m, 0m, cat)!.PcieGen);
+        Assert.Equal(4, Eval("drv-nvme4-1tb", "Samsung 980 PRO 1TB NVMe M.2 2280 SSD", 69.00m, 0m, cat)!.PcieGen);
+        Assert.Equal(3, Eval("drv-nvme3-1tb", "Ramaxel AM620 1TB M.2 80mm Solid State Drive RPITJ256MEE10WX", 40.00m, 0m, cat)!.PcieGen);
+        Assert.Equal(3, Eval("drv-nvme3-1tb", "Crucial P3 Plus 1TB NVMe M.2 SSD", 55.00m, 0m, cat)!.PcieGen);
     }
 
     [Fact]
@@ -611,10 +611,10 @@ public class PartFilterTests
     public void Drive_MultiPack_Is_Rejected()
     {
         string cat = "Solid State Drives | Drives, Storage & Blank Media";
-        Assert.Null(Eval("drv-nvme-1tb", "3x 1TB NVMe Gen4 SSD lot", 150.00m, 0m, cat));
-        Assert.Null(Eval("drv-nvme-1tb", "2x 512GB NVMe Gen4 SSD", 80.00m, 0m, cat));
+        Assert.Null(Eval("drv-nvme4-1tb", "3x 1TB NVMe Gen4 SSD lot", 150.00m, 0m, cat));
+        Assert.Null(Eval("drv-nvme4-1tb", "2x 512GB NVMe Gen4 SSD", 80.00m, 0m, cat));
         // ...but "Gen 4 x4" phrasing must NOT count as a multi-pack
-        Assert.NotNull(Eval("drv-nvme-1tb", "Crucial P5 Plus 1TB PCIe 4.0 x4 NVMe M.2 SSD", 64.00m, 0m, cat));
+        Assert.NotNull(Eval("drv-nvme4-1tb", "Crucial P5 Plus 1TB PCIe 4.0 x4 NVMe M.2 SSD", 64.00m, 0m, cat));
     }
 
     [Fact]
@@ -651,6 +651,15 @@ public sealed class PartsMockServer : IDisposable
     public Dictionary<string, string> ItemVariationGroup { get; } = new();
     /// <summary>groupId -> variant list (served by get_items_by_item_group).</summary>
     public Dictionary<string, List<object>> GroupVariants { get; } = new();
+    /// <summary>v3.2: itemId -> deliveryOptions array for the single-item response
+    /// (["SELLER_ARRANGED_LOCAL_PICKUP"], ["SHIP_TO_HOME"], or both).</summary>
+    public Dictionary<string, string[]> ItemDeliveryOptions { get; } = new();
+
+    /// <summary>v3.2: itemId -> raw item JSON for the single-item endpoint (serves
+    /// exact live-captured payload shapes).</summary>
+    public Dictionary<string, string> ItemJson { get; } = new();
+    /// <summary>v3.2: how many single-item requests the server answered.</summary>
+    public int ItemFetchCount { get; private set; }
 
     public PartsMockServer()
     {
@@ -699,6 +708,12 @@ public sealed class PartsMockServer : IDisposable
         if (path.Contains("/buy/browse/v1/item/"))
         {
             var id = path[(path.LastIndexOf("/item/") + "/item/".Length)..];
+            ItemFetchCount++;
+            if (ItemJson.TryGetValue(id, out var rawJson))
+            {
+                await WriteJson(ctx, rawJson);
+                return;
+            }
             object? shippingOptions = ItemShipping.TryGetValue(id, out var shipCost)
                 ? new[] { new { shippingCost = new { value = shipCost.ToString("0.00"), currency = "USD" } } }
                 : null;
@@ -708,6 +723,11 @@ public sealed class PartsMockServer : IDisposable
             object? primaryItemGroup = ItemVariationGroup.TryGetValue(id, out var gid)
                 ? new { itemGroupId = gid, itemGroupType = "SELLER_DEFINED_VARIATIONS" }
                 : null;
+            // v3.2: the authoritative local-pickup marker, exactly where the live
+            // single-item response carries it.
+            object? estimatedAvailabilities = ItemDeliveryOptions.TryGetValue(id, out var delivery)
+                ? new object[] { new { deliveryOptions = delivery, estimatedAvailabilityStatus = "IN_STOCK" } }
+                : null;
             await WriteJson(ctx, JsonSerializer.Serialize(new
             {
                 itemId = id,
@@ -716,6 +736,7 @@ public sealed class PartsMockServer : IDisposable
                 localizedAspects = Array.Empty<object>(),
                 shippingOptions,
                 primaryItemGroup,
+                estimatedAvailabilities,
             }));
             return;
         }
@@ -796,7 +817,7 @@ public class PartPipelineTests : IDisposable
     private static AppSettings Settings(PartsMockServer server, bool ram = true, bool drives = false) => new()
     {
         EbayAppId = "app", EbayCertId = "cert", ApiBaseUrl = server.BaseUrl,
-        ScanGpus = false, ScanRam = ram, ScanDrives = drives,
+        ScanGpus = false, ScanRam = ram, ScanDrives = drives, ScanCpus = false,
         DisabledModels = GpuCatalog.LoadDefault().Models.Select(m => m.Id).ToList(),
     };
 
@@ -858,7 +879,7 @@ public class PartPipelineTests : IDisposable
         Assert.Equal(54.0, ddr5.TrendUsd, 3);
 
         // Drives: avg of lowest 3 totals: v1=62, v4=58+6=64, v3=69 -> (62+64+69)/3
-        var nvme = _db.LatestPoints().Single(p => p.ModelId == "drv-nvme-1tb");
+        var nvme = _db.LatestPoints().Single(p => p.ModelId == "drv-nvme4-1tb");   // all four mock listings are Gen4 models
         Assert.Equal((62 + 64 + 69) / 3.0, nvme.AvgLow3, 2);
         Assert.Equal(62, nvme.Low1Total);
     }
@@ -911,7 +932,7 @@ public class PartPipelineTests : IDisposable
 
         // The 1TB series' price point comes from the real single-config listings
         // only - the pick-list parent never enters, and no ?var= rows exist.
-        var point = _db.LatestPoints().Single(p => p.ModelId == "drv-nvme-1tb");
+        var point = _db.LatestPoints().Single(p => p.ModelId == "drv-nvme4-1tb");   // Gen4 models
         Assert.Equal("v2", point.Low1ItemId);
         Assert.Equal(66.00, point.Low1Total, 2);
         Assert.DoesNotContain(point.Low1Url, "var=");
@@ -919,8 +940,8 @@ public class PartPipelineTests : IDisposable
         Assert.Equal((66 + 73) / 2.0, point.AvgLow3, 2);
 
         // The multi-option title never reaches ANY series' stats.
-        Assert.DoesNotContain(_db.LatestPoints(), p => p.ModelId == "drv-nvme-2tb");
-        Assert.Empty(_db.LatestSnapshots("drv-nvme-1tb", 12).Where(s => s.ItemId == "g1" && s.Flag.Length == 0));
+        Assert.DoesNotContain(_db.LatestPoints(), p => p.ModelId == "drv-nvme4-2tb");
+        Assert.Empty(_db.LatestSnapshots("drv-nvme4-1tb", 12).Where(s => s.ItemId == "g1" && s.Flag.Length == 0));
     }
 
     [Fact]
@@ -935,7 +956,7 @@ public class PartPipelineTests : IDisposable
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await scanner.RunScanAsync("test", null, cts);
 
-        Assert.Contains(_db.LatestPoints(), p => p.ModelId == "drv-nvme-1tb");
+        Assert.Contains(_db.LatestPoints(), p => p.ModelId == "drv-nvme4-1tb");
         Assert.DoesNotContain(_db.LatestPoints(), p => p.ModelId.StartsWith("ram-"));
     }
 }

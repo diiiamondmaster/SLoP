@@ -165,18 +165,22 @@ public class V24Tests : IDisposable
     public void Drive_READ_Hardware_Phrasing_Survives(string title)
     {
         var filter = new PartListingFilter(new PartFilterOptions());
-        var series = PartsCatalog.All.First(s => s.Id == "drv-nvme-1tb");
-        var part = filter.Evaluate(series, new ListingCandidate
+        // v3.2: the READ-phrasing check must hold for EVERY NVMe generation series
+        // (the three InlineData titles carry three different generations).
+        foreach (var genSeries in PartsCatalog.DriveSeries.Where(s => s.TypeId == "nvme"))
         {
-            ItemId = "t3", Title = title, Price = 60m, Currency = "USD",
-            Condition = "Used", ConditionId = "3000", Shipping = 0m,
-            PrimaryCategory = "Computers/Tablets & Networking|Computer Components & Parts|Solid State Drives",
-        }, null);
-        // Accepted into the pipeline for THIS series (null = other series; a
-        // part object = passes the junk gates; the READ rule must not reject).
-        Assert.NotEqual("rejected by READ rule", part?.RejectReason ?? "");
-        Assert.True(part == null || part.RejectReason == null || !part.RejectReason.Contains("READ"),
-            "the READ rule must not fire on read/write | read speeds | READ <number>");
+            var part = filter.Evaluate(genSeries, new ListingCandidate
+            {
+                ItemId = "t3", Title = title, Price = 60m, Currency = "USD",
+                Condition = "Used", ConditionId = "3000", Shipping = 0m,
+                PrimaryCategory = "Computers/Tablets & Networking|Computer Components & Parts|Solid State Drives",
+            }, null);
+            // null = other series (wrong generation or wrong kind); a part object =
+            // passes the junk gates; the READ rule must not reject either way.
+            Assert.NotEqual("rejected by READ rule", part?.RejectReason ?? "");
+            Assert.True(part == null || part.RejectReason == null || !part.RejectReason.Contains("READ"),
+                "the READ rule must not fire on read/write | read speeds | READ <number>");
+        }
     }
 
     [Fact]

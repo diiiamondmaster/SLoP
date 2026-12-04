@@ -33,16 +33,17 @@ public class LivePartsProbeTests
         yield return new object[] { "ramgrp-ddr4-reg-16gb" };
         yield return new object[] { "ramgrp-ddr5-16gb" };
         yield return new object[] { "ramgrp-ddr5-sodimm-16gb" };
-        yield return new object[] { "drv-hdd-500gb" };
-        yield return new object[] { "drv-hdd-2tb" };
-        yield return new object[] { "drv-hdd-4tb" };
-        yield return new object[] { "drv-sata-ssd-512gb" };
-        yield return new object[] { "drv-sata-ssd-1tb" };
-        yield return new object[] { "drv-m2-sata-512gb" };
-        yield return new object[] { "drv-nvme-1tb" };
-        yield return new object[] { "drv-nvme-1tb" };
-        yield return new object[] { "drv-nvme-2tb" };
-        yield return new object[] { "drv-nvme-1tb" };
+        // v3.2: drives probe through the SCAN GROUPS (the search unit); the
+        // group verdicts show which exact generation series each listing took.
+        yield return new object[] { "drvgrp-hdd-500gb" };
+        yield return new object[] { "drvgrp-hdd-2tb" };
+        yield return new object[] { "drvgrp-hdd-4tb" };
+        yield return new object[] { "drvgrp-sata-ssd-512gb" };
+        yield return new object[] { "drvgrp-sata-ssd-1tb" };
+        yield return new object[] { "drvgrp-m2-sata-512gb" };
+        yield return new object[] { "drvgrp-nvme-256gb" };
+        yield return new object[] { "drvgrp-nvme-1tb" };
+        yield return new object[] { "drvgrp-nvme-2tb" };
     }
 
     [Theory]
@@ -57,21 +58,24 @@ public class LivePartsProbeTests
         var filter = new PartListingFilter(new PartFilterOptions());
         using var client = new EbayClient(AppId!, CertId!, EbayClient.DefaultBaseUrl);
 
-        RamScanGroup? group = PartsCatalog.RamGroups.FirstOrDefault(g => g.Id == seriesId);
-        PartSeries? series = group == null ? PartsCatalog.Find(seriesId) : null;
-        if (group == null && series == null) { _out.WriteLine($"no series or group {seriesId}"); return; }
+        RamScanGroup? ramGroup = PartsCatalog.RamGroups.FirstOrDefault(g => g.Id == seriesId);
+        DriveScanGroup? driveGroup = PartsCatalog.DriveGroups.FirstOrDefault(g => g.Id == seriesId);
+        PartSeries? series = ramGroup == null && driveGroup == null ? PartsCatalog.Find(seriesId) : null;
+        if (ramGroup == null && driveGroup == null && series == null) { _out.WriteLine($"no series or group {seriesId}"); return; }
 
-        var query = group?.SearchQuery ?? series!.SearchQuery;
-        var floor = group?.SearchFloorUsd ?? series!.SearchFloorUsd;
+        var query = ramGroup?.SearchQuery ?? driveGroup?.SearchQuery ?? series!.SearchQuery;
+        var floor = ramGroup?.SearchFloorUsd ?? driveGroup?.SearchFloorUsd ?? series!.SearchFloorUsd;
         var results = await client.SearchAsync(query, floor, "10001", "US",
             limit: 60, offset: 0, ct: CancellationToken.None);
-        _out.WriteLine($"\n=== {group?.Name ?? series!.Name} ({query}): {results.Count} raw ===");
+        _out.WriteLine($"\n=== {ramGroup?.Name ?? driveGroup?.Name ?? series!.Name} ({query}): {results.Count} raw ===");
 
         int clean = 0, flagged = 0, rejected = 0, otherSeries = 0;
         var reasons = new Dictionary<string, int>();
         foreach (var l in results)
         {
-            var part = group != null ? filter.Evaluate(group, l, _ => null) : filter.Evaluate(series!, l, null);
+            var part = ramGroup != null ? filter.Evaluate(ramGroup, l, _ => null)
+                : driveGroup != null ? filter.Evaluate(driveGroup, l, _ => null)
+                : filter.Evaluate(series!, l, null);
             if (part == null) { otherSeries++; continue; }
             if (part.RejectReason != null)
             {

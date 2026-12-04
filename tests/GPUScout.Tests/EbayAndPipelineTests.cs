@@ -762,6 +762,9 @@ public class DeepVerificationPipelineTests : IDisposable
         EbayCertId = "certid",
         ZipCode = "98109",
         ApiBaseUrl = server.BaseUrl,
+        // GPU-pipeline tests only - the mock serves GPU searches; sweeping the
+        // other ~240 targets (RAM/drives/PSUs/boards/CPU) would only burn minutes.
+        ScanRam = false, ScanDrives = false, ScanPsus = false, ScanCpus = false, ScanMotherboards = false,
     };
 
     [Fact]
