@@ -49,6 +49,8 @@ public partial class PartsHistoryPage : UserControl
     private readonly List<ComboBox> _filterCombos = new();
     private readonly List<TextBox> _filterBoxes = new();
     private ComboBox? _maxSticksCombo;
+    /// <summary>v3.2: the drives chart's PCIe-generation combo (any/Gen3/4/5).</summary>
+    private ComboBox? _genCombo;
 
     public PartsHistoryPage()
     {
@@ -141,6 +143,16 @@ public partial class PartsHistoryPage : UserControl
                 pill.Click += (_, _) => Preset(typeId);
                 PresetPanel.Children.Add(pill);
             }
+            // v3.2: per-generation NVMe pills - one click checks every capacity of
+            // that PCIe generation (the "filter by them" ask on the chart too).
+            if (kind == PartKind.Drive)
+                foreach (var g in Core.PartsCatalog.DriveTypes.First(t => t.Id == "nvme").Gens)
+                {
+                    var gen = g;
+                    var pill = new Button { Content = $"NVMe Gen{gen}", Classes = { "pill" }, Margin = new Avalonia.Thickness(0, 0, 6, 4) };
+                    pill.Click += (_, _) => PresetGen(gen);
+                    PresetPanel.Children.Add(pill);
+                }
         }
 
         _ready = true;
@@ -172,7 +184,9 @@ public partial class PartsHistoryPage : UserControl
         },
         PartKind.Psu => new[] { "psu-650w", "psu-750w", "psu-850w" },
         PartKind.Motherboard => new[] { "mobo-lga-1700", "mobo-lga-1200", "mobo-am4", "mobo-am5" },
-        _ => new[] { "drv-nvme-1tb", "drv-nvme-2tb", "drv-hdd-2tb", "drv-sata-ssd-1tb" },
+        // v3.2: the NVMe series are gen-dimensioned - the default plots the three
+        // 1TB generations next to the HDD/SATA anchors.
+        _ => new[] { "drv-nvme3-1tb", "drv-nvme4-1tb", "drv-nvme5-1tb", "drv-hdd-2tb", "drv-sata-ssd-1tb" },
     };
 
     private void SaveSelection()
@@ -232,6 +246,19 @@ public partial class PartsHistoryPage : UserControl
     {
         foreach (var s in _series)
             s.Checked = typeId != null && s.Family == TypeName(typeId);
+        RefreshCheckStates();
+        SaveSelection();
+        ReloadChart();
+    }
+
+    /// <summary>Checks every NVMe series of one PCIe generation (v3.2 gen pills).</summary>
+    private void PresetGen(int gen)
+    {
+        foreach (var s in _series)
+        {
+            var series = CatalogOfKind.FirstOrDefault(x => x.Id == s.Id);
+            s.Checked = series is { Kind: PartKind.Drive, Gen: > 0 } && series.Gen == gen;
+        }
         RefreshCheckStates();
         SaveSelection();
         ReloadChart();
@@ -323,6 +350,17 @@ public partial class PartsHistoryPage : UserControl
             cap.Children.Add(new TextBlock { Text = "-", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
             Box(cap, "max GB", 56);
             FilterPanel.Children.Add(cap);
+
+            // v3.2: PCIe generation filter - the NVMe series dimension (a Gen4
+            // selection keeps every "NVMe Gen4 <cap>" series and hides the rest).
+            var genRow = Row("PCIe gen", "NVMe only - keep one PCIe generation's series (HDD/SATA series are hidden while a generation is selected)");
+            var cb = new ComboBox { MinWidth = 76 };
+            foreach (var i in new[] { "any", "Gen3", "Gen4", "Gen5" }) cb.Items.Add(new ComboBoxItem { Content = i });
+            cb.SelectedIndex = 0;
+            cb.SelectionChanged += (_, _) => { RebuildSeriesList(); ReloadChart(); };
+            _genCombo = cb;
+            genRow.Children.Add(cb);
+            FilterPanel.Children.Add(genRow);
         }
     }
 
@@ -360,6 +398,10 @@ public partial class PartsHistoryPage : UserControl
             case PartKind.Drive:
                 if (minA is { } dMin && s.CapacityGb < dMin) return false;
                 if (maxA is { } dMax && s.CapacityGb > dMax) return false;
+                // v3.2: PCIe generation filter (nvme series dimension).
+                var genIdx = _genCombo?.SelectedIndex ?? 0;
+                var genSel = genIdx switch { 1 => 3, 2 => 4, 3 => 5, _ => 0 };
+                if (genSel > 0 && s.Gen != genSel) return false;
                 return true;
             default:
                 return true;

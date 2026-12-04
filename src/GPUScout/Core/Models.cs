@@ -73,6 +73,12 @@ public sealed class ListingCandidate
     public string PostalCode { get; set; } = "";
     public string Country { get; set; } = "";
     public int CardCount { get; set; } = 1;          // detected multi-card lot size
+    /// <summary>v3.2 (live-verified 2026-12-04): true when the SEARCH response's
+    /// <c>pickupOptions</c> array is present - eBay populates it exactly for listings
+    /// that offer seller-arranged local pickup. Combined with a missing shipping cost
+    /// it is the local-pickup-ONLY marker (the owner-reported shape); a real shipping
+    /// cost alongside it means the listing ships AND offers pickup - those stay.</summary>
+    public bool LocalPickup { get; set; }
     public string? RejectReason { get; set; }         // set when filtered out as junk
     /// <summary>Non-empty when the listing is suspicious (review queue): shown in the Deal
     /// List but excluded from price statistics. Empty = clean.</summary>

@@ -228,7 +228,9 @@ public partial class PartsListPage : UserControl
     private int MaxSticks => ComboMaxSticks.SelectedIndex switch { 1 => 1, 2 => 2, 3 => 4, 4 => 8, _ => 0 };
     /// <summary>RAM speed bucket filter (v3.0): "" = any, "std"/"fast".</summary>
     private string? SelectedBucket => ComboSpeed.SelectedIndex switch { 1 => "std", 2 => "fast", _ => null };
-    /// <summary>NVMe generation filter (v3.0): 0 = any, else 3/4/5.</summary>
+    /// <summary>NVMe generation filter (v3.2): 0 = any, else 3/4/5. With the gen as a
+    /// series dimension this filters whole ROWS - every "NVMe Gen4 <cap>" entry at
+    /// once, exactly the "see them all and filter by them" ask.</summary>
     private int SelectedGen => ComboGen.SelectedIndex switch { 1 => 3, 2 => 4, 3 => 5, _ => 0 };
     /// <summary>PSU modular filter (v3.0): "" = any, else "full"/"semi"/"non".</summary>
     private string SelectedModular => ComboModular.SelectedIndex switch { 1 => "full", 2 => "semi", 3 => "non", _ => "" };
@@ -239,7 +241,8 @@ public partial class PartsListPage : UserControl
     private void RebuildSubFilter()
     {
         var id = SelectedTypeId;
-        // v3.0: the PCIe-gen filter only exists for the merged NVMe type.
+        // v3.2: the PCIe-gen filter exists for the NVMe type (the generation is a
+        // series dimension - the filter hides whole gen rows).
         GenPanel.IsVisible = _kind == PartKind.Drive && id == "nvme";
         ComboSub.Items.Clear();
         ComboSub.Items.Add(new ComboBoxItem { Content = "All" });
@@ -323,19 +326,15 @@ public partial class PartsListPage : UserControl
     /// (v2.2 RAM: the row's series IS one exact kit config, so there is no pool
     /// filtering left - sticks/speed/capacity are properties of the row itself;
     /// the max-sticks/capacity/speed filters hide whole ROWS instead).
-    /// v3.1 fix (owner report: "nvme gen live filtering doesn't seem right"): the
-    /// gen/modular/form-factor filters are now applied to the WHOLE pool - live
-    /// first, stale as fallback. The old code only filtered the live branch, so a
-    /// Gen4/Gen5 filter fell back to the cheapest snapshot of ANY generation and
-    /// the row displayed a wrong-gen listing.</summary>
-    private static ListingSnapshotRow? PickBest(PartsRow r, string? formFactor, int genFilter = 0, string modularFilter = "")
+    /// v3.2: the NVMe PCIe-gen filter now hides whole ROWS too (the generation is a
+    /// series dimension - "NVMe Gen4 1TB" - so a row's pool is already gen-pure);
+    /// the modular/form-factor listing filters remain pool filters.</summary>
+    private static ListingSnapshotRow? PickBest(PartsRow r, string? formFactor, string modularFilter = "")
     {
         IEnumerable<ListingSnapshotRow> pool = r.Snapshots.Where(s => !s.IsFlagged);
         if (r.Series.Kind == PartKind.Motherboard && formFactor is { Length: > 0 } ff)
             pool = pool.Where(s => s.FormFactor == ff);
-        // v3.0: NVMe generation and PSU modular filters (listing attributes).
-        if (genFilter > 0)
-            pool = pool.Where(s => s.PcieGen == genFilter);
+        // v3.0/v3.2: PSU modular filter (listing attribute).
         if (modularFilter.Length > 0)
             pool = pool.Where(s => (s.ModularType ?? "") == modularFilter ||
                                    (modularFilter == "non" && string.IsNullOrEmpty(s.ModularType)));
@@ -355,6 +354,9 @@ public partial class PartsListPage : UserControl
         var s = r.Series;
         var typeId = SelectedTypeId;
         if (typeId == null || s.TypeId != typeId) return false;
+        // v3.2: NVMe generation ROW filter - the series dimension (all rows are
+        // visible at "any", a Gen4 selection keeps exactly the Gen4 entries).
+        if (_kind == PartKind.Drive && SelectedGen > 0 && s.Gen != SelectedGen) return false;
         var sub = SelectedSub;
         // Drives/PSUs: the sub combo narrows the capacity/wattage buckets (the series
         // dimension). RAM hides the sub combo entirely (v2.2 - the ranges below are it).
@@ -404,10 +406,9 @@ public partial class PartsListPage : UserControl
     {
         if (!_ready) return;
         string? form = _kind == PartKind.Motherboard && SelectedSub is "ATX" or "mATX" ? SelectedSub : null;
-        var gen = _kind == PartKind.Drive ? SelectedGen : 0;
         var mod = _kind == PartKind.Psu ? SelectedModular : "";
         foreach (var r in _all)
-            r.Best = PickBest(r, form, gen, mod);
+            r.Best = PickBest(r, form, mod);
 
         var list = _all.Where(SeriesMatches).ToList();
         // Default order (user spec v2.2): RAM by $/GB ascending (best value first),
@@ -478,13 +479,17 @@ public partial class PartsListPage : UserControl
                 var sticks = _kind == PartKind.Ram && s.Sticks is { } n && n > 1 ? $" {n}x sticks" : (_kind == PartKind.Ram && s.Sticks == 1 ? " 1 stick" : "");
                 var speed = _kind == PartKind.Ram && s.SpeedMt is { } m and > 0 ? $" {m}MT/s" : "";
                 var form = _kind == PartKind.Motherboard && s.FormFactor is { Length: > 0 } f ? $" {f}" : "";
+                // v3.2: NVMe listings badge their generation (unstated = the Gen3
+                // default the attribution applied).
+                var gen = _kind == PartKind.Drive && SelectedTypeId == "nvme"
+                    ? $" Gen{s.PcieGen ?? 3}" : "";
                 var perTb = _kind == PartKind.Drive && s.PerGb is { } v
                     ? $"${Core.PartsCatalog.PerTb(v):N0}/TB"
                     : "";
                 return new PartListingDisplay
                 {
                     RankText = s.IsFlagged ? "\u26A0" : $"#{s.Rank}",
-                    Title = s.Title + (cap.Length > 0 ? $"  [{cap}{sticks}{speed}{form}]" : ""),
+                    Title = s.Title + (cap.Length > 0 ? $"  [{cap}{sticks}{speed}{form}{gen}]" : ""),
                     PriceText = s.Ship < 0
                         ? $"${s.Price:F2} + ?ship"
                         : $"${s.Price:F2} + {(s.Ship <= 0 ? "free" : $"${s.Ship:F2}")} = ${s.Total:F2}",

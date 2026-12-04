@@ -58,6 +58,8 @@ public sealed class ScanService
     public static Func<IEnumerable<PartSeries>, (int ok, int empty, int err)>? DemoPartsScanOverride;
     /// <summary>When set (demo mode), replaces the RAM group scan with a synthetic one.</summary>
     public static Func<IEnumerable<RamScanGroup>, (int ok, int empty, int err)>? DemoRamScanOverride;
+    /// <summary>When set (demo mode), replaces the drive GROUP scan with a synthetic one (v3.2).</summary>
+    public static Func<IEnumerable<DriveScanGroup>, (int ok, int empty, int err)>? DemoDriveScanOverride;
     /// <summary>When set (demo mode), replaces the CPU scan with a synthetic one.</summary>
     public static Func<IEnumerable<CpuModel>, (int ok, int empty, int err)>? DemoCpuScanOverride;
 
@@ -142,13 +144,19 @@ public sealed class ScanService
         var models = request.GpuModels ?? (settings.ScanGpus ? EnabledModels(settings).ToList() : new List<GpuModel>());
         var scanGpus = models.Count > 0;
         // v2.2: RAM sweeps by scan GROUP (family x per-stick GB) - the search unit -
-        // and every other part kind by series as before.
+        // and every other part kind by series as before. v3.2: drives sweep by
+        // GROUP too (type x capacity) - the NVMe gen series ride inside the group.
         var ramGroups = request.RamGroups ?? (settings.ScanRam ? PartsCatalog.RamGroups.ToList() : new List<RamScanGroup>());
-        var series = request.PartSeries ?? EnabledNonRamPartSeries(settings).ToList();
-        var cpus = request.CpuModels ?? EnabledCpuModels(settings).ToList();
+        var driveGroups = request.DriveGroups ?? (settings.ScanDrives ? PartsCatalog.DriveGroups.ToList() : new List<DriveScanGroup>());
+        var series = request.PartSeries ?? EnabledNonDrivePartSeries(settings).ToList();
+        // v3.2 fix (found while profiling): the ScanCpus toggle was IGNORED here -
+        // request.CpuModels null + ScanCpus=false still swept EVERY CPU target
+        // (a full search + 250 ms pause per model), burning quota on a disabled
+        // category. Every other kind already honored its toggle.
+        var cpus = request.CpuModels ?? (settings.ScanCpus ? EnabledCpuModels(settings).ToList() : new List<CpuModel>());
         var scanCpus = cpus.Count > 0;
         var summary = new ScanSummary();
-        if (models.Count == 0 && series.Count == 0 && cpus.Count == 0 && ramGroups.Count == 0)
+        if (models.Count == 0 && series.Count == 0 && cpus.Count == 0 && ramGroups.Count == 0 && driveGroups.Count == 0)
         {
             Log.Warn("Scan requested but no models, part series or CPUs are enabled.");
             return summary;
@@ -157,7 +165,7 @@ public sealed class ScanService
         // Demo mode: no network, synthesize results so the whole flow is testable offline.
         if (DemoScanOverride != null)
         {
-            var totalTargets = models.Count + ramGroups.Count + series.Count + cpus.Count;
+            var totalTargets = models.Count + ramGroups.Count + driveGroups.Count + series.Count + cpus.Count;
             Report(0, totalTargets, "demo scan", "searching");
             var (ok, empty, _) = DemoScanOverride(models);
             summary.ModelsOk = ok;
@@ -167,6 +175,12 @@ public sealed class ScanService
                 var (rok, rempty, _) = DemoRamScanOverride(ramGroups);
                 summary.ModelsOk += rok;
                 summary.ModelsEmpty += rempty;
+            }
+            if (DemoDriveScanOverride != null && driveGroups.Count > 0)
+            {
+                var (dok, dempty, _) = DemoDriveScanOverride(driveGroups);
+                summary.ModelsOk += dok;
+                summary.ModelsEmpty += dempty;
             }
             if (DemoPartsScanOverride != null && series.Count > 0)
             {
@@ -198,9 +212,9 @@ public sealed class ScanService
         var cpuFilter = new CpuListingFilter(CpuCatalog.LoadDefault(), BuildCpuFilterOptions(settings));
 
         var runId = _db.BeginRun(request.Trigger, request.IsPartial);
-        var total = models.Count + ramGroups.Count + series.Count + cpus.Count;
+        var total = models.Count + ramGroups.Count + driveGroups.Count + series.Count + cpus.Count;
         var manual = string.Equals(request.Trigger, "manual", StringComparison.OrdinalIgnoreCase);
-        Log.Info($"Scan started ({request.Trigger}){(request.IsPartial ? " [PRIORITY PARTIAL]" : "")}{(manual ? " [FULL: manual scans bypass the soft budget]" : "")}: {models.Count} GPU models, {ramGroups.Count} RAM groups, {series.Count} part series, {cpus.Count} CPUs.");
+        Log.Info($"Scan started ({request.Trigger}){(request.IsPartial ? " [PRIORITY PARTIAL]" : "")}{(manual ? " [FULL: manual scans bypass the soft budget]" : "")}: {models.Count} GPU models, {ramGroups.Count} RAM groups, {driveGroups.Count} drive groups, {series.Count} part series, {cpus.Count} CPUs.");
         _localCheckerTally.Clear();
         _consecutive429 = 0;
         int done = 0;
@@ -215,7 +229,7 @@ public sealed class ScanService
             var prev = PreviousCleanTotals(new[] { model.Id });
             try
             {
-                var (clean, flagged, rawCount) = await FetchAndFilterAsync(client, filter, model, settings, ct);
+            var (clean, flagged, rawCount) = await FetchAndFilterAsync(client, filter, model, settings, ct);
                 Record(runId, model, clean, flagged, rawCount);
                 _db.UpdateTargetStats(model.Id, "gpu", (int)(client.ApiCallCount - callsBefore),
                     CountChanged(clean.Select(c => (c.ItemId, (double)c.Total)), prev));
@@ -284,6 +298,42 @@ public sealed class ScanService
         // API spend decays to zero as the options fill in.
         if (settings.ScanRam && request.RamGroups == null && !request.IsPartial && !ct.IsCancellationRequested)
             await RamGapSweepAsync(runId, client, partFilter, settings, ct);
+
+        // ---- Drives (v3.2): one search per (type x capacity) GROUP; each search's
+        // listings are attributed to the NVMe generation series inside the group
+        // (explicit gen token > known model > Gen3 default), exactly like RAM groups
+        // attribute listings to (sticks x speed) series. The search count is identical
+        // to the pre-v3.2 per-series drive scans - the gen split adds ZERO calls. ----
+        foreach (var g in driveGroups)
+        {
+            if (ct.IsCancellationRequested) break;
+            if (RateLimitedAbort) { note = "rate-limited"; break; }
+            if (DayBudgetOut(manual)) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
+            Report(done, total, g.Name, "searching");
+            var callsBefore = client.ApiCallCount;
+            var prev = PreviousCleanTotals(g.Series.Select(s => s.Id));
+            try
+            {
+                var (clean, flagged, rawCount) = await FetchAndFilterDriveGroupAsync(client, partFilter, g, settings, ct);
+                RecordPartList(runId, clean, flagged, rawCount);
+                _db.UpdateTargetStats(g.Id, "drive-group", (int)(client.ApiCallCount - callsBefore),
+                    CountChanged(clean.Select(p => (p.Candidate.ItemId, (double)p.Total)), prev));
+                if (clean.Count == 0 && flagged.Count == 0)
+                {
+                    summary.ModelsEmpty++;
+                    Log.Info($"  {g.Name}: no valid listings found.");
+                }
+                else summary.ModelsOk++;
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex)
+            {
+                if (RecordTargetError(g.Name, ex, summary)) { note = "rate-limited"; break; }
+            }
+            done++;
+            Report(done, total, g.Name, "done");
+            try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
+        }
 
         foreach (var s in series)
         {
@@ -354,6 +404,7 @@ public sealed class ScanService
         if (ct.IsCancellationRequested) note = "cancelled";
         Quota?.Flush();
         _db.FinishRun(runId, summary.ModelsOk, summary.ModelsErr, summary.ModelsEmpty, note, (int)client.ApiCallCount);
+        Log.Info($"Scan finished: {summary.ModelsOk} ok");
         Log.Info($"Scan finished: {summary.ModelsOk} ok, {summary.ModelsEmpty} empty, {summary.ModelsErr} errors, {client.ApiCallCount} API calls " +
                  $"({client.SearchCalls} searches, {client.ItemCalls} item lookups, {client.GroupCalls} group calls, {client.RetriedCalls} retries, {client.TokenCalls} token).");
         lock (_localCheckerTally)
@@ -428,12 +479,12 @@ public sealed class ScanService
     private static IEnumerable<CpuModel> EnabledCpuModels(AppSettings settings) =>
         CpuCatalog.LoadDefault().Models.Where(m => !settings.DisabledModels.Contains(m.Id));
 
-    /// <summary>Non-RAM part series enabled for scanning (drives, PSUs, boards).
-    /// RAM is swept by <see cref="PartsCatalog.RamGroups"/>, not by series (v2.2).</summary>
-    private static IEnumerable<PartSeries> EnabledNonRamPartSeries(AppSettings settings) =>
+    /// <summary>Non-drive part series enabled for scanning (PSUs, boards).
+    /// RAM is swept by <see cref="PartsCatalog.RamGroups"/> and drives by
+    /// <see cref="PartsCatalog.DriveGroups"/> (v3.2), not by series.</summary>
+    private static IEnumerable<PartSeries> EnabledNonDrivePartSeries(AppSettings settings) =>
         PartsCatalog.All.Where(s => s.Kind switch
         {
-            PartKind.Drive => settings.ScanDrives,
             PartKind.Psu => settings.ScanPsus,
             PartKind.Motherboard => settings.ScanMotherboards,
             _ => false,
@@ -473,6 +524,7 @@ public sealed class ScanService
                 if (seenIds.Contains(l.ItemId)) continue;
                 seenIds.Add(l.ItemId);
                 if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
+                if (l.LocalPickup && l.Shipping is null) { Tally("local pickup only - no shipping"); continue; }   // v3.2
                 l.CardCount = ListingFilter.DetectCardCount(l.Title);
                 l.RejectReason = filter.Evaluate(model, l, MarketMedian(model));
                 if (l.RejectReason != null) { Tally("title junk"); continue; }   // certain junk: gone
@@ -564,6 +616,10 @@ public sealed class ScanService
                     reason = ListingFilter.VerifyItemDetails(details.CategoryPath, details.Aspects);
                     shipInfo = details.ShippingCost is { } s ? (double)s : -1.0;
                     variationGroup = details.VariationGroupId;
+                    // v3.2: the single-item response's deliveryOptions are the
+                    // authoritative local-pickup-only signal - cache it as a reject.
+                    if (details.LocalPickupOnly)
+                        reason = "local pickup only - no shipping (verified)";
                     _db.SaveVerification(l.ItemId, reason == null, reason ?? "", shipInfo, details.VariationGroupId ?? "");
                 }
                 // details == null: unverifiable (ended item, hiccup) - keep the listing as-is
@@ -577,6 +633,19 @@ public sealed class ScanService
                 toRemove.Add(l);
                 Tally("multi-variation pick-list");
                 Log.Info($"  variation-listing reject: {TruncTitle(l.Title)}");
+                continue;
+            }
+
+            // v3.2 owner spec: a listing the single-item endpoint exposes as
+            // local-pickup-ONLY (every delivery option is seller-arranged pickup -
+            // it cannot be shipped at all) is rejected outright, not parked in the
+            // review queue; the verdict is cached forever.
+            if (reason == "local pickup only - no shipping (verified)")
+            {
+                l.RejectReason = "local pickup only - no shipping (verified)";
+                toRemove.Add(l);
+                Tally("local pickup only (verified)");
+                Log.Info($"  local-pickup-only reject: {TruncTitle(l.Title)}");
                 continue;
             }
 
@@ -627,7 +696,7 @@ public sealed class ScanService
         foreach (var l in clean.Where(l => l.Shipping is null).ToList())
         {
             clean.Remove(l);
-            l.FlagReason = TruncFlags("shipping cost unknown (local pickup / calculated) - visible but not counted");
+            l.FlagReason = TruncFlags("shipping cost unknown (calculated shipping) - visible but not counted");
             flagged.Add(l);
             Tally("unknown shipping -> review");
         }
@@ -715,6 +784,7 @@ public sealed class ScanService
             {
                 if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
                 if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
+                if (l.LocalPickup && l.Shipping is null) { Tally("local pickup only - no shipping"); continue; }   // v3.2
                 var part = filter.Evaluate(group, l, MedianOf);
                 if (part == null || part.RejectReason != null) { Tally("title junk"); continue; }   // other series / certain junk
                 if (part.FlagReason.Length == 0) clean.Add(part);
@@ -722,6 +792,57 @@ public sealed class ScanService
             }
             // v3.1 compression: 8 clean listings feed every (sticks x bucket) series of
             // the group; a third page is almost never worth its call.
+            if (clean.Count >= 8 || batch.Count < 100) break;
+            if (ct.IsCancellationRequested) break;
+        }
+        SortPartList(clean);
+        SortPartList(flagged);
+
+        await DeepVerifyPartsAsync(client, c => filter.Evaluate(group, c, MedianOf), clean, flagged, settings, ct);
+        return (clean, flagged, rawCount);
+    }
+
+    /// <summary>Drive sweep (v3.2): one search per (type x capacity) group; each
+    /// result is attributed to the exact generation series inside the group. Market
+    /// medians for the suspicious-price flag resolve lazily per attributed series.
+    /// v3.2 shipping gate: local-pickup-only listings (search summary carries
+    /// pickupOptions but no parsable shipping cost - live-verified shape) never even
+    /// reach the filter; the rare pickup+calculated-unpriced "both" listing rides
+    /// the same reject (documented trade-off: the deep-verify budget stays intact).
+    /// pickupOptions WITH a shipping cost = ships-and-pickup - kept.</summary>
+    private async Task<(List<PartListing> clean, List<PartListing> flagged, int rawCount)> FetchAndFilterDriveGroupAsync(
+        EbayClient client, PartListingFilter filter, DriveScanGroup group, AppSettings settings, CancellationToken ct)
+    {
+        var clean = new List<PartListing>();
+        var flagged = new List<PartListing>();
+        var seen = new HashSet<string>();
+        int rawCount = 0;
+
+        var medians = new Dictionary<string, double?>();
+        double? MedianOf(string seriesId)
+        {
+            if (medians.TryGetValue(seriesId, out var m)) return m;
+            medians[seriesId] = PartMarketMedian(PartsCatalog.Find(seriesId) ?? group.Series[0]);
+            return m;
+        }
+
+        for (int page = 0; page < 2; page++)
+        {
+            var batch = await client.SearchAsync(PartsCatalog.SpecFor(group), settings.ZipCode,
+                settings.UsOnlyItems ? "US" : null, limit: 100, offset: page * 100, ct: ct);
+            rawCount += batch.Count;
+            foreach (var l in batch)
+            {
+                if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
+                if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
+                if (l.LocalPickup && l.Shipping is null) { Tally("local pickup only - no shipping"); continue; }
+                var part = filter.Evaluate(group, l, MedianOf);
+                if (part == null || part.RejectReason != null) { Tally("title junk"); continue; }   // other series / certain junk
+                if (part.FlagReason.Length == 0) clean.Add(part);
+                else { part.FlagReason = TruncFlags(part.FlagReason); flagged.Add(part); }
+            }
+            // Same compression as the RAM groups: 8 clean listings feed every
+            // generation series of the group; a third page is almost never worth it.
             if (clean.Count >= 8 || batch.Count < 100) break;
             if (ct.IsCancellationRequested) break;
         }
@@ -825,6 +946,7 @@ public sealed class ScanService
                 {
                     if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
                     if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
+                    if (l.LocalPickup && l.Shipping is null) { Tally("local pickup only - no shipping"); continue; }   // v3.2
                     var part = filter.Evaluate(series, l, median);
                     if (part == null || part.RejectReason != null) { Tally("title junk"); continue; }   // other series / certain junk
                     if (part.FlagReason.Length == 0) clean.Add(part);
@@ -896,6 +1018,9 @@ public sealed class ScanService
                 {
                     reason = PartListingFilter.VerifyItemDetails(details.CategoryPath);
                     shipInfo = details.ShippingCost is { } s ? (double)s : -1.0;
+                    // v3.2: local-pickup-only (verified) - cached as a reject verdict.
+                    if (details.LocalPickupOnly)
+                        reason = "local pickup only - no shipping (verified)";
                     _db.SavePartVerification(l.ItemId, reason == null, reason ?? "", shipInfo, details.VariationGroupId);
                     cachedGroup = details.VariationGroupId;
                 }
@@ -910,6 +1035,18 @@ public sealed class ScanService
                 toRemove.Add(p);
                 Tally("multi-variation pick-list");
                 Log.Info($"  variation-listing reject: {TruncTitle(l.Title)}");
+                continue;
+            }
+
+            // v3.2 owner spec: local-pickup-ONLY listings (verified via the
+            // single-item deliveryOptions) are rejected outright - they cannot be
+            // shipped at all and were the review-queue clog.
+            if (reason == "local pickup only - no shipping (verified)")
+            {
+                p.RejectReason = "local pickup only - no shipping (verified)";
+                toRemove.Add(p);
+                Tally("local pickup only (verified)");
+                Log.Info($"  local-pickup-only reject: {TruncTitle(l.Title)}");
                 continue;
             }
 
@@ -937,11 +1074,14 @@ public sealed class ScanService
 
         // v3.1 owner spec: clean means fully known - a listing whose shipping cost not
         // even the single-item endpoint exposes goes to the review queue with a stated
-        // reason instead of clogging the clean list.
+        // reason instead of clogging the clean list. v3.2 note: the pickup-only share
+        // of these never gets here anymore - the search-time pickupOptions gate or the
+        // verified rejection above removed them; what remains is genuinely unknown
+        // (calculated) and the deep-verify of the price leaders resolves or demotes it.
         foreach (var p in clean.Where(p => p.Candidate.Shipping is null).ToList())
         {
             clean.Remove(p);
-            p.FlagReason = TruncFlags("shipping cost unknown (local pickup / calculated) - visible but not counted");
+            p.FlagReason = TruncFlags("shipping cost unknown (calculated shipping) - visible but not counted");
             flagged.Add(p);
             Tally("unknown shipping -> review");
         }
@@ -1138,6 +1278,7 @@ public sealed class ScanService
             {
                 if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
                 if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
+                if (l.LocalPickup && l.Shipping is null) { Tally("local pickup only - no shipping"); continue; }   // v3.2
                 l.CardCount = DetectCpuCount(l.Title);
                 // v3.1: a title naming several models is a pick-list - kick it out
                 // (owner spec; was per-selection expansion).
@@ -1229,6 +1370,9 @@ public sealed class ScanService
                 {
                     reason = VerifyCpuItemDetails(details.CategoryPath);
                     shipInfo = details.ShippingCost is { } s ? (double)s : -1.0;
+                    // v3.2: local-pickup-only (verified) - cached as a reject verdict.
+                    if (details.LocalPickupOnly)
+                        reason = "local pickup only - no shipping (verified)";
                     _db.SaveCpuVerification(l.ItemId, reason == null, reason ?? "", shipInfo, details.VariationGroupId);
                     cachedGroup = details.VariationGroupId;
                 }
@@ -1242,6 +1386,17 @@ public sealed class ScanService
                 toRemove.Add(l);
                 Tally("multi-variation pick-list");
                 Log.Info($"  variation-listing reject: {TruncTitle(l.Title)}");
+                continue;
+            }
+
+            // v3.2 owner spec: local-pickup-ONLY listings (verified) are rejected
+            // outright - they cannot be shipped at all.
+            if (reason == "local pickup only - no shipping (verified)")
+            {
+                l.RejectReason = "local pickup only - no shipping (verified)";
+                toRemove.Add(l);
+                Tally("local pickup only (verified)");
+                Log.Info($"  local-pickup-only reject: {TruncTitle(l.Title)}");
                 continue;
             }
 
@@ -1272,7 +1427,7 @@ public sealed class ScanService
         foreach (var l in clean.Where(l => l.Shipping is null).ToList())
         {
             clean.Remove(l);
-            l.FlagReason = TruncFlags("shipping cost unknown (local pickup / calculated) - visible but not counted");
+            l.FlagReason = TruncFlags("shipping cost unknown (calculated shipping) - visible but not counted");
             flagged.Add(l);
             Tally("unknown shipping -> review");
         }

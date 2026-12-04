@@ -6,7 +6,7 @@
    "brand": "Intel",
    "name": "Intel Core i5-2400",
    "socket": "LGA 1155",
-   "passmarkMulti": 3842,
+   "passmarkMulti": 3843,
    "passmarkSingle": 1567,
    "searchQuery": "i5-2400"
   },
@@ -18,6 +18,24 @@
    "passmarkMulti": 4144,
    "passmarkSingle": 1696,
    "searchQuery": "i5-2500K"
+  },
+  {
+   "id": "cpu-i5-3570",
+   "brand": "Intel",
+   "name": "Intel Core i5-3570",
+   "socket": "LGA 1155",
+   "passmarkMulti": 4926,
+   "passmarkSingle": 2038,
+   "searchQuery": "i5-3570"
+  },
+  {
+   "id": "cpu-i5-3570k",
+   "brand": "Intel",
+   "name": "Intel Core i5-3570K",
+   "socket": "LGA 1155",
+   "passmarkMulti": 4970,
+   "passmarkSingle": 2044,
+   "searchQuery": "i5-3570K"
   },
   {
    "id": "cpu-i7-2600",
@@ -52,7 +70,7 @@
    "name": "Intel Core i7-3770",
    "socket": "LGA 1155",
    "passmarkMulti": 6411,
-   "passmarkSingle": 2069,
+   "passmarkSingle": 2070,
    "searchQuery": "i7-3770"
   },
   {
@@ -78,9 +96,198 @@
    "brand": "Intel",
    "name": "Intel Xeon E3-1230 v2",
    "socket": "LGA 1155",
-   "passmarkMulti": 6170,
+   "passmarkMulti": 6169,
    "passmarkSingle": 1977,
    "searchQuery": "Xeon E3-1230 v2"
+  },
+  {
+   "id": "cpu-i3-8100",
+   "brand": "Intel",
+   "name": "Intel Core i3-8100",
+   "socket": "LGA 1151",
+   "passmarkMulti": 6052,
+   "passmarkSingle": 2184,
+   "searchQuery": "i3-8100"
+  },
+  {
+   "id": "cpu-i5-6500",
+   "brand": "Intel",
+   "name": "Intel Core i5-6500",
+   "socket": "LGA 1151",
+   "passmarkMulti": 5597,
+   "passmarkSingle": 2087,
+   "searchQuery": "i5-6500"
+  },
+  {
+   "id": "cpu-i5-6600k",
+   "brand": "Intel",
+   "name": "Intel Core i5-6600K",
+   "socket": "LGA 1151",
+   "passmarkMulti": 6310,
+   "passmarkSingle": 2314,
+   "searchQuery": "i5-6600K"
+  },
+  {
+   "id": "cpu-i5-7400",
+   "brand": "Intel",
+   "name": "Intel Core i5-7400",
+   "socket": "LGA 1151",
+   "passmarkMulti": 5483,
+   "passmarkSingle": 2067,
+   "searchQuery": "i5-7400"
+  },
+  {
+   "id": "cpu-i5-7500",
+   "brand": "Intel",
+   "name": "Intel Core i5-7500",
+   "socket": "LGA 1151",
+   "passmarkMulti": 6046,
+   "passmarkSingle": 2244,
+   "searchQuery": "i5-7500"
+  },
+  {
+   "id": "cpu-i5-7600k",
+   "brand": "Intel",
+   "name": "Intel Core i5-7600K",
+   "socket": "LGA 1151",
+   "passmarkMulti": 6815,
+   "passmarkSingle": 2537,
+   "searchQuery": "i5-7600K"
+  },
+  {
+   "id": "cpu-i5-8400",
+   "brand": "Intel",
+   "name": "Intel Core i5-8400",
+   "socket": "LGA 1151",
+   "passmarkMulti": 9235,
+   "passmarkSingle": 2363,
+   "searchQuery": "i5-8400"
+  },
+  {
+   "id": "cpu-i5-8600k",
+   "brand": "Intel",
+   "name": "Intel Core i5-8600K",
+   "socket": "LGA 1151",
+   "passmarkMulti": 10134,
+   "passmarkSingle": 2565,
+   "searchQuery": "i5-8600K"
+  },
+  {
+   "id": "cpu-i5-9400f",
+   "brand": "Intel",
+   "name": "Intel Core i5-9400F",
+   "socket": "LGA 1151",
+   "passmarkMulti": 9462,
+   "passmarkSingle": 2420,
+   "searchQuery": "i5-9400F"
+  },
+  {
+   "id": "cpu-i5-9600k",
+   "brand": "Intel",
+   "name": "Intel Core i5-9600K",
+   "socket": "LGA 1151",
+   "passmarkMulti": 10653,
+   "passmarkSingle": 2720,
+   "searchQuery": "i5-9600K"
+  },
+  {
+   "id": "cpu-i7-6700",
+   "brand": "Intel",
+   "name": "Intel Core i7-6700",
+   "socket": "LGA 1151",
+   "passmarkMulti": 8033,
+   "passmarkSingle": 2274,
+   "searchQuery": "i7-6700"
+  },
+  {
+   "id": "cpu-i7-6700k",
+   "brand": "Intel",
+   "name": "Intel Core i7-6700K",
+   "socket": "LGA 1151",
+   "passmarkMulti": 8936,
+   "passmarkSingle": 2494,
+   "searchQuery": "i7-6700K"
+  },
+  {
+   "id": "cpu-i7-7700",
+   "brand": "Intel",
+   "name": "Intel Core i7-7700",
+   "socket": "LGA 1151",
+   "passmarkMulti": 8635,
+   "passmarkSingle": 2440,
+   "searchQuery": "i7-7700"
+  },
+  {
+   "id": "cpu-i7-7700k",
+   "brand": "Intel",
+   "name": "Intel Core i7-7700K",
+   "socket": "LGA 1151",
+   "passmarkMulti": 9633,
+   "passmarkSingle": 2698,
+   "searchQuery": "i7-7700K"
+  },
+  {
+   "id": "cpu-i7-8700",
+   "brand": "Intel",
+   "name": "Intel Core i7-8700",
+   "socket": "LGA 1151",
+   "passmarkMulti": 12730,
+   "passmarkSingle": 2624,
+   "searchQuery": "i7-8700"
+  },
+  {
+   "id": "cpu-i7-8700k",
+   "brand": "Intel",
+   "name": "Intel Core i7-8700K",
+   "socket": "LGA 1151",
+   "passmarkMulti": 13552,
+   "passmarkSingle": 2712,
+   "searchQuery": "i7-8700K"
+  },
+  {
+   "id": "cpu-i7-9700",
+   "brand": "Intel",
+   "name": "Intel Core i7-9700",
+   "socket": "LGA 1151",
+   "passmarkMulti": 13163,
+   "passmarkSingle": 2742,
+   "searchQuery": "i7-9700"
+  },
+  {
+   "id": "cpu-i7-9700k",
+   "brand": "Intel",
+   "name": "Intel Core i7-9700K",
+   "socket": "LGA 1151",
+   "passmarkMulti": 14396,
+   "passmarkSingle": 2855,
+   "searchQuery": "i7-9700K"
+  },
+  {
+   "id": "cpu-i9-9900k",
+   "brand": "Intel",
+   "name": "Intel Core i9-9900K",
+   "socket": "LGA 1151",
+   "passmarkMulti": 18015,
+   "passmarkSingle": 2907,
+   "searchQuery": "i9-9900K"
+  },
+  {
+   "id": "cpu-e3-1230-v5",
+   "brand": "Intel",
+   "name": "Intel Xeon E3-1230 v5",
+   "socket": "LGA 1151",
+   "passmarkMulti": 7942,
+   "passmarkSingle": 2193,
+   "searchQuery": "Xeon E3-1230 v5"
+  },
+  {
+   "id": "cpu-e3-1230-v6",
+   "brand": "Intel",
+   "name": "Intel Xeon E3-1230 v6",
+   "socket": "LGA 1151",
+   "passmarkMulti": 8084,
+   "passmarkSingle": 2220,
+   "searchQuery": "Xeon E3-1230 v6"
   },
   {
    "id": "cpu-i5-4460",
@@ -105,7 +312,7 @@
    "brand": "Intel",
    "name": "Intel Core i5-4690K",
    "socket": "LGA 1150",
-   "passmarkMulti": 5683,
+   "passmarkMulti": 5684,
    "passmarkSingle": 2184,
    "searchQuery": "i5-4690K"
   },
@@ -124,7 +331,7 @@
    "name": "Intel Core i7-4770K",
    "socket": "LGA 1150",
    "passmarkMulti": 7152,
-   "passmarkSingle": 2160,
+   "passmarkSingle": 2161,
    "searchQuery": "i7-4770K"
   },
   {
@@ -168,7 +375,7 @@
    "brand": "Intel",
    "name": "Intel Core i3-10100F",
    "socket": "LGA 1200",
-   "passmarkMulti": 8700,
+   "passmarkMulti": 8701,
    "passmarkSingle": 2578,
    "searchQuery": "i3-10100F"
   },
@@ -177,7 +384,7 @@
    "brand": "Intel",
    "name": "Intel Core i5-10400",
    "socket": "LGA 1200",
-   "passmarkMulti": 11952,
+   "passmarkMulti": 11951,
    "passmarkSingle": 2555,
    "searchQuery": "i5-10400"
   },
@@ -195,16 +402,52 @@
    "brand": "Intel",
    "name": "Intel Core i5-10600K",
    "socket": "LGA 1200",
-   "passmarkMulti": 14235,
+   "passmarkMulti": 14236,
    "passmarkSingle": 2910,
    "searchQuery": "i5-10600K"
+  },
+  {
+   "id": "cpu-i5-11400",
+   "brand": "Intel",
+   "name": "Intel Core i5-11400",
+   "socket": "LGA 1200",
+   "passmarkMulti": 16600,
+   "passmarkSingle": 2979,
+   "searchQuery": "i5-11400"
+  },
+  {
+   "id": "cpu-i5-11400f",
+   "brand": "Intel",
+   "name": "Intel Core i5-11400F",
+   "socket": "LGA 1200",
+   "passmarkMulti": 16859,
+   "passmarkSingle": 2979,
+   "searchQuery": "i5-11400F"
+  },
+  {
+   "id": "cpu-i7-11700k",
+   "brand": "Intel",
+   "name": "Intel Core i7-11700K",
+   "socket": "LGA 1200",
+   "passmarkMulti": 24301,
+   "passmarkSingle": 3385,
+   "searchQuery": "i7-11700K"
+  },
+  {
+   "id": "cpu-i9-11900k",
+   "brand": "Intel",
+   "name": "Intel Core i9-11900K",
+   "socket": "LGA 1200",
+   "passmarkMulti": 24884,
+   "passmarkSingle": 3500,
+   "searchQuery": "i9-11900K"
   },
   {
    "id": "cpu-i7-10700",
    "brand": "Intel",
    "name": "Intel Core i7-10700",
    "socket": "LGA 1200",
-   "passmarkMulti": 15960,
+   "passmarkMulti": 15961,
    "passmarkSingle": 2879,
    "searchQuery": "i7-10700"
   },
@@ -213,7 +456,7 @@
    "brand": "Intel",
    "name": "Intel Core i7-10700K",
    "socket": "LGA 1200",
-   "passmarkMulti": 18474,
+   "passmarkMulti": 18473,
    "passmarkSingle": 3034,
    "searchQuery": "i7-10700K"
   },
@@ -222,7 +465,7 @@
    "brand": "Intel",
    "name": "Intel Core i9-10850K",
    "socket": "LGA 1200",
-   "passmarkMulti": 21856,
+   "passmarkMulti": 21854,
    "passmarkSingle": 3066,
    "searchQuery": "i9-10850K"
   },
@@ -231,7 +474,7 @@
    "brand": "Intel",
    "name": "Intel Core i9-10900",
    "socket": "LGA 1200",
-   "passmarkMulti": 18999,
+   "passmarkMulti": 18995,
    "passmarkSingle": 2975,
    "searchQuery": "i9-10900"
   },
@@ -249,8 +492,8 @@
    "brand": "Intel",
    "name": "Intel Core i3-12100",
    "socket": "LGA 1700",
-   "passmarkMulti": 12553,
-   "passmarkSingle": 3249,
+   "passmarkMulti": 12557,
+   "passmarkSingle": 3250,
    "searchQuery": "i3-12100"
   },
   {
@@ -276,7 +519,7 @@
    "brand": "Intel",
    "name": "Intel Core i5-12400F",
    "socket": "LGA 1700",
-   "passmarkMulti": 19514,
+   "passmarkMulti": 19513,
    "passmarkSingle": 3483,
    "searchQuery": "i5-12400F"
   },
@@ -285,7 +528,7 @@
    "brand": "Intel",
    "name": "Intel Core i5-12600K",
    "socket": "LGA 1700",
-   "passmarkMulti": 27503,
+   "passmarkMulti": 27502,
    "passmarkSingle": 3917,
    "searchQuery": "i5-12600K"
   },
@@ -294,8 +537,8 @@
    "brand": "Intel",
    "name": "Intel Core i5-13400",
    "socket": "LGA 1700",
-   "passmarkMulti": 23895,
-   "passmarkSingle": 3589,
+   "passmarkMulti": 23896,
+   "passmarkSingle": 3590,
    "searchQuery": "i5-13400"
   },
   {
@@ -303,7 +546,7 @@
    "brand": "Intel",
    "name": "Intel Core i5-13400F",
    "socket": "LGA 1700",
-   "passmarkMulti": 24870,
+   "passmarkMulti": 24872,
    "passmarkSingle": 3628,
    "searchQuery": "i5-13400F"
   },
@@ -321,8 +564,8 @@
    "brand": "Intel",
    "name": "Intel Core i5-14600K",
    "socket": "LGA 1700",
-   "passmarkMulti": 38335,
-   "passmarkSingle": 4264,
+   "passmarkMulti": 38322,
+   "passmarkSingle": 4262,
    "searchQuery": "i5-14600K"
   },
   {
@@ -330,7 +573,7 @@
    "brand": "Intel",
    "name": "Intel Core i7-12700",
    "socket": "LGA 1700",
-   "passmarkMulti": 29721,
+   "passmarkMulti": 29719,
    "passmarkSingle": 3839,
    "searchQuery": "i7-12700"
   },
@@ -339,7 +582,7 @@
    "brand": "Intel",
    "name": "Intel Core i7-12700K",
    "socket": "LGA 1700",
-   "passmarkMulti": 34213,
+   "passmarkMulti": 34214,
    "passmarkSingle": 4001,
    "searchQuery": "i7-12700K"
   },
@@ -348,7 +591,7 @@
    "brand": "Intel",
    "name": "Intel Core i7-13700K",
    "socket": "LGA 1700",
-   "passmarkMulti": 45568,
+   "passmarkMulti": 45567,
    "passmarkSingle": 4324,
    "searchQuery": "i7-13700K"
   },
@@ -357,7 +600,7 @@
    "brand": "Intel",
    "name": "Intel Core i7-14700K",
    "socket": "LGA 1700",
-   "passmarkMulti": 51877,
+   "passmarkMulti": 51875,
    "passmarkSingle": 4453,
    "searchQuery": "i7-14700K"
   },
@@ -366,7 +609,7 @@
    "brand": "Intel",
    "name": "Intel Core i9-12900",
    "socket": "LGA 1700",
-   "passmarkMulti": 33579,
+   "passmarkMulti": 33578,
    "passmarkSingle": 4002,
    "searchQuery": "i9-12900"
   },
@@ -375,7 +618,7 @@
    "brand": "Intel",
    "name": "Intel Core i9-12900K",
    "socket": "LGA 1700",
-   "passmarkMulti": 41083,
+   "passmarkMulti": 41085,
    "passmarkSingle": 4127,
    "searchQuery": "i9-12900K"
   },
@@ -384,7 +627,7 @@
    "brand": "Intel",
    "name": "Intel Core i9-13900K",
    "socket": "LGA 1700",
-   "passmarkMulti": 58010,
+   "passmarkMulti": 58003,
    "passmarkSingle": 4593,
    "searchQuery": "i9-13900K"
   },
@@ -393,7 +636,7 @@
    "brand": "Intel",
    "name": "Intel Core i9-14900K",
    "socket": "LGA 1700",
-   "passmarkMulti": 58132,
+   "passmarkMulti": 58134,
    "passmarkSingle": 4689,
    "searchQuery": "i9-14900K"
   },
@@ -402,7 +645,7 @@
    "brand": "Intel",
    "name": "Intel Core Ultra 5 245K",
    "socket": "LGA 1851",
-   "passmarkMulti": 42967,
+   "passmarkMulti": 42968,
    "passmarkSingle": 4710,
    "searchQuery": "Ultra 5 245K"
   },
@@ -411,7 +654,7 @@
    "brand": "Intel",
    "name": "Intel Core Ultra 7 265K",
    "socket": "LGA 1851",
-   "passmarkMulti": 58560,
+   "passmarkMulti": 58563,
    "passmarkSingle": 4928,
    "searchQuery": "Ultra 7 265K"
   },
@@ -420,7 +663,7 @@
    "brand": "Intel",
    "name": "Intel Core Ultra 9 285K",
    "socket": "LGA 1851",
-   "passmarkMulti": 67224,
+   "passmarkMulti": 67223,
    "passmarkSingle": 5088,
    "searchQuery": "Ultra 9 285K"
   },
@@ -470,6 +713,15 @@
    "searchQuery": "i7-4930K"
   },
   {
+   "id": "cpu-i7-4960x",
+   "brand": "Intel",
+   "name": "Intel Core i7-4960X",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 9932,
+   "passmarkSingle": 2055,
+   "searchQuery": "i7-4960X"
+  },
+  {
    "id": "cpu-e5-1620",
    "brand": "Intel",
    "name": "Intel Xeon E5-1620",
@@ -486,6 +738,33 @@
    "passmarkMulti": 8053,
    "passmarkSingle": 1723,
    "searchQuery": "Xeon E5-1650"
+  },
+  {
+   "id": "cpu-e5-2620",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-2620",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 5335,
+   "passmarkSingle": 1115,
+   "searchQuery": "Xeon E5-2620"
+  },
+  {
+   "id": "cpu-e5-2630",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-2630",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 6096,
+   "passmarkSingle": 1299,
+   "searchQuery": "Xeon E5-2630"
+  },
+  {
+   "id": "cpu-e5-2640",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-2640",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 6261,
+   "passmarkSingle": 1335,
+   "searchQuery": "Xeon E5-2640"
   },
   {
    "id": "cpu-e5-2650",
@@ -506,6 +785,15 @@
    "searchQuery": "Xeon E5-2660"
   },
   {
+   "id": "cpu-e5-2667",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-2667",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 7481,
+   "passmarkSingle": 1578,
+   "searchQuery": "Xeon E5-2667"
+  },
+  {
    "id": "cpu-e5-2670",
    "brand": "Intel",
    "name": "Intel Xeon E5-2670",
@@ -524,20 +812,137 @@
    "searchQuery": "Xeon E5-2680"
   },
   {
+   "id": "cpu-e5-2687w",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-2687W",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 10044,
+   "passmarkSingle": 1666,
+   "searchQuery": "Xeon E5-2687W"
+  },
+  {
    "id": "cpu-e5-2690",
    "brand": "Intel",
    "name": "Intel Xeon E5-2690",
    "socket": "LGA 2011 (X79)",
-   "passmarkMulti": 9703,
+   "passmarkMulti": 9702,
    "passmarkSingle": 1652,
    "searchQuery": "Xeon E5-2690"
+  },
+  {
+   "id": "cpu-e5-1620-v2",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-1620 v2",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 6509,
+   "passmarkSingle": 2012,
+   "searchQuery": "Xeon E5-1620 v2"
+  },
+  {
+   "id": "cpu-e5-1650-v2",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-1650 v2",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 9305,
+   "passmarkSingle": 2033,
+   "searchQuery": "Xeon E5-1650 v2"
+  },
+  {
+   "id": "cpu-e5-2620-v2",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-2620 v2",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 6239,
+   "passmarkSingle": 1290,
+   "searchQuery": "Xeon E5-2620 v2"
+  },
+  {
+   "id": "cpu-e5-2650-v2",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-2650 v2",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 9758,
+   "passmarkSingle": 1670,
+   "searchQuery": "Xeon E5-2650 v2"
+  },
+  {
+   "id": "cpu-e5-2660-v2",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-2660 v2",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 10329,
+   "passmarkSingle": 1484,
+   "searchQuery": "Xeon E5-2660 v2"
+  },
+  {
+   "id": "cpu-e5-2667-v2",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-2667 v2",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 12140,
+   "passmarkSingle": 2003,
+   "searchQuery": "Xeon E5-2667 v2"
+  },
+  {
+   "id": "cpu-e5-2670-v2",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-2670 v2",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 11230,
+   "passmarkSingle": 1608,
+   "searchQuery": "Xeon E5-2670 v2"
+  },
+  {
+   "id": "cpu-e5-2680-v2",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-2680 v2",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 12520,
+   "passmarkSingle": 1775,
+   "searchQuery": "Xeon E5-2680 v2"
+  },
+  {
+   "id": "cpu-e5-2687w-v2",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-2687W v2",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 12286,
+   "passmarkSingle": 2030,
+   "searchQuery": "Xeon E5-2687W v2"
+  },
+  {
+   "id": "cpu-e5-2690-v2",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-2690 v2",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 13293,
+   "passmarkSingle": 1854,
+   "searchQuery": "Xeon E5-2690 v2"
+  },
+  {
+   "id": "cpu-e5-2695-v2",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-2695 v2",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 13346,
+   "passmarkSingle": 1613,
+   "searchQuery": "Xeon E5-2695 v2"
+  },
+  {
+   "id": "cpu-e5-2697-v2",
+   "brand": "Intel",
+   "name": "Intel Xeon E5-2697 v2",
+   "socket": "LGA 2011 (X79)",
+   "passmarkMulti": 14249,
+   "passmarkSingle": 1782,
+   "searchQuery": "Xeon E5-2697 v2"
   },
   {
    "id": "cpu-i7-5820k",
    "brand": "Intel",
    "name": "Intel Core i7-5820K",
    "socket": "LGA 2011-3 (X99)",
-   "passmarkMulti": 9827,
+   "passmarkMulti": 9828,
    "passmarkSingle": 1992,
    "searchQuery": "i7-5820K"
   },
@@ -564,7 +969,7 @@
    "brand": "Intel",
    "name": "Intel Core i7-6850K",
    "socket": "LGA 2011-3 (X99)",
-   "passmarkMulti": 11399,
+   "passmarkMulti": 11400,
    "passmarkSingle": 2390,
    "searchQuery": "i7-6850K"
   },
@@ -582,7 +987,7 @@
    "brand": "Intel",
    "name": "Intel Xeon E5-1620 v3",
    "socket": "LGA 2011-3 (X99)",
-   "passmarkMulti": 6956,
+   "passmarkMulti": 6955,
    "passmarkSingle": 1996,
    "searchQuery": "Xeon E5-1620 v3"
   },
@@ -600,7 +1005,7 @@
    "brand": "Intel",
    "name": "Intel Xeon E5-2620 v3",
    "socket": "LGA 2011-3 (X99)",
-   "passmarkMulti": 7744,
+   "passmarkMulti": 7745,
    "passmarkSingle": 1690,
    "searchQuery": "Xeon E5-2620 v3"
   },
@@ -609,8 +1014,8 @@
    "brand": "Intel",
    "name": "Intel Xeon E5-2650 v3",
    "socket": "LGA 2011-3 (X99)",
-   "passmarkMulti": 11620,
-   "passmarkSingle": 1630,
+   "passmarkMulti": 11611,
+   "passmarkSingle": 1631,
    "searchQuery": "Xeon E5-2650 v3"
   },
   {
@@ -618,7 +1023,7 @@
    "brand": "Intel",
    "name": "Intel Xeon E5-2666 v3",
    "socket": "LGA 2011-3 (X99)",
-   "passmarkMulti": 14010,
+   "passmarkMulti": 14007,
    "passmarkSingle": 1955,
    "searchQuery": "Xeon E5-2666 v3"
   },
@@ -627,7 +1032,7 @@
    "brand": "Intel",
    "name": "Intel Xeon E5-2678 v3",
    "socket": "LGA 2011-3 (X99)",
-   "passmarkMulti": 14615,
+   "passmarkMulti": 14602,
    "passmarkSingle": 1763,
    "searchQuery": "Xeon E5-2678 v3"
   },
@@ -654,8 +1059,8 @@
    "brand": "Intel",
    "name": "Intel Xeon E5-2697 v3",
    "socket": "LGA 2011-3 (X99)",
-   "passmarkMulti": 18174,
-   "passmarkSingle": 1967,
+   "passmarkMulti": 18180,
+   "passmarkSingle": 1968,
    "searchQuery": "Xeon E5-2697 v3"
   },
   {
@@ -663,8 +1068,8 @@
    "brand": "Intel",
    "name": "Intel Xeon E5-2698 v3",
    "socket": "LGA 2011-3 (X99)",
-   "passmarkMulti": 18846,
-   "passmarkSingle": 1932,
+   "passmarkMulti": 18850,
+   "passmarkSingle": 1933,
    "searchQuery": "Xeon E5-2698 v3"
   },
   {
@@ -681,7 +1086,7 @@
    "brand": "Intel",
    "name": "Intel Xeon E5-2680 v4",
    "socket": "LGA 2011-3 (X99)",
-   "passmarkMulti": 17069,
+   "passmarkMulti": 17072,
    "passmarkSingle": 1929,
    "searchQuery": "Xeon E5-2680 v4"
   },
@@ -690,8 +1095,8 @@
    "brand": "Intel",
    "name": "Intel Xeon E5-2690 v4",
    "socket": "LGA 2011-3 (X99)",
-   "passmarkMulti": 19184,
-   "passmarkSingle": 2067,
+   "passmarkMulti": 19182,
+   "passmarkSingle": 2066,
    "searchQuery": "Xeon E5-2690 v4"
   },
   {
@@ -735,8 +1140,8 @@
    "brand": "Intel",
    "name": "Intel Xeon Gold 5118",
    "socket": "LGA 3647",
-   "passmarkMulti": 16723,
-   "passmarkSingle": 1771,
+   "passmarkMulti": 16724,
+   "passmarkSingle": 1772,
    "searchQuery": "Xeon Gold 5118"
   },
   {
@@ -816,7 +1221,7 @@
    "brand": "AMD",
    "name": "AMD Ryzen 5 2600",
    "socket": "AM4",
-   "passmarkMulti": 13116,
+   "passmarkMulti": 13115,
    "passmarkSingle": 2233,
    "searchQuery": "Ryzen 5 2600"
   },
@@ -830,11 +1235,20 @@
    "searchQuery": "Ryzen 5 3600"
   },
   {
+   "id": "cpu-ryzen-5-3600x",
+   "brand": "AMD",
+   "name": "AMD Ryzen 5 3600X",
+   "socket": "AM4",
+   "passmarkMulti": 18108,
+   "passmarkSingle": 2645,
+   "searchQuery": "Ryzen 5 3600X"
+  },
+  {
    "id": "cpu-ryzen-5-5500",
    "brand": "AMD",
    "name": "AMD Ryzen 5 5500",
    "socket": "AM4",
-   "passmarkMulti": 19245,
+   "passmarkMulti": 19246,
    "passmarkSingle": 3062,
    "searchQuery": "Ryzen 5 5500"
   },
@@ -861,8 +1275,8 @@
    "brand": "AMD",
    "name": "AMD Ryzen 7 1700",
    "socket": "AM4",
-   "passmarkMulti": 14723,
-   "passmarkSingle": 1996,
+   "passmarkMulti": 14722,
+   "passmarkSingle": 1995,
    "searchQuery": "Ryzen 7 1700"
   },
   {
@@ -870,9 +1284,18 @@
    "brand": "AMD",
    "name": "AMD Ryzen 7 2700",
    "socket": "AM4",
-   "passmarkMulti": 15574,
+   "passmarkMulti": 15573,
    "passmarkSingle": 2169,
    "searchQuery": "Ryzen 7 2700"
+  },
+  {
+   "id": "cpu-ryzen-7-2700x",
+   "brand": "AMD",
+   "name": "AMD Ryzen 7 2700X",
+   "socket": "AM4",
+   "passmarkMulti": 17403,
+   "passmarkSingle": 2411,
+   "searchQuery": "Ryzen 7 2700X"
   },
   {
    "id": "cpu-ryzen-7-3700x",
@@ -915,7 +1338,7 @@
    "brand": "AMD",
    "name": "AMD Ryzen 7 5800X3D",
    "socket": "AM4",
-   "passmarkMulti": 28292,
+   "passmarkMulti": 28293,
    "passmarkSingle": 3235,
    "searchQuery": "Ryzen 7 5800X3D"
   },
@@ -960,7 +1383,7 @@
    "brand": "AMD",
    "name": "AMD Ryzen 5 7600",
    "socket": "AM5",
-   "passmarkMulti": 26961,
+   "passmarkMulti": 26962,
    "passmarkSingle": 3907,
    "searchQuery": "Ryzen 5 7600"
   },
@@ -978,7 +1401,7 @@
    "brand": "AMD",
    "name": "AMD Ryzen 7 7700",
    "socket": "AM5",
-   "passmarkMulti": 34299,
+   "passmarkMulti": 34304,
    "passmarkSingle": 4049,
    "searchQuery": "Ryzen 7 7700"
   },
@@ -987,7 +1410,7 @@
    "brand": "AMD",
    "name": "AMD Ryzen 7 7700X",
    "socket": "AM5",
-   "passmarkMulti": 35466,
+   "passmarkMulti": 35464,
    "passmarkSingle": 4174,
    "searchQuery": "Ryzen 7 7700X"
   },
@@ -996,7 +1419,7 @@
    "brand": "AMD",
    "name": "AMD Ryzen 7 7800X3D",
    "socket": "AM5",
-   "passmarkMulti": 34280,
+   "passmarkMulti": 34281,
    "passmarkSingle": 3759,
    "searchQuery": "Ryzen 7 7800X3D"
   },
@@ -1005,7 +1428,7 @@
    "brand": "AMD",
    "name": "AMD Ryzen 9 7900X",
    "socket": "AM5",
-   "passmarkMulti": 51203,
+   "passmarkMulti": 51202,
    "passmarkSingle": 4225,
    "searchQuery": "Ryzen 9 7900X"
   },
@@ -1023,7 +1446,7 @@
    "brand": "AMD",
    "name": "AMD Ryzen 5 9600X",
    "socket": "AM5",
-   "passmarkMulti": 30001,
+   "passmarkMulti": 29999,
    "passmarkSingle": 4568,
    "searchQuery": "Ryzen 5 9600X"
   },
@@ -1032,7 +1455,7 @@
    "brand": "AMD",
    "name": "AMD Ryzen 7 9700X",
    "socket": "AM5",
-   "passmarkMulti": 36907,
+   "passmarkMulti": 36906,
    "passmarkSingle": 4642,
    "searchQuery": "Ryzen 7 9700X"
   },
@@ -1041,7 +1464,7 @@
    "brand": "AMD",
    "name": "AMD Ryzen 7 9800X3D",
    "socket": "AM5",
-   "passmarkMulti": 39911,
+   "passmarkMulti": 39912,
    "passmarkSingle": 4420,
    "searchQuery": "Ryzen 7 9800X3D"
   },
@@ -1050,7 +1473,7 @@
    "brand": "AMD",
    "name": "AMD Ryzen 9 9950X",
    "socket": "AM5",
-   "passmarkMulti": 65676,
+   "passmarkMulti": 65677,
    "passmarkSingle": 4726,
    "searchQuery": "Ryzen 9 9950X"
   },
@@ -1059,7 +1482,7 @@
    "brand": "AMD",
    "name": "AMD Ryzen 9 9950X3D",
    "socket": "AM5",
-   "passmarkMulti": 70109,
+   "passmarkMulti": 70110,
    "passmarkSingle": 4736,
    "searchQuery": "Ryzen 9 9950X3D"
   },
@@ -1095,7 +1518,7 @@
    "brand": "AMD",
    "name": "AMD Threadripper 1950X",
    "socket": "sTR4 (X399)",
-   "passmarkMulti": 27786,
+   "passmarkMulti": 27791,
    "passmarkSingle": 2285,
    "searchQuery": "Threadripper 1950X"
   },

@@ -159,8 +159,13 @@ public sealed class CpuCatalog
                 inc.Add($@"\b{n}\s*v[\s.]?{v}\b");                                    // "2680 V3"
                 if (v is "3" or "4")
                     inc.Add($@"\be[35][\s-]*{n}\b(?=[\s\S]{{0,40}}(?:2011-?3|x99))");  // "E5-2680 ... LGA 2011-3"
-                else
-                    inc.Add($@"\be[35][\s-]*{n}\b(?=[\s\S]{{0,40}}(?:2011(?!-?3)|x79))");
+                // v3.2: versions whose socket CANNOT identify them (v2 shares LGA 2011
+                // with the versionless v1; E3 v5/v6 share LGA 1151 with each other)
+                // get NO socket-context include - they match only their explicit
+                // version token. The old code gave v2 the x79-context include, so a
+                // plain "Intel Xeon E5-2680 ... LGA 2011" (the v1, the most common
+                // x79 listing!) matched BOTH v1 and v2 and died as a multi-model
+                // pick-list reject.
                 // Other versions of the same number are different chips.
                 foreach (var other in all.Where(o => !ReferenceEquals(o, m) && CoreNumber(o).core == core && o.Name.Contains("Xeon") && Regex.IsMatch(o.Name, @"\bv\d\b", O)))
                     exc.Add($@"\b{n}\s*v[\s.]?{Regex.Match(other.Name, @"\bv(\d)\b", O).Groups[1].Value}\b");
@@ -170,10 +175,15 @@ public sealed class CpuCatalog
             }
             else
             {
-                // Version-less E5/E3 (X79 v1 chips): a bare "E5-2680" title is the v1;
-                // every other version names its version in the title.
+                // Version-less E5/E3 (the base chip): a bare "E5-2680" title is the v1;
+                // every other version names its version in the title. v3.2 fix: the
+                // excluded versions are the ACTUAL versioned siblings in the catalog
+                // (E3-1230's are v2/v5/v6) - the old hardcoded [2-4] set predates the
+                // E3 v5/v6 and LGA 1151 entries and would have let "E3-1230 v5" match
+                // the plain E3-1230.
                 inc.Add($@"\be[35][\s-]*{n}\b");
-                exc.Add($@"\b{n}\s*v[\s.]?[2-4]\b");
+                foreach (var other in all.Where(o => !ReferenceEquals(o, m) && CoreNumber(o).core == core && o.Name.Contains("Xeon") && Regex.IsMatch(o.Name, @"\bv\d\b", O)))
+                    exc.Add($@"\b{n}\s*v[\s.]?{Regex.Match(other.Name, @"\bv(\d)\b", O).Groups[1].Value}\b");
                 loose.Add($@"\be[35][\s-]*{n}\b");
             }
         }
@@ -212,7 +222,7 @@ public sealed class CpuCatalog
         }
         else
         {
-            // Intel Core iN-NNNN(K|KF|F)
+            // Intel Core iN-NNNN(K|KF|F|X)
             var fam = Regex.Match(m.Name, @"i(\d)\s*-\s*\d", O).Groups[1].Value;
             var s = suffix.ToLowerInvariant();
             var token = s switch
@@ -220,6 +230,11 @@ public sealed class CpuCatalog
                 "k" => $@"{n}\s*-?\s*kf?\b",
                 "kf" => $@"{n}\s*-?\s*kf\b",
                 "f" => $@"{n}\s*-?\s*f\b",
+                // v3.2 fix (surfaced by the new i7-4960X): the old default token
+                // "{n}\b(?!...[kf])" has a word BOUNDARY after the digits, which can
+                // never match "4960X" (no boundary between 0 and X) - so the i7-3960X
+                // and i7-4960X listings never matched their own models.
+                "x" => $@"{n}\s*-?\s*x\b",
                 _ => $@"{n}\b(?!\s*-?\s*[kf])",
             };
             // Suffixed siblings never match the plain model: an F model's bare "12400"

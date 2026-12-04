@@ -181,7 +181,11 @@ public sealed class PartSeries
     public string CapacityLabel { get; init; } = "";
     /// <summary>PSU only: the wattage bucket.</summary>
     public int WattageW { get; init; }
-    /// <summary>"DDR4 16GB (2x8) fast", "NVMe SSD 1TB", "PSU 650W".</summary>
+    /// <summary>NVMe only (v3.2): the series' PCIe generation (3/4/5). 0 = the type
+    /// has no generation dimension (HDD/SATA/PSU/boards). Separate entries per gen
+    /// AND per capacity, all visible at once and filterable - owner spec.</summary>
+    public int Gen { get; init; }
+    /// <summary>"DDR4 16GB (2x8) fast", "NVMe SSD Gen4 1TB", "PSU 650W".</summary>
     public string Name { get; init; } = "";
     public string SearchQuery { get; init; } = "";
     /// <summary>All eBay queries for this series - PSU only: one per brand chunk
@@ -285,10 +289,13 @@ public sealed class RamTypeDef
     }
 }
 
-/// <summary>A drive family: HDD, SATA SSD, M.2 SATA or the merged NVMe type
-/// (all PCIe generations; the generation is a listing attribute and a list
-/// filter, per owner spec: "add all of the nvmes together, and just allow for
-/// filtering by generation as a separate thing").</summary>
+/// <summary>A drive family: HDD, SATA SSD, M.2 SATA or NVMe. v3.2 (owner
+/// clarification, live): NVMe tracks SEPARATE series per PCIe generation AND per
+/// capacity - "NVMe Gen4 1TB" is its own entry with its own price history - and all
+/// of them are visible at once in the list (type selector + "All" capacity + the
+/// gen filter). The SCAN unit stays one search per capacity ("1TB NVMe SSD"); the
+/// parsed generation attributes each result to its gen series, exactly like RAM
+/// groups attribute listings to (sticks x speed) series.</summary>
 public sealed class DriveTypeDef
 {
     public string Id { get; init; } = "";
@@ -299,6 +306,9 @@ public sealed class DriveTypeDef
     public int[] SearchFloorsUsd { get; init; } = Array.Empty<int>();
     public double MinPerGb { get; init; }
     public double MaxPerGb { get; init; }
+    /// <summary>v3.2: the PCIe generations this family tracks as separate series
+    /// ({3,4,5} for NVMe). Empty = one series per capacity (no generation dimension).</summary>
+    public int[] Gens { get; init; } = Array.Empty<int>();
     public string QueryFor(string capLabel) => Id switch
     {
         "hdd" => $"{capLabel} SATA hard drive",
@@ -307,6 +317,33 @@ public sealed class DriveTypeDef
         "m2-sata" => $"{capLabel} M.2 SATA SSD",
         _ => capLabel,
     };
+}
+
+/// <summary>The v3.2 NVMe series id suffix per generation ("nvme" + gen + "-").</summary>
+public static class DriveGenExtensions
+{
+    /// <summary>"1TB" -> "nvme3-1tb" style series id fragment for a gen.</summary>
+    public static string GenToken(int gen) => gen switch { 3 => "nvme3", 4 => "nvme4", 5 => "nvme5", _ => "nvme" };
+}
+
+/// <summary>The drive scan unit (v3.2): one search per (drive type x capacity) -
+/// the direct counterpart of <see cref="RamScanGroup"/>. The group's query
+/// ("1TB NVMe SSD") returns every generation of that capacity, and the filter
+/// attributes each listing to the generation series inside the group
+/// (explicit gen token > known model > Gen3 default). Non-NVMe types carry a
+/// single series per group, so their scan behaves exactly as before.</summary>
+public sealed class DriveScanGroup
+{
+    public string Id { get; init; } = "";            // "drvgrp-nvme-1tb", "drvgrp-hdd-2tb"
+    public string TypeId { get; init; } = "";        // "nvme", "hdd", "sata-ssd", "m2-sata"
+    public string Name { get; init; } = "";          // "NVMe SSD 1TB"
+    public string CapacityLabel { get; init; } = ""; // "1TB"
+    public int CapacityGb { get; init; }
+    public string SearchQuery { get; init; } = "";
+    public int SearchFloorUsd { get; init; }
+    /// <summary>Every generation series built from this capacity, in catalog order
+    /// (NVMe: Gen3/Gen4/Gen5; other types: the single plain series).</summary>
+    public IReadOnlyList<PartSeries> Series { get; init; } = Array.Empty<PartSeries>();
 }
 
 /// <summary>PSU family: common wattage buckets. The brand allow-list rides in
@@ -403,10 +440,11 @@ public static class PartsCatalog
                 MinPerGb = 0.60, MaxPerGb = 25.0 },
     };
 
-    /// <summary>Drive families. v3.0: nvme3/nvme4/nvme5 merged into ONE "nvme"
-    /// type - the generation is a filter within the NVMe list, not a series
-    /// dimension (owner spec). Floors from the old Gen3 pool (the cheapest real
-    /// NVMe market) so the merged search stays inclusive.</summary>
+    /// <summary>Drive families. v3.2: NVMe tracks one series per (PCIe generation x
+    /// capacity) - "NVMe SSD Gen4 1TB" is its own entry, its own price history and
+    /// its own row in the list (owner spec: separate entries for all the speeds and
+    /// capacities, visible all at once, filterable). Floors from the old Gen3 pool
+    /// (the cheapest real NVMe market) so the merged search stays inclusive.</summary>
     public static readonly DriveTypeDef[] DriveTypes =
     {
         new() { Id = "hdd", Name = "SATA HDD", CapacitiesGb = new[] { 500, 1000, 2000, 3000, 4000, 6000 },
@@ -420,6 +458,7 @@ public static class PartsCatalog
         new() { Id = "nvme", Name = "NVMe SSD", CapacitiesGb = new[] { 256, 512, 1000, 2000 },
                 CapacityLabels = new[] { "256GB", "512GB", "1TB", "2TB" },
                 SearchFloorsUsd = new[] { 7, 12, 22, 42 },
+                Gens = new[] { 3, 4, 5 },
                 MinPerGb = 0.015, MaxPerGb = 0.60 },
         new() { Id = "m2-sata", Name = "M.2 SATA", CapacitiesGb = new[] { 256, 512, 1000, 2000 },
                 CapacityLabels = new[] { "256GB", "512GB", "1TB", "2TB" },
@@ -463,6 +502,10 @@ public static class PartsCatalog
     /// <summary>One scan group per (RAM family x per-stick GB).</summary>
     public static readonly IReadOnlyList<RamScanGroup> RamGroups = BuildRamGroups();
 
+    /// <summary>One scan group per (drive type x capacity) - the v3.2 drive scan
+    /// unit (one search per capacity, attributed per NVMe generation).</summary>
+    public static readonly IReadOnlyList<DriveScanGroup> DriveGroups = BuildDriveGroups();
+
     /// <summary>Every fast-bucket gap search (v3.0): one per (family x per-stick)
     /// group - a single OR-grouped query over the family's fast speeds.</summary>
     public static readonly IReadOnlyList<RamGapSearch> RamGapSearches = BuildRamGapSearches();
@@ -477,6 +520,22 @@ public static class PartsCatalog
         CategoryIds = new[] { EbayCategory.Ram },
         PriceMinUsd = g.SearchFloorUsd,
     };
+
+    /// <summary>The eBay-side search for a DRIVE scan group (v3.2): one search per
+    /// (type x capacity) - HDD keeps its own category/exclusion set, everything
+    /// else rides the SSD category. The group's results are attributed per NVMe
+    /// generation locally, so the gen split adds no searches.</summary>
+    public static EbayClient.SearchSpec SpecFor(DriveScanGroup g)
+    {
+        var isHdd = g.TypeId == "hdd";
+        return new EbayClient.SearchSpec
+        {
+            Query = EbayCategory.Query(g.SearchQuery,
+                isHdd ? EbayCategory.HddTitleExclusions : EbayCategory.SsdTitleExclusions),
+            CategoryIds = new[] { isHdd ? EbayCategory.Hdd : EbayCategory.Ssd },
+            PriceMinUsd = g.SearchFloorUsd,
+        };
+    }
 
     /// <summary>The eBay-side search for a non-RAM part series (drive/PSU/board):
     /// category-restricted, junk-token-excluded, floored; x79/x99 boards add
@@ -603,18 +662,32 @@ public static class PartsCatalog
             }
         foreach (var t in DriveTypes)
             for (int i = 0; i < t.CapacitiesGb.Length; i++)
-                list.Add(new PartSeries
-                {
-                    Id = $"drv-{t.Id}-{t.CapacityLabels[i].ToLowerInvariant()}",
-                    Kind = PartKind.Drive,
-                    TypeId = t.Id,
-                    TypeName = t.Name,
-                    CapacityGb = t.CapacitiesGb[i],
-                    CapacityLabel = t.CapacityLabels[i],
-                    Name = $"{t.Name} {t.CapacityLabels[i]}",
-                    SearchQuery = t.QueryFor(t.CapacityLabels[i]),
-                    SearchFloorUsd = t.SearchFloorsUsd.Length == t.CapacitiesGb.Length ? t.SearchFloorsUsd[i] : 4,
-                });
+            {
+                // v3.2: gen-dimensioned types (NVMe) build one series per
+                // (generation x capacity) - "drv-nvme4-1tb" - sharing the capacity's
+                // single search; plain types keep one series per capacity as before.
+                var gens = t.Gens is { Length: > 0 } ? t.Gens : new[] { 0 };
+                foreach (var gen in gens)
+                    list.Add(new PartSeries
+                    {
+                        // Gen-dimensioned types: "drv-nvme4-1tb"; plain types keep
+                        // "drv-{typeId}-{cap}" (GenToken(0) must NOT leak a "nvme"
+                        // prefix into the HDD/SATA ids - that collision was the
+                        // first test run's failure).
+                        Id = gen > 0
+                            ? $"drv-{DriveGenExtensions.GenToken(gen)}-{t.CapacityLabels[i].ToLowerInvariant()}"
+                            : $"drv-{t.Id}-{t.CapacityLabels[i].ToLowerInvariant()}",
+                        Kind = PartKind.Drive,
+                        TypeId = t.Id,
+                        TypeName = t.Name,
+                        CapacityGb = t.CapacitiesGb[i],
+                        CapacityLabel = t.CapacityLabels[i],
+                        Gen = gen,
+                        Name = gen > 0 ? $"{t.Name} Gen{gen} {t.CapacityLabels[i]}" : $"{t.Name} {t.CapacityLabels[i]}",
+                        SearchQuery = t.QueryFor(t.CapacityLabels[i]),
+                        SearchFloorUsd = t.SearchFloorsUsd.Length == t.CapacitiesGb.Length ? t.SearchFloorsUsd[i] : 4,
+                    });
+            }
         foreach (var t in PsuTypes)
             for (int i = 0; i < t.Wattages.Length; i++)
             {
@@ -671,6 +744,29 @@ public static class PartsCatalog
                 Series = All.Where(s => s.Kind == PartKind.Ram && s.TypeId == t.Id && s.PerStickGb == perStick).ToList(),
             });
         }
+        return groups;
+    }
+
+    /// <summary>Drive scan groups (v3.2): one per (drive type x capacity), carrying
+    /// that capacity's generation series (NVMe) or its single plain series.
+    /// ~22 groups total - the same search count as the pre-v3.2 per-series drive
+    /// scans, so the gen split adds ZERO API calls.</summary>
+    private static List<DriveScanGroup> BuildDriveGroups()
+    {
+        var groups = new List<DriveScanGroup>();
+        foreach (var t in DriveTypes)
+            for (int i = 0; i < t.CapacitiesGb.Length; i++)
+                groups.Add(new DriveScanGroup
+                {
+                    Id = $"drvgrp-{t.Id}-{t.CapacityLabels[i].ToLowerInvariant()}",
+                    TypeId = t.Id,
+                    Name = $"{t.Name} {t.CapacityLabels[i]}",
+                    CapacityLabel = t.CapacityLabels[i],
+                    CapacityGb = t.CapacitiesGb[i],
+                    SearchQuery = t.QueryFor(t.CapacityLabels[i]),
+                    SearchFloorUsd = t.SearchFloorsUsd.Length == t.CapacitiesGb.Length ? t.SearchFloorsUsd[i] : 4,
+                    Series = All.Where(s => s.Kind == PartKind.Drive && s.TypeId == t.Id && s.CapacityLabel == t.CapacityLabels[i]).ToList(),
+                });
         return groups;
     }
 

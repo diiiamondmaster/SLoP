@@ -58,7 +58,7 @@
         </StackPanel>
         <StackPanel x:Name="GenPanel" Orientation="Horizontal" Spacing="5" Margin="0,0,12,6" VerticalAlignment="Center" IsVisible="False">
           <TextBlock Text="PCIe gen" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
-                     ToolTip.Tip="NVMe only - filter the listings by their PCIe generation (parsed from the title/model)"/>
+                     ToolTip.Tip="NVMe only - filter the series ROWS by PCIe generation (every generation is its own entry; 'any' shows them all at once)"/>
           <ComboBox x:Name="ComboGen" MinWidth="76" SelectedIndex="0">
             <ComboBoxItem Content="any"/>
             <ComboBoxItem Content="Gen3"/>

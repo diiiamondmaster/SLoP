@@ -379,6 +379,144 @@ public sealed class Db : IDisposable
             }
         }
         catch (SqliteException) { /* fresh database or already migrated */ }
+
+        // v3.2 NVMe gen split migration (epoch 9, owner spec: separate entries per
+        // generation AND per capacity): "drv-nvme-<cap>" rows split onto
+        // "drv-nvme{3|4|5}-<cap>". listing_snapshots know each row's parsed
+        // pcie_gen (3/4/5; NULL = the Gen3 default) so the split is exact.
+        // price_points carry only the low-1 item id, so each point's generation is
+        // looked up from that item's latest snapshot (fallback: Gen3, the dominant
+        // cheap pool). target_stats rows for the four old capacity series remap onto
+        // the four new scan-GROUP ids (drvgrp-nvme-<cap>) with scans/calls/changes
+        // merged, because the group - not the series - is the v3.2 scan accounting
+        // unit. Runs once (migration_log row 'v3_nvme_gen_split').
+        try
+        {
+            using var m05 = c.CreateCommand();
+            m05.CommandText = "CREATE TABLE IF NOT EXISTS migration_log (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)";
+            m05.ExecuteNonQuery();
+            using var probe2 = c.CreateCommand();
+            probe2.CommandText = "SELECT COUNT(*) FROM migration_log WHERE name = 'v3_nvme_gen_split'";
+            if (Convert.ToInt64(probe2.ExecuteScalar()) == 0)
+            {
+                using var tx = c.BeginTransaction();
+
+                // 1) listing_snapshots: split by the row's own parsed generation.
+                //    'drv-nvme' is 8 chars, so SUBSTR(model_id, 9) is '-<cap>'.
+                remapCmd(c, tx, """
+                    UPDATE listing_snapshots
+                    SET model_id = 'drv-nvme' ||
+                        (CASE WHEN pcie_gen IN (4, 5) THEN CAST(pcie_gen AS TEXT) ELSE '3' END) ||
+                        SUBSTR(model_id, 9)
+                    WHERE model_id LIKE 'drv-nvme-%'
+                    """);
+
+                // 2) price_points: the generation of the LOW-1 item's snapshot, else Gen3.
+                var points = new List<(long id, string modelId)>();
+                using (var sel = c.CreateCommand())
+                {
+                    sel.Transaction = tx;
+                    sel.CommandText = "SELECT id, model_id FROM price_points WHERE model_id LIKE 'drv-nvme-%'";
+                    using var r = sel.ExecuteReader();
+                    while (r.Read()) points.Add((r.GetInt64(0), r.GetString(1)));
+                }
+                using (var upd = c.CreateCommand())
+                {
+                    upd.Transaction = tx;
+                    upd.CommandText = """
+                        UPDATE price_points SET model_id = $new WHERE id = $id
+                        """;
+                    var pNew = upd.Parameters.Add("$new", SqliteType.Text);
+                    var pId = upd.Parameters.Add("$id", SqliteType.Integer);
+                    foreach (var (id, modelId) in points)
+                    {
+                        var cap = modelId["drv-nvme-".Length..];   // "1tb" etc.
+                        using var look = c.CreateCommand();
+                        look.Transaction = tx;
+                        look.CommandText = """
+                            SELECT pcie_gen FROM listing_snapshots
+                            WHERE item_id = (SELECT low1_item_id FROM price_points WHERE id = $pid)
+                              AND model_id LIKE 'drv-nvme%'
+                            ORDER BY ts DESC LIMIT 1
+                            """;
+                        look.Parameters.AddWithValue("$pid", id);
+                        var raw = look.ExecuteScalar();
+                        int gen = raw is null or DBNull ? 3 : (int)Convert.ToDouble(raw);
+                        if (gen is not (4 or 5)) gen = 3;
+                        pNew.Value = $"drv-nvme{gen}-{cap}";
+                        pId.Value = id;
+                        upd.ExecuteNonQuery();
+                    }
+                }
+
+                // 3) target_stats: the four old capacity rows -> the four GROUP ids.
+                var stats2 = new List<(string id, string kind, long scans, long calls, long changes, string? lastScan, string? lastChange)>();
+                using (var sel = c.CreateCommand())
+                {
+                    sel.Transaction = tx;
+                    sel.CommandText = "SELECT target_id, kind, scans, calls, changes, last_scan_utc, last_change_utc FROM target_stats";
+                    using var r = sel.ExecuteReader();
+                    while (r.Read())
+                        stats2.Add((r.GetString(0), r.GetString(1), r.GetInt64(2), r.GetInt64(3), r.GetInt64(4),
+                            r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetString(6)));
+                }
+                var merged2 = new Dictionary<string, (string kind, long scans, long calls, long changes, string? lastScan, string? lastChange)>();
+                foreach (var (id, kind, scans, calls, changes, lastScan, lastChange) in stats2)
+                {
+                    // 'drv-nvme-1tb' (a v3.0-v3.1 capacity series) becomes the accounting
+                    // row of its new scan group 'drvgrp-nvme-1tb'; 'drv-nvme4-1tb'
+                    // (pre-epoch-8 ids or stale rows) collapses onto the same group.
+                    string? tail = null;
+                    if (id.StartsWith("drv-nvme-", StringComparison.Ordinal))
+                        tail = id["drv-nvme-".Length..];
+                    else if (id.Length > 9 && id.StartsWith("drv-nvme", StringComparison.Ordinal) &&
+                             char.IsDigit(id[8]) && id[9] == '-')
+                        tail = id[10..];
+                    var newId = tail is null ? id : $"drvgrp-nvme-{tail}";
+                    if (merged2.TryGetValue(newId, out var acc))
+                        merged2[newId] = (acc.kind,
+                            acc.scans + scans, acc.calls + calls, acc.changes + changes,
+                            string.CompareOrdinal(lastScan ?? "", acc.lastScan ?? "") > 0 ? lastScan : acc.lastScan,
+                            string.CompareOrdinal(lastChange ?? "", acc.lastChange ?? "") > 0 ? lastChange : acc.lastChange);
+                    else
+                        merged2[newId] = (kind, scans, calls, changes, lastScan, lastChange);
+                }
+                remapCmd(c, tx, "DELETE FROM target_stats");
+                using (var ins = c.CreateCommand())
+                {
+                    ins.Transaction = tx;
+                    ins.CommandText = """
+                        INSERT INTO target_stats(target_id, kind, scans, calls, changes, last_scan_utc, last_change_utc)
+                        VALUES($id, $kind, $scans, $calls, $changes, $ls, $lc)
+                        """;
+                    var pId2 = ins.Parameters.Add("$id", SqliteType.Text);
+                    var pKind = ins.Parameters.Add("$kind", SqliteType.Text);
+                    var pScans = ins.Parameters.Add("$scans", SqliteType.Integer);
+                    var pCalls = ins.Parameters.Add("$calls", SqliteType.Integer);
+                    var pChanges = ins.Parameters.Add("$changes", SqliteType.Integer);
+                    var pLs = ins.Parameters.Add("$ls", SqliteType.Text);
+                    var pLc = ins.Parameters.Add("$lc", SqliteType.Text);
+                    foreach (var (newId, acc) in merged2)
+                    {
+                        pId2.Value = newId;
+                        pKind.Value = acc.kind;
+                        pScans.Value = acc.scans;
+                        pCalls.Value = acc.calls;
+                        pChanges.Value = acc.changes;
+                        pLs.Value = (object?)acc.lastScan ?? DBNull.Value;
+                        pLc.Value = (object?)acc.lastChange ?? DBNull.Value;
+                        ins.ExecuteNonQuery();
+                    }
+                }
+
+                tx.Commit();
+                using var mark2 = c.CreateCommand();
+                mark2.CommandText = "INSERT OR REPLACE INTO migration_log (name, applied_at) VALUES ('v3_nvme_gen_split', datetime('now'))";
+                mark2.ExecuteNonQuery();
+            }
+        }
+        catch (SqliteException) { /* fresh database or already migrated */ }
+        catch (InvalidOperationException) { /* column already exists guard for remap races */ }
         // Migration for databases created before v2.3: scan_runs records whether the
         // run was a priority PARTIAL scan. Whole scans (is_partial = 0) are what the
         // smart-scanner learning gate counts - partials never count toward the 10

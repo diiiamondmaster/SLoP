@@ -255,6 +255,56 @@ public sealed class PartListingFilter
         return segments.Any(seg => JunkCategoryMarkers.Any(k => seg.Contains(k)));
     }
 
+    /// <summary>Drive-group evaluation (v3.2): the scan sweeps one search per
+    /// (type x capacity) group, and this evaluation attributes each listing to the
+    /// generation series inside the group (NVMe: explicit gen token &gt; known model
+    /// &gt; Gen3 default). Market medians resolve lazily per attributed series, exactly
+    /// like the RAM group path.</summary>
+    public PartListing? Evaluate(DriveScanGroup group, ListingCandidate l, Func<string, double?> medianBySeriesId)
+    {
+        var title = l.Title ?? "";
+        if (string.IsNullOrWhiteSpace(title)) return null;
+        if (!string.IsNullOrEmpty(l.Currency) && !l.Currency.Equals("USD", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        // Condition by id (localized display strings are unreliable: "D'occasion").
+        var cond = (l.Condition ?? "").ToLowerInvariant();
+        var condId = l.ConditionId ?? "";
+        if (condId.Length > 0)
+        {
+            if (!UsedTierConditionIds.Contains(condId)) return null;
+        }
+        else
+        {
+            if (cond.Contains("parts") || cond.Contains("not working") || cond.Contains("pièces")) return null;
+            if (Regex.IsMatch(cond, @"(?<!like )\bnew\b|neuf")) return null;
+        }
+
+        if (IsJunkCategory(l.PrimaryCategory)) return null;
+        foreach (var rx in SharedJunk) if (rx.IsMatch(title)) return null;
+        foreach (var rx in DriveJunk) if (rx.IsMatch(title)) return null;
+
+        var p = PartListingParser.ParseDrive(title, l.VariantLabel);
+        var gen = ResolveDriveGen(group.TypeId, p);
+        if (gen is null) return null;                       // conflicting gen evidence
+        var series = group.Series.FirstOrDefault(s => s.Gen == gen.Value);
+        if (series == null) return null;                    // this group has no such gen series
+
+        var part = EvaluateDriveCore(series, l, title, p, gen.Value);
+        if (part == null) return null;
+
+        var medianPerGb = medianBySeriesId(series.Id);
+        return FinishEvaluation(part, title, condId, cond, medianPerGb);
+    }
+
+    /// <summary>NVMe generation of a parsed drive: explicit title token &gt; known
+    /// model &gt; Gen3 default (the cheap used pool is overwhelmingly Gen3 OEM pulls).
+    /// Conflicting evidence rejects (null). 0 for non-NVMe types.</summary>
+    private static int? ResolveDriveGen(string typeId, DriveParse p) =>
+        typeId != "nvme" ? 0 :
+        p.GenConflict || p.ModelGenConflict ? null :
+        p.PcieGen > 0 ? p.PcieGen : p.ModelGen > 0 ? p.ModelGen : 3;
+
     /// <summary>Full evaluation of a candidate against a RAM or drive series.
     /// Returns the parsed listing with RejectReason / FlagReason set, or null when
     /// the listing does not belong to this series (most search results simply
@@ -662,9 +712,23 @@ public sealed class PartListingFilter
 
     private static readonly Regex NvmeWordRx = new(@"\bnvme\b", O);
 
+    /// <summary>Single-series drive evaluation (tests + direct call sites): parse,
+    /// resolve the generation, and require the listing to belong to THIS series -
+    /// with the v3.2 gen dimension, an NVMe series only takes listings whose parsed
+    /// generation is its own.</summary>
     private PartListing? EvaluateDrive(PartSeries series, ListingCandidate l, string title)
     {
         var p = PartListingParser.ParseDrive(title, l.VariantLabel);
+        var gen = ResolveDriveGen(series.TypeId, p);
+        if (gen is null) return null;                           // conflicting gen evidence
+        if (gen != series.Gen) return null;                     // belongs to another gen series
+        return EvaluateDriveCore(series, l, title, p, gen.Value);
+    }
+
+    /// <summary>The drive checks after the parse: multi-capacity reject, capacity
+    /// bucket match, wear gates, the per-type shape checks (HDD/SATA/M.2/NVMe).</summary>
+    private PartListing? EvaluateDriveCore(PartSeries series, ListingCandidate l, string title, DriveParse p, int gen)
+    {
         // v3.1 owner spec: multi-capacity ("drop-down") titles are REJECTED, not
         // expanded - the search price of such a listing is only its cheapest option
         // and can never be attributed to one capacity bucket honestly.
@@ -708,8 +772,9 @@ public sealed class PartListingFilter
                 if (!p.IsSsd && !p.IsSata) return null;
                 break;
             case "nvme":
-                // v3.0: all PCIe generations are ONE type - the generation is a
-                // listing attribute (and a list filter), not a series dimension.
+                // v3.2: the generation is a SERIES dimension now - the case above
+                // (EvaluateDriveCore's caller) already attributed the listing to its
+                // gen series; these checks only confirm the NVMe shape.
                 if (!p.IsSsd || p.IsHdd || !p.IsNvme || p.IsM2Sata || p.IsSas || p.AppleProprietary) return null;
                 if (p.IsSata && !NvmeWordRx.IsMatch(title)) return null;
                 break;
@@ -717,16 +782,6 @@ public sealed class PartListingFilter
                 return null;
         }
 
-        // The NVMe listing's generation (3/4/5): explicit token > known model >
-        // Gen3 default (the cheap used pool). Conflicting evidence rejects.
-        var gen = 0;
-        if (series.TypeId == "nvme")
-        {
-            if (p.GenConflict || p.ModelGenConflict) return null;
-            gen = p.PcieGen > 0 ? p.PcieGen : p.ModelGen > 0 ? p.ModelGen : 3;
-        }
-
-        var perGb = (double)l.Total / p.CapacityGb;
         var part = new PartListing
         {
             Candidate = l, Series = series, CapacityGb = p.CapacityGb,

@@ -14,13 +14,16 @@ public sealed class ScanRequest
     public bool IsPartial { get; init; }
     public List<GpuModel>? GpuModels { get; init; }
     public List<RamScanGroup>? RamGroups { get; init; }
-    /// <summary>Non-RAM part series (drives, PSUs, motherboards).</summary>
+    /// <summary>Drive scan groups (v3.2): one per (drive type x capacity) - the scan
+    /// unit for drives, so the NVMe gen split adds no searches.</summary>
+    public List<DriveScanGroup>? DriveGroups { get; init; }
+    /// <summary>Non-drive part series (PSUs, motherboards).</summary>
     public List<PartSeries>? PartSeries { get; init; }
     public List<CpuModel>? CpuModels { get; init; }
 
     /// <summary>How many targets this request covers (progress denominator).</summary>
     public int TargetCount =>
-        (GpuModels?.Count ?? 0) + (RamGroups?.Count ?? 0) + (PartSeries?.Count ?? 0) + (CpuModels?.Count ?? 0);
+        (GpuModels?.Count ?? 0) + (RamGroups?.Count ?? 0) + (DriveGroups?.Count ?? 0) + (PartSeries?.Count ?? 0) + (CpuModels?.Count ?? 0);
 
     public string Describe() => IsPartial
         ? $"priority partial ({TargetCount} targets)"
@@ -113,9 +116,13 @@ public sealed class ScanPlanner
         if (settings.ScanRam)
             foreach (var g in PartsCatalog.RamGroups)
                 Add(g.Id, "ram-group", g.Name);
+        // v3.2: drives scan by GROUP (type x capacity) - the gen-split series ride
+        // inside the group, so the NVMe rework adds zero searches.
+        if (settings.ScanDrives)
+            foreach (var g in PartsCatalog.DriveGroups)
+                Add(g.Id, "drive-group", g.Name);
         foreach (var s in PartsCatalog.All.Where(s => s.Kind switch
         {
-            PartKind.Drive => settings.ScanDrives,
             PartKind.Psu => settings.ScanPsus,
             PartKind.Motherboard => settings.ScanMotherboards,
             _ => false,
@@ -162,6 +169,7 @@ public sealed class ScanPlanner
             IsPartial = true,
             GpuModels = chosen.Where(t => t.Kind == "gpu").Select(t => _gpuCatalog.Find(t.Id)).Where(m => m != null).Select(m => m!).ToList(),
             RamGroups = chosen.Where(t => t.Kind == "ram-group").Select(t => PartsCatalog.RamGroups.FirstOrDefault(g => g.Id == t.Id)).Where(g => g != null).Select(g => g!).ToList(),
+            DriveGroups = chosen.Where(t => t.Kind == "drive-group").Select(t => PartsCatalog.DriveGroups.FirstOrDefault(g => g.Id == t.Id)).Where(g => g != null).Select(g => g!).ToList(),
             PartSeries = chosen.Where(t => t.Kind == "part").Select(t => PartsCatalog.Find(t.Id)).Where(s => s != null).Select(s => s!).ToList(),
             CpuModels = chosen.Where(t => t.Kind == "cpu").Select(t => CpuCatalog.LoadDefault().Models.FirstOrDefault(m => m.Id == t.Id)).Where(m => m != null).Select(m => m!).ToList(),
         };

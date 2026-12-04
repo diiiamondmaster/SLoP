@@ -361,6 +361,12 @@ public sealed class EbayClient : IDisposable
         public string? VariationGroupId { get; init; }
         /// <summary>Raw group type string ("SELLER_DEFINED_VARIATIONS", ...), null when not a variation listing.</summary>
         public string? VariationGroupType { get; init; }
+        /// <summary>v3.2 (live-verified 2026-12-04): true when every delivery option the
+        /// single-item response exposes is <c>SELLER_ARRANGED_LOCAL_PICKUP</c> - there is
+        /// no shipping service at all (the owner-reported listing v1|206744296463|0 had
+        /// exactly this shape and NO shippingOptions array). A SHIP_TO_HOME option means
+        /// the listing ships (with or without an additional pickup option - both stay).</summary>
+        public bool LocalPickupOnly { get; init; }
     }
 
     /// <summary>
@@ -409,19 +415,46 @@ public sealed class EbayClient : IDisposable
 
             // Authoritative shipping: the search response omits shippingOptions for many
             // listings (calculated shipping, some pickup/handling setups); the single-item
-            // endpoint still returns a cost for a good share of them.
+            // endpoint still returns a cost for a good share of them. v3.2: options that
+            // are themselves local-pickup services (a $0 "Local Pickup" row in the
+            // options array) never count as the shipping cost - only real services do.
             decimal? shipping = null;
             if (root.TryGetProperty("shippingOptions", out var shipOpts) && shipOpts.ValueKind == JsonValueKind.Array)
             {
                 foreach (var o in shipOpts.EnumerateArray())
                 {
                     if (o.ValueKind != JsonValueKind.Object) continue;
+                    var service = GetStr(o, "type") ?? GetStr(o, "shippingServiceCode") ?? "";
+                    if (service.Contains("pickup", StringComparison.OrdinalIgnoreCase) ||
+                        service.Contains("collection", StringComparison.OrdinalIgnoreCase))
+                        continue;   // a pickup "service" is not a shipping cost
                     if (!o.TryGetProperty("shippingCost", out var sc) || sc.ValueKind != JsonValueKind.Object) continue;
                     if (GetAmount(sc, "value") is { } cost)
                     {
                         shipping = shipping is null ? cost : Math.Min(shipping.Value, cost);
                     }
                 }
+            }
+
+            // v3.2 (live-verified 2026-12-04): the single-item response's
+            // estimatedAvailabilities[].deliveryOptions carries the authoritative
+            // delivery method: ["SELLER_ARRANGED_LOCAL_PICKUP"] only = local pickup ONLY
+            // (the item cannot be shipped at all - the owner-reported case), while a
+            // SHIP_TO_HOME entry means a real shipping service exists. "Both" listings
+            // (pickup + shipping) expose both entries and stay.
+            bool localPickupOnly = false;
+            if (root.TryGetProperty("estimatedAvailabilities", out var estAvail) && estAvail.ValueKind == JsonValueKind.Array)
+            {
+                var delivery = new List<string>();
+                foreach (var a in estAvail.EnumerateArray())
+                {
+                    if (a.ValueKind != JsonValueKind.Object) continue;
+                    if (!a.TryGetProperty("deliveryOptions", out var dOpts) || dOpts.ValueKind != JsonValueKind.Array) continue;
+                    foreach (var d in dOpts.EnumerateArray())
+                        if (d.ValueKind == JsonValueKind.String) delivery.Add(d.GetString() ?? "");
+                }
+                localPickupOnly = delivery.Count > 0 &&
+                    delivery.All(o => string.Equals(o, "SELLER_ARRANGED_LOCAL_PICKUP", StringComparison.Ordinal));
             }
 
             var aspects = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -440,6 +473,7 @@ public sealed class EbayClient : IDisposable
             {
                 CategoryPath = path, Aspects = aspects, Brand = brand, ShippingCost = shipping,
                 VariationGroupId = groupId, VariationGroupType = groupType,
+                LocalPickupOnly = localPickupOnly,
             };
         }
         catch
@@ -639,6 +673,15 @@ public sealed class EbayClient : IDisposable
                     }
                 }
 
+                // v3.2 (live-verified 2026-12-04 against the owner-reported pickup-only
+                // listing v1|206744296463|0): eBay fills "pickupOptions" in the SEARCH
+                // summary exactly for listings offering seller-arranged local pickup
+                // (the shippable listings in the same probe carried none). pickupOptions
+                // with NO parsable shipping cost = local-pickup-only (the filter rejects
+                // those outright); pickupOptions WITH a cost = ships-and-pickup (kept).
+                bool localPickup = s.TryGetProperty("pickupOptions", out var po) &&
+                                   po.ValueKind == JsonValueKind.Array && po.GetArrayLength() > 0;
+
                 var condition = "";
                 var conditionId = GetStrOrNumber(s, "conditionId") ?? "";
                 if (s.TryGetProperty("condition", out var c))
@@ -707,6 +750,7 @@ public sealed class EbayClient : IDisposable
                     Url = url,
                     Price = price.Value,
                     Shipping = ship,
+                    LocalPickup = localPickup,
                     Currency = currency,
                     Condition = condition,
                     ConditionId = conditionId,
