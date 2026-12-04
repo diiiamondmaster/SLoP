@@ -23,10 +23,11 @@ public class CpuTests
     [Fact]
     public void Catalog_Has_All_Sockets_With_Passmark_Scores()
     {
-        // The 11 sockets the user asked for.
+        // The 11 sockets the user asked for, plus LGA 1151 (v3.2) split into its
+        // two generations (v4.0).
         var expected = new[]
         {
-            "LGA 1155", "LGA 1150", "LGA 1200", "LGA 1700", "LGA 1851",
+            "LGA 1155", "LGA 1150", "LGA 1151 v1", "LGA 1151 v2", "LGA 1200", "LGA 1700", "LGA 1851",
             "LGA 2011 (X79)", "LGA 2011-3 (X99)", "LGA 3647",
             "AM4", "AM5", "sTR4 (X399)",
         };

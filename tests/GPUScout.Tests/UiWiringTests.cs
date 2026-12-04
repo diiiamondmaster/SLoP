@@ -139,3 +139,143 @@ public class UiWiringTests
         Assert.Contains("kind == PartKind.Motherboard", block);
     }
 }
+
+/// <summary>v4.0 - source-level wiring tests for the build wizard UI
+/// (Views/WizardPage.axaml + .axaml.cs, the owner implementation sheet's
+/// wizard flow): the three steps, the branching inputs, the four archetype
+/// cards with Exclude buttons and the compare tray. These pin the sheet's
+/// UI structure so a page control cannot silently disappear.</summary>
+public class WizardUiWiringTests
+{
+    private static string? FindRepoFile(params string[] rel)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var i = 0; i < 9 && dir != null; i++, dir = dir.Parent)
+        {
+            var candidate = Path.Combine(rel.Prepend(dir.FullName).ToArray());
+            if (File.Exists(candidate)) return candidate;
+        }
+        return null;
+    }
+
+    private static (string axaml, string code)? LoadWizardPage()
+    {
+        var axaml = FindRepoFile("src", "GPUScout", "Views", "WizardPage.axaml");
+        var code = FindRepoFile("src", "GPUScout", "Views", "WizardPage.axaml.cs");
+        return axaml == null || code == null ? null : (File.ReadAllText(axaml), File.ReadAllText(code));
+    }
+
+    private static string? LoadCoreFile(string name) =>
+        FindRepoFile("src", "GPUScout", "Core", name);
+
+    [Fact]
+    public void Wizard_Page_Step_Structure_Is_Complete()
+    {
+        var files = LoadWizardPage();
+        if (files == null) return; // source tree not reachable - skip
+        var axaml = files.Value.axaml;
+        // Step 1: presets + advanced slot overrides.
+        Assert.Contains("PresetPanel", axaml);
+        Assert.Contains("ChkAdvanced", axaml);
+        Assert.Contains("SlotGrid", axaml);
+        // Step 2: owned hardware selector.
+        Assert.Contains("OwnedSection", axaml);
+        Assert.Contains("OwnedPickers", axaml);
+        // Step 3: branching requirements.
+        Assert.Contains("BudgetBox", axaml);
+        Assert.Contains("WorkloadCombo", axaml);
+        Assert.Contains("SettingsSlider", axaml);
+        Assert.Contains("RamSlider", axaml);
+        Assert.Contains("ChkAio", axaml);
+        Assert.Contains("ResolutionCombo", axaml);
+        Assert.Contains("RefreshCombo", axaml);
+        Assert.Contains("ChkDefect", axaml);
+        Assert.Contains("MonitorCountCombo", axaml);
+        Assert.Contains("MultiModeCombo", axaml);
+        Assert.Contains("StorageCombo", axaml);
+        // Results: build cards + what-if drawer + compare tray.
+        Assert.Contains("BuildCards", axaml);
+        Assert.Contains("WhatIfDrawer", axaml);
+        Assert.Contains("CompareTray", axaml);
+        Assert.Contains("CompareList", axaml);
+    }
+
+    [Fact]
+    public void Wizard_Page_Branching_Visibility_Rules_Follow_The_Sheet()
+    {
+        var files = LoadWizardPage();
+        if (files == null) return;
+        var code = files.Value.code;
+        var m = System.Text.RegularExpressions.Regex.Match(code,
+            @"private void UpdateVisibility\(\)(.*?)\n    \}", System.Text.RegularExpressions.RegexOptions.Singleline);
+        Assert.True(m.Success, "UpdateVisibility() not found - parser drifted?");
+        var body = m.Groups[1].Value;
+        // RAM panel: shown when RAM OR CPU is active (the sheet: RAM capacity
+        // matters the moment either is in play).
+        Assert.Contains("RamPanel.IsVisible = ramActive || cpuActive", body);
+        // Cooling: shown when CPU or Cooler is active.
+        Assert.Contains("CoolingPanel.IsVisible = cpuActive", body);
+        // Monitor config: only when Monitor is Need or Owned.
+        Assert.Contains("MonitorPanel.IsVisible = _slots[WizardSlot.Monitor] != SlotState.Ignore", body);
+        // Storage: only when Storage is NEED (an owned drive needs no pick).
+        Assert.Contains("StoragePanel.IsVisible = _slots[WizardSlot.Storage] == SlotState.Need", body);
+    }
+
+    [Fact]
+    public void Wizard_Page_Has_The_Sheets_User_Facing_Copy()
+    {
+        var files = LoadWizardPage();
+        if (files == null) return;
+        var code = files.Value.code;
+        // RAM capacity tooltips (the sheet's exact texts).
+        Assert.Contains("unusable for modern gaming - half a game or 2 Chrome tabs", code);
+        Assert.Contains("barely enough - games only, light titles, close background apps", code);
+        Assert.Contains("big modern games + Discord, browser tabs, and everything open at once", code);
+        Assert.Contains("specialty use cases - heavy video editing, VMs, modding", code);
+        Assert.Contains("local AI enthusiasts - running local LLMs", code);
+        // The settings slider's five labels.
+        Assert.Contains("Max eye-candy / ultra 60 FPS", code);
+        Assert.Contains("Visuals-first / high-ultra", code);
+        Assert.Contains("Adaptive / mixed (default)", code);
+        Assert.Contains("Smoothness-first / medium-high", code);
+        Assert.Contains("Competitive / low settings max FPS", code);
+        // The multi-monitor thrift-store tip banner.
+        var axaml = files.Value.axaml;
+        Assert.Contains("local resale and thrift stores", axaml);
+        // The cooler warning (the sheet's exact policy copy) comes from the
+        // solver, but the slot's display copy is in the core file.
+        var corePath = LoadCoreFile("BuildWizard.cs");
+        if (corePath == null) return;
+        var core = File.ReadAllText(corePath);
+        Assert.Contains("No compatible cooler found in current listings - remember to source one separately.", core);
+    }
+
+    [Fact]
+    public void Wizard_Exclude_Button_Exists_And_ReSolves()
+    {
+        var files = LoadWizardPage();
+        if (files == null) return;
+        var code = files.Value.code;
+        // The exclude button adds the listing id to the session ban set and
+        // re-solves instantly.
+        Assert.Contains("ExcludedItemIds.Add(l.ItemId)", code);
+        Assert.Contains("ReSolve()", code);
+        // The compare button pins to the static tray.
+        Assert.Contains("Pinned.Add(new PinnedBuild", code);
+    }
+
+    [Fact]
+    public void Wizard_Presets_Match_The_Sheet()
+    {
+        var corePath = LoadCoreFile("BuildWizard.cs");
+        if (corePath == null) return;
+        var src = File.ReadAllText(corePath);
+        // The four quick presets.
+        Assert.Contains("(FullPc, \"Full PC build\"", src);
+        Assert.Contains("(Upgrade, \"Upgrade existing PC\"", src);
+        Assert.Contains("(CpuCombo, \"CPU + mobo + RAM combo\"", src);
+        Assert.Contains("(GpuPsu, \"GPU + PSU upgrade\"", src);
+        // The sheet's slot states: full build = every slot NEED.
+        Assert.Contains("[WizardSlot.Extras] = SlotState.Ignore", src);
+    }
+}

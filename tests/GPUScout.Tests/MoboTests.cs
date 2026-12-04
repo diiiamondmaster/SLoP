@@ -28,11 +28,14 @@ public class MoboTests
     [Fact]
     public void One_Series_Per_Socket()
     {
-        Assert.Equal(11, PartsCatalog.MotherboardSeries.Count());
+        // v4.0: LGA 1151 split into v1/v2 - 13 series now.
+        Assert.Equal(13, PartsCatalog.MotherboardSeries.Count());
         Assert.NotNull(PartsCatalog.Find("mobo-lga-1700"));
         Assert.NotNull(PartsCatalog.Find("mobo-lga-2011-3"));
         Assert.NotNull(PartsCatalog.Find("mobo-am4"));
         Assert.NotNull(PartsCatalog.Find("mobo-str4"));
+        Assert.NotNull(PartsCatalog.Find("mobo-lga-1151-v1"));
+        Assert.NotNull(PartsCatalog.Find("mobo-lga-1151-v2"));
         // Snapshots carry a form_factor column for the future spec database.
         var row = new ListingSnapshotRow { ItemId = "x", FormFactor = "ATX" };
         Assert.Equal("ATX", row.FormFactor);
@@ -56,6 +59,14 @@ public class MoboTests
     [InlineData("mobo-lga-1200", "MSI MAG B560M Mortar LGA 1200 mATX motherboard working")]
     [InlineData("mobo-lga-1155", "ASRock Z77 Extreme4 LGA 1155 ATX motherboard")]
     [InlineData("mobo-lga-1150", "Gigabyte GA-Z97X-UD3H LGA 1150 ATX motherboard tested")]
+    [InlineData("mobo-lga-1151-v1", "ASUS Prime H110M-A DDR4 LGA 1151 ATX motherboard tested")]
+    [InlineData("mobo-lga-1151-v1", "MSI B250M PRO-VDH LGA 1151 motherboard working")]
+    [InlineData("mobo-lga-1151-v1", "ASUS ROG STRIX Z270-E Gaming LGA 1151 motherboard")]
+    [InlineData("mobo-lga-1151-v1", "Supermicro X11SSM+-F C236 LGA 1151 Xeon E3 motherboard")]
+    [InlineData("mobo-lga-1151-v2", "MSI B360M PRO-VDH LGA 1151 motherboard tested working")]
+    [InlineData("mobo-lga-1151-v2", "Gigabyte Z390 Aorus Elite LGA 1151 motherboard")]
+    [InlineData("mobo-lga-1151-v2", "ASUS Prime H310M-E R2.0 LGA 1151 motherboard working")]
+    [InlineData("mobo-lga-1151-v2", "ASRock B365M-HDV LGA 1151 motherboard tested")]
     [InlineData("mobo-lga-1700", "MSI PRO B760M-A LGA 1700 motherboard tested working")]
     [InlineData("mobo-lga-1851", "ASUS ROG Strix Z890-E LGA 1851 motherboard")]
     [InlineData("mobo-lga-2011", "ASUS P9X79 LE LGA 2011 X79 motherboard working")]
@@ -105,6 +116,95 @@ public class MoboTests
         Assert.NotNull(Eval("mobo-lga-2011-3", "ASUS X99-A motherboard", 90m));
         // TRX40/X570 (sTRX4) never matches the X399 series.
         Assert.Null(Eval("mobo-str4", "ASUS ROG Strix TRX40-XE Gaming motherboard", 300m));
+    }
+
+    /// <summary>v4.0 - the LGA 1151 generation split (owner spec, the build
+    /// wizard's critical compatibility rule). A v1 (100/200-series) board is
+    /// NEVER a v2 (300-series) board and vice versa; a title naming no chipset
+    /// names no generation and is rejected on both series rather than guessed
+    /// onto one; and the two series share ONE socket-name query, so the routing
+    /// is purely local chipset evidence.</summary>
+    [Fact]
+    public void Lga1151_Generations_Route_Separately()
+    {
+        // v1 chipsets route to the v1 series and are REJECTED by v2.
+        Assert.NotNull(Eval("mobo-lga-1151-v1", "Gigabyte GA-H110M-A DDR4 LGA 1151 motherboard tested", 45m));
+        Assert.Null(Eval("mobo-lga-1151-v2", "Gigabyte GA-H110M-A DDR4 LGA 1151 motherboard tested", 45m));
+        Assert.NotNull(Eval("mobo-lga-1151-v1", "ASUS Prime B250M-A LGA 1151 motherboard working", 55m));
+        Assert.Null(Eval("mobo-lga-1151-v2", "ASUS Prime B250M-A LGA 1151 motherboard working", 55m));
+        Assert.NotNull(Eval("mobo-lga-1151-v1", "MSI Z270 GAMING M7 LGA 1151 motherboard", 95m));
+        Assert.Null(Eval("mobo-lga-1151-v2", "MSI Z270 GAMING M7 LGA 1151 motherboard", 95m));
+        // Xeon E3 v5/v6 chipsets (C232/C236) are v1.
+        Assert.NotNull(Eval("mobo-lga-1151-v1", "Supermicro X11SSM+-F C236 LGA 1151 Xeon E3 motherboard", 120m));
+        Assert.Null(Eval("mobo-lga-1151-v2", "Supermicro X11SSM+-F C236 LGA 1151 Xeon E3 motherboard", 120m));
+
+        // v2 chipsets route to the v2 series and are REJECTED by v1.
+        Assert.NotNull(Eval("mobo-lga-1151-v2", "MSI MAG Z390 TOMAHAWK LGA 1151 motherboard tested", 115m));
+        Assert.Null(Eval("mobo-lga-1151-v1", "MSI MAG Z390 TOMAHAWK LGA 1151 motherboard tested", 115m));
+        Assert.NotNull(Eval("mobo-lga-1151-v2", "Gigabyte H310M S2P LGA 1151 motherboard working", 48m));
+        Assert.Null(Eval("mobo-lga-1151-v1", "Gigabyte H310M S2P LGA 1151 motherboard working", 48m));
+        // Coffee Lake Xeon E chipsets (C242/C246) are v2 - C246 was previously
+        // (wrongly) listed under LGA 3647.
+        Assert.NotNull(Eval("mobo-lga-1151-v2", "Supermicro X11SCL-F C242 LGA 1151 Xeon E motherboard", 140m));
+        Assert.Null(Eval("mobo-lga-3647", "Supermicro X11SCL-F C242 LGA 1151 Xeon E motherboard", 140m));
+
+        // A bare "LGA 1151" with no chipset names no generation: rejected on
+        // BOTH series (ambiguity routes to rejection, never to a guess).
+        Assert.Null(Eval("mobo-lga-1151-v1", "LGA 1151 DDR4 ATX motherboard tested working", 60m));
+        Assert.Null(Eval("mobo-lga-1151-v2", "LGA 1151 DDR4 ATX motherboard tested working", 60m));
+
+        // Both v1 series share the socket-name query with the v2 series - the
+        // generation is local routing, not a different search.
+        Assert.Equal(PartsCatalog.SpecFor(S("mobo-lga-1151-v1")).Query,
+            PartsCatalog.SpecFor(S("mobo-lga-1151-v2")).Query);
+        Assert.Contains("1151", PartsCatalog.SpecFor(S("mobo-lga-1151-v1")).Query);
+        Assert.Equal(28, PartsCatalog.SpecFor(S("mobo-lga-1151-v1")).PriceMinUsd);
+        Assert.Equal(30, PartsCatalog.SpecFor(S("mobo-lga-1151-v2")).PriceMinUsd);
+
+        // Both stay used-only (unlike x79/x99 which include NEW boards).
+        Assert.Null(PartsCatalog.SpecFor(S("mobo-lga-1151-v1")).ConditionIds);
+        Assert.Null(PartsCatalog.SpecFor(S("mobo-lga-1151-v2")).ConditionIds);
+    }
+
+    /// <summary>The MoboParser socket evidence itself (no filter plumbing):
+    /// chipset tokens, ambiguity, and the bare-1151 rejection.</summary>
+    [Fact]
+    public void Lga1151_Parser_Socket_Evidence()
+    {
+        static string? SocketOf(string title)
+        {
+            var p = MoboParser.Parse(title);
+            return p.SocketAmbiguous ? "<ambiguous>" : (p.Socket.Length == 0 ? null : p.Socket);
+        }
+
+        Assert.Equal("LGA 1151 v1", SocketOf("ASUS Prime H110M-A DDR4 LGA 1151 motherboard"));
+        Assert.Equal("LGA 1151 v1", SocketOf("MSI B250M PRO-VDH motherboard"));
+        Assert.Equal("LGA 1151 v1", SocketOf("ASUS ROG STRIX Z270-E Gaming motherboard"));
+        Assert.Equal("LGA 1151 v1", SocketOf("ASUS Prime Z170-A motherboard"));
+        Assert.Equal("LGA 1151 v1", SocketOf("Supermicro X11SSM+-F C236 motherboard"));
+        Assert.Equal("LGA 1151 v2", SocketOf("MSI B360M PRO-VDH LGA 1151 motherboard"));
+        Assert.Equal("LGA 1151 v2", SocketOf("Gigabyte Z390 Aorus Elite motherboard"));
+        Assert.Equal("LGA 1151 v2", SocketOf("ASUS TUF H310M-PLUS R2.0 motherboard"));
+        Assert.Equal("LGA 1151 v2", SocketOf("ASRock B365M-HDV motherboard"));
+        Assert.Equal("LGA 1151 v2", SocketOf("Supermicro X11SCL-F C242 motherboard"));
+
+        // Bare socket number: no chipset, no generation.
+        Assert.Null(SocketOf("LGA 1151 DDR4 ATX motherboard tested"));
+        // Both generations' chipsets in one title: ambiguous.
+        Assert.Equal("<ambiguous>", SocketOf("MSI B360M vs Gigabyte H110M comparison"));
+
+        // Neighbor sockets never collide with the 1151 chipset tokens.
+        Assert.Equal("LGA 1200", SocketOf("MSI MAG B560M Mortar LGA 1200 motherboard"));
+        Assert.Equal("LGA 1700", SocketOf("ASUS Prime H610M-E D4 LGA 1700 motherboard"));
+        Assert.Equal("LGA 1700", SocketOf("MSI PRO H670M-B DDR4 LGA 1700 motherboard"));
+        Assert.Equal("LGA 1700", SocketOf("ASUS Prime H770-Plus LGA 1700 motherboard"));
+        Assert.Equal("LGA 1851", SocketOf("ASUS PRIME H810M-A CS LGA 1851 motherboard"));
+        Assert.Equal("AM5", SocketOf("ASUS TUF GAMING B850-Plus AM5 motherboard"));
+        Assert.Equal("LGA 1155", SocketOf("ASRock Z77 Extreme4 LGA 1155 motherboard"));
+        Assert.Equal("LGA 1155", SocketOf("ASUS H61M-K LGA 1155 motherboard"));
+        Assert.Equal("LGA 1150", SocketOf("MSI H81M-P33 LGA 1150 motherboard"));
+        Assert.Equal("LGA 1150", SocketOf("Gigabyte GA-B85M-D3H LGA 1150 motherboard"));
+        Assert.Equal("AM4", SocketOf("MSI B550 Tomahawk AM4 motherboard"));
     }
 
     [Fact]

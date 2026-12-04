@@ -473,12 +473,14 @@ public class V32CpuCatalogTests
         Catalog.Models.FirstOrDefault(m => m.Id == id) ?? throw new ArgumentException($"no model {id}");
 
     [Fact]
-    public void Catalog_Grew_To_173_Models_Across_12_Sockets()
+    public void Catalog_Grew_To_173_Models_Across_13_Sockets()
     {
         Assert.Equal(173, Catalog.Models.Count);
-        Assert.Equal(12, Catalog.Models.Select(m => m.Socket).Distinct().Count());
-        Assert.Contains(Catalog.Models, m => m.Socket == "LGA 1151");        // the new socket
-        Assert.Equal(21, Catalog.Models.Count(m => m.Socket == "LGA 1151"));
+        // v4.0: LGA 1151 split into its two generations - 13 sockets now.
+        Assert.Equal(13, Catalog.Models.Select(m => m.Socket).Distinct().Count());
+        Assert.Equal(11, Catalog.Models.Count(m => m.Socket == "LGA 1151 v1"));
+        Assert.Equal(10, Catalog.Models.Count(m => m.Socket == "LGA 1151 v2"));
+        Assert.DoesNotContain(Catalog.Models, m => m.Socket == "LGA 1151");
 
         // The x79 range doubled: v1 staples + the entire Ivy Bridge-E v2 line + i7-4960X.
         Assert.Equal(30, Catalog.Models.Count(m => m.Socket == "LGA 2011 (X79)"));

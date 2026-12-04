@@ -353,7 +353,8 @@ public class V30Tests
         // Drives: HDD 6 + SATA SSD 4 + NVMe 12 (3 gens x 4 caps, v3.2) + M.2 SATA 4 = 26.
         Assert.Equal(26, PartsCatalog.DriveSeries.Count());
         Assert.Equal(10, PartsCatalog.PsuSeries.Count());
-        Assert.Equal(11, PartsCatalog.MotherboardSeries.Count());
+        // v4.0: LGA 1151 split into v1/v2 - 13 series now.
+        Assert.Equal(13, PartsCatalog.MotherboardSeries.Count());
     }
 
     private PartListing? Eval(string seriesId, string title, decimal price, decimal? ship = 0m,
