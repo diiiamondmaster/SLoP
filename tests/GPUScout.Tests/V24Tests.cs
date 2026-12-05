@@ -219,7 +219,7 @@ public class V24Tests : IDisposable
         // v5.0: the per-stick + speed-bucket gap ladder is gone. Each family runs
         // 1-2 OR-grouped capacity chunk queries, and every group cross-routes into
         // the whole family.
-        Assert.Equal(16, PartsCatalog.RamGroups.Count);
+        Assert.Equal(20, PartsCatalog.RamGroups.Count);
         Assert.All(PartsCatalog.RamGroups, g =>
         {
             Assert.StartsWith("(", g.SearchQuery);
@@ -227,10 +227,10 @@ public class V24Tests : IDisposable
             Assert.True(g.Series.Count > 0);
         });
         var ddr4 = PartsCatalog.RamGroups.First(g => g.Id == "ramgrp-ddr4-a");
-        Assert.Equal("(4GB,8GB,16GB) DDR4 RAM", ddr4.SearchQuery);
+        Assert.Equal("(4GB,8GB) DDR4 RAM", ddr4.SearchQuery);
         Assert.Equal(6, ddr4.Series.Count);   // the whole DDR4 family
         var sodimm = PartsCatalog.RamGroups.First(g => g.Id == "ramgrp-ddr5-sodimm-a");
-        Assert.Equal("(8GB,16GB,32GB) DDR5 SODIMM", sodimm.SearchQuery);
+        Assert.Equal("(8GB,16GB) DDR5 SODIMM", sodimm.SearchQuery);
     }
 
     [Fact]
@@ -432,7 +432,7 @@ public class V24PipelineTests : IDisposable
         // 32GB series even though this chunk never asked for 32GB. This is what
         // keeps a series' price history continuous when its own search comes back
         // empty one day.
-        _server.ResultsByQuery["(4GB,8GB,16GB) DDR4 RAM"] = new List<object>
+        _server.ResultsByQuery["(4GB,8GB) DDR4 RAM"] = new List<object>
         {
             RamItem("x1", "SK hynix 16GB (2x8GB) DDR4 3200MHz Kit", "26.00"),
             RamItem("x2", "Samsung 32GB Kit (2x16GB) DDR4-3200 Desktop RAM", "62.00", "5.00"),

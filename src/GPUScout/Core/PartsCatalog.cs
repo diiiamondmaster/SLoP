@@ -361,13 +361,13 @@ public static class PartsCatalog
     public static readonly RamTypeDef[] RamTypes =
     {
         new() { Id = "ddr3", Name = "DDR3", TotalGb = new[] { 4, 8, 16, 32, 64 },
-                SearchChunks = new[] { new[] { 4, 8, 16 }, new[] { 32, 64 } },
+                SearchChunks = new[] { new[] { 4, 8 }, new[] { 16, 32 }, new[] { 64 } },
                 SearchFloorUsd = 3, MinPerGb = 0.15, MaxPerGb = 10.0 },
         new() { Id = "ddr4", Name = "DDR4", TotalGb = new[] { 4, 8, 16, 32, 64, 128 },
-                SearchChunks = new[] { new[] { 4, 8, 16 }, new[] { 32, 64, 128 } },
+                SearchChunks = new[] { new[] { 4, 8 }, new[] { 16, 32 }, new[] { 64, 128 } },
                 SearchFloorUsd = 4, MinPerGb = 0.20, MaxPerGb = 12.0 },
-        new() { Id = "ddr5", Name = "DDR5", TotalGb = new[] { 8, 16, 24, 32, 48, 64, 96 },
-                SearchChunks = new[] { new[] { 8, 16, 24, 32 }, new[] { 48, 64, 96 } },
+        new() { Id = "ddr5", Name = "DDR5", TotalGb = new[] { 8, 16, 24, 32, 48, 64, 96, 128, 192 },
+                SearchChunks = new[] { new[] { 8, 16, 24 }, new[] { 32, 48 }, new[] { 64, 96, 128, 192 } },
                 SearchFloorUsd = 15, MinPerGb = 0.50, MaxPerGb = 25.0 },
         // Registered ECC sections: server pulls are cheap per GB and get their
         // own series so consumer buckets stay pure.
@@ -387,11 +387,11 @@ public static class PartsCatalog
         // title and (v3.0) OEM part-number patterns.
         new() { Id = "ddr4-sodimm", Name = "Laptop DDR4", LaptopDimm = true,
                 TotalGb = new[] { 4, 8, 16, 32, 64 },
-                SearchChunks = new[] { new[] { 4, 8, 16 }, new[] { 32, 64 } },
+                SearchChunks = new[] { new[] { 4, 8 }, new[] { 16, 32 }, new[] { 64 } },
                 SearchFloorUsd = 4, MinPerGb = 0.30, MaxPerGb = 15.0 },
         new() { Id = "ddr5-sodimm", Name = "Laptop DDR5", LaptopDimm = true,
                 TotalGb = new[] { 8, 16, 32, 64 },
-                SearchChunks = new[] { new[] { 8, 16, 32 }, new[] { 64 } },
+                SearchChunks = new[] { new[] { 8, 16 }, new[] { 32, 64 } },
                 SearchFloorUsd = 14, MinPerGb = 0.60, MaxPerGb = 25.0 },
     };
 

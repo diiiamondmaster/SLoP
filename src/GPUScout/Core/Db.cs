@@ -591,6 +591,16 @@ public sealed class Db : IDisposable
                     dedupe5.CommandText = "DELETE FROM price_points WHERE id NOT IN (SELECT MAX(id) FROM price_points GROUP BY run_id, model_id)";
                     dedupe5.ExecuteNonQuery();
                 }
+                // v5.0: PSU and motherboard items were deep-verified as junk because
+                // their own leaf category was in the junk marker list. Drop those
+                // false verdicts so the next scan re-verifies them (the real database
+                // had 131 such rows, 15 of them for the exact target category).
+                using (var fixVerdicts = c.CreateCommand())
+                {
+                    fixVerdicts.Transaction = tx5;
+                    fixVerdicts.CommandText = "DELETE FROM part_verifications WHERE reason LIKE 'verified category: Power Supplies%' OR reason LIKE 'verified category: Motherboards%'";
+                    fixVerdicts.ExecuteNonQuery();
+                }
                 using (var uniq5 = c.CreateCommand())
                 {
                     uniq5.Transaction = tx5;

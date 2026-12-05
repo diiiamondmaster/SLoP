@@ -627,8 +627,12 @@ public class PartFilterTests
     [Fact]
     public void VerifyItemDetails_Catches_Wrong_Categories()
     {
-        Assert.NotNull(PartListingFilter.VerifyItemDetails("Computers/Tablets & Networking|Computer Components & Parts|Motherboards"));
+        // v5.0: PSUs and motherboards are scanned categories, so their leaf category
+        // is "the part", not junk (the old rule rejected every verified PSU/board).
+        Assert.Null(PartListingFilter.VerifyItemDetails("Computers/Tablets & Networking|Computer Components & Parts|Motherboards"));
+        Assert.Null(PartListingFilter.VerifyItemDetails("Computers/Tablets & Networking|Computer Components & Parts|Power Supplies"));
         Assert.Null(PartListingFilter.VerifyItemDetails("Computers/Tablets & Networking|Computer Components & Parts|Memory (RAM)"));
+        Assert.NotNull(PartListingFilter.VerifyItemDetails("Computers/Tablets & Networking|Computer Components & Parts|Fans & Heatsinks"));
         Assert.Null(PartListingFilter.VerifyItemDetails(""));   // unknown never rejects
     }
 }
@@ -822,18 +826,18 @@ public class PartPipelineTests : IDisposable
     {
         // v2.2: RAM searches are PER-STICK ("16GB DDR4 RAM"), so the 2x16GB kits are
         // found by the 16GB-stick search and the single 32GB stick by its own.
-        _server.ResultsByQuery["(4GB,8GB,16GB) DDR4 RAM"] = new List<object>
+        _server.ResultsByQuery["(4GB,8GB) DDR4 RAM"] = new List<object>
         {
             Item("r1", "SK hynix 32GB (2x16GB) DDR4 3200MHz Kit PC4-25600", "56.00", "0.00"),
             Item("r2", "Samsung 32GB Kit (2x16GB) DDR4-3200 PC4-25600 Desktop RAM", "62.00", "5.00"),
             Item("r3", "Crucial 32GB (2x16GB) DDR4 3200MHz Desktop Memory Kit", "70.00", "0.00"),
             Item("rjunk", "BOX ONLY Corsair Vengeance DDR4 3200 32GB (2x16GB) Kit", "9.99", "0.00"),
         };
-        _server.ResultsByQuery["(32GB,64GB,128GB) DDR4 RAM"] = new List<object>
+        _server.ResultsByQuery["(16GB,32GB) DDR4 RAM"] = new List<object>
         {
             Item("r4", "Micron 32GB DDR4-3200 1Rx8 Desktop DIMM", "85.00", "0.00"),
         };
-        _server.ResultsByQuery["(8GB,16GB,24GB,32GB) DDR5 RAM"] = new List<object>
+        _server.ResultsByQuery["(8GB,16GB,24GB) DDR5 RAM"] = new List<object>
         {
             Item("d1", "TeamGroup T-Force Vulcan 16GB (1x16GB) RAM DDR5 6000MHz", "54.00", "0.00"),
         };
@@ -885,7 +889,7 @@ public class PartPipelineTests : IDisposable
     public async Task Deep_Verify_Patches_Shipping_And_Promotes()
     {
         // Search omits shipping for r1; the single-item endpoint reveals $6 -> clean after patch.
-        _server.ResultsByQuery["(4GB,8GB,16GB) DDR4 RAM"] = new List<object>
+        _server.ResultsByQuery["(4GB,8GB) DDR4 RAM"] = new List<object>
         {
             Item("r1", "SK hynix 32GB (2x16GB) DDR4 3200MHz Kit", "56.00", ""),
             Item("r2", "Samsung 32GB Kit (2x16GB) DDR4-3200 Desktop RAM", "62.00", "5.00"),

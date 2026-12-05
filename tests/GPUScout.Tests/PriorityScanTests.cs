@@ -196,12 +196,12 @@ public class PartialPipelineTests : IDisposable
     [Fact]
     public async Task Partial_Request_Scans_Only_Its_Targets_And_Accounts_Them()
     {
-        _server.ResultsByQuery["(4GB,8GB,16GB) DDR4 RAM"] = new List<object>
+        _server.ResultsByQuery["(4GB,8GB) DDR4 RAM"] = new List<object>
         {
             RamItem("p1", "SK hynix 16GB (2x8GB) DDR4 3200MHz Kit", "26.00"),
             RamItem("p2", "Samsung 32GB Kit (2x16GB) DDR4-3200 Desktop RAM", "62.00", "5.00"),
         };
-        _server.ResultsByQuery["(32GB,64GB,128GB) DDR4 RAM"] = new List<object>
+        _server.ResultsByQuery["(16GB,32GB) DDR4 RAM"] = new List<object>
         {
             RamItem("p3", "Micron 32GB DDR4-3200 1Rx8 Desktop DIMM", "85.00"),
         };
@@ -233,7 +233,7 @@ public class PartialPipelineTests : IDisposable
 
         // Second scan with identical listings: same itemIds, same totals -> 0 changes,
         // counters accumulate. A price move counts as a change.
-        _server.ResultsByQuery["(4GB,8GB,16GB) DDR4 RAM"] = new List<object>
+        _server.ResultsByQuery["(4GB,8GB) DDR4 RAM"] = new List<object>
         {
             RamItem("p1", "SK hynix 32GB (2x16GB) DDR4 3200MHz Kit", "53.00"),   // price moved
             RamItem("p2", "Samsung 32GB Kit (2x16GB) DDR4-3200 Desktop RAM", "62.00", "5.00"), // identical

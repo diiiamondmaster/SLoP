@@ -241,7 +241,7 @@ public class V32PickupPipelineTests : IDisposable
         // only have local shipping" - the pickupOptions marker with no parsable
         // shipping cost never enters the lists; a both (pickup + shipping) listing
         // stays clean with its real shipping cost.
-        _server.ResultsByQuery["(4GB,8GB,16GB) DDR4 RAM"] = new List<object>
+        _server.ResultsByQuery["(4GB,8GB) DDR4 RAM"] = new List<object>
         {
             PickupItem("p1", "Kingston 32GB (2x16GB) DDR4 2133MHz Kit", "29.99"),   // pickup-only
             BothItem("b1", "SK hynix 32GB (2x16GB) DDR4 3200MHz Kit", "50.00", "4.00"), // ships + pickup
@@ -271,7 +271,7 @@ public class V32PickupPipelineTests : IDisposable
         // eBay shape) reaches the clean list with unknown shipping; the deep-verify
         // fetch sees deliveryOptions = pickup-only and rejects it outright, caching
         // the verdict so later scans never re-fetch it.
-        _server.ResultsByQuery["(4GB,8GB,16GB) DDR4 RAM"] = new List<object>
+        _server.ResultsByQuery["(4GB,8GB) DDR4 RAM"] = new List<object>
         {
             PlainItem("u1", "Kingston 32GB (2x16GB) DDR4 2133MHz Kit", "29.99", ""),   // no ship row
             PlainItem("n1", "Crucial 32GB (2x16GB) DDR4 3200MHz Kit", "60.00", "0.00"),

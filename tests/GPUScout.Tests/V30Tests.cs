@@ -187,7 +187,7 @@ public class V30Tests
     {
         // v5.0: 1-2 OR-grouped capacity chunk queries per family, 16 groups total
         // (down from 26 groups + 12 gap searches), and no gap searches at all.
-        Assert.Equal(16, PartsCatalog.RamGroups.Count);
+        Assert.Equal(20, PartsCatalog.RamGroups.Count);
         Assert.All(PartsCatalog.RamGroups, g =>
         {
             Assert.StartsWith("(", g.SearchQuery);
@@ -195,12 +195,15 @@ public class V30Tests
             Assert.All(g.Series, s => Assert.Equal(g.TypeId, s.TypeId));
         });
         var ddr4 = PartsCatalog.RamGroups.First(g => g.Id == "ramgrp-ddr4-a");
-        Assert.Equal("(4GB,8GB,16GB) DDR4 RAM", ddr4.SearchQuery);
+        Assert.Equal("(4GB,8GB) DDR4 RAM", ddr4.SearchQuery);
         var ddr4b = PartsCatalog.RamGroups.First(g => g.Id == "ramgrp-ddr4-b");
-        Assert.Equal("(32GB,64GB,128GB) DDR4 RAM", ddr4b.SearchQuery);
+        Assert.Equal("(16GB,32GB) DDR4 RAM", ddr4b.SearchQuery);
+        var ddr4c = PartsCatalog.RamGroups.First(g => g.Id == "ramgrp-ddr4-c");
+        Assert.Equal("(64GB,128GB) DDR4 RAM", ddr4c.SearchQuery);
         // Every group carries the WHOLE family (cross-routing).
         Assert.Equal(6, ddr4.Series.Count);
         Assert.Equal(6, ddr4b.Series.Count);
+        Assert.Equal(6, ddr4c.Series.Count);
     }
 
     // ---------------- SODIMM part-number routing (kicked-list report) ----------------

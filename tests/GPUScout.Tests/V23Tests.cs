@@ -281,7 +281,7 @@ public class V23PipelineTests : IDisposable
     [Fact]
     public async Task Kicked_Items_Are_Never_Scanned_Again()
     {
-        _server.ResultsByQuery["(4GB,8GB,16GB) DDR4 RAM"] = new List<object>
+        _server.ResultsByQuery["(4GB,8GB) DDR4 RAM"] = new List<object>
         {
             RamItem("k1", "SK hynix 32GB (2x16GB) DDR4 3200MHz Kit", "20.00"),   // kicked junk price
             RamItem("k2", "Samsung 32GB Kit (2x16GB) DDR4-3200 Desktop RAM", "56.00", "5.00"),
@@ -305,7 +305,7 @@ public class V23PipelineTests : IDisposable
     [Fact]
     public async Task Manual_Scans_Run_Every_Category_Past_The_Soft_Budget_Stop()
     {
-        _server.ResultsByQuery["(4GB,8GB,16GB) DDR4 RAM"] = new List<object>
+        _server.ResultsByQuery["(4GB,8GB) DDR4 RAM"] = new List<object>
         {
             RamItem("m1", "SK hynix 32GB (2x16GB) DDR4 3200MHz Kit", "56.00"),
             RamItem("m2", "Samsung 32GB Kit (2x16GB) DDR4-3200 Desktop RAM", "62.00", "5.00"),

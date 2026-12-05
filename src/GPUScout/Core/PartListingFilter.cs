@@ -201,6 +201,10 @@ public sealed class PartListingFilter
         "memory (ram)", "internal hard disk drives", "solid state drives",
         "hard drives (hdd, ssd & nas)", "drives, storage", "laptop replacement parts",
         "computer components",
+        // v5.0 (database replay): PSUs and motherboards are scanned categories too -
+        // their own leaf category must count as "this is the part", or the
+        // single-item verification rejected every PSU/board as junk (131 ok=0 rows).
+        "power supplies", "motherboards",
     };
 
     /// <summary>conditionIds that eBay's Used-tier listings carry. Localized display
