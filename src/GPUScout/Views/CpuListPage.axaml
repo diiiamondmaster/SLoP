@@ -74,7 +74,7 @@
           </DataGridTemplateColumn>
           <DataGridTemplateColumn SortMemberPath="BestTotal" Width="150">
             <DataGridTemplateColumn.Header>
-              <TextBlock Text="Best price" ToolTip.Tip="Lowest clean live listing, item price only. Shipping is shown per listing in the details below."/>
+              <TextBlock Text="Best price" ToolTip.Tip="Lowest clean live listing, total including shipping. The item/shipping breakdown is per listing in the details below."/>
             </DataGridTemplateColumn.Header>
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>

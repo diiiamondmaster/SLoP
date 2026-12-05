@@ -1488,20 +1488,21 @@ public partial class WizardPage : UserControl
                 Text = l.Condition, FontSize = 9.5, Foreground = ResourceBrush("App.Faint"),
             });
             rg.Children.Add(titleStack);
-            // v5.1: the popup sub-list shows the item price, the shipping cost on its
-            // own line, and the RAM $/GB - the three numbers the owner asked to see
-            // when comparing backups.
+            // v6.1.1: the popup sub-list leads with the TOTAL (item + shipping) -
+            // the same number the budget math uses - with the shipping share as a
+            // small "incl." note, plus the RAM $/GB. Shipping is shown once, never
+            // as an add-on tag next to a total that already contains it.
             var priceStack = new StackPanel
             {
                 VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 0,
             };
             priceStack.Children.Add(new TextBlock
             {
-                Text = $"${l.Price:0}", FontSize = 11.5, Classes = { "mono" },
+                Text = $"${l.Total:0}", FontSize = 11.5, Classes = { "mono" },
             });
             priceStack.Children.Add(new TextBlock
             {
-                Text = l.Ship < 0 ? "? ship" : l.Ship <= 0 ? "free ship" : $"+${l.Ship:0} ship",
+                Text = l.Ship < 0 ? "ship unknown" : l.Ship <= 0 ? "free ship" : $"incl. ${l.Ship:0} ship",
                 FontSize = 9.5, Foreground = ResourceBrush("App.Faint"),
             });
             if (l.PerGb is { } pg && slot is WizardSlot.Ram or WizardSlot.GameStorage)

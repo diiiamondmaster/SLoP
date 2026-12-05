@@ -24,9 +24,10 @@ public sealed class CpuRow
 
     public double BestTotal => BestLive?.Total
         ?? (Point != null && !Point.Low1IsLot ? Point.Low1Total : double.MaxValue);
-    // v5.1: item price only in the list; the shipping breakdown lives in the drawer.
-    public string BestTotalText => BestLive is { } b ? $"${b.Price:F2}"
-        : Point == null ? "-" : (Point.Low1IsLot ? "lot" : $"${Point.Low1Price:F2}");
+    // v6.1.1: the total (item + shipping) is the displayed number again; the
+    // shipping breakdown lives per listing in the drawer, never as a second tag.
+    public string BestTotalText => BestLive is { } b ? $"${b.Total:F2}"
+        : Point == null ? "-" : (Point.Low1IsLot ? "lot" : $"${Point.Low1Total:F2}");
 
     /// <summary>Price-to-performance, gaming: CGS per dollar of trend avg
     /// (v3.3 - the default sort, was PassMark multi pts/$).</summary>

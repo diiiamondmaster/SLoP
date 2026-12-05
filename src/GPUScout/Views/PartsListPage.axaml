@@ -123,7 +123,7 @@
           </DataGridTemplateColumn>
           <DataGridTemplateColumn Header="Best price" SortMemberPath="BestTotal" Width="162">
             <DataGridTemplateColumn.Header>
-              <TextBlock Text="Best price" ToolTip.Tip="Lowest clean live listing, item price only. Shipping is shown per listing in the details below."/>
+              <TextBlock Text="Best price" ToolTip.Tip="Lowest clean live listing, total including shipping. The item/shipping breakdown is per listing in the details below."/>
             </DataGridTemplateColumn.Header>
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
@@ -148,7 +148,7 @@
           <DataGridTextColumn Header="Speed" Binding="{Binding SpeedText}" Width="94"/>
           <DataGridTemplateColumn SortMemberPath="PerGbValue" Width="80">
             <DataGridTemplateColumn.Header>
-              <TextBlock Text="$/GB" ToolTip.Tip="Best listing's price per gigabyte using item + shipping - the RAM default sort. The Best price column shows the item price only; the shipping breakdown is in the details below."/>
+              <TextBlock Text="$/GB" ToolTip.Tip="Best listing's price per gigabyte using item + shipping - the RAM default sort. The Best price column shows the same total; the shipping breakdown is in the details below."/>
             </DataGridTemplateColumn.Header>
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>

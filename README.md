@@ -55,6 +55,16 @@ Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated de
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v6.1.1 - shipping is back in the Best price total
+
+The v5.1 change made every "Best price" column show the bare item price, which
+read like every price on the page being wrong: the sort, the charts, $/GB,
+pts/$100 and the wizard budget all use the item + shipping total. The column
+now shows that total again - and shipping is still never shown twice: the old
+inline "$9.99 ship" tag stays gone, and the per-listing `price + ship = total`
+breakdown stays in the details drawer. The wizard's part peek leads with the
+total too, with the shipping share as a small "incl. $X ship" note.
+
 ## New in v6.1 - the four sourcing categories actually scan
 
 v6.0 shipped the cooler/case/monitor/laptop UI, but every one of those scans

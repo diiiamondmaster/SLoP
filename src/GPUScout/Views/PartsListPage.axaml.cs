@@ -103,12 +103,15 @@ public sealed class PartsRow
         : double.MaxValue;
     public string PerGbText => PerGbValue is double.MaxValue ? "-" : $"${PerGbValue:F2}";
     /// <summary>Cheapest clean live listing total (item + shipping) - the sort key
-    /// behind the Best price column (which shows the item price only, v5.1).</summary>
+    /// AND the displayed number behind the Best price column. v6.1.1: shipping is
+    /// back inside the displayed total (the v5.1 change made the column show the
+    /// bare item price, which read like every price on the page being wrong); the
+    /// separate inline ship tag stays gone, so shipping is never shown twice.</summary>
     public double BestTotal => Best?.Total ?? (Point?.Low1Total ?? double.MaxValue);
     public string BestTotalText => Best switch
     {
-        { } b => $"${b.Price:F2}",
-        null => Point != null ? $"${Point.Low1Price:F2}*" : "-",
+        { } b => $"${b.Total:F2}",
+        null => Point != null ? $"${Point.Low1Total:F2}*" : "-",
     };
     /// <summary>Drives only: best listing's $/TB. RAM rows never surface this (v1.6+).</summary>
     public double PerTb => !IsRam && (Best?.PerGb ?? Point?.Low1PerGb) is { } v

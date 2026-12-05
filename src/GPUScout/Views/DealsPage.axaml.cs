@@ -23,10 +23,11 @@ public sealed class DealsRow
     public string ModelName => Model.Name;
     public string Brand => Model.Brand;
     public double LowestTotal => BestLive?.Total ?? Point?.Low1Total ?? double.MaxValue;
-    // v5.1: the list column shows the ITEM price only - shipping is deliberately
-    // broken out per listing in the drawer, where it is comparable.
-    public string LowestText => BestLive is { } b ? $"${b.Price:F2}"
-        : Point == null ? "-" : $"${Point.Low1Price:F2}";
+    // v6.1.1: the list column shows the TOTAL (item + shipping) again - the v5.1
+    // item-only number read like every price on the page being off. Shipping is
+    // not shown twice: no inline ship tag, just the per-listing breakdown drawer.
+    public string LowestText => BestLive is { } b ? $"${b.Total:F2}"
+        : Point == null ? "-" : $"${Point.Low1Total:F2}";
     public double PerfValue => Point == null || Model.TimeSpyGraphics == 0 || Point.AvgLow3 <= 0
         ? double.MinValue : PerfScores.PointsPerHundred(Score, Point.AvgLow3);
     public string PerfText => Point == null ? "-" : $"{PerfValue:F0}";
