@@ -261,6 +261,15 @@
       <Setter Property="Background" Value="{StaticResource App.AccentHover}"/>
       <Setter Property="BorderBrush" Value="Transparent"/>
     </Style>
+    <!-- v6: Fluent's Button ControlTheme carries its own nested ^:accent style
+         (foreground = TextOnAccent theme brush), which outranks these app-level
+         Foreground setters - so the CTAs rendered white-on-accent (2.7:1) instead
+         of App.AccentText on App.Accent (9.4:1). Setting the color on the
+         generated label TextBlock is the only app-level hook that wins (same
+         class of fix as the ToggleButton.seg overrides further down). -->
+    <Style Selector="Button.accent TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource App.AccentText}"/>
+    </Style>
     <Style Selector="Button.accent:pressed /template/ ContentPresenter">
       <Setter Property="Background" Value="{StaticResource App.AccentDeep}"/>
     </Style>

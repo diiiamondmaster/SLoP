@@ -151,6 +151,9 @@
                   <TextBox x:Name="BudgetBox" Width="100" Text="800" Classes="mono"/>
                   <TextBlock Text="USD - a ceiling, not a target (searches up to +8%)" FontSize="11"
                              Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
+                  <CheckBox x:Name="ChkRequirementsFirst" Content="Requirements first - ignore budget, just hit the target"
+                            FontSize="11.5" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
+                            ToolTip.Tip="v6.0: ignore the budget entirely. The archetypes then do the MINIMUM that hits your resolution/refresh target - for the 'I just want it to work' run."/>
                 </StackPanel>
 
                 <!-- workload -->
@@ -273,7 +276,7 @@
                               ToolTip.Tip="LGA 1150 / 1151 v1 / 1155 boards almost never have an M.2 slot, so the wizard boots from a 2.5-inch SATA SSD by default. Tick this if your board actually has one."/>
                   </StackPanel>
                   <TextBlock x:Name="StorageHintText" FontSize="11" Foreground="{StaticResource App.Faint}"
-                             TextWrapping="Wrap" MaxWidth="760"
+                             TextWrapping="Wrap" HorizontalAlignment="Left"
                              Text="HDD boot drives are much slower than SSDs (fine for bulk storage); M.2 SATA needs a board slot that speaks SATA - many M.2 slots are NVMe-only."/>
 
                   <!-- additional game storage (v5.0) -->
@@ -297,21 +300,14 @@
                           <ComboBoxItem Content="12 TB" Tag="12"/>
                           <ComboBoxItem Content="16 TB" Tag="16"/>
                         </ComboBox>
-                        <TextBlock Text="Drives" FontSize="11.5" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                        <ComboBox x:Name="GameDrivesCombo" MinWidth="64" SelectedIndex="1">
-                          <ComboBoxItem Content="1"/>
-                          <ComboBoxItem Content="2"/>
-                          <ComboBoxItem Content="3"/>
-                          <ComboBoxItem Content="4"/>
-                        </ComboBox>
-                        <TextBlock Text="Type" FontSize="11.5" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                        <ComboBox x:Name="GameTypeCombo" MinWidth="120" SelectedIndex="0">
-                          <ComboBoxItem Content="SSD + HDD"/>
-                          <ComboBoxItem Content="SSD only"/>
-                          <ComboBoxItem Content="HDD only"/>
-                        </ComboBox>
+                        <CheckBox x:Name="ChkGameSsd" Content="SSD (fast loads)" IsChecked="True" FontSize="11.5"
+                                Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
+                                ToolTip.Tip="2.5-inch SATA SSDs - the fast tier for the games you actually play"/>
+                        <CheckBox x:Name="ChkGameHdd" Content="HDD (bulk)" IsChecked="True" FontSize="11.5"
+                                  Foreground="{StaticResource App.Dim}" VerticalAlignment="Center" Margin="8,0,0,0"
+                                  ToolTip.Tip="Hard drives - the cheap bulk tier for the big library"/>
                       </StackPanel>
-                      <TextBlock Text="The fill is the cheapest 1-4 listings that reach the target; within 10% of the cheapest it prefers more SSD capacity. It never blocks the rest of the build."
+                      <TextBlock Text="The fill tries to FIT the budget: the solver takes the most capacity that fits after the core build, from up to 4 drives (what any reasonable motherboard offers). It steps down (and says so) when the full target does not fit."
                                  FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap" MaxWidth="760"/>
                     </StackPanel>
                   </Border>

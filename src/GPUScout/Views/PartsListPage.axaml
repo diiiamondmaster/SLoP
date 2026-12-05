@@ -13,7 +13,7 @@
                 IsHitTestVisible="False"/>
         </Grid>
 
-        <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+        <StackPanel x:Name="TypePanel" Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
           <TextBlock x:Name="TypeLabel" Text="RAM type" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
           <ComboBox x:Name="ComboType" MinWidth="140" SelectedIndex="0"/>
         </StackPanel>
@@ -104,6 +104,19 @@
                   <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
                   <TextBlock Text="{Binding TypeCaption}" FontSize="10.5" Foreground="{StaticResource App.Faint}"
                              TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="SpecText" Width="190">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Spec" ToolTip.Tip="Sockets / ARGB for coolers, form factor / bays / glass / fans for cases, refresh / panel for monitors, GPU / CPU / state for laptops"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <StackPanel Orientation="Vertical" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding SpecText}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding SpecSubText}" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>

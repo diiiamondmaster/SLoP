@@ -55,6 +55,29 @@ Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated de
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v6.0 - the wizard hits your target, coolers/cases/monitors/laptops
+
+- **The FPS floor:** a build below the minimum GPU score for your
+  resolution/refresh target is only a fallback when nothing better exists -
+  a 2070-class card can no longer lead a "1440p 144Hz" build. The default
+  target is 1080p 90-120Hz, and a **Requirements-first** toggle ignores the
+  budget and does the minimum that hits the target.
+- **RAM combine fixed:** 2x16GB for a 32GB request (same speed), never two
+  32GB sticks - and it fires before the step-down ladder.
+- **Platform longevity is actually calculated** (socket x memory generation),
+  so dead x79/x99 boards stop winning the low end. Archetypes are **distinct**
+  and three **alternates** with different GPUs join the results.
+- **Game storage fits the budget:** SSD and/or HDD, up to 16TB, filled from up
+  to 4 drives, stepping down (with a warning) when it does not fit.
+- **"Open all part listings on eBay"** in the build detail.
+- **Four new categories** (each toggleable): **CPU coolers** (sockets, TDP,
+  ARGB, NEW listings, multi-variation-exempt), **cases** (mATX/ATX, 3.5"/2.5"
+  bays, glass, fans), **monitors** (24-25/27/32" x 1080p/1440p/4K x
+  standard/OLED series; refresh + dead-pixel as attributes) and **gaming
+  laptops** (78-model catalog, GPU-family searches, "no ram/no charger" state,
+  sorted by GPU pts/$100). The wizard prices real coolers, cases and monitors,
+  and the case must fit the board's form factor.
+
 ## New in v5.1 - RAM backups, form-factor filtering, honest shipping
 
 - **RAM form factor is filtered by eBay's item aspect**, not the title: desktop

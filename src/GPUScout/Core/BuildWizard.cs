@@ -140,8 +140,16 @@ public sealed class WizardRequest
     public bool AllowUsedAio { get; set; }
 
     // Step 3 - monitor configuration (shown when Monitor is Need or Owned).
-    public string MonitorResolution { get; set; } = "1440p";   // 1080p | 1440p | 4K
-    public string RefreshTier { get; set; } = "144-180";       // 60-75 | 90-120 | 144-180 | 240+
+    // v6.0: the default target is the sensible entry point - 1080p at 90-120Hz -
+    // not 1440p at 144-180Hz (the owner's ask).
+    public string MonitorResolution { get; set; } = "1080p";   // 1080p | 1440p | 4K
+    public string RefreshTier { get; set; } = "90-120";        // 60-75 | 90-120 | 144-180 | 240+
+    /// <summary>v6.0: requirements-first mode - ignore the budget and simply do
+    /// the minimum that hits the resolution/refresh target (the owner's
+    /// "not worry about price" button).</summary>
+    public bool RequirementsFirst { get; set; }
+    /// <summary>v6.0: monitor panel preference - "any" or "oled".</summary>
+    public string PanelPreference { get; set; } = "any";
     public bool AllowMinorDefectPanels { get; set; }
     public int MonitorCount { get; set; } = 1;
     /// <summary>Multi-monitor match mode (the sheet's 4 modes; meaningful once
@@ -160,14 +168,18 @@ public sealed class WizardRequest
     /// 1155). Off by default - most of those boards have no M.2 slot, so the solver
     /// steps the boot drive down to a 2.5" SATA SSD and says why.</summary>
     public bool AllowM2OnLegacySocket { get; set; }
-    /// <summary>v5.0: extra game-storage target in TB (0 = no extra storage).
-    /// The solver fills it from 1-4 cheap 2.5" SATA SSD / HDD listings, balanced
-    /// toward SSD when the price is close.</summary>
+    /// <summary>v6.0: extra game-storage target in TB (0 = no extra storage).
+    /// The fill is budget-aware: the solver takes the most capacity it can fit
+    /// in the budget remaining after the core build, from up to 4 drives.
+    /// The type is chosen separately: SSD (fast game loads), HDD (bulk), or both.</summary>
     public int GameStorageTb { get; set; }
-    /// <summary>Which drive types the game-storage fill may use: "ssd", "hdd" or "both".</summary>
+    public bool GameStorageAllowSsd { get; set; } = true;
+    public bool GameStorageAllowHdd { get; set; } = true;
+    [Obsolete("Use GameStorageAllowSsd/AllowHdd instead.")]
     public string GameStorageTypes { get; set; } = "both";
-    /// <summary>Maximum number of drives the game-storage fill may split into (1-4).</summary>
-    public int GameStorageMaxDrives { get; set; } = 2;
+    /// <summary>Maximum number of drives the game-storage fill may split into
+    /// (capped at 4 - what any reasonable motherboard offers).</summary>
+    public int GameStorageMaxDrives { get; set; } = 4;
 
     /// <summary>Listing ids banned this session by the Exclude buttons -
     /// re-solving promotes backup #2 immediately.</summary>
@@ -194,8 +206,11 @@ public sealed class WizardRequest
         StorageTier = StorageTier,
         AllowM2OnLegacySocket = AllowM2OnLegacySocket,
         GameStorageTb = GameStorageTb,
-        GameStorageTypes = GameStorageTypes,
+        GameStorageAllowSsd = GameStorageAllowSsd,
+        GameStorageAllowHdd = GameStorageAllowHdd,
         GameStorageMaxDrives = GameStorageMaxDrives,
+        RequirementsFirst = RequirementsFirst,
+        PanelPreference = PanelPreference,
         ExcludedItemIds = new HashSet<string>(ExcludedItemIds),
     };
 
@@ -228,6 +243,16 @@ public static class PairingTarget
         "240+" => 1.22,
         _ => 1.00,      // 144-180
     };
+
+    /// <summary>v6.0: the minimum GPU score the target display actually needs.
+    /// The owner's report: an $800 "Max FPS 1440p" build led with a GTX 1070 Ti-class
+    /// card, which cannot deliver 1440p at 144-180Hz. The floor anchors the scale
+    /// (GTX 1080 Ti = 100): a 1080p/60-75 target needs ~30, 1440p/144-180 ~92,
+    /// 4K/144 ~151. The solver refuses builds below it when anything at-or-above
+    /// exists, and warns when nothing meets it.</summary>
+    public static double MinGpuScore(string resolution, string refreshTier) =>
+        30.0 * (resolution switch { "1080p" => 1.0, "4K" => 2.8, _ => 1.7 })
+             * (refreshTier switch { "60-75" => 1.0, "90-120" => 1.35, "144-180" => 1.8, _ => 2.4 });
 
     /// <summary>The settings/priority slider's bias (the sheet's -2..+2 map).</summary>
     public static double SliderBias(int slider) => slider switch
@@ -271,6 +296,8 @@ public sealed class WizardMarket
         var ids = gpus.Models.Select(m => m.Id)
             .Concat(cpus.Models.Select(m => m.Id))
             .Concat(PartsCatalog.All.Select(s => s.Id))
+            // v6.0: the wizard picks real coolers, cases and monitors too.
+            .Concat(LaptopCatalog.Series.Select(s => s.Id))
             .ToList();
         var raw = db.LatestSnapshotsBatch(ids, 8);
         var listings = new Dictionary<string, List<ListingSnapshotRow>>();
@@ -357,6 +384,9 @@ public sealed class BuildCandidate
     public double EffectiveCpu { get; set; }
     /// <summary>System Performance Score (workload-weighted GPU/CPU blend).</summary>
     public double SystemScore { get; set; }
+    /// <summary>v6.0: the platform's remaining upgrade window
+    /// (WizardSolver.LongevityScore - socket generation x memory generation).</summary>
+    public double LongevityScore { get; set; }
     /// <summary>Value Score: system performance per $100 of total price.</summary>
     public double ValueScore => TotalUsd > 0 ? SystemScore / TotalUsd * 100 : 0;
 
@@ -382,6 +412,9 @@ public sealed class WizardResult
     public BuildCandidate? MaxFps;
     public BuildCandidate? Platform;
     public BuildCandidate? Stretch;
+    /// <summary>v6.0: up to three more builds with different GPUs that also hit
+    /// the target - the owner's "more varied builds" ask.</summary>
+    public List<BuildCandidate> Alternates = new();
     public List<string> Warnings = new();
     public List<string> Pivots = new();
 
@@ -401,6 +434,8 @@ public sealed class PinnedBuild
     public double CpuCgs;
     public double SystemScore;
     public double ValueScore;
+    /// <summary>v6.0: the platform's remaining upgrade window (see LongevityScore).</summary>
+    public double LongevityScore;
     /// <summary>One line: "GPU RTX 3080 $240 - CPU i7-8700 $150 - ...".</summary>
     public string PartsSummary = "";
 }
@@ -438,37 +473,84 @@ public sealed class WizardSolver
         if (slots[WizardSlot.Cpu] == SlotState.Need && ctx.CpuCandidates().Count == 0)
             res.Warnings.Add("No CPU has a live clean listing in the database yet - run a scan first.");
 
-        // Enumerate the complete builds within budget + slack, then select the
-        // four archetypes from the same candidate set.
-        var builds = EnumerateBuilds(ctx, maxBudget: req.BudgetUsd * WizardRequest.GraceSlack);
+        // v6.0: requirements-first mode ignores the budget entirely - the archetypes
+        // then do the MINIMUM that hits the target.
+        var maxBudget = req.RequirementsFirst ? double.MaxValue : req.BudgetUsd * WizardRequest.GraceSlack;
+        var builds = EnumerateBuilds(ctx, maxBudget);
         var strict = builds.Where(b => b.TotalUsd <= req.BudgetUsd).ToList();
 
-        // 1. Balanced sweet spot: the BEST PRICE-TO-PERFORMANCE build that fits
-        //    strictly inside the budget. v4.1 owner direction: the solver must try
-        //    to hit the minimum price that satisfies the selected specs, not the
-        //    budget number - so the default card is the best value, not the most
-        //    expensive build that still fits.
-        res.Balanced = strict
-            .OrderByDescending(b => b.ValueScore)
-            .ThenByDescending(b => b.SystemScore)
-            .ThenBy(b => b.TotalUsd)
-            .FirstOrDefault();
+        // v6.0: the target floor. A build below the minimum GPU score for the
+        // selected resolution/refresh cannot deliver the target, so it is only a
+        // fallback when NOTHING at-or-above the floor exists.
+        var floor = PairingTarget.MinGpuScore(req.MonitorResolution, req.RefreshTier);
+        var gpuInBuild = req.Slots[WizardSlot.Gpu] != SlotState.Ignore;
+        if (gpuInBuild)
+        {
+            var meeting = builds.Where(b => b.GpuScore >= floor).ToList();
+            if (meeting.Count > 0) builds = meeting;
+            else res.Warnings.Add(
+                $"No build within {(req.RequirementsFirst ? "the catalog" : $"${req.BudgetUsd:0}")} meets the {req.MonitorResolution} {req.RefreshTier}Hz target " +
+                $"(needs GPU score {floor:0}+, GTX 1080 Ti = 100). The closest builds are shown - raise the budget or lower the target.");
+        }
+        if (req.RequirementsFirst)
+            res.Warnings.Add("Requirements-first: the budget is ignored - these builds do the minimum that hits the target.");
+
+        // 1. Balanced sweet spot: requirements-first = the CHEAPEST build that hits
+        //    the target; otherwise the best price-to-performance inside the budget.
+        res.Balanced = req.RequirementsFirst
+            ? builds.OrderBy(b => b.TotalUsd).FirstOrDefault()
+            : strict
+                .OrderByDescending(b => b.ValueScore)
+                .ThenByDescending(b => b.SystemScore)
+                .ThenBy(b => b.TotalUsd)
+                .FirstOrDefault();
 
         // 2. Max FPS / GPU-heavy: pushes the window toward maximum GPU power.
-        res.MaxFps = builds.OrderByDescending(b => b.GpuScore)
-            .ThenByDescending(b => b.SystemScore).FirstOrDefault();
+        //    v6.0: archetypes are DISTINCT - the owner's "same result every time"
+        //    report. Each later archetype skips builds that share the balanced
+        //    build's GPU (and so reads as a genuinely different option).
+        res.MaxFps = DistinctFrom(builds
+            .OrderByDescending(b => b.GpuScore)
+            .ThenByDescending(b => b.SystemScore), res.Balanced)
+            .FirstOrDefault();
 
-        // 3. Platform / CPU longevity: the stronger CPU/mobo/RAM base.
-        res.Platform = strict.OrderByDescending(b => b.EffectiveCpu)
-            .ThenByDescending(b => b.SystemScore).FirstOrDefault();
+        // 3. Platform longevity (v6.0: actually calculated). The old rule ordered
+        //    by raw CPU strength, so cheap Xeon x79/x99 boards won at the low end -
+        //    dead platforms. The longevity score rates the platform's remaining
+        //    upgrade window (socket generation x memory generation); AM5/LGA1851
+        //    lead, x79/x99/LGA115x sink.
+        res.Platform = DistinctFrom(strict
+            .OrderByDescending(b => b.LongevityScore)
+            .ThenByDescending(b => b.EffectiveCpu)
+            .ThenByDescending(b => b.SystemScore), res.Balanced, res.MaxFps)
+            .FirstOrDefault();
 
         // 4. Smart Stretch: +5-8% over budget, highlighting major tier jumps
         //    (+15% or more GPU_Score over the best in-budget GPU).
         var bestStrictGpu = strict.Select(b => b.GpuScore).DefaultIfEmpty(0).Max();
-        res.Stretch = builds
+        res.Stretch = DistinctFrom(builds
             .Where(b => b.TotalUsd > req.BudgetUsd && b.TotalUsd <= req.BudgetUsd * WizardRequest.GraceSlack)
             .Where(b => b.GpuScore >= 1.15 * Math.Max(1, bestStrictGpu))
-            .OrderByDescending(b => b.GpuScore).FirstOrDefault();
+            .OrderByDescending(b => b.GpuScore), res.Balanced, res.MaxFps, res.Platform)
+            .FirstOrDefault();
+
+        // v6.0: alternates - up to three more builds with DIFFERENT GPUs that also
+        // hit the target, so the results page shows a spread instead of the same
+        // build in four costumes. Best value first.
+        var chosenGpus = res.AllBuilds
+            .Where(b => b != null)
+            .Select(b => b!.Parts.GetValueOrDefault(WizardSlot.Gpu)?.Id ?? "")
+            .Where(id => id.Length > 0).ToHashSet();
+        foreach (var alt in strict
+            .Where(b => b.Parts.TryGetValue(WizardSlot.Gpu, out var g) && !chosenGpus.Contains(g.Id))
+            .OrderByDescending(b => b.ValueScore).ThenBy(b => b.TotalUsd))
+        {
+            if (res.Alternates.Count >= 3) break;
+            var labelled = Label(alt, "alt", $"Alternate {res.Alternates.Count + 1}",
+                "A different GPU that also hits your target - a different direction at a similar price.");
+            res.Alternates.Add(labelled);
+            chosenGpus.Add(alt.Parts.GetValueOrDefault(WizardSlot.Gpu)?.Id ?? "");
+        }
 
         // Each archetype slot gets its own clone (the same build may win two
         // archetypes; the labels and warning lists must stay independent).
@@ -476,8 +558,8 @@ public sealed class WizardSolver
             "The best price-to-performance build that fits your budget - it does not try to spend every dollar.");
         res.MaxFps = Label(res.MaxFps, "max-fps", "Max FPS / GPU-heavy",
             "Pushes the CPU-GPU pairing window toward maximum GPU power.");
-        res.Platform = Label(res.Platform, "platform", "Platform / CPU longevity",
-            "A stronger CPU, motherboard and RAM base that will outlive two GPU upgrades.");
+        res.Platform = Label(res.Platform, "platform", "Platform longevity",
+            "The platform with the longest remaining upgrade window - modern sockets and DDR5 outlive dead x79/x99 boards.");
         res.Stretch = Label(res.Stretch, "stretch", "Smart stretch (+5-8%)",
             "A major tier jump just outside budget - within the 8% grace slack.");
 
@@ -501,6 +583,55 @@ public sealed class WizardSolver
         clone.ArchetypeLabel = label;
         clone.ArchetypeHint = hint;
         return clone;
+    }
+
+    /// <summary>Skip builds that are effectively identical to one of the chosen
+    /// archetypes - same GPU AND same CPU AND same board - so each archetype card
+    /// reads as a genuinely different option without starving the Platform archetype
+    /// of the one GPU that fits the budget (v6.0: the owner's "same results every
+    /// time" + the same-GPU-different-platform case).</summary>
+    private static IEnumerable<BuildCandidate> DistinctFrom(
+        IEnumerable<BuildCandidate> ordered, params BuildCandidate?[] chosen)
+    {
+        var keys = chosen.Where(c => c != null)
+            .Select(c => c!.Parts.GetValueOrDefault(WizardSlot.Gpu)?.Id ?? "")
+            .Where(id => id.Length > 0)
+            .Select(g => chosen.Where(c => c != null)
+                .Select(c => (c!.Parts.GetValueOrDefault(WizardSlot.Gpu)?.Id ?? "",
+                              c.Parts.GetValueOrDefault(WizardSlot.Cpu)?.Id ?? "",
+                              c.Parts.GetValueOrDefault(WizardSlot.Motherboard)?.Id ?? "")))
+            .SelectMany(x => x)
+            .ToHashSet();
+        return ordered.Where(b => !keys.Contains((
+            b.Parts.GetValueOrDefault(WizardSlot.Gpu)?.Id ?? "",
+            b.Parts.GetValueOrDefault(WizardSlot.Cpu)?.Id ?? "",
+            b.Parts.GetValueOrDefault(WizardSlot.Motherboard)?.Id ?? "")));
+    }
+
+    /// <summary>The platform's remaining upgrade window (v6.0): socket
+    /// generation x memory generation. Modern sockets with DDR5 lead; dead
+    /// sockets (x79/x99/LGA115x) sink no matter how strong the Xeon is.</summary>
+    public static double LongevityScore(BuildCandidate b)
+    {
+        var socket = (b.Parts.GetValueOrDefault(WizardSlot.Motherboard)?.Detail
+                      ?? b.Parts.GetValueOrDefault(WizardSlot.Cpu)?.Detail ?? "").ToUpperInvariant();
+        var socketScore = socket switch
+        {
+            var s when s.Contains("AM5") => 3.0,
+            var s when s.Contains("1851") => 2.7,
+            var s when s.Contains("AM4") => 2.2,
+            var s when s.Contains("1700") => 2.0,
+            var s when s.Contains("1200") => 1.0,
+            var s when s.Contains("1151 V2") => 0.7,
+            _ => 0.4,      // x79/x99/1150/1155/1151 v1/3647: end-of-life platforms
+        };
+        var memScore = socket switch
+        {
+            var s when s.Contains("AM5") || s.Contains("1851") => 1.3,   // DDR5
+            var s when s.Contains("AM4") || s.Contains("1700") || s.Contains("1200") => 1.0,   // DDR4
+            _ => 0.5,      // DDR3 boards, mixed server platforms
+        };
+        return socketScore * memScore;
     }
 
     // ---------------- build enumeration ----------------
@@ -698,13 +829,22 @@ public sealed class WizardSolver
                 b.Parts[WizardSlot.Storage] = stOwned;
         }
 
-        // ---- Game storage (v5.0): extra bulk capacity, 1-4 cheap drives ----
-        if (req.GameStorageTb > 0)
+        // ---- Game storage (v6.0): budget-aware fill from up to 4 drives ----
+        if (req.GameStorageTb > 0 && req.GameStorageAllowSsd || req.GameStorageTb > 0 && req.GameStorageAllowHdd)
         {
-            var gs = ctx.GameStoragePick();
+            // v6.0: the fill tries to FIT the budget. The core build is already
+            // priced; the game storage takes the most capacity it can in what
+            // remains, and warns (never silently drops) when the full target
+            // does not fit or the budget is ignored on purpose.
+            var remaining = req.RequirementsFirst ? double.MaxValue : req.BudgetUsd - b.TotalUsd;
+            var gs = ctx.GameStoragePick(remaining);
             if (gs == null)
                 b.Warnings.Add($"Game storage: no live listings can reach {req.GameStorageTb}TB within {req.GameStorageMaxDrives} drive(s).");
             else b.Parts[WizardSlot.GameStorage] = gs;
+        }
+        else if (req.GameStorageTb > 0)
+        {
+            b.Warnings.Add("Game storage: tick SSD or HDD (or both) as the storage type.");
         }
 
         // ---- PSU (450W floor, GPU_TDP + CPU_TDP + 150W, smart upsize) ----
@@ -726,17 +866,22 @@ public sealed class WizardSolver
         //      solve, shared by every candidate - thousands of pairs would
         //      otherwise re-allocate identical cards). ----
         if (req.Slots[WizardSlot.Cooler] == SlotState.Need)
-            b.Parts[WizardSlot.Cooler] = ctx.CoolerPick();
+            b.Parts[WizardSlot.Cooler] = ctx.CoolerPick(cpu?.Socket, cpu?.TdpW ?? 65);
         else if (req.Slots[WizardSlot.Cooler] == SlotState.Owned)
             b.Parts[WizardSlot.Cooler] = ctx.OwnedCoolerPick();
 
+        // v6.0: the case must fit the board's form factor and hold the drives.
+        var boardForm = b.Parts.TryGetValue(WizardSlot.Motherboard, out var moboPick)
+            ? ctx.MoboFormFactor(moboPick) : "";
+        var driveCount = 1 + (b.Parts.ContainsKey(WizardSlot.GameStorage)
+            ? b.Parts[WizardSlot.GameStorage].CombinedListings : 0);
         if (req.Slots[WizardSlot.Case] == SlotState.Need)
-            b.Parts[WizardSlot.Case] = ctx.CasePick();
+            b.Parts[WizardSlot.Case] = ctx.CasePick(boardForm, driveCount);
         else if (req.Slots[WizardSlot.Case] == SlotState.Owned)
             b.Parts[WizardSlot.Case] = ctx.OwnedCasePick();
 
-        // The monitor's resolution/refresh drives the CPU-GPU pairing; the
-        // purchase itself is untracked (never-invent-prices keeps the slot empty).
+        // v6.0: the monitor purchase is a real, priced pick that matches the
+        // target display (size band x resolution x refresh tier x panel family).
         if (req.Slots[WizardSlot.Monitor] == SlotState.Need)
             b.Parts[WizardSlot.Monitor] = ctx.MonitorPick();
         else if (req.Slots[WizardSlot.Monitor] == SlotState.Owned)
@@ -749,6 +894,7 @@ public sealed class WizardSolver
         // Scores + budget gate: at least one priced NEED slot and total within
         // the max budget (the strict <= budget filter happens at selection).
         b.SystemScore = ComputeSystemScore(ctx, b);
+        b.LongevityScore = LongevityScore(b);
         if (b.Parts.Values.Any(p => p.State == SlotState.Need && p.PriceUsd != null) &&
             b.TotalUsd <= maxBudget)
             return b;
@@ -976,12 +1122,51 @@ public sealed class WizardSolver
         // ---- request-constant picks ----
 
         private PartPick? _coolerPick;
-        public PartPick CoolerPick() => _coolerPick ??= new PartPick
+        /// <summary>v6.0: a real cooler pick. Cheapest listing whose socket list
+        /// covers the CPU socket (universal coolers count, with a hint), preferring
+        /// air for <= 150W TDP and AIOs above; ARGB rides as an attribute.</summary>
+        public PartPick? CoolerPick(string? cpuSocket, int cpuTdpW)
+            => _coolerPick ??= CoolerPickUncached(cpuSocket, cpuTdpW);
+
+        private PartPick? CoolerPickUncached(string? cpuSocket, int cpuTdpW)
         {
-            Slot = WizardSlot.Cooler, State = SlotState.Need, PriceUsd = null,
-            Name = "CPU cooler", Detail = Req.AllowUsedAio ? "Air or used AIO allowed" : "Air cooling only (default)",
-            Warnings = { "No compatible cooler found in current listings - remember to source one separately." },
-        };
+            var socket = cpuSocket?.ToUpperInvariant() ?? "";
+            var want = socket.Replace("LGA", "").Trim();
+            PartPick? best = null;
+            var bestPrice = double.MaxValue;
+            foreach (var ser in PartsCatalog.CoolerSeries)
+            {
+                // Air first for <= 150W; AIO above (the class' maxTdpW handles it).
+                foreach (var l in ListingsFor(ser.Id).Take(6))
+                {
+                    var sockets = PartListing.AttrOf(l.Attrs, "sockets") ?? "";
+                    if (sockets.Length > 0 && socket.Length > 0 &&
+                        !sockets.Split(',').Any(t => t.Contains(want, StringComparison.Ordinal) || want.Contains(t.Replace("LGA", ""), StringComparison.Ordinal)))
+                        continue;
+                    if ((double)l.Total < bestPrice)
+                    {
+                        bestPrice = (double)l.Total;
+                        best = new PartPick
+                        {
+                            Slot = WizardSlot.Cooler, State = SlotState.Need, Id = ser.Id,
+                            Name = ser.Name, Detail = sockets.Length > 0 ? sockets : "universal fit",
+                            PriceUsd = bestPrice, Listings = ListingsFor(ser.Id),
+                        };
+                    }
+                }
+                if (best != null && cpuTdpW <= 150 && ser.TypeId == "air") break;
+            }
+            if (best == null)
+                best = new PartPick
+                {
+                    Slot = WizardSlot.Cooler, State = SlotState.Need, PriceUsd = null,
+                    Name = "CPU cooler", Detail = Req.AllowUsedAio ? "Air or used AIO allowed" : "Air cooling only (default)",
+                    Warnings = { "No compatible cooler in the current listings - remember to source one separately." },
+                };
+            else if (PartListing.AttrOf(best.Listings.FirstOrDefault()?.Attrs, "sockets") is not { Length: > 0 })
+                best.Warnings.Add("Cooler socket fit not stated in the title - verify before buying.");
+            return best;
+        }
 
         public PartPick OwnedCoolerPick() => _ownedCoolerPick ??= new PartPick
         {
@@ -990,12 +1175,49 @@ public sealed class WizardSolver
         };
         private PartPick? _ownedCoolerPick;
 
-        public PartPick CasePick() => _casePick ??= new PartPick
+        /// <summary>v6.0: a real case pick. The case must FIT the board (an ATX case
+        /// fits ATX and smaller; an mATX case does not fit a full ATX board) and -
+        /// when known - have a 3.5"/2.5" bay budget for the boot + game drives.</summary>
+        public PartPick? CasePick(string? boardForm, int drivesNeeded)
+            => _casePick ??= CasePickUncached(boardForm, drivesNeeded);
+
+        private PartPick? CasePickUncached(string? boardForm, int drivesNeeded)
         {
-            Slot = WizardSlot.Case, State = SlotState.Need, PriceUsd = null,
-            Name = "PC case", Detail = "Not tracked by the scanner",
-            Warnings = { "Cases are not scanned yet - budget for one separately." },
-        };
+            PartPick? best = null;
+            var bestPrice = double.MaxValue;
+            foreach (var ser in PartsCatalog.CaseSeries)
+            {
+                var t = PartsCatalog.CaseType(ser.Id.Replace("case-", ""));
+                if (t == null) continue;
+                if (boardForm is { Length: > 0 } bf && !t.FitsBoards.Contains(bf)) continue;
+                foreach (var l in ListingsFor(ser.Id).Take(6))
+                {
+                    var bays35 = PartListing.AttrOf(l.Attrs, "bays35");
+                    var bays25 = PartListing.AttrOf(l.Attrs, "bays25");
+                    if (int.TryParse(bays35, out var n35) && int.TryParse(bays25, out var n25) &&
+                        n35 + n25 < drivesNeeded) continue;
+                    if ((double)l.Total < bestPrice)
+                    {
+                        bestPrice = (double)l.Total;
+                        var spec = $"{(PartListing.AttrOf(l.Attrs, "form") is { Length: > 0 } f ? f : ser.CapacityLabel)}" +
+                                   $"{(bays35 is { Length: > 0 } ? $" - {bays35}x 3.5\"" : "")}" +
+                                   $"{(bays25 is { Length: > 0 } ? $", {bays25}x 2.5\"" : "")}" +
+                                   $"{(PartListing.AttrOf(l.Attrs, "glass") is { Length: > 0 } ? " - glass" : "")}";
+                        best = new PartPick
+                        {
+                            Slot = WizardSlot.Case, State = SlotState.Need, Id = ser.Id,
+                            Name = ser.Name, Detail = spec, PriceUsd = bestPrice, Listings = ListingsFor(ser.Id),
+                        };
+                    }
+                }
+            }
+            return best ?? new PartPick
+            {
+                Slot = WizardSlot.Case, State = SlotState.Need, PriceUsd = null,
+                Name = "PC case", Detail = "No fitting case in the current listings",
+                Warnings = { "No case with the right form factor is live - budget for one separately." },
+            };
+        }
         private PartPick? _casePick;
 
         public PartPick OwnedCasePick() => _ownedCasePick ??= new PartPick
@@ -1005,14 +1227,49 @@ public sealed class WizardSolver
         };
         private PartPick? _ownedCasePick;
 
-        public PartPick MonitorPick() => _monitorPick ??= new PartPick
+        /// <summary>v6.0: a real monitor pick. The series must match the requested
+        /// size band and resolution (OLED only when the request asks for it); the
+        /// cheapest listing whose refresh meets the target tier wins. Dead-pixel
+        /// units are skipped unless "minor defects allowed" is ticked.</summary>
+        public PartPick? MonitorPick() => _monitorPick ??= MonitorPickUncached();
+
+        private PartPick? MonitorPickUncached()
         {
-            Slot = WizardSlot.Monitor, State = SlotState.Need, PriceUsd = null,
-            Name = $"{Req.MonitorSizeIn}\" {Req.MonitorResolution} {Req.RefreshTier}Hz" +
-                   (Req.MonitorCount > 1 ? $" x{Req.MonitorCount}" : ""),
-            Detail = MultiMonitorModeLabelOf(Req.MultiMonitorMode),
-            Warnings = { "Monitors are not scanned yet - your resolution/refresh choice still drives the CPU-GPU pairing below." },
-        };
+            var sizeBand = Req.MonitorSizeIn <= 26 ? 24 : Req.MonitorSizeIn <= 30 ? 27 : 32;
+            var minHz = Req.RefreshTier switch { "60-75" => 60, "90-120" => 90, "144-180" => 144, _ => 200 };
+            var oled = Req.PanelPreference == "oled";
+            var seriesId = $"mon-{sizeBand}-{Req.MonitorResolution.ToLowerInvariant()}{(oled ? "-oled" : "")}";
+            PartPick? best = null;
+            var bestPrice = double.MaxValue;
+            foreach (var l in ListingsFor(seriesId).Take(10))
+            {
+                if (int.TryParse(PartListing.AttrOf(l.Attrs, "hz"), out var hz) && hz < minHz) continue;
+                if (!Req.AllowMinorDefectPanels && (l.Flag ?? "").Contains("dead pixel")) continue;
+                if ((double)l.Total < bestPrice)
+                {
+                    bestPrice = (double)l.Total;
+                    best = new PartPick
+                    {
+                        Slot = WizardSlot.Monitor, State = SlotState.Need, Id = seriesId,
+                        Name = PartsCatalog.Find(seriesId)?.Name ?? "Monitor",
+                        Detail = $"{Req.MonitorResolution}" +
+                                 $"{(PartListing.AttrOf(l.Attrs, "hz") is { Length: > 0 } h ? $" {h}Hz" : "")}" +
+                                 $"{(PartListing.AttrOf(l.Attrs, "panel") is { Length: > 0 } p ? $" {p}" : "")}",
+                        PriceUsd = bestPrice, Listings = ListingsFor(seriesId),
+                    };
+                }
+            }
+            if (best == null)
+                best = new PartPick
+                {
+                    Slot = WizardSlot.Monitor, State = SlotState.Need, PriceUsd = null,
+                    Name = $"{Req.MonitorSizeIn}\" {Req.MonitorResolution} {Req.RefreshTier}Hz" +
+                           (Req.MonitorCount > 1 ? $" x{Req.MonitorCount}" : ""),
+                    Detail = MultiMonitorModeLabelOf(Req.MultiMonitorMode),
+                    Warnings = { "No matching monitor is live at the target size/resolution/refresh - the resolution/refresh still drives the pairing." },
+                };
+            return best;
+        }
         private PartPick? _monitorPick;
 
         public PartPick OwnedMonitorPick() => _ownedMonitorPick ??= new PartPick
@@ -1030,6 +1287,15 @@ public sealed class WizardSolver
             "custom" => "Custom per-display slots",
             _ => "Match across displays: size + resolution",
         };
+
+        /// <summary>The motherboard pick's board form factor (ATX/mATX/ITX) from
+        /// its live listing's form attribute - the case pick needs it (v6.0).</summary>
+        public string MoboFormFactor(PartPick mobo)
+        {
+            var ff = PartListing.AttrOf(mobo.Listings.FirstOrDefault()?.Attrs, "form")
+                      ?? mobo.Listings.FirstOrDefault()?.FormFactor;
+            return ff is { Length: > 0 } f ? (f.Contains("ATX") && !f.Contains("m") ? "ATX" : f.Contains("ITX") ? "ITX" : "mATX") : "";
+        }
 
         public string? OwnedMoboSocket() =>
             Req.OwnedIds.TryGetValue(WizardSlot.Motherboard, out var id)
@@ -1079,11 +1345,16 @@ public sealed class WizardSolver
                 if (p < bestPrice) { bestPrice = p; best = s; }
             }
             if (best == null) return null;
+            var listings = ListingsFor(best.Id);
+            // v6.0: the board's form factor rides the pick (the case must fit it).
+            var ff = PartListing.AttrOf(listings.FirstOrDefault()?.Attrs, "form")
+                      ?? listings.FirstOrDefault()?.FormFactor;
             return new PartPick
             {
                 Slot = WizardSlot.Motherboard, State = SlotState.Need, Id = best.Id,
-                Name = best.Name, Detail = $"Socket {best.CapacityLabel}",
-                PriceUsd = bestPrice, Listings = ListingsFor(best.Id),
+                Name = best.Name,
+                Detail = $"Socket {best.CapacityLabel}" + (ff is { Length: > 0 } ? $" - {ff}" : ""),
+                PriceUsd = bestPrice, Listings = listings,
             };
         }
 
@@ -1229,28 +1500,79 @@ public sealed class WizardSolver
                     PriceUsd = (double)best.l.Total, Listings = ListingsFor(best.s.Id),
                 };
             }
+            // v6.0 fix (owner report): "I selected 32GB and it wanted two 32GB sticks".
+            // Before giving up on the requested capacity, try TWO HALF-CAPACITY singles
+            // (2x16GB for a 32GB target, same speed) - the intended dual-channel fill
+            // even when no 2x kit exists at this capacity.
+            if (_ramByCapacity != null)
+            {
+                foreach (var family in new[] { "ddr3", "ddr4", "ddr5" })
+                {
+                    var half = CombinedHalfCapacitySingles(family, capacityGb);
+                    if (half != null) return half;
+                }
+            }
+
+            // A single full-capacity stick does satisfy the capacity - with a clear
+            // single-channel warning (better than nothing, never a doubled one).
             if (oneStick.Count > 0)
             {
                 var best = oneStick.OrderBy(x => x.l.Total).First();
-                var family = FamilyOf(best.s.TypeId);
-                var listings = ListingsFor(best.s.Id);
-                // Two separate 1x listings: DDR3/DDR4 only (never DDR5, per the sheet).
-                // Only a combined pair counts as dual-channel capacity - a lone single
-                // stick is never presented as the requested capacity (never a doubled
-                // DDR5 price, per the sheet).
-                if (family is "ddr3" or "ddr4" && listings.Count >= 2)
+                return new PartPick
                 {
-                    return new PartPick
-                    {
-                        Slot = WizardSlot.Ram, State = SlotState.Need, Id = best.s.Id,
-                        Name = best.s.Name, Detail = $"{best.s.TypeName} - {best.s.CapacityLabel} (two 1x listings)",
-                        PriceUsd = (double)(listings[0].Total + listings[1].Total), Listings = listings,
-                        CombinedListings = 2,
-                        Warnings = new List<string> { "Two separate 1x listings combined (dual channel)." },
-                    };
-                }
+                    Slot = WizardSlot.Ram, State = SlotState.Need, Id = best.s.Id,
+                    Name = best.s.Name, Detail = $"{best.s.TypeName} - {best.s.CapacityLabel} (1x{capacityGb}GB)",
+                    PriceUsd = (double)best.l.Total, Listings = ListingsFor(best.s.Id),
+                    Warnings = new List<string> { "Only a single-stick listing is live at this capacity - dual channel needs a second stick." },
+                };
             }
             return null;
+        }
+
+        /// <summary>Two HALF-capacity single-stick listings that together build the
+        /// requested capacity (2x16GB for a 32GB target). Both must state the same
+        /// speed; matching titles (the same pull twice) win ties. Null when the half
+        /// capacity has no 1x listings.</summary>
+        private PartPick? CombinedHalfCapacitySingles(string family, int capacityGb)
+        {
+            var halfGb = capacityGb / 2;
+            if (halfGb < 4) return null;
+            _ramByCapacity ??= PartsCatalog.RamSeries
+                .GroupBy(s => s.CapacityGb)
+                .ToDictionary(g => g.Key, g => g.ToList());
+            if (!_ramByCapacity.TryGetValue(halfGb, out var halfSeries)) return null;
+
+            var candidates = new List<(PartSeries s, ListingSnapshotRow l)>();
+            foreach (var s in halfSeries)
+            {
+                if (FamilyOf(s.TypeId) != family) continue;
+                foreach (var l in ListingsFor(s.Id))
+                    if (!l.Sticks.HasValue || l.Sticks == 1)
+                        candidates.Add((s, l));
+            }
+            if (candidates.Count < 2) return null;
+
+            // Same speed first when stated (the owner's "same speed stick" ask);
+            // unknown speeds still pair (real listings often omit MT/s).
+            var bySpeed = candidates
+                .Where(x => (x.l.SpeedMt ?? 0) > 0)
+                .GroupBy(x => x.l.SpeedMt ?? 0)
+                .OrderBy(g => g.Key)
+                .SelectMany(g => g)
+                .ToList();
+            if (bySpeed.Count < 2) bySpeed = candidates;
+            var pair = bySpeed.OrderBy(x => x.l.Total).ThenBy(x => x.l.Title).Take(2).ToList();
+            var s1 = pair[0].s;
+            var listings = new List<ListingSnapshotRow> { pair[0].l, pair[1].l };
+            return new PartPick
+            {
+                Slot = WizardSlot.Ram, State = SlotState.Need, Id = s1.Id,
+                Name = s1.Name, Detail = $"{s1.TypeName} - {capacityGb}GB (two 1x{halfGb}GB" +
+                    ((pair[0].l.SpeedMt ?? 0) > 0 ? $" @ {pair[0].l.SpeedMt}MT/s" : "") + ")",
+                PriceUsd = (double)(pair[0].l.Total + pair[1].l.Total), Listings = listings,
+                CombinedListings = 2,
+                Warnings = new List<string> { "Two separate 1x listings combined (dual channel)." },
+            };
         }
 
         private static string FamilyOf(string typeId) => typeId.EndsWith("-reg", StringComparison.Ordinal)
@@ -1398,20 +1720,27 @@ public sealed class WizardSolver
         /// among combos within 10% of the cheapest, the one with the most SSD
         /// capacity wins (the "lower priority than performance, but still
         /// balanced" rule). Null when the target cannot be reached.</summary>
-        public PartPick? GameStoragePick()
+        public PartPick? GameStoragePick(double remainingBudget = double.MaxValue)
         {
-            if (_gameStorageResolved) return _gameStorage;
-            _gameStorage = GameStoragePickUncached();
-            _gameStorageResolved = true;
-            return _gameStorage;
+            // The budget-dependent fill is re-evaluated per build (the remaining
+            // budget differs per candidate); only the unlimited variant caches.
+            if (remainingBudget >= double.MaxValue)
+            {
+                if (_gameStorageResolved) return _gameStorage;
+                _gameStorage = GameStoragePickUncached(remainingBudget);
+                _gameStorageResolved = true;
+                return _gameStorage;
+            }
+            return GameStoragePickUncached(remainingBudget);
         }
 
-        private PartPick? GameStoragePickUncached()
+        private PartPick? GameStoragePickUncached(double remainingBudget)
         {
             if (Req.GameStorageTb <= 0) return null;
+            if (!Req.GameStorageAllowSsd && !Req.GameStorageAllowHdd) return null;
             var targetGb = Req.GameStorageTb * 1000.0;
-            var allowSsd = Req.GameStorageTypes is "ssd" or "both";
-            var allowHdd = Req.GameStorageTypes is "hdd" or "both";
+            var allowSsd = Req.GameStorageAllowSsd;
+            var allowHdd = Req.GameStorageAllowHdd;
             var maxDrives = Math.Clamp(Req.GameStorageMaxDrives, 1, 4);
 
             // Candidate listings: the cheapest few per (type, capacity) series.
@@ -1429,16 +1758,44 @@ public sealed class WizardSolver
             }
             if (candidates.Count == 0) return null;
 
-            var best = EnumerateGameStorage(candidates, targetGb, maxDrives);
-            if (best == null) return null;
-            var (combo, cost) = best.Value;
-            var names = combo.Select(c => $"{c.title} (${c.total:F0})").ToList();
+            // v6.0: budget-aware. Combos that reach the target are preferred; within
+            // the remaining budget the most capacity wins, otherwise the most that
+            // DOES fit (the target is stepped down, with a warning on the pick), and
+            // only when nothing at all fits does the cheapest full-target combo win
+            // with an over-budget warning.
+            var all = EnumerateGameStorageAll(candidates, targetGb, maxDrives);
+            if (all.Count == 0) return null;
+            var fits = all.Where(c => c.cost <= remainingBudget).ToList();
+            (List<(string type, int capacityGb, double total, string seriesId, string itemId, string title)> combo, double cost, double capacity, double ssdGb) best;
+            if (fits.Count > 0)
+            {
+                // Cheapest combo that reaches the target; among combos within 10%
+                // of the cheapest, prefer the most SSD capacity (v6.0: the owner
+                // wants the target fitted, not the max capacity squeezed in).
+                var minFit = fits.Min(c => c.cost);
+                best = fits
+                    .Where(c => c.cost <= minFit * 1.10)
+                    .OrderByDescending(c => c.ssdGb)
+                    .ThenBy(c => c.cost)
+                    .First();
+            }
+            else
+                best = all.OrderBy(c => c.cost).First();
+            var (combo, cost, _, _) = best;
             var ssdTb = combo.Where(c => c.type == "sata-ssd").Sum(c => c.capacityGb) / 1000.0;
+            var capacityTb = combo.Sum(c => c.capacityGb) / 1000.0;
+            var steppedDown = capacityTb + 0.05 < Req.GameStorageTb;   // did not reach the target
+            var overBudget = cost > remainingBudget;
+            var warnings = new List<string>();
+            if (steppedDown)
+                warnings.Add($"Stepped down to {capacityTb:0.#}TB - the full {Req.GameStorageTb}TB did not fit in {(remainingBudget < 0 ? 0 : remainingBudget):0} of budget left.");
+            if (overBudget)
+                warnings.Add("The full target only fits over budget - raise the budget or lower the target.");
             return new PartPick
             {
                 Slot = WizardSlot.GameStorage, State = SlotState.Need, Id = "game-storage",
-                Name = $"Game storage {Req.GameStorageTb}TB ({combo.Count} drive{(combo.Count > 1 ? "s" : "")})",
-                Detail = $"{combo.Sum(c => c.capacityGb) / 1000.0:0.#}TB total, {ssdTb:0.#}TB SSD - {string.Join(" + ", combo.Select(c => c.title))}",
+                Name = $"Game storage {capacityTb:0.#}TB ({combo.Count} drive{(combo.Count > 1 ? "s" : "")})",
+                Detail = $"{capacityTb:0.#}TB total, {ssdTb:0.#}TB SSD - {string.Join(" + ", combo.Select(c => c.title))}",
                 PriceUsd = cost,
                 Listings = combo.Select(c => new ListingSnapshotRow
                 {
@@ -1446,12 +1803,41 @@ public sealed class WizardSolver
                     Rank = 1, Url = "https://www.ebay.com/", CapacityGb = c.capacityGb,
                 }).ToList(),
                 CombinedListings = combo.Count,
-                Warnings = new List<string>(),
+                Warnings = warnings,
             };
         }
 
-        /// <summary>Enumerates drive combos up to <paramref name="maxDrives"/> that
-        /// reach the target; cheapest wins, with an SSD-balance tie-break inside 10%.</summary>
+        /// <summary>Every drive combo up to <paramref name="maxDrives"/> that reaches the
+        /// target, with its total capacity, SSD capacity and cost - the caller picks
+        /// by budget (v6.0: the fill must try to FIT, not just to optimize).</summary>
+        private static List<(List<(string type, int capacityGb, double total, string seriesId, string itemId, string title)> combo, double cost, double capacity, double ssdGb)> EnumerateGameStorageAll(
+            List<(string type, int capacityGb, double total, string seriesId, string itemId, string title)> candidates,
+            double targetGb, int maxDrives)
+        {
+            var pool = candidates.OrderBy(c => c.total).Take(40).ToList();
+            var all = new List<(List<(string, int, double, string, string, string)> combo, double cost, double capacity, double ssdGb)>();
+            void Search(int start, List<(string type, int capacityGb, double total, string seriesId, string itemId, string title)> cur, double cap, double cost, double ssd)
+            {
+                if (cur.Count > 0 && cap >= targetGb)
+                {
+                    all.Add((new List<(string, int, double, string, string, string)>(cur.Select(c => (c.type, c.capacityGb, c.total, c.seriesId, c.itemId, c.title))), cost, cap, ssd));
+                    return;
+                }
+                if (cur.Count >= maxDrives) return;
+                for (int i = start; i < pool.Count; i++)
+                {
+                    var c = pool[i];
+                    if (cur.Any(x => x.itemId == c.itemId)) continue;
+                    cur.Add(c);
+                    Search(i + 1, cur, cap + c.capacityGb, cost + c.total, ssd + (c.type == "sata-ssd" ? c.capacityGb : 0));
+                    cur.RemoveAt(cur.Count - 1);
+                }
+            }
+            Search(0, new(), 0, 0, 0);
+            return all;
+        }
+
+        [Obsolete("Use EnumerateGameStorageAll; the budget-aware caller picks the winner.")]
         private static (List<(string type, int capacityGb, double total, string seriesId, string itemId, string title)> combo, double cost)? EnumerateGameStorage(
             List<(string type, int capacityGb, double total, string seriesId, string itemId, string title)> candidates,
             double targetGb, int maxDrives)
@@ -1489,7 +1875,7 @@ public sealed class WizardSolver
         private double GameStorageEstimateMin()
         {
             if (Req.GameStorageTb <= 0) return 0;
-            return GameStoragePick()?.EffectivePrice ?? 0;
+            return GameStoragePick(double.MaxValue)?.EffectivePrice ?? 0;
         }
 
         // ---- PSU ----

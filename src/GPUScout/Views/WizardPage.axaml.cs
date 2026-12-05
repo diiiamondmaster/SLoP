@@ -82,15 +82,16 @@ public partial class WizardPage : UserControl
     private int _monitorCount = 1;
     private int _secondarySize = 24;
     private string _multiMode = "size-res";
-    private string _res = "1440p";
-    private string _refresh = "144-180";
+    private string _res = "1080p";
+    private string _refresh = "90-120";
     private bool _allowDefects;
     private bool _allowAio;
     private string _storageTier = "1tb-nvme";
     private bool _m2Override;
     private int _gameTb;
-    private int _gameDrives = 2;
-    private string _gameTypes = "both";
+    private bool _gameSsd = true;
+    private bool _gameHdd = true;
+    private bool _requirementsFirst;
     private readonly Flyout _storageWarningFlyout = new() { Placement = PlacementMode.Bottom };
 
     // Overlay state.
@@ -127,15 +128,16 @@ public partial class WizardPage : UserControl
         _monitorCount = 1;
         _secondarySize = 24;
         _multiMode = "size-res";
-        _res = "1440p";
-        _refresh = "144-180";
+        _res = "1080p";
+        _refresh = "90-120";
         _allowDefects = false;
         _allowAio = false;
         _storageTier = "1tb-nvme";
         _m2Override = false;
         _gameTb = 0;
-        _gameDrives = 2;
-        _gameTypes = "both";
+        _gameSsd = true;
+        _gameHdd = true;
+        _requirementsFirst = false;
 
         foreach (var (slot, _) in SlotOrder)
             _slots[slot] = WizardPresets.SlotsFor(WizardPresets.FullPc)[slot];
@@ -694,8 +696,9 @@ public partial class WizardPage : UserControl
         GameStorageCombo.SelectedItem = GameStorageCombo.Items
             .OfType<ComboBoxItem>()
             .FirstOrDefault(i => (string?)i.Tag == _gameTb.ToString()) ?? GameStorageCombo.Items.OfType<ComboBoxItem>().First();
-        GameDrivesCombo.SelectedIndex = Math.Clamp(_gameDrives - 1, 0, 3);
-        GameTypeCombo.SelectedIndex = _gameTypes switch { "ssd" => 1, "hdd" => 2, _ => 0 };
+        ChkGameSsd.IsChecked = _gameSsd;
+        ChkGameHdd.IsChecked = _gameHdd;
+        ChkRequirementsFirst.IsChecked = _requirementsFirst;
 
         SettingsSlider.Value = _slider;
         SliderValueText.Text = SliderTexts[_slider + 2].label;
@@ -856,10 +859,12 @@ public partial class WizardPage : UserControl
         {
             _gameTb = int.TryParse((GameStorageCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var tb) ? tb : 0;
         };
-        GameDrivesCombo.SelectionChanged += (_, _) => _gameDrives = GameDrivesCombo.SelectedIndex + 1;
-        GameTypeCombo.SelectionChanged += (_, _) => _gameTypes = GameTypeCombo.SelectedIndex switch
+        ChkGameSsd.IsCheckedChanged += (_, _) => _gameSsd = ChkGameSsd.IsChecked == true;
+        ChkGameHdd.IsCheckedChanged += (_, _) => _gameHdd = ChkGameHdd.IsChecked == true;
+        ChkRequirementsFirst.IsCheckedChanged += (_, _) =>
         {
-            1 => "ssd", 2 => "hdd", _ => "both",
+            _requirementsFirst = ChkRequirementsFirst.IsChecked == true;
+            BudgetBox.IsEnabled = !_requirementsFirst;
         };
         BtnMonitorConfig.Click += (_, _) => ShowMonitorFlyout();
         BtnSolve.Click += (_, _) => _ = SolveAsync(keepExclusions: false);
@@ -895,8 +900,10 @@ public partial class WizardPage : UserControl
             StorageTier = _storageTier,
             AllowM2OnLegacySocket = _m2Override,
             GameStorageTb = _gameTb,
-            GameStorageTypes = _gameTypes,
-            GameStorageMaxDrives = _gameDrives,
+            GameStorageAllowSsd = _gameSsd,
+            GameStorageAllowHdd = _gameHdd,
+            GameStorageMaxDrives = 4,
+            RequirementsFirst = _requirementsFirst,
         };
         if (keepExclusions && _lastRequest != null)
             foreach (var id in _lastRequest.ExcludedItemIds) req.ExcludedItemIds.Add(id);
@@ -1192,6 +1199,19 @@ public partial class WizardPage : UserControl
         var back2 = new Button { Classes = { "ghost" }, Content = "< Back to results" };
         back2.Click += (_, _) => CloseOverlay();
         footer.Children.Add(back2);
+        // v6.0 (owner ask): one click opens every part's live listing on eBay.
+        var openAll = new Button { Classes = { "accent", "small" }, Content = "Open all part listings on eBay" };
+        ToolTip.SetTip(openAll, "Opens the live listing page of every priced part in this build in your browser");
+        openAll.Click += (_, _) =>
+        {
+            foreach (var pick in b.Parts.Values)
+            {
+                var url = pick.Listings.FirstOrDefault()?.Url;
+                if (!string.IsNullOrEmpty(url) && url.StartsWith("http", StringComparison.Ordinal))
+                    MainWindow.OpenUrl(url);
+            }
+        };
+        footer.Children.Add(openAll);
         stack.Children.Add(footer);
 
         card.Child = stack;

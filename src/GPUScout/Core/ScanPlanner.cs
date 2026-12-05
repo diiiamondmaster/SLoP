@@ -17,13 +17,15 @@ public sealed class ScanRequest
     /// <summary>Drive scan groups (v3.2): one per (drive type x capacity) - the scan
     /// unit for drives, so the NVMe gen split adds no searches.</summary>
     public List<DriveScanGroup>? DriveGroups { get; init; }
-    /// <summary>Non-drive part series (PSUs, motherboards).</summary>
+    /// <summary>Non-drive part series (PSUs, motherboards, coolers, cases, monitors).</summary>
     public List<PartSeries>? PartSeries { get; init; }
+    /// <summary>v6.0: gaming-laptop scan groups (one per GPU family).</summary>
+    public List<LaptopScanGroup>? LaptopGroups { get; init; }
     public List<CpuModel>? CpuModels { get; init; }
 
     /// <summary>How many targets this request covers (progress denominator).</summary>
     public int TargetCount =>
-        (GpuModels?.Count ?? 0) + (RamGroups?.Count ?? 0) + (DriveGroups?.Count ?? 0) + (PartSeries?.Count ?? 0) + (CpuModels?.Count ?? 0);
+        (GpuModels?.Count ?? 0) + (RamGroups?.Count ?? 0) + (DriveGroups?.Count ?? 0) + (PartSeries?.Count ?? 0) + (CpuModels?.Count ?? 0) + (LaptopGroups?.Count ?? 0);
 
     public string Describe() => IsPartial
         ? $"priority partial ({TargetCount} targets)"
@@ -116,6 +118,19 @@ public sealed class ScanPlanner
         if (settings.ScanRam)
             foreach (var g in PartsCatalog.RamGroups)
                 Add(g.Id, "ram-group", g.Name);
+        // v6.0: the new sourcing categories.
+        if (settings.ScanCoolers)
+            foreach (var s in PartsCatalog.CoolerSeries)
+                Add(s.Id, "part", s.Name);
+        if (settings.ScanCases)
+            foreach (var s in PartsCatalog.CaseSeries)
+                Add(s.Id, "part", s.Name);
+        if (settings.ScanMonitors)
+            foreach (var s in PartsCatalog.MonitorSeries)
+                Add(s.Id, "part", s.Name);
+        if (settings.ScanLaptops)
+            foreach (var g in PartsCatalog.LaptopGroups)
+                Add(g.Id, "laptop-group", g.Name);
         // v3.2: drives scan by GROUP (type x capacity) - the gen-split series ride
         // inside the group, so the NVMe rework adds zero searches.
         if (settings.ScanDrives)
@@ -171,6 +186,9 @@ public sealed class ScanPlanner
             RamGroups = chosen.Where(t => t.Kind == "ram-group").Select(t => PartsCatalog.RamGroups.FirstOrDefault(g => g.Id == t.Id)).Where(g => g != null).Select(g => g!).ToList(),
             DriveGroups = chosen.Where(t => t.Kind == "drive-group").Select(t => PartsCatalog.DriveGroups.FirstOrDefault(g => g.Id == t.Id)).Where(g => g != null).Select(g => g!).ToList(),
             PartSeries = chosen.Where(t => t.Kind == "part").Select(t => PartsCatalog.Find(t.Id)).Where(s => s != null).Select(s => s!).ToList(),
+            LaptopGroups = chosen.Where(t => t.Kind == "laptop-group")
+                .Select(t => PartsCatalog.LaptopGroups.FirstOrDefault(g => g.Id == t.Id))
+                .Where(g => g != null).Select(g => g!).ToList(),
             CpuModels = chosen.Where(t => t.Kind == "cpu").Select(t => CpuCatalog.LoadDefault().Models.FirstOrDefault(m => m.Id == t.Id)).Where(m => m != null).Select(m => m!).ToList(),
         };
     }

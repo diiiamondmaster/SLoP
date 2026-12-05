@@ -163,6 +163,10 @@ public sealed class ListingSnapshotRow
     public int? SpeedMt { get; set; }
     public double? PerGb { get; set; }
     public double? AdjPerGb { get; set; }
+    /// <summary>v6.0: cooler/case/monitor attributes as "k=v;k=v"
+    /// (sockets, tdp, argb, form, bays35, bays25, glass, fans, fanargb, inches,
+    /// res, hz, panel, dp). See PartListing.AttrOf.</summary>
+    public string? Attrs { get; set; }
     /// <summary>Motherboards only: ATX / MicroATX (v2.0) - ITX/EATX later. The
     /// column exists so a full motherboard spec database can be layered on without
     /// another schema break.</summary>

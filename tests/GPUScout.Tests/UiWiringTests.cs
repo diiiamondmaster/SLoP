@@ -250,7 +250,7 @@ public class WizardUiWiringTests
         var corePath = LoadCoreFile("BuildWizard.cs");
         if (corePath == null) return;
         var core = File.ReadAllText(corePath);
-        Assert.Contains("No compatible cooler found in current listings - remember to source one separately.", core);
+        Assert.Contains("No compatible cooler in the current listings - remember to source one separately.", core);
     }
 
     [Fact]

@@ -1,0 +1,937 @@
+{
+ "models": [
+  {
+   "id": "laptop-acer-nitro-5-15-rtx3050",
+   "name": "Acer Nitro 5 15 (RTX 3050, i5-11400H)",
+   "matchTokens": [
+    "nitro",
+    "5"
+   ],
+   "gpu": "RTX 3050",
+   "cpu": "i5-11400H",
+   "gpuScore": 45,
+   "cgs": 57
+  },
+  {
+   "id": "laptop-acer-nitro-5-15-rtx3060",
+   "name": "Acer Nitro 5 15 (RTX 3060, i7-11800H)",
+   "matchTokens": [
+    "nitro",
+    "5"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "i7-11800H",
+   "gpuScore": 78,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-acer-nitro-5-15-rtx3070",
+   "name": "Acer Nitro 5 15 (RTX 3070, i7-11800H)",
+   "matchTokens": [
+    "nitro",
+    "5"
+   ],
+   "gpu": "RTX 3070",
+   "cpu": "i7-11800H",
+   "gpuScore": 100,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-acer-nitro-5-15-gtx1650",
+   "name": "Acer Nitro 5 15 (GTX 1650, i5-10300H)",
+   "matchTokens": [
+    "nitro",
+    "5"
+   ],
+   "gpu": "GTX 1650",
+   "cpu": "i5-10300H",
+   "gpuScore": 28,
+   "cgs": 52
+  },
+  {
+   "id": "laptop-acer-nitro-5-15-rtx2060",
+   "name": "Acer Nitro 5 15 (RTX 2060, i5-10300H)",
+   "matchTokens": [
+    "nitro",
+    "5"
+   ],
+   "gpu": "RTX 2060",
+   "cpu": "i5-10300H",
+   "gpuScore": 60,
+   "cgs": 52
+  },
+  {
+   "id": "laptop-acer-nitro-17-rtx3050",
+   "name": "Acer Nitro 17 (RTX 3050, i5-12450H)",
+   "matchTokens": [
+    "nitro",
+    "17"
+   ],
+   "gpu": "RTX 3050",
+   "cpu": "i5-12450H",
+   "gpuScore": 45,
+   "cgs": 62
+  },
+  {
+   "id": "laptop-acer-nitro-17-rtx4050",
+   "name": "Acer Nitro 17 (RTX 4050, i5-13420H)",
+   "matchTokens": [
+    "nitro",
+    "17"
+   ],
+   "gpu": "RTX 4050",
+   "cpu": "i5-13420H",
+   "gpuScore": 75,
+   "cgs": 64
+  },
+  {
+   "id": "laptop-acer-nitro-17-rtx4060",
+   "name": "Acer Nitro 17 (RTX 4060, i7-13620H)",
+   "matchTokens": [
+    "nitro",
+    "17"
+   ],
+   "gpu": "RTX 4060",
+   "cpu": "i7-13620H",
+   "gpuScore": 95,
+   "cgs": 70
+  },
+  {
+   "id": "laptop-acer-predator-helios-300-rtx2060",
+   "name": "Acer Predator Helios 300 (RTX 2060, i7-10750H)",
+   "matchTokens": [
+    "helios",
+    "300"
+   ],
+   "gpu": "RTX 2060",
+   "cpu": "i7-10750H",
+   "gpuScore": 60,
+   "cgs": 60
+  },
+  {
+   "id": "laptop-acer-predator-helios-300-rtx3060",
+   "name": "Acer Predator Helios 300 (RTX 3060, i7-11800H)",
+   "matchTokens": [
+    "helios",
+    "300"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "i7-11800H",
+   "gpuScore": 78,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-acer-predator-helios-300-rtx3070",
+   "name": "Acer Predator Helios 300 (RTX 3070, i7-11800H)",
+   "matchTokens": [
+    "helios",
+    "300"
+   ],
+   "gpu": "RTX 3070",
+   "cpu": "i7-11800H",
+   "gpuScore": 100,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-acer-predator-helios-neo-16-rtx4050",
+   "name": "Acer Predator Helios Neo 16 (RTX 4050, i5-13420H)",
+   "matchTokens": [
+    "helios",
+    "neo"
+   ],
+   "gpu": "RTX 4050",
+   "cpu": "i5-13420H",
+   "gpuScore": 75,
+   "cgs": 64
+  },
+  {
+   "id": "laptop-acer-predator-helios-neo-16-rtx4060",
+   "name": "Acer Predator Helios Neo 16 (RTX 4060, i5-13420H)",
+   "matchTokens": [
+    "helios",
+    "neo"
+   ],
+   "gpu": "RTX 4060",
+   "cpu": "i5-13420H",
+   "gpuScore": 95,
+   "cgs": 64
+  },
+  {
+   "id": "laptop-acer-predator-helios-neo-16-rtx4070",
+   "name": "Acer Predator Helios Neo 16 (RTX 4070, i7-13620H)",
+   "matchTokens": [
+    "helios",
+    "neo"
+   ],
+   "gpu": "RTX 4070",
+   "cpu": "i7-13620H",
+   "gpuScore": 115,
+   "cgs": 70
+  },
+  {
+   "id": "laptop-asus-tuf-gaming-f15-rtx3050",
+   "name": "ASUS TUF Gaming F15 (RTX 3050, i5-11400H)",
+   "matchTokens": [
+    "tuf",
+    "f15"
+   ],
+   "gpu": "RTX 3050",
+   "cpu": "i5-11400H",
+   "gpuScore": 45,
+   "cgs": 57
+  },
+  {
+   "id": "laptop-asus-tuf-gaming-f15-rtx3060",
+   "name": "ASUS TUF Gaming F15 (RTX 3060, i7-12700H)",
+   "matchTokens": [
+    "tuf",
+    "f15"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "i7-12700H",
+   "gpuScore": 78,
+   "cgs": 74
+  },
+  {
+   "id": "laptop-asus-tuf-gaming-f15-rtx4050",
+   "name": "ASUS TUF Gaming F15 (RTX 4050, i7-12700H)",
+   "matchTokens": [
+    "tuf",
+    "f15"
+   ],
+   "gpu": "RTX 4050",
+   "cpu": "i7-12700H",
+   "gpuScore": 75,
+   "cgs": 74
+  },
+  {
+   "id": "laptop-asus-tuf-gaming-f15-rtx4060",
+   "name": "ASUS TUF Gaming F15 (RTX 4060, i7-12700H)",
+   "matchTokens": [
+    "tuf",
+    "f15"
+   ],
+   "gpu": "RTX 4060",
+   "cpu": "i7-12700H",
+   "gpuScore": 95,
+   "cgs": 74
+  },
+  {
+   "id": "laptop-asus-tuf-gaming-f15-gtx1650",
+   "name": "ASUS TUF Gaming F15 (GTX 1650, i5-10300H)",
+   "matchTokens": [
+    "tuf",
+    "f15"
+   ],
+   "gpu": "GTX 1650",
+   "cpu": "i5-10300H",
+   "gpuScore": 28,
+   "cgs": 52
+  },
+  {
+   "id": "laptop-asus-tuf-gaming-a15-gtx1650",
+   "name": "ASUS TUF Gaming A15 (GTX 1650, Ryzen 5 4600H)",
+   "matchTokens": [
+    "tuf",
+    "a15"
+   ],
+   "gpu": "GTX 1650",
+   "cpu": "Ryzen 5 4600H",
+   "gpuScore": 28,
+   "cgs": 48
+  },
+  {
+   "id": "laptop-asus-tuf-gaming-a15-rtx3050",
+   "name": "ASUS TUF Gaming A15 (RTX 3050, Ryzen 5 5600H)",
+   "matchTokens": [
+    "tuf",
+    "a15"
+   ],
+   "gpu": "RTX 3050",
+   "cpu": "Ryzen 5 5600H",
+   "gpuScore": 45,
+   "cgs": 60
+  },
+  {
+   "id": "laptop-asus-tuf-gaming-a15-rtx3060",
+   "name": "ASUS TUF Gaming A15 (RTX 3060, Ryzen 7 5800H)",
+   "matchTokens": [
+    "tuf",
+    "a15"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "Ryzen 7 5800H",
+   "gpuScore": 78,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-asus-tuf-gaming-a15-rtx4060",
+   "name": "ASUS TUF Gaming A15 (RTX 4060, Ryzen 7 7735HS)",
+   "matchTokens": [
+    "tuf",
+    "a15"
+   ],
+   "gpu": "RTX 4060",
+   "cpu": "Ryzen 7 7735HS",
+   "gpuScore": 95,
+   "cgs": 72
+  },
+  {
+   "id": "laptop-asus-rog-strix-g15-rtx3050",
+   "name": "ASUS ROG Strix G15 (RTX 3050, Ryzen 5 5600H)",
+   "matchTokens": [
+    "strix",
+    "g15"
+   ],
+   "gpu": "RTX 3050",
+   "cpu": "Ryzen 5 5600H",
+   "gpuScore": 45,
+   "cgs": 60
+  },
+  {
+   "id": "laptop-asus-rog-strix-g15-rtx3060",
+   "name": "ASUS ROG Strix G15 (RTX 3060, Ryzen 7 5800H)",
+   "matchTokens": [
+    "strix",
+    "g15"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "Ryzen 7 5800H",
+   "gpuScore": 78,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-asus-rog-strix-g15-rtx3070",
+   "name": "ASUS ROG Strix G15 (RTX 3070, Ryzen 7 5800H)",
+   "matchTokens": [
+    "strix",
+    "g15"
+   ],
+   "gpu": "RTX 3070",
+   "cpu": "Ryzen 7 5800H",
+   "gpuScore": 100,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-asus-rog-strix-g16-rtx4050",
+   "name": "ASUS ROG Strix G16 (RTX 4050, i7-13620H)",
+   "matchTokens": [
+    "strix",
+    "g16"
+   ],
+   "gpu": "RTX 4050",
+   "cpu": "i7-13620H",
+   "gpuScore": 75,
+   "cgs": 70
+  },
+  {
+   "id": "laptop-asus-rog-strix-g16-rtx4060",
+   "name": "ASUS ROG Strix G16 (RTX 4060, i7-13620H)",
+   "matchTokens": [
+    "strix",
+    "g16"
+   ],
+   "gpu": "RTX 4060",
+   "cpu": "i7-13620H",
+   "gpuScore": 95,
+   "cgs": 70
+  },
+  {
+   "id": "laptop-asus-rog-strix-g16-rtx4070",
+   "name": "ASUS ROG Strix G16 (RTX 4070, i9-13900HX)",
+   "matchTokens": [
+    "strix",
+    "g16"
+   ],
+   "gpu": "RTX 4070",
+   "cpu": "i9-13900HX",
+   "gpuScore": 115,
+   "cgs": 95
+  },
+  {
+   "id": "laptop-asus-rog-zephyrus-g14-rtx3060",
+   "name": "ASUS ROG Zephyrus G14 (RTX 3060, Ryzen 9 5900HS)",
+   "matchTokens": [
+    "zephyrus",
+    "g14"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "Ryzen 9 5900HS",
+   "gpuScore": 78,
+   "cgs": 74
+  },
+  {
+   "id": "laptop-asus-rog-zephyrus-g14-rtx4060",
+   "name": "ASUS ROG Zephyrus G14 (RTX 4060, Ryzen 9 7940HS)",
+   "matchTokens": [
+    "zephyrus",
+    "g14"
+   ],
+   "gpu": "RTX 4060",
+   "cpu": "Ryzen 9 7940HS",
+   "gpuScore": 95,
+   "cgs": 84
+  },
+  {
+   "id": "laptop-lenovo-legion-5-15-gtx1650",
+   "name": "Lenovo Legion 5 15 (GTX 1650, Ryzen 5 4600H)",
+   "matchTokens": [
+    "legion",
+    "5"
+   ],
+   "gpu": "GTX 1650",
+   "cpu": "Ryzen 5 4600H",
+   "gpuScore": 28,
+   "cgs": 48
+  },
+  {
+   "id": "laptop-lenovo-legion-5-15-rtx3050",
+   "name": "Lenovo Legion 5 15 (RTX 3050, i5-11400H)",
+   "matchTokens": [
+    "legion",
+    "5"
+   ],
+   "gpu": "RTX 3050",
+   "cpu": "i5-11400H",
+   "gpuScore": 45,
+   "cgs": 57
+  },
+  {
+   "id": "laptop-lenovo-legion-5-15-rtx3060",
+   "name": "Lenovo Legion 5 15 (RTX 3060, Ryzen 7 5800H)",
+   "matchTokens": [
+    "legion",
+    "5"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "Ryzen 7 5800H",
+   "gpuScore": 78,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-lenovo-legion-5-15-rtx3070",
+   "name": "Lenovo Legion 5 15 (RTX 3070, i7-11800H)",
+   "matchTokens": [
+    "legion",
+    "5"
+   ],
+   "gpu": "RTX 3070",
+   "cpu": "i7-11800H",
+   "gpuScore": 100,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-lenovo-legion-5-pro-rtx3060",
+   "name": "Lenovo Legion 5 Pro (RTX 3060, Ryzen 7 5800H)",
+   "matchTokens": [
+    "legion",
+    "5",
+    "pro"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "Ryzen 7 5800H",
+   "gpuScore": 78,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-lenovo-legion-5-pro-rtx3070",
+   "name": "Lenovo Legion 5 Pro (RTX 3070, Ryzen 7 5800H)",
+   "matchTokens": [
+    "legion",
+    "5",
+    "pro"
+   ],
+   "gpu": "RTX 3070",
+   "cpu": "Ryzen 7 5800H",
+   "gpuScore": 100,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-lenovo-legion-5-pro-rtx3070ti",
+   "name": "Lenovo Legion 5 Pro (RTX 3070 Ti, i7-12700H)",
+   "matchTokens": [
+    "legion",
+    "5",
+    "pro"
+   ],
+   "gpu": "RTX 3070 Ti",
+   "cpu": "i7-12700H",
+   "gpuScore": 105,
+   "cgs": 74
+  },
+  {
+   "id": "laptop-lenovo-loq-15-rtx3050",
+   "name": "Lenovo LOQ 15 (RTX 3050, i5-12450H)",
+   "matchTokens": [
+    "loq"
+   ],
+   "gpu": "RTX 3050",
+   "cpu": "i5-12450H",
+   "gpuScore": 45,
+   "cgs": 62
+  },
+  {
+   "id": "laptop-lenovo-loq-15-rtx4050",
+   "name": "Lenovo LOQ 15 (RTX 4050, i5-12450H)",
+   "matchTokens": [
+    "loq"
+   ],
+   "gpu": "RTX 4050",
+   "cpu": "i5-12450H",
+   "gpuScore": 75,
+   "cgs": 62
+  },
+  {
+   "id": "laptop-lenovo-loq-15-rtx4060",
+   "name": "Lenovo LOQ 15 (RTX 4060, i7-13620H)",
+   "matchTokens": [
+    "loq"
+   ],
+   "gpu": "RTX 4060",
+   "cpu": "i7-13620H",
+   "gpuScore": 95,
+   "cgs": 70
+  },
+  {
+   "id": "laptop-hp-victus-15-gtx1650",
+   "name": "HP Victus 15 (GTX 1650, i5-11400H)",
+   "matchTokens": [
+    "victus",
+    "15"
+   ],
+   "gpu": "GTX 1650",
+   "cpu": "i5-11400H",
+   "gpuScore": 28,
+   "cgs": 57
+  },
+  {
+   "id": "laptop-hp-victus-15-rtx3050",
+   "name": "HP Victus 15 (RTX 3050, i5-12450H)",
+   "matchTokens": [
+    "victus",
+    "15"
+   ],
+   "gpu": "RTX 3050",
+   "cpu": "i5-12450H",
+   "gpuScore": 45,
+   "cgs": 62
+  },
+  {
+   "id": "laptop-hp-victus-15-rtx3060",
+   "name": "HP Victus 15 (RTX 3060, i7-12700H)",
+   "matchTokens": [
+    "victus",
+    "15"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "i7-12700H",
+   "gpuScore": 78,
+   "cgs": 74
+  },
+  {
+   "id": "laptop-hp-victus-15-rtx4050",
+   "name": "HP Victus 15 (RTX 4050, i5-13420H)",
+   "matchTokens": [
+    "victus",
+    "15"
+   ],
+   "gpu": "RTX 4050",
+   "cpu": "i5-13420H",
+   "gpuScore": 75,
+   "cgs": 64
+  },
+  {
+   "id": "laptop-hp-victus-16-rtx3060",
+   "name": "HP Victus 16 (RTX 3060, Ryzen 5 5600H)",
+   "matchTokens": [
+    "victus",
+    "16"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "Ryzen 5 5600H",
+   "gpuScore": 78,
+   "cgs": 60
+  },
+  {
+   "id": "laptop-hp-victus-16-rtx3070",
+   "name": "HP Victus 16 (RTX 3070, Ryzen 7 5800H)",
+   "matchTokens": [
+    "victus",
+    "16"
+   ],
+   "gpu": "RTX 3070",
+   "cpu": "Ryzen 7 5800H",
+   "gpuScore": 100,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-hp-victus-16-rtx4060",
+   "name": "HP Victus 16 (RTX 4060, i7-13700HX)",
+   "matchTokens": [
+    "victus",
+    "16"
+   ],
+   "gpu": "RTX 4060",
+   "cpu": "i7-13700HX",
+   "gpuScore": 95,
+   "cgs": 88
+  },
+  {
+   "id": "laptop-hp-omen-15-gtx1660ti",
+   "name": "HP Omen 15 (GTX 1660 Ti, i5-10300H)",
+   "matchTokens": [
+    "omen",
+    "15"
+   ],
+   "gpu": "GTX 1660 Ti",
+   "cpu": "i5-10300H",
+   "gpuScore": 44,
+   "cgs": 52
+  },
+  {
+   "id": "laptop-hp-omen-15-rtx2060",
+   "name": "HP Omen 15 (RTX 2060, i7-10750H)",
+   "matchTokens": [
+    "omen",
+    "15"
+   ],
+   "gpu": "RTX 2060",
+   "cpu": "i7-10750H",
+   "gpuScore": 60,
+   "cgs": 60
+  },
+  {
+   "id": "laptop-hp-omen-15-rtx3060",
+   "name": "HP Omen 15 (RTX 3060, i7-11800H)",
+   "matchTokens": [
+    "omen",
+    "15"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "i7-11800H",
+   "gpuScore": 78,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-hp-omen-15-rtx3070",
+   "name": "HP Omen 15 (RTX 3070, i7-11800H)",
+   "matchTokens": [
+    "omen",
+    "15"
+   ],
+   "gpu": "RTX 3070",
+   "cpu": "i7-11800H",
+   "gpuScore": 100,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-hp-omen-16-rtx3060",
+   "name": "HP Omen 16 (RTX 3060, i7-12700H)",
+   "matchTokens": [
+    "omen",
+    "16"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "i7-12700H",
+   "gpuScore": 78,
+   "cgs": 74
+  },
+  {
+   "id": "laptop-hp-omen-16-rtx3070ti",
+   "name": "HP Omen 16 (RTX 3070 Ti, i7-12700H)",
+   "matchTokens": [
+    "omen",
+    "16"
+   ],
+   "gpu": "RTX 3070 Ti",
+   "cpu": "i7-12700H",
+   "gpuScore": 105,
+   "cgs": 74
+  },
+  {
+   "id": "laptop-hp-omen-16-rtx4060",
+   "name": "HP Omen 16 (RTX 4060, i7-13700HX)",
+   "matchTokens": [
+    "omen",
+    "16"
+   ],
+   "gpu": "RTX 4060",
+   "cpu": "i7-13700HX",
+   "gpuScore": 95,
+   "cgs": 88
+  },
+  {
+   "id": "laptop-dell-g15-rtx3050",
+   "name": "Dell G15 (RTX 3050, i5-12500H)",
+   "matchTokens": [
+    "g15"
+   ],
+   "gpu": "RTX 3050",
+   "cpu": "i5-12500H",
+   "gpuScore": 45,
+   "cgs": 66
+  },
+  {
+   "id": "laptop-dell-g15-rtx3060",
+   "name": "Dell G15 (RTX 3060, i7-12700H)",
+   "matchTokens": [
+    "g15"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "i7-12700H",
+   "gpuScore": 78,
+   "cgs": 74
+  },
+  {
+   "id": "laptop-dell-g15-rtx4050",
+   "name": "Dell G15 (RTX 4050, i5-13420H)",
+   "matchTokens": [
+    "g15"
+   ],
+   "gpu": "RTX 4050",
+   "cpu": "i5-13420H",
+   "gpuScore": 75,
+   "cgs": 64
+  },
+  {
+   "id": "laptop-dell-g15-rtx4060",
+   "name": "Dell G15 (RTX 4060, i7-13620H)",
+   "matchTokens": [
+    "g15"
+   ],
+   "gpu": "RTX 4060",
+   "cpu": "i7-13620H",
+   "gpuScore": 95,
+   "cgs": 70
+  },
+  {
+   "id": "laptop-alienware-m15-r6-rtx3060",
+   "name": "Alienware m15 R6 (RTX 3060, i7-11800H)",
+   "matchTokens": [
+    "alienware",
+    "m15"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "i7-11800H",
+   "gpuScore": 78,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-alienware-m15-r6-rtx3070",
+   "name": "Alienware m15 R6 (RTX 3070, i7-11800H)",
+   "matchTokens": [
+    "alienware",
+    "m15"
+   ],
+   "gpu": "RTX 3070",
+   "cpu": "i7-11800H",
+   "gpuScore": 100,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-alienware-m15-r6-rtx3080ti",
+   "name": "Alienware m15 R6 (RTX 3080 Ti, i9-11900H)",
+   "matchTokens": [
+    "alienware",
+    "m15"
+   ],
+   "gpu": "RTX 3080 Ti",
+   "cpu": "i9-11900H",
+   "gpuScore": 128,
+   "cgs": 80
+  },
+  {
+   "id": "laptop-msi-katana-gf66-rtx3050",
+   "name": "MSI Katana GF66 (RTX 3050, i5-11400H)",
+   "matchTokens": [
+    "katana",
+    "gf66"
+   ],
+   "gpu": "RTX 3050",
+   "cpu": "i5-11400H",
+   "gpuScore": 45,
+   "cgs": 57
+  },
+  {
+   "id": "laptop-msi-katana-gf66-rtx3060",
+   "name": "MSI Katana GF66 (RTX 3060, i7-11800H)",
+   "matchTokens": [
+    "katana",
+    "gf66"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "i7-11800H",
+   "gpuScore": 78,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-msi-katana-gf66-rtx3070",
+   "name": "MSI Katana GF66 (RTX 3070, i7-11800H)",
+   "matchTokens": [
+    "katana",
+    "gf66"
+   ],
+   "gpu": "RTX 3070",
+   "cpu": "i7-11800H",
+   "gpuScore": 100,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-msi-katana-15-rtx4050",
+   "name": "MSI Katana 15 (RTX 4050, i5-12450H)",
+   "matchTokens": [
+    "katana",
+    "15"
+   ],
+   "gpu": "RTX 4050",
+   "cpu": "i5-12450H",
+   "gpuScore": 75,
+   "cgs": 62
+  },
+  {
+   "id": "laptop-msi-katana-15-rtx4060",
+   "name": "MSI Katana 15 (RTX 4060, i7-13620H)",
+   "matchTokens": [
+    "katana",
+    "15"
+   ],
+   "gpu": "RTX 4060",
+   "cpu": "i7-13620H",
+   "gpuScore": 95,
+   "cgs": 70
+  },
+  {
+   "id": "laptop-msi-cyborg-15-rtx4050",
+   "name": "MSI Cyborg 15 (RTX 4050, i5-12450H)",
+   "matchTokens": [
+    "cyborg",
+    "15"
+   ],
+   "gpu": "RTX 4050",
+   "cpu": "i5-12450H",
+   "gpuScore": 75,
+   "cgs": 62
+  },
+  {
+   "id": "laptop-msi-cyborg-15-rtx4060",
+   "name": "MSI Cyborg 15 (RTX 4060, i7-12650H)",
+   "matchTokens": [
+    "cyborg",
+    "15"
+   ],
+   "gpu": "RTX 4060",
+   "cpu": "i7-12650H",
+   "gpuScore": 95,
+   "cgs": 72
+  },
+  {
+   "id": "laptop-gigabyte-aorus-15-rtx3060",
+   "name": "Gigabyte Aorus 15 (RTX 3060, i7-11800H)",
+   "matchTokens": [
+    "aorus",
+    "15"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "i7-11800H",
+   "gpuScore": 78,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-gigabyte-aorus-15-rtx3070",
+   "name": "Gigabyte Aorus 15 (RTX 3070, i7-11800H)",
+   "matchTokens": [
+    "aorus",
+    "15"
+   ],
+   "gpu": "RTX 3070",
+   "cpu": "i7-11800H",
+   "gpuScore": 100,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-gigabyte-aorus-15-rtx4060",
+   "name": "Gigabyte Aorus 15 (RTX 4060, i7-12700H)",
+   "matchTokens": [
+    "aorus",
+    "15"
+   ],
+   "gpu": "RTX 4060",
+   "cpu": "i7-12700H",
+   "gpuScore": 95,
+   "cgs": 74
+  },
+  {
+   "id": "laptop-razer-blade-15-rtx3060",
+   "name": "Razer Blade 15 (RTX 3060, i7-11800H)",
+   "matchTokens": [
+    "blade",
+    "15"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "i7-11800H",
+   "gpuScore": 78,
+   "cgs": 68
+  },
+  {
+   "id": "laptop-razer-blade-15-rtx3070ti",
+   "name": "Razer Blade 15 (RTX 3070 Ti, i7-12800H)",
+   "matchTokens": [
+    "blade",
+    "15"
+   ],
+   "gpu": "RTX 3070 Ti",
+   "cpu": "i7-12800H",
+   "gpuScore": 105,
+   "cgs": 77
+  },
+  {
+   "id": "laptop-razer-blade-15-rtx4060",
+   "name": "Razer Blade 15 (RTX 4060, i7-13800H)",
+   "matchTokens": [
+    "blade",
+    "15"
+   ],
+   "gpu": "RTX 4060",
+   "cpu": "i7-13800H",
+   "gpuScore": 95,
+   "cgs": 84
+  },
+  {
+   "id": "laptop-razer-blade-14-rtx3060",
+   "name": "Razer Blade 14 (RTX 3060, Ryzen 9 5900HS)",
+   "matchTokens": [
+    "blade",
+    "14"
+   ],
+   "gpu": "RTX 3060",
+   "cpu": "Ryzen 9 5900HS",
+   "gpuScore": 78,
+   "cgs": 74
+  },
+  {
+   "id": "laptop-razer-blade-14-rtx3070",
+   "name": "Razer Blade 14 (RTX 3070, Ryzen 9 6900HX)",
+   "matchTokens": [
+    "blade",
+    "14"
+   ],
+   "gpu": "RTX 3070",
+   "cpu": "Ryzen 9 6900HX",
+   "gpuScore": 100,
+   "cgs": 78
+  },
+  {
+   "id": "laptop-razer-blade-14-rtx4060",
+   "name": "Razer Blade 14 (RTX 4060, Ryzen 9 7940HS)",
+   "matchTokens": [
+    "blade",
+    "14"
+   ],
+   "gpu": "RTX 4060",
+   "cpu": "Ryzen 9 7940HS",
+   "gpuScore": 95,
+   "cgs": 84
+  }
+ ],
+ "source": "curated 2026-12 gaming laptop lines x common GPU/CPU combos"
+}

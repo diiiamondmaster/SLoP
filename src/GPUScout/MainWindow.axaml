@@ -117,6 +117,30 @@
                 <TextBlock Text="Motherboards"/>
               </StackPanel>
             </Button>
+            <Button x:Name="NavCoolers" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Psu}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Coolers"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavCases" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Box}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Cases"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavMonitors" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Zoom}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Monitors"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavLaptops" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Cpu}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Gaming laptops"/>
+              </StackPanel>
+            </Button>
 
               <TextBlock Classes="navlabel" Text="SYSTEM"/>
               <Button x:Name="NavScan" Classes="nav">
@@ -180,6 +204,14 @@
         <v:PriceHistoryPage x:Name="CpuHistoryPage" IsVisible="False"/>
         <v:PartsListPage x:Name="MoboListPage" IsVisible="False"/>
         <v:PartsHistoryPage x:Name="MoboHistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="CoolerListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="CoolerHistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="CaseListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="CaseHistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="MonitorListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="MonitorHistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="LaptopListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="LaptopHistoryPage" IsVisible="False"/>
         <v:ScanPage x:Name="ScanPage" IsVisible="False"/>
         <v:WizardPage x:Name="WizardPage" IsVisible="False"/>
         <v:SettingsPage x:Name="SettingsPage" IsVisible="False"/>

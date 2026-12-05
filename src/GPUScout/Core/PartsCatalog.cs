@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace GPUScout.Core;
 
-public enum PartKind { Ram, Drive, Psu, Motherboard }
+public enum PartKind { Ram, Drive, Psu, Motherboard, Cooler, Case, Monitor, Laptop }
 
 /// <summary>
 /// v3.0: the eBay-side search layer for every scan target (docs/SEARCH_METHODOLOGY.md
@@ -25,6 +25,9 @@ public static class EbayCategory
     public const int Psu = 42017;       // Computer Power Supplies
     public const int Motherboard = 1244; // Computer Motherboards
     public const int Cpu = 164;         // CPUs/Processors
+    // v6.0 (live-verified 2026-12-05, scripts/probe_categories.py):
+    public const int ComputerCase = 42014;   // Computer Cases
+    public const int Laptop = 177;            // PC Laptops & Netbooks
 
     /// <summary>Used + used grades (7000 "for parts" never returns).</summary>
     public const string UsedConditionIds = "{1500|3000|4000|5000|6000}";
@@ -84,6 +87,44 @@ public static class EbayCategory
     {
         "broken", "bent", "faulty", "untested", "dead", "read", "bracket",
         "backplate", "spares", "salvage", "combo", "keychain",
+    };
+
+    /// <summary>v6.0 CPU cooler: mounting brackets, screws, stands, backplates,
+    /// fans alone and the liquid loops' parts - the accessory trade around
+    /// coolers is enormous.</summary>
+    public static readonly string[] CoolerTitleExclusions =
+    {
+        "bracket", "screws", "standoff", "stand-offs", "backplate", "mount",
+        "kit", "gasket", "o-ring", "fitting", "tube", "reservoir", "pump",
+        "radiator", "block", "thermal", "paste", "pad", "adhesive", "keychain",
+    };
+
+    /// <summary>v6.0 PC case: fans, panels, front I/O boards, thumbscrews,
+    /// brackets, risers and empty enclosures for other devices.</summary>
+    public static readonly string[] CaseTitleExclusions =
+    {
+        "fan", "panel", "i/o", "io board", "switch", "cable", "adapter",
+        "bracket", "riser", "thumbscrew", "screw", "hdd", "ssd", "psu",
+        "enclosure", "docking", "raspberry", "keychain", "lot",
+    };
+
+    /// <summary>v6.0 monitor: stands, mounts, arms, bases, cables, power
+    /// adapters, screen protectors and dead-screen "for parts" units.</summary>
+    public static readonly string[] MonitorTitleExclusions =
+    {
+        "stand", "mount", "arm", "base", "cable", "adapter", "power",
+        "protector", "glass", "broken", "cracked", "line", "strip",
+        "backlight", "controller", "board", "kit", "keychain", "lot",
+    };
+
+    /// <summary>v6.0 gaming laptop: the accessory trade (coolers, chargers,
+        /// batteries, skins, shells) and desktop parts with laptop names.</summary>
+    public static readonly string[] LaptopTitleExclusions =
+    {
+        "charger", "adapter", "battery", "cooling", "cooler", "fan", "skin",
+        "shell", "case", "hinge", "keyboard", "screen", "lcd", "display",
+        "motherboard", "cpu", "gpu", "ram", "ssd", "dock", "stand", "bag",
+        "sleeve", "power", "cable", "lot", "keychain", "desktop", "mini pc",
     };
 
     /// <summary>CPU: dead wording, lots, keychain novelties, the READ marker.</summary>
@@ -354,6 +395,52 @@ public sealed class MoboTypeDef
     public int[] SearchFloorsUsd { get; init; } = Array.Empty<int>();
 }
 
+/// <summary>v6.0: CPU coolers. One series per class (air / AIO size); the socket
+/// list, TDP rating and ARGB are LISTING attributes parsed from the title. The
+/// market is overwhelmingly NEW listings with color drop-downs, so cooler series
+/// accept NEW condition and multi-variation parents (the search price is the
+/// cheapest color of the same product).</summary>
+public sealed class CoolerTypeDef
+{
+    public string Id { get; init; } = "";          // "air", "aio"
+    public string Name { get; init; } = "";
+    /// <summary>(series suffix, query, category id, max TDP this class handles).</summary>
+    public (string suffix, string query, int category, int maxTdpW)[] Variants { get; init; } = Array.Empty<(string, string, int, int)>();
+    public int SearchFloorUsd { get; init; }
+}
+
+/// <summary>v6.0: PC cases. One series per form factor; drive bays (3.5"/2.5"),
+/// a tempered-glass side panel, the included fan count and ARGB fans are LISTING
+/// attributes parsed from the title and (when the title is silent) from the
+/// item aspects captured by the deep verify.</summary>
+public sealed class CaseTypeDef
+{
+    public string Id { get; init; } = "";          // "atx", "matx"
+    public string Name { get; init; } = "";
+    public string SearchQuery { get; init; } = "";
+    public int SearchFloorUsd { get; init; }
+    /// <summary>The boards this case fits: an ATX case fits ATX and smaller; an
+    /// mATX case fits mATX and ITX but not a full ATX board.</summary>
+    public string[] FitsBoards { get; init; } = Array.Empty<string>();
+}
+
+/// <summary>v6.0: monitors. One series per (size band x resolution x panel family);
+/// the exact refresh rate, panel type and a minor-dead-pixel note are LISTING
+/// attributes. OLED gets its own trackers (the owner's ask) because the price
+/// band has nothing in common with a standard panel of the same size.</summary>
+public sealed class MonitorTypeDef
+{
+    public static readonly (int inches, string label)[] Sizes = { (24, "24-25\""), (27, "27\""), (32, "32\"") };
+    public static readonly string[] Resolutions = { "1080p", "1440p", "4K" };
+    /// <summary>One search per (size x resolution) - the refresh and panel are
+    /// parsed from titles, not searched separately (the full 60-240Hz matrix is a
+    /// filter, not 60 queries).</summary>
+    public static string QueryFor(int inches, string resolution) =>
+        inches == 24 ? $"(24 inch, 24.5 inch, 25 inch) {resolution} gaming monitor"
+                     : $"{inches} inch {resolution} gaming monitor";
+    public const int Category = 80053;            // Monitors
+}
+
 /// <summary>Baked-in catalog of tracked RAM, drive and PSU series.</summary>
 public static class PartsCatalog
 {
@@ -431,6 +518,27 @@ public static class PartsCatalog
                 CapacityLabels = new[] { "256GB", "512GB", "1TB", "2TB" },
                 SearchFloorsUsd = new[] { 8, 13, 28, 55 },
                 MinPerGb = 0.02, MaxPerGb = 0.40 },
+    };
+
+    public static readonly CoolerTypeDef[] CoolerTypes =
+    {
+        new() { Id = "air", Name = "Air cooler", SearchFloorUsd = 12,
+                Variants = new[] { ("", "CPU air cooler tower", 131486, 220) } },
+        new() { Id = "aio", Name = "AIO liquid cooler", SearchFloorUsd = 25,
+                Variants = new[]
+                {
+                    ("240", "240mm AIO liquid cooler", 131503, 250),
+                    ("280", "280mm AIO liquid cooler", 131503, 280),
+                    ("360", "360mm AIO liquid cooler", 131503, 320),
+                } },
+    };
+
+    public static readonly CaseTypeDef[] CaseTypes =
+    {
+        new() { Id = "atx", Name = "ATX case", SearchQuery = "ATX mid tower PC case",
+                SearchFloorUsd = 25, FitsBoards = new[] { "ATX", "mATX", "ITX" } },
+        new() { Id = "matx", Name = "mATX case", SearchQuery = "micro ATX PC case mATX",
+                SearchFloorUsd = 22, FitsBoards = new[] { "mATX", "ITX" } },
     };
 
     public static readonly PsuTypeDef[] PsuTypes =
@@ -544,6 +652,10 @@ public static class PartsCatalog
                 ? EbayCategory.HddTitleExclusions : EbayCategory.SsdTitleExclusions,
             PartKind.Psu => EbayCategory.PsuTitleExclusions,
             PartKind.Motherboard => EbayCategory.MoboTitleExclusions,
+            PartKind.Cooler => EbayCategory.CoolerTitleExclusions,
+            PartKind.Case => EbayCategory.CaseTitleExclusions,
+            PartKind.Monitor => EbayCategory.MonitorTitleExclusions,
+            PartKind.Laptop => EbayCategory.LaptopTitleExclusions,
             _ => Array.Empty<string>(),
         };
         var category = s.Kind switch
@@ -551,10 +663,20 @@ public static class PartsCatalog
             PartKind.Drive => DriveType(s.TypeId)?.Id == "hdd" ? EbayCategory.Hdd : EbayCategory.Ssd,
             PartKind.Psu => EbayCategory.Psu,
             PartKind.Motherboard => EbayCategory.Motherboard,
+            PartKind.Cooler => CoolerCategoryOf(s),
+            PartKind.Case => EbayCategory.ComputerCase,
+            PartKind.Monitor => MonitorTypeDef.Category,
+            PartKind.Laptop => EbayCategory.Laptop,
             _ => 0,
         };
-        var conditionIds = s.Kind == PartKind.Motherboard && IncludesNewCondition(s.TypeId, s.CapacityLabel)
-            ? EbayCategory.UsedAndNewConditionIds : null;
+        var conditionIds = s.Kind switch
+        {
+            PartKind.Motherboard when IncludesNewCondition(s.TypeId, s.CapacityLabel) => EbayCategory.UsedAndNewConditionIds,
+            // v6.0: the cooler market is overwhelmingly NEW listings; cases and monitors
+            // have a real used market too.
+            PartKind.Cooler or PartKind.Case => EbayCategory.UsedAndNewConditionIds,
+            _ => null,
+        };
         return queries.Select(q => new EbayClient.SearchSpec
         {
             Query = EbayCategory.Query(q, exclusions),
@@ -563,6 +685,12 @@ public static class PartsCatalog
             PriceMinUsd = s.SearchFloorUsd,
         }).ToList();
     }
+
+    /// <summary>The cooler series' eBay category: air coolers live in CPU Fans &
+    /// Heat Sinks (131486), AIOs in Water Cooling (131503) - live-verified
+    /// 2026-12-05 (scripts/probe_categories.py).</summary>
+    public static int CoolerCategoryOf(PartSeries s) =>
+        s.TypeId == "aio" ? 131503 : 131486;
 
     /// <summary>True when the socket's searches include NEW condition boards.</summary>
     private static bool IncludesNewCondition(string typeId, string socket) =>
@@ -592,10 +720,16 @@ public static class PartsCatalog
     public static IEnumerable<PartSeries> DriveSeries => All.Where(s => s.Kind == PartKind.Drive);
     public static IEnumerable<PartSeries> PsuSeries => All.Where(s => s.Kind == PartKind.Psu);
     public static IEnumerable<PartSeries> MotherboardSeries => All.Where(s => s.Kind == PartKind.Motherboard);
+    public static IEnumerable<PartSeries> CoolerSeries => All.Where(s => s.Kind == PartKind.Cooler);
+    public static IEnumerable<PartSeries> CaseSeries => All.Where(s => s.Kind == PartKind.Case);
+    public static IEnumerable<PartSeries> MonitorSeries => All.Where(s => s.Kind == PartKind.Monitor);
+    public static IEnumerable<PartSeries> LaptopSeries => All.Where(s => s.Kind == PartKind.Laptop);
 
     public static PartSeries? Find(string id) => All.FirstOrDefault(s => s.Id == id);
 
     public static RamTypeDef? RamType(string typeId) => RamTypes.FirstOrDefault(t => t.Id == typeId);
+    public static CoolerTypeDef? CoolerType(string typeId) => CoolerTypes.FirstOrDefault(t => t.Id == typeId);
+    public static CaseTypeDef? CaseType(string typeId) => CaseTypes.FirstOrDefault(t => t.Id == typeId);
     public static DriveTypeDef? DriveType(string typeId) => DriveTypes.FirstOrDefault(t => t.Id == typeId);
     public static PsuTypeDef? PsuType(string typeId) => PsuTypes.FirstOrDefault(t => t.Id == typeId);
     public static MoboTypeDef? MoboType(string typeId) => MoboTypes.FirstOrDefault(t => t.Id == typeId);
@@ -688,6 +822,52 @@ public static class PartsCatalog
                     SearchQuery = t.Sockets[i].query,
                     SearchFloorUsd = t.SearchFloorsUsd.Length == t.Sockets.Length ? t.SearchFloorsUsd[i] : 28,
                 });
+
+        // v6.0: coolers - one series per class (air / AIO size); sockets, TDP and
+        // ARGB are listing attributes.
+        foreach (var t in CoolerTypes)
+            foreach (var (suffix, query, _, _) in t.Variants)
+                list.Add(new PartSeries
+                {
+                    Id = suffix.Length == 0 ? $"cooler-{t.Id}" : $"cooler-{t.Id}-{suffix}",
+                    Kind = PartKind.Cooler, TypeId = t.Id, TypeName = t.Name,
+                    CapacityLabel = suffix.Length == 0 ? "Air" : $"{suffix}mm AIO",
+                    Name = suffix.Length == 0 ? $"{t.Name}" : $"AIO liquid cooler {suffix}mm",
+                    SearchQuery = query, SearchFloorUsd = t.SearchFloorUsd,
+                });
+
+        // v6.0: cases - one series per form factor; bays/glass/fans are listing attributes.
+        foreach (var t in CaseTypes)
+            list.Add(new PartSeries
+            {
+                Id = $"case-{t.Id}", Kind = PartKind.Case, TypeId = t.Id, TypeName = t.Name,
+                CapacityLabel = t.Id.ToUpperInvariant(), Name = t.Name,
+                SearchQuery = t.SearchQuery, SearchFloorUsd = t.SearchFloorUsd,
+            });
+
+        // v6.0: monitors - one series per (size band x resolution x panel family);
+        // the refresh rate, panel type and dead-pixel note are listing attributes.
+        foreach (var (inches, sizeLabel) in MonitorTypeDef.Sizes)
+            foreach (var res in MonitorTypeDef.Resolutions)
+            {
+                list.Add(new PartSeries
+                {
+                    Id = $"mon-{inches}-{res.ToLowerInvariant()}",
+                    Kind = PartKind.Monitor, TypeId = "monitor", TypeName = "Monitor",
+                    CapacityLabel = $"{sizeLabel} {res}",
+                    Name = $"{inches}\" {res} monitor",
+                    SearchQuery = MonitorTypeDef.QueryFor(inches, res), SearchFloorUsd = 40,
+                });
+                if (res is "1440p" or "4K")
+                    list.Add(new PartSeries
+                    {
+                        Id = $"mon-{inches}-{res.ToLowerInvariant()}-oled",
+                        Kind = PartKind.Monitor, TypeId = "monitor", TypeName = "OLED monitor",
+                        CapacityLabel = $"{sizeLabel} {res} OLED",
+                        Name = $"{inches}\" {res} OLED",
+                        SearchQuery = $"{inches} inch {res} OLED gaming monitor", SearchFloorUsd = 150,
+                    });
+            }
         return list;
     }
 
@@ -731,6 +911,38 @@ public static class PartsCatalog
         }
         return groups;
     }
+
+    /// <summary>The GPU families the laptop scan searches - the common, searchable
+    /// pool covers ~90% of the catalog; the rarer combos ride along by attribution.</summary>
+    public static readonly string[] LaptopGpuFamilies =
+    {
+        "GTX 1650", "RTX 2060", "RTX 3050", "RTX 3060", "RTX 3070", "RTX 3070 Ti",
+        "RTX 4050", "RTX 4060", "RTX 4070", "RX 6600M",
+    };
+
+    private static List<LaptopScanGroup> BuildLaptopGroups() =>
+        LaptopGpuFamilies.Select(gpu => new LaptopScanGroup
+        {
+            Id = $"laptopgrp-{gpu.ToLowerInvariant().Replace(" ", "-").Replace(".", "")}",
+            Gpu = gpu,
+            Name = $"Gaming laptop {gpu}",
+            SearchQuery = $"{gpu} gaming laptop",
+            SearchFloorUsd = 220,
+            Series = LaptopCatalog.Series.ToList(),
+        }).ToList();
+
+    /// <summary>The eBay-side search for a laptop group: the laptop category, the
+    /// accessory exclusions and a floor that skips the shells.</summary>
+    public static EbayClient.SearchSpec SpecFor(LaptopScanGroup g) => new()
+    {
+        Query = EbayCategory.Query(g.SearchQuery, EbayCategory.LaptopTitleExclusions),
+        CategoryIds = new[] { EbayCategory.Laptop },
+        PriceMinUsd = g.SearchFloorUsd,
+    };
+
+    /// <summary>v6.0: the gaming-laptop scan groups (one per GPU family). Declared
+    /// AFTER its dependencies - static initializers run in textual order.</summary>
+    public static readonly IReadOnlyList<LaptopScanGroup> LaptopGroups = BuildLaptopGroups();
 
     /// <summary>Drive scan groups (v3.2): one per (drive type x capacity), carrying
     /// that capacity's generation series (NVMe) or its single plain series.

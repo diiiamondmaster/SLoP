@@ -91,7 +91,7 @@ public sealed class PsuParse
 ///  - Multi-capacity titles ("128GB 256GB 512GB") are marked ambiguous instead of
 ///    silently using the largest token; the pipeline expands those listings into
 ///    per-variant items via the item-group endpoint.</summary>
-public static class PartListingParser
+public static partial class PartListingParser
 {
     private static readonly RegexOptions O = RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant;
 
@@ -548,4 +548,123 @@ public static class PartListingParser
     }
 
     private static Regex Rx(string p) => new(p, O);
+}
+
+// ---------------- v6.0: coolers, cases, monitors ----------------
+
+/// <summary>Cooler attributes parsed from a listing title.</summary>
+public sealed class CoolerParse
+{
+    /// <summary>Socket tokens found ("AM4,AM5,LGA1700") - empty = universal/unknown.</summary>
+    public List<string> Sockets = new();
+    /// <summary>Rated TDP in watts when the title states one (0 = unstated).</summary>
+    public int TdpW;
+    /// <summary>ARGB lighting (title says "ARGB"; plain "RGB" also counts - the
+    /// owners' ARGB ask covers addressable lighting of any branding).</summary>
+    public bool Argb;
+}
+
+/// <summary>Case attributes parsed from a listing title.</summary>
+public sealed class CaseParse
+{
+    public string FormFactor = "";      // ATX | mATX | ITX ("" = unknown)
+    public int Bays35 = -1;             // 3.5" bay count (-1 = unknown)
+    public int Bays25 = -1;             // 2.5" bay count (-1 = unknown)
+    public bool Glass;                  // tempered-glass side panel
+    public int Fans = -1;               // included fan count (-1 = unknown)
+    public bool FanArgb;               // included fans are (AR)RGB
+}
+
+/// <summary>Monitor attributes parsed from a listing title.</summary>
+public sealed class MonitorParse
+{
+    public int Inches;                  // 0 = unknown
+    public string Resolution = "";      // "1080p" | "1440p" | "4K" ("" = unknown)
+    public int RefreshHz;              // 0 = unknown
+    public string Panel = "";           // IPS | VA | TN | OLED ("" = unknown)
+    /// <summary>Minor dead-pixel damage ("1 dead pixel", "minor dead pixel").</summary>
+    public bool DeadPixel;
+}
+
+public static partial class PartListingParser
+{
+    private static readonly Regex CoolerSocketRx = new(
+        @"\b(am4|am5|lga\s?115[0156]|lga\s?1200|lga\s?1700|lga\s?1851|lga\s?2011(-3)?|lga\s?2066|2011(-3)?|115[0156]|1200|1700|1851|2066)\b", O);
+    private static readonly Regex WattRx = new(@"(\d{2,3})\s*w(?:atts?)?\b", O);
+    private static readonly Regex ArgbRx = new(@"\ba?rgb\b", O);
+
+    public static CoolerParse ParseCooler(string title)
+    {
+        var r = new CoolerParse();
+        foreach (Match m in CoolerSocketRx.Matches(title))
+        {
+            var tok = m.Groups[1].Value.ToUpperInvariant().Replace(" ", "");
+            tok = tok.StartsWith("LGA") ? tok : (tok.Length <= 4 && !tok.StartsWith("AM") ? $"LGA{tok}" : tok);
+            if (!r.Sockets.Contains(tok)) r.Sockets.Add(tok);
+        }
+        var w = WattRx.Match(title);
+        if (w.Success && int.TryParse(w.Groups[1].Value, out var tdp) && tdp is >= 30 and <= 500)
+            r.TdpW = tdp;
+        r.Argb = ArgbRx.IsMatch(title);
+        return r;
+    }
+
+    private static readonly Regex CaseFormRx = new(@"\bm[-\s]?atx\b|\bmicro\s+atx\b|\bmatx\b|\buatx\b", O);
+    private static readonly Regex ItxRx = new(@"\b(mini[-\s]?itx|itx)\b", O);
+    private static readonly Regex EatxRx = new(@"\b(e[-\s]?atx|eatx)\b", O);
+    private static readonly Regex GlassRx = new(@"tempered\s+glass|glass\s+side|side\s+glass|\bglass\b", O);
+    private static readonly Regex Bay35Rx = new(@"(\d)\s*x\s*3\.5", O);
+    private static readonly Regex Bay35Rx2 = new(@"(\d)\s*x\s*3\.5\s*in", O);
+    private static readonly Regex Bay25Rx = new(@"(\d)\s*x\s*2\.5", O);
+    private static readonly Regex FansRx = new(@"(\d)\s*(?:x\s*)?(?:pre-?installed\s+)?fans?\b", O);
+    private static readonly Regex FanRgbRx = new(@"(?:a)?rgb\s+fan|fan[s]?\s+.*(?:a)?rgb|(?:a)?rgb", O);
+
+    public static CaseParse ParseCase(string title)
+    {
+        var r = new CaseParse();
+        if (EatxRx.IsMatch(title)) r.FormFactor = "E-ATX";
+        else if (ItxRx.IsMatch(title)) r.FormFactor = "ITX";
+        else if (CaseFormRx.IsMatch(title)) r.FormFactor = "mATX";
+        else r.FormFactor = "ATX";
+        var b = Bay35Rx.Match(title);
+        if (!b.Success) b = Bay35Rx2.Match(title);
+        if (b.Success && int.TryParse(b.Groups[1].Value, out var n35)) r.Bays35 = n35;
+        var b2 = Bay25Rx.Match(title);
+        if (b2.Success && int.TryParse(b2.Groups[1].Value, out var n25)) r.Bays25 = n25;
+        r.Glass = GlassRx.IsMatch(title);
+        var f = FansRx.Match(title);
+        if (f.Success && int.TryParse(f.Groups[1].Value, out var fans) && fans is >= 0 and <= 12) r.Fans = fans;
+        r.FanArgb = FanRgbRx.IsMatch(title) && r.Fans != 0;
+        return r;
+    }
+
+    private static readonly Regex InchRx = new(@"(\d{2}(?:\.\d)?)\s*(?:inch|in\b)", O);
+    private static readonly Regex HzRx = new(@"(\d{3})\s*(?:hz|hz\b)", O);
+    private static readonly Regex PanelRx = new(@"\b(ips|va|tn|oled|qdoled)\b", O);
+    private static readonly Regex ResRx = new(@"\b(4k|2160p|1440p|2k|1080p|qhd|fhd|uhd)\b", O);
+    private static readonly Regex DeadPixelRx = new(@"dead\s*pixel|stuck\s*pixel|minor\s+(?:screen\s+)?defect", O);
+
+    public static MonitorParse ParseMonitor(string title)
+    {
+        var r = new MonitorParse();
+        var inch = InchRx.Match(title);
+        if (inch.Success && double.TryParse(inch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var inches))
+            r.Inches = (int)Math.Round(inches);
+        var res = ResRx.Match(title);
+        if (res.Success)
+            r.Resolution = res.Groups[1].Value.ToLowerInvariant() switch
+            {
+                "4k" or "2160p" or "uhd" => "4K",
+                "1440p" or "2k" or "qhd" => "1440p",
+                _ => "1080p",
+            };
+        var hz = HzRx.Match(title);
+        if (hz.Success && int.TryParse(hz.Groups[1].Value, out var hzVal) && hzVal is >= 24 and <= 500)
+            r.RefreshHz = hzVal;
+        var panel = PanelRx.Match(title);
+        if (panel.Success)
+            r.Panel = panel.Groups[1].Value.ToUpperInvariant() == "QDOLED" ? "OLED" : panel.Groups[1].Value.ToUpperInvariant();
+        r.DeadPixel = DeadPixelRx.IsMatch(title);
+        return r;
+    }
 }

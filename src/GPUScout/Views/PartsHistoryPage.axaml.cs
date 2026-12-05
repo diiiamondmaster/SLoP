@@ -163,6 +163,10 @@ public partial class PartsHistoryPage : UserControl
         PartKind.Ram => Core.PartsCatalog.RamSeries,
         PartKind.Psu => Core.PartsCatalog.PsuSeries,
         PartKind.Motherboard => Core.PartsCatalog.MotherboardSeries,
+        PartKind.Cooler => Core.PartsCatalog.CoolerSeries,
+        PartKind.Case => Core.PartsCatalog.CaseSeries,
+        PartKind.Monitor => Core.PartsCatalog.MonitorSeries,
+        PartKind.Laptop => Core.LaptopCatalog.Series,
         _ => Core.PartsCatalog.DriveSeries,
     };
 
@@ -184,6 +188,10 @@ public partial class PartsHistoryPage : UserControl
         },
         PartKind.Psu => new[] { "psu-650w", "psu-750w", "psu-850w" },
         PartKind.Motherboard => new[] { "mobo-lga-1700", "mobo-lga-1200", "mobo-am4", "mobo-am5" },
+        PartKind.Cooler => new[] { "cooler-air", "cooler-aio-240" },
+        PartKind.Case => new[] { "case-atx", "case-matx" },
+        PartKind.Monitor => new[] { "mon-27-1440p", "mon-24-1080p", "mon-27-1440p-oled" },
+        PartKind.Laptop => Core.LaptopCatalog.Models.Take(5).Select(m => m.Id).ToArray(),
         // v3.2: the NVMe series are gen-dimensioned - the default plots the three
         // 1TB generations next to the HDD/SATA anchors.
         _ => new[] { "drv-nvme3-1tb", "drv-nvme4-1tb", "drv-nvme5-1tb", "drv-hdd-2tb", "drv-sata-ssd-1tb" },

@@ -64,6 +64,12 @@ public sealed class AppSettings
     public bool ScanRam { get; set; } = true;
     public bool ScanDrives { get; set; } = true;
     public bool ScanPsus { get; set; } = true;
+    // v6.0: the new sourcing categories - all on by default, the quota pacer
+    // spreads them; turn any off in Settings.
+    public bool ScanCoolers { get; set; } = true;
+    public bool ScanCases { get; set; } = true;
+    public bool ScanMonitors { get; set; } = true;
+    public bool ScanLaptops { get; set; } = true;
     public bool ScanCpus { get; set; } = true;
     public bool ScanMotherboards { get; set; } = true;
     // (v1.7: RamInclude4StickKits was removed - max-sticks is now a per-view filter

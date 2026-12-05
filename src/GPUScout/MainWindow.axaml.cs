@@ -60,6 +60,14 @@ public partial class MainWindow : Window
         CpuHistoryPage.CpuMode = true;
         MoboListPage.Init(Core.PartKind.Motherboard);
         MoboHistoryPage.Init(Core.PartKind.Motherboard);
+        CoolerListPage.Init(Core.PartKind.Cooler);
+        CoolerHistoryPage.Init(Core.PartKind.Cooler);
+        CaseListPage.Init(Core.PartKind.Case);
+        CaseHistoryPage.Init(Core.PartKind.Case);
+        MonitorListPage.Init(Core.PartKind.Monitor);
+        MonitorHistoryPage.Init(Core.PartKind.Monitor);
+        LaptopListPage.Init(Core.PartKind.Laptop);
+        LaptopHistoryPage.Init(Core.PartKind.Laptop);
 
         _navPages = new (Control page, Button nav, string title)[]
         {
@@ -75,6 +83,14 @@ public partial class MainWindow : Window
             (CpuHistoryPage, NavCpu, "CPU price history"),
             (MoboListPage, NavBoards, "Motherboards"),
             (MoboHistoryPage, NavBoards, "Board price history"),
+            (CoolerListPage, NavCoolers, "CPU coolers"),
+            (CoolerHistoryPage, NavCoolers, "Cooler price history"),
+            (CaseListPage, NavCases, "Cases"),
+            (CaseHistoryPage, NavCases, "Case price history"),
+            (MonitorListPage, NavMonitors, "Monitors"),
+            (MonitorHistoryPage, NavMonitors, "Monitor price history"),
+            (LaptopListPage, NavLaptops, "Gaming laptops"),
+            (LaptopHistoryPage, NavLaptops, "Laptop price history"),
             (ScanPage, NavScan, "Scan & activity"),
             (WizardPage, NavWizard, "Build wizard"),
             (SettingsPage, NavSettings, "Settings"),
@@ -90,6 +106,10 @@ public partial class MainWindow : Window
             (NavPower, PsuListPage, PsuHistoryPage),
             (NavCpu, CpuListPage, CpuHistoryPage),
             (NavBoards, MoboListPage, MoboHistoryPage),
+            (NavCoolers, CoolerListPage, CoolerHistoryPage),
+            (NavCases, CaseListPage, CaseHistoryPage),
+            (NavMonitors, MonitorListPage, MonitorHistoryPage),
+            (NavLaptops, LaptopListPage, LaptopHistoryPage),
         };
         NavGpu.Click += (_, _) => ShowCategory(NavGpu);
         NavMemory.Click += (_, _) => ShowCategory(NavMemory);
@@ -97,6 +117,10 @@ public partial class MainWindow : Window
         NavPower.Click += (_, _) => ShowCategory(NavPower);
         NavCpu.Click += (_, _) => ShowCategory(NavCpu);
         NavBoards.Click += (_, _) => ShowCategory(NavBoards);
+        NavCoolers.Click += (_, _) => ShowCategory(NavCoolers);
+        NavCases.Click += (_, _) => ShowCategory(NavCases);
+        NavMonitors.Click += (_, _) => ShowCategory(NavMonitors);
+        NavLaptops.Click += (_, _) => ShowCategory(NavLaptops);
         NavScan.Click += (_, _) => ShowPage(ScanPage, NavScan);
         NavWizard.Click += (_, _) => { WizardPage.StartFresh(); ShowPage(WizardPage, NavWizard); };
         NavSettings.Click += (_, _) => ShowPage(SettingsPage, NavSettings);
@@ -187,7 +211,9 @@ public partial class MainWindow : Window
 
     private Control[] AllDataPages() => new Control[]
     { DealsPage, HistoryPage, RamListPage, RamHistoryPage, DrivesListPage, DrivesHistoryPage,
-      PsuListPage, PsuHistoryPage, CpuListPage, CpuHistoryPage, MoboListPage, MoboHistoryPage, WizardPage };
+      PsuListPage, PsuHistoryPage, CpuListPage, CpuHistoryPage, MoboListPage, MoboHistoryPage,
+      CoolerListPage, CoolerHistoryPage, CaseListPage, CaseHistoryPage,
+      MonitorListPage, MonitorHistoryPage, LaptopListPage, LaptopHistoryPage, WizardPage };
 
     /// <summary>Refreshes every page's data (used after destructive actions like a history reset).</summary>
     public void RefreshPages()

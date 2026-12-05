@@ -30,16 +30,58 @@ public sealed class PartsRow
     public string TypeCaption => Series.TypeName;
     public bool IsRam => Series.Kind == PartKind.Ram;
 
-    public double BestTotal => Best?.Total ?? (Point?.Low1Total ?? double.MaxValue);
-    public string BestTotalText => Best switch
+    /// <summary>v6.0: the new kinds' spec line - sockets/ARGB for coolers, form
+    /// factor/bays/glass/fans for cases, refresh/panel for monitors, and the
+    /// laptop's GPU score / pts per $100 / state.</summary>
+    public string SpecText
     {
-        { } b => $"${b.Price:F2}",
-        null => Point != null ? $"${Point.Low1Price:F2}*" : "-",
+        get
+        {
+            var a = Best?.Attrs ?? "";
+            string A(string k) => PartListing.AttrOf(a, k) ?? "";
+            return Series.Kind switch
+            {
+                PartKind.Cooler => Best == null ? "-"
+                    : $"{(A("sockets").Length > 0 ? A("sockets") : "universal fit")}" +
+                      $"{(A("tdp").Length > 0 ? $" - {A("tdp")}W" : "")}",
+                PartKind.Case => Best == null ? "-"
+                    : $"{(A("form").Length > 0 ? A("form") : Series.CapacityLabel)}" +
+                      $"{(A("bays35").Length > 0 ? $" - {A("bays35")}x 3.5\"" : "")}" +
+                      $"{(A("bays25").Length > 0 ? $", {A("bays25")}x 2.5\"" : "")}" +
+                      $"{(A("glass").Length > 0 ? " - glass" : "")}",
+                PartKind.Monitor => Best == null ? "-"
+                    : $"{(A("hz").Length > 0 ? $"{A("hz")}Hz" : "refresh n/a")}" +
+                      $"{(A("panel").Length > 0 ? $" {A("panel")}" : "")}" +
+                      $"{(A("res").Length > 0 ? $" {A("res")}" : "")}" +
+                      $"{(A("dp").Length > 0 ? " - dead px" : "")}",
+                PartKind.Laptop => Point is { AvgLow3: > 0 }
+                    ? $"{LaptopGpuScore:0} GPU - {LaptopPtsPer100:0.0} pts/$100"
+                    : $"{LaptopGpuScore:0} GPU",
+                _ => "",
+            };
+        }
+    }
+    public string SpecSubText => Series.Kind switch
+    {
+        PartKind.Cooler => Best?.Attrs is { Length: > 0 } a1 && (PartListing.AttrOf(a1, "argb")?.Length > 0)
+            ? "ARGB lighting" : "",
+        PartKind.Case => Best?.Attrs is { Length: > 0 } a2
+            ? $"{(PartListing.AttrOf(a2, "fans") is { Length: > 0 } f ? $"{f} fans" : "fans n/a")}" +
+              $"{(PartListing.AttrOf(a2, "fanargb") is { Length: > 0 } ? " ARGB" : "")}"
+            : "",
+        PartKind.Laptop => LaptopCpu + StateText,
+        _ => "",
     };
 
-    /// <summary>Total capacity: the series label is the total ("32GB"); drives keep
-    /// the bucket. Kit composition and speed are listing attributes (v5.0), so the
-    /// row shows the best listing's sticks and MT/s.</summary>
+    private Core.LaptopModel? LaptopModel => Series.Kind == PartKind.Laptop ? Core.LaptopCatalog.Find(Series.Id) : null;
+    public double LaptopGpuScore => LaptopModel?.GpuScore ?? 0;
+    public double LaptopPtsPer100 => Point is { AvgLow3: > 0 } ? LaptopGpuScore / Point.AvgLow3 * 100.0 : 0;
+    public string LaptopCpu => LaptopModel?.Cpu ?? "";
+    public string StateText => Series.Kind == PartKind.Laptop
+        ? (Best is { } b && b.Flag.StartsWith("state:", StringComparison.Ordinal)
+            ? $" - {b.Flag["state:".Length..].Trim()}" : "")
+        : "";
+
     public double KitGb => IsRam ? Series.CapacityGb : (Best?.CapacityGb ?? Series.CapacityGb);
     public string SticksText => !IsRam ? "-" : Best?.Sticks is { } n && n > 0 ? (n == 1 ? "1" : $"{n}x") : "-";
     public string SpeedText => !IsRam ? "-" : Best?.SpeedMt is { } m and > 0 ? $"{m}" : "-";
@@ -53,6 +95,14 @@ public sealed class PartsRow
         ? (Best?.PerGb ?? Point?.Low1PerGb ?? double.MaxValue)
         : double.MaxValue;
     public string PerGbText => PerGbValue is double.MaxValue ? "-" : $"${PerGbValue:F2}";
+    /// <summary>Cheapest clean live listing total (item + shipping) - the sort key
+    /// behind the Best price column (which shows the item price only, v5.1).</summary>
+    public double BestTotal => Best?.Total ?? (Point?.Low1Total ?? double.MaxValue);
+    public string BestTotalText => Best switch
+    {
+        { } b => $"${b.Price:F2}",
+        null => Point != null ? $"${Point.Low1Price:F2}*" : "-",
+    };
     /// <summary>Drives only: best listing's $/TB. RAM rows never surface this (v1.6+).</summary>
     public double PerTb => !IsRam && (Best?.PerGb ?? Point?.Low1PerGb) is { } v
         ? Core.PartsCatalog.PerTb(v) : double.MaxValue;
@@ -178,29 +228,44 @@ public partial class PartsListPage : UserControl
         var ram = kind == PartKind.Ram;
         var psu = kind == PartKind.Psu;
         var mobo = kind == PartKind.Motherboard;
+        var cooler = kind == PartKind.Cooler;
+        var pcCase = kind == PartKind.Case;
+        var monitor = kind == PartKind.Monitor;
+        var laptop = kind == PartKind.Laptop;
         TypeLabel.Text = ram ? "RAM type" : psu ? "Form" : mobo ? "Category" : "Category";
         SubLabel.Text = psu ? "Wattage" : mobo ? "Form factor" : "Capacity";
+        var other = cooler || pcCase || monitor || laptop;
         SticksPanel.IsVisible = ram;
         CapacityPanel.IsVisible = ram;
         GenPanel.IsVisible = false;
         ModularPanel.IsVisible = psu;
-        SubPanel.IsVisible = !ram;
-        PerTbPanel.IsVisible = !ram && !psu && !mobo;
-        Column("$/TB").IsVisible = !ram && !psu && !mobo;
+        SubPanel.IsVisible = !ram && !other;
+        PerTbPanel.IsVisible = !ram && !psu && !mobo && !other;
+        Column("$/TB").IsVisible = !ram && !psu && !mobo && !other;
         Column("$/GB").IsVisible = ram;
-        Column("Capacity").IsVisible = !psu && !mobo;
+        Column("Capacity").IsVisible = !psu && !mobo && !other;
         Column("Sticks").IsVisible = ram;
         Column("Speed").IsVisible = ram;
+        // v6.0 kinds: the spec column shows sockets/ARGB (coolers), form
+        // factor/bays/glass/fans (cases), refresh/panel (monitors) and
+        // GPU/pts per $100/state (laptops).
+        Column("Spec").IsVisible = other;
         // v5.1: RAM leads with the backup pool; the old "Listings" count duplicated it.
         Column("Listings").IsVisible = !ram;
         Column("Backups").IsVisible = true;
         SearchBox.Watermark = ram ? "Search DDR4, 2x8GB, 3200, Samsung..."
             : psu ? "Search 650W, Corsair, EVGA..."
             : mobo ? "Search LGA 1700, Z690, ASUS..."
+            : cooler ? "Search Peerless, AK620, AIO, AM5..."
+            : pcCase ? "Search ATX, mesh, glass, 4 fans..."
+            : monitor ? "Search 27, 1440p, 165Hz, OLED..."
+            : laptop ? "Search Legion, Nitro, Katana, 3060..."
             : "Search NVMe, 1TB, Samsung...";
 
         ComboType.Items.Clear();
-        if (kind == PartKind.Psu)
+        if (cooler || pcCase || monitor || laptop)
+            TypePanel.IsVisible = false;
+        else if (kind == PartKind.Psu)
         {
             foreach (var t in Core.PartsCatalog.PsuTypes)
                 ComboType.Items.Add(new ComboBoxItem { Content = t.Name, Tag = t.Id });
@@ -235,6 +300,7 @@ public partial class PartsListPage : UserControl
             }
         }
         SortHint.Text = ram ? "Sorted by $/GB (best value first) - click a column header to re-sort"
+            : laptop ? "Sorted by GPU pts/$100 (best value first) - click a column header to re-sort"
             : "Lowest price first - click a column header to re-sort";
         _ready = true;
         RebuildSubFilter();
@@ -288,6 +354,10 @@ public partial class PartsListPage : UserControl
         PartKind.Ram => Core.PartsCatalog.RamSeries,
         PartKind.Psu => Core.PartsCatalog.PsuSeries,
         PartKind.Motherboard => Core.PartsCatalog.MotherboardSeries,
+        PartKind.Cooler => Core.PartsCatalog.CoolerSeries,
+        PartKind.Case => Core.PartsCatalog.CaseSeries,
+        PartKind.Monitor => Core.PartsCatalog.MonitorSeries,
+        PartKind.Laptop => Core.LaptopCatalog.Series,
         _ => Core.PartsCatalog.DriveSeries,
     };
 

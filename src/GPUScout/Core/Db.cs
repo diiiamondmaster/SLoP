@@ -51,7 +51,8 @@ public sealed class Db : IDisposable
               item_id TEXT, title TEXT, price REAL, ship REAL, total REAL,
               seller TEXT, url TEXT, condition TEXT, end_time TEXT,
               lot_count INTEGER NOT NULL DEFAULT 1,
-              flag TEXT NOT NULL DEFAULT '');
+              flag TEXT NOT NULL DEFAULT '',
+              attrs TEXT);
             CREATE INDEX IF NOT EXISTS ix_pp_model_ts ON price_points(model_id, ts);
             CREATE INDEX IF NOT EXISTS ix_pp_ts ON price_points(ts);
             CREATE INDEX IF NOT EXISTS ix_ls_model ON listing_snapshots(model_id, ts);
@@ -668,6 +669,15 @@ public sealed class Db : IDisposable
         catch (SqliteException) { /* fresh database or already migrated */ }
         catch (InvalidOperationException) { /* column guard for remap races */ }
 
+        // v6.0: cooler/case/monitor listing attributes as one compact string.
+        try
+        {
+            using var m06 = c.CreateCommand();
+            m06.CommandText = "ALTER TABLE listing_snapshots ADD COLUMN attrs TEXT";
+            m06.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
+
         // Migration for databases created before v2.3: scan_runs records whether the
         // run was a priority PARTIAL scan. Whole scans (is_partial = 0) are what the
         // smart-scanner learning gate counts - partials never count toward the 10
@@ -1280,9 +1290,9 @@ public sealed class Db : IDisposable
                     INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
                       price, ship, total, seller, url, condition, end_time, lot_count, flag,
                       capacity_gb, sticks, speed_mt, per_gb, adj_per_gb, form_factor,
-                      pcie_gen, modular_type, drive_era)
+                      pcie_gen, modular_type, drive_era, attrs)
                     VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag,
-                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era);
+                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era, @attrs);
                     """;
                 cmd.Parameters.AddWithValue("@run", runId);
                 cmd.Parameters.AddWithValue("@mid", modelId);
@@ -1308,6 +1318,7 @@ public sealed class Db : IDisposable
                 cmd.Parameters.AddWithValue("@gen", (object?)r.PcieGen ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@mod", (object?)r.ModularType ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@era", (object?)r.DriveEra ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@attrs", (object?)r.Attrs ?? DBNull.Value);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -1340,9 +1351,9 @@ public sealed class Db : IDisposable
                     INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
                       price, ship, total, seller, url, condition, end_time, lot_count, flag,
                       capacity_gb, sticks, speed_mt, per_gb, adj_per_gb, form_factor,
-                      pcie_gen, modular_type, drive_era)
+                      pcie_gen, modular_type, drive_era, attrs)
                     VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag,
-                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era);
+                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era, @attrs);
                     """;
                 cmd.Parameters.AddWithValue("@run", runId);
                 cmd.Parameters.AddWithValue("@mid", modelId);
@@ -1368,6 +1379,7 @@ public sealed class Db : IDisposable
                 cmd.Parameters.AddWithValue("@gen", (object?)r.PcieGen ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@mod", (object?)r.ModularType ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@era", (object?)r.DriveEra ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@attrs", (object?)r.Attrs ?? DBNull.Value);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -1564,6 +1576,7 @@ public sealed class Db : IDisposable
             PcieGen = HasColumn(r, "pcie_gen") ? GetNullableInt(r, "pcie_gen") : null,
             ModularType = HasColumn(r, "modular_type") ? (GetS(r, "modular_type") is { Length: > 0 } mt ? mt : null) : null,
             DriveEra = HasColumn(r, "drive_era") ? (GetS(r, "drive_era") is { Length: > 0 } era ? era : null) : null,
+            Attrs = HasColumn(r, "attrs") ? (GetS(r, "attrs") is { Length: > 0 } at ? at : null) : null,
         };
     }
 

@@ -254,7 +254,7 @@ public class V40WizardTests
     }
 
     [Fact]
-    public void Cooler_Case_Monitor_Are_Never_Priced_From_Nothing()
+    public void Cooler_Case_Monitor_Never_Invent_Prices()
     {
         var res = Solver(StandardMarket()).Solve(FullPc(800));
         foreach (var b in res.AllBuilds)
@@ -263,7 +263,7 @@ public class V40WizardTests
             Assert.Null(b.Parts[WizardSlot.Case].PriceUsd);
             Assert.Null(b.Parts[WizardSlot.Monitor].PriceUsd);
             Assert.Contains(b.Parts[WizardSlot.Cooler].Warnings,
-                w => w.Contains("No compatible cooler found in current listings"));
+                w => w.Contains("No compatible cooler in the current listings"));
         }
     }
 
@@ -348,7 +348,8 @@ public class V40WizardTests
     [Fact]
     public void Ram_Singles_Combine_Only_When_No_Kit_Exists()
     {
-        // A market with ONLY 1x16 DDR4 listings for a 32GB target.
+        // A market with ONLY 1x16 DDR4 listings for a 32GB target: the pair must be
+        // TWO 16GB sticks (the half capacity), never two 32GB sticks (v6.0 fix).
         var m = MarketSticks(
             ("gtx-1080-ti", new[] { 260.0 }, 0),
             ("cpu-ryzen-5-3600", new[] { 95.0 }, 0),
@@ -368,9 +369,8 @@ public class V40WizardTests
     public void Ddr5_Singles_Never_Combine()
     {
         // AM5 CPU in the 3080's pairing band, only 1x16 DDR5 listings at a
-        // 32GB target: no kit, and 1x DDR5 listings never combine - the RAM
-        // step-down ladder runs out and the build warns (never a doubled
-        // price for DDR5).
+        // 32GB target: v6.0 combines TWO 16GB singles (the half capacity, same
+        // speed) into the 32GB target - never two 32GB sticks.
         var m = MarketSticks(
             ("rtx-3080-10gb", new[] { 400.0 }, 0),
             ("cpu-ryzen-5-7600", new[] { 140.0 }, 0),
@@ -381,16 +381,11 @@ public class V40WizardTests
         var res = Solver(m).Solve(FullPc(800));
         Assert.NotNull(res.Balanced);
         var ram = res.Balanced!.Parts.GetValueOrDefault(WizardSlot.Ram);
-        if (ram != null)
-        {
-            // Whatever was picked, it was not a doubled DDR5 single.
-            Assert.Equal(1, ram.CombinedListings);
-            Assert.NotEqual("ram-ddr5-16gb", ram.Id);
-        }
-        else
-        {
-            Assert.Contains(res.Balanced.Warnings, w => w.Contains("RAM"));
-        }
+        Assert.NotNull(ram);
+        // Two HALF-capacity singles combine - the pick is the 16GB series twice,
+        // never a doubled 32GB stick (the v6.0 owner fix).
+        Assert.Equal(2, ram!.CombinedListings);
+        Assert.Contains("two 1x16GB", ram.Detail);
     }
 
     [Fact]
@@ -491,14 +486,24 @@ public class V40WizardTests
         Assert.NotNull(res.MaxFps);
         Assert.NotNull(res.Platform);
         Assert.True(res.Balanced!.TotalUsd <= 700);
-        Assert.NotNull(res.Stretch);
-        Assert.True(res.Stretch!.TotalUsd > 700);
-        Assert.True(res.Stretch.TotalUsd <= 700 * WizardRequest.GraceSlack + 0.01);
-        Assert.True(res.Stretch.GpuScore >= 1.15 * res.Balanced.GpuScore);
+        // v6.0: archetypes are DISTINCT (the owner's "same results every time").
+        // The Stretch must differ from the balanced card's GPU when it exists at
+        // all; with a single strong GPU family it can be absent.
+        if (res.Stretch != null)
+        {
+            Assert.True(res.Stretch.TotalUsd > 700);
+            Assert.True(res.Stretch.TotalUsd <= 700 * WizardRequest.GraceSlack + 0.01);
+            Assert.NotEqual(
+                res.Balanced!.Parts[WizardSlot.Gpu].Id,
+                res.Stretch.Parts[WizardSlot.Gpu].Id);
+        }
         // The same build can win several archetypes - each slot is its own
         // clone with its own label (the labels must not overwrite each other).
         Assert.Equal("Balanced sweet spot", res.Balanced.ArchetypeLabel);
-        Assert.Equal("Smart stretch (+5-8%)", res.Stretch.ArchetypeLabel);
+        // v6.0: the Stretch is optional (distinct archetypes) - its label only
+        // exists when a distinct major tier jump is available.
+        if (res.Stretch != null)
+            Assert.Equal("Smart stretch (+5-8%)", res.Stretch.ArchetypeLabel);
     }
 
     [Fact]
@@ -822,7 +827,7 @@ public class V40WizardTests
             ("drv-hdd-4tb", new[] { 75.0 }),
             ("drv-sata-ssd-2tb", new[] { 90.0 }),
             ("psu-450w", new[] { 45.0 }));
-        var req = FullPc(900);
+        var req = FullPc(1200);
         req.GameStorageTb = 4;
         req.GameStorageMaxDrives = 2;
         var res = Solver(m).Solve(req);

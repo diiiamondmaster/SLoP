@@ -149,6 +149,9 @@ public sealed class ScanService
         var ramGroups = request.RamGroups ?? (settings.ScanRam ? PartsCatalog.RamGroups.ToList() : new List<RamScanGroup>());
         var driveGroups = request.DriveGroups ?? (settings.ScanDrives ? PartsCatalog.DriveGroups.ToList() : new List<DriveScanGroup>());
         var series = request.PartSeries ?? EnabledNonDrivePartSeries(settings).ToList();
+        // v6.0: gaming laptops sweep by GPU-family group (one search per family, the
+        // title attributes each listing to its catalog model).
+        var laptopGroups = request.LaptopGroups ?? (settings.ScanLaptops ? PartsCatalog.LaptopGroups.ToList() : new List<LaptopScanGroup>());
         // v3.2 fix (found while profiling): the ScanCpus toggle was IGNORED here -
         // request.CpuModels null + ScanCpus=false still swept EVERY CPU target
         // (a full search + 250 ms pause per model), burning quota on a disabled
@@ -156,7 +159,7 @@ public sealed class ScanService
         var cpus = request.CpuModels ?? (settings.ScanCpus ? EnabledCpuModels(settings).ToList() : new List<CpuModel>());
         var scanCpus = cpus.Count > 0;
         var summary = new ScanSummary();
-        if (models.Count == 0 && series.Count == 0 && cpus.Count == 0 && ramGroups.Count == 0 && driveGroups.Count == 0)
+        if (models.Count == 0 && series.Count == 0 && cpus.Count == 0 && ramGroups.Count == 0 && driveGroups.Count == 0 && laptopGroups.Count == 0)
         {
             Log.Warn("Scan requested but no models, part series or CPUs are enabled.");
             return summary;
@@ -165,7 +168,7 @@ public sealed class ScanService
         // Demo mode: no network, synthesize results so the whole flow is testable offline.
         if (DemoScanOverride != null)
         {
-            var totalTargets = models.Count + ramGroups.Count + driveGroups.Count + series.Count + cpus.Count;
+            var totalTargets = models.Count + ramGroups.Count + driveGroups.Count + series.Count + cpus.Count + laptopGroups.Count;
             Report(0, totalTargets, "demo scan", "searching");
             var (ok, empty, _) = DemoScanOverride(models);
             summary.ModelsOk = ok;
@@ -212,7 +215,7 @@ public sealed class ScanService
         var cpuFilter = new CpuListingFilter(CpuCatalog.LoadDefault(), BuildCpuFilterOptions(settings));
 
         var runId = _db.BeginRun(request.Trigger, request.IsPartial);
-        var total = models.Count + ramGroups.Count + driveGroups.Count + series.Count + cpus.Count;
+        var total = models.Count + ramGroups.Count + driveGroups.Count + series.Count + cpus.Count + laptopGroups.Count;
         var manual = string.Equals(request.Trigger, "manual", StringComparison.OrdinalIgnoreCase);
         Log.Info($"Scan started ({request.Trigger}){(request.IsPartial ? " [PRIORITY PARTIAL]" : "")}{(manual ? " [FULL: manual scans bypass the soft budget]" : "")}: {models.Count} GPU models, {ramGroups.Count} RAM groups, {driveGroups.Count} drive groups, {series.Count} part series, {cpus.Count} CPUs.");
         _localCheckerTally.Clear();
@@ -310,6 +313,41 @@ public sealed class ScanService
                 var (clean, flagged, rawCount) = await FetchAndFilterDriveGroupAsync(client, partFilter, g, settings, ct);
                 RecordPartList(runId, clean, flagged, rawCount);
                 _db.UpdateTargetStats(g.Id, "drive-group", (int)(client.ApiCallCount - callsBefore),
+                    CountChanged(clean.Select(p => (p.Candidate.ItemId, (double)p.Total)), prev));
+                if (clean.Count == 0 && flagged.Count == 0)
+                {
+                    summary.ModelsEmpty++;
+                    Log.Info($"  {g.Name}: no valid listings found.");
+                }
+                else summary.ModelsOk++;
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex)
+            {
+                if (RecordTargetError(g.Name, ex, summary)) { note = "rate-limited"; break; }
+            }
+            done++;
+            Report(done, total, g.Name, "done");
+            try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
+        }
+
+        // ---- Gaming laptops (v6.0): one search per GPU family; each search's
+        // listings are attributed to the catalog model the title names (the RAM
+        // group pattern), with the completeness state ("no ram", "no charger"...)
+        // captured as listing attributes. ----
+        foreach (var g in laptopGroups)
+        {
+            if (ct.IsCancellationRequested) break;
+            if (RateLimitedAbort) { note = "rate-limited"; break; }
+            if (DayBudgetOut(manual)) { Log.Warn("Scan stopped early: eBay API day budget is exhausted."); note = "quota"; break; }
+            Report(done, total, g.Name, "searching");
+            var callsBefore = client.ApiCallCount;
+            var prev = PreviousCleanTotals(g.Series.Select(s => s.Id));
+            try
+            {
+                var (clean, flagged, rawCount) = await FetchAndFilterLaptopGroupAsync(client, partFilter, g, settings, ct);
+                RecordPartList(runId, clean, flagged, rawCount);
+                _db.UpdateTargetStats(g.Id, "laptop-group", (int)(client.ApiCallCount - callsBefore),
                     CountChanged(clean.Select(p => (p.Candidate.ItemId, (double)p.Total)), prev));
                 if (clean.Count == 0 && flagged.Count == 0)
                 {
@@ -478,6 +516,9 @@ public sealed class ScanService
     private static IEnumerable<PartSeries> EnabledNonDrivePartSeries(AppSettings settings) =>
         PartsCatalog.All.Where(s => s.Kind switch
         {
+            PartKind.Cooler => settings.ScanCoolers,
+            PartKind.Case => settings.ScanCases,
+            PartKind.Monitor => settings.ScanMonitors,
             PartKind.Psu => settings.ScanPsus,
             PartKind.Motherboard => settings.ScanMotherboards,
             _ => false,
@@ -799,6 +840,42 @@ public sealed class ScanService
     /// reach the filter; the rare pickup+calculated-unpriced "both" listing rides
     /// the same reject (documented trade-off: the deep-verify budget stays intact).
     /// pickupOptions WITH a shipping cost = ships-and-pickup - kept.</summary>
+    private async Task<(List<PartListing> clean, List<PartListing> flagged, int rawCount)> FetchAndFilterLaptopGroupAsync(
+        EbayClient client, PartListingFilter filter, LaptopScanGroup group, AppSettings settings, CancellationToken ct)
+    {
+        var clean = new List<PartListing>();
+        var flagged = new List<PartListing>();
+        var seen = new HashSet<string>();
+        int rawCount = 0;
+
+        var medians = new Dictionary<string, double?>();
+        double? MedianOf(string seriesId)
+        {
+            if (medians.TryGetValue(seriesId, out var m)) return m;
+            medians[seriesId] = PartMarketMedian(LaptopCatalog.Series.FirstOrDefault(x => x.Id == seriesId));
+            return medians[seriesId];
+        }
+
+        var batch = await client.SearchAsync(PartsCatalog.SpecFor(group), settings.ZipCode,
+            settings.UsOnlyItems ? "US" : null, limit: 200, offset: 0, ct: ct);
+        rawCount += batch.Count;
+        foreach (var l in batch)
+        {
+            if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
+            if (IsKicked != null && IsKicked(l.ItemId)) continue;
+            if (l.LocalPickup && l.Shipping is null) { Tally("local pickup only - no shipping"); continue; }
+            var part = filter.Evaluate(group, l, MedianOf);
+            if (part == null || part.RejectReason != null) { Tally("title junk"); continue; }
+            if (part.FlagReason.Length == 0) clean.Add(part);
+            else { part.FlagReason = TruncFlags(part.FlagReason); flagged.Add(part); }
+        }
+        SortPartList(clean);
+        SortPartList(flagged);
+
+        await DeepVerifyPartsAsync(client, c => filter.Evaluate(group, c, MedianOf), clean, flagged, settings, ct);
+        return (clean, flagged, rawCount);
+    }
+
     private async Task<(List<PartListing> clean, List<PartListing> flagged, int rawCount)> FetchAndFilterDriveGroupAsync(
         EbayClient client, PartListingFilter filter, DriveScanGroup group, AppSettings settings, CancellationToken ct)
     {
@@ -969,13 +1046,20 @@ public sealed class ScanService
                         reason = "local pickup only - no shipping (verified)";
                     _db.SavePartVerification(l.ItemId, reason == null, reason ?? "", shipInfo, details.VariationGroupId);
                     cachedGroup = details.VariationGroupId;
+                    // v6.0: capture the item's own aspects when the title was silent -
+                    // a motherboard's Form Factor and a case's drive bays are exactly
+                    // the data the wizard needs and titles rarely state.
+                    CaptureAspects(p, details.Aspects);
                 }
                 // details == null: unverifiable (ended item, hiccup) - keep the listing as-is
             }
 
             // v3.1 owner spec: multi-variation ("drop-down") listings are never priced
-            // honestly by the search response - kick them out entirely.
-            if (cachedGroup is { Length: > 0 })
+            // honestly by the search response - kick them out entirely. v6.0
+            // EXEMPTION: coolers - the market is overwhelmingly NEW listings with a
+            // color drop-down; the search price is the cheapest color of the same
+            // product, which is an honest price point.
+            if (cachedGroup is { Length: > 0 } && p.Series.Kind != PartKind.Cooler)
             {
                 p.RejectReason = "multi-variation pick-list (price is only the cheapest variant)";
                 toRemove.Add(p);
@@ -1126,6 +1210,30 @@ public sealed class ScanService
                  (flaggedS.Count > 0 ? $" | {flaggedS.Count} flagged" : ""));
     }
 
+    /// <summary>v6.0: reads the single-item endpoint's aspects into the listing
+    /// when the title was silent - the motherboard Form Factor and the case drive
+    /// bays are exactly the data the wizard needs.</summary>
+    private static void CaptureAspects(PartListing p, IReadOnlyDictionary<string, string> aspects)
+    {
+        if (aspects.Count == 0) return;
+        string? Get(string key) => aspects.TryGetValue(key, out var v) ? v : null;
+        if (p.Series.Kind == PartKind.Motherboard && string.IsNullOrEmpty(p.FormFactor))
+        {
+            var ff = Get("Form Factor");
+            if (!string.IsNullOrEmpty(ff)) p.FormFactor = ff;
+        }
+        if (p.Series.Kind == PartKind.Case)
+        {
+            if (p.Bays35 < 0 && Get("3.5\" Bays") is { Length: > 0 } b35 && int.TryParse(new string(b35.TakeWhile(char.IsDigit).ToArray()), out var n35))
+                p.Bays35 = n35;
+            if (p.Bays25 < 0 && Get("2.5\" Bays") is { Length: > 0 } b25 && int.TryParse(new string(b25.TakeWhile(char.IsDigit).ToArray()), out var n25))
+                p.Bays25 = n25;
+            if (p.Fans < 0 && Get("Cooling Fans") is { Length: > 0 } fansText &&
+                int.TryParse(new string(fansText.TakeWhile(char.IsDigit).ToArray()), out var fans))
+                p.Fans = fans;
+        }
+    }
+
     private static string BestText(PartListing p) => p.Series.Kind switch
     {
         PartKind.Ram => $"${p.PerGb:F2}/GB (${p.Total:F2})",
@@ -1151,6 +1259,11 @@ public sealed class ScanService
         PcieGen = p.PcieGen > 0 ? p.PcieGen : null,
         ModularType = p.Series.Kind == PartKind.Psu && p.ModularType.Length > 0 ? p.ModularType : null,
         DriveEra = p.Series.Kind == PartKind.Drive && p.DriveEra is { Length: > 0 } era ? era : null,
+        // v6.0: cases carry their own board form factor too, and every new-kind
+        // attribute rides the compact attrs string.
+        FormFactor = p.Series.Kind is PartKind.Motherboard or PartKind.Case && p.BoardForm.Length > 0 ? p.BoardForm
+            : p.Series.Kind == PartKind.Motherboard && p.FormFactor.Length > 0 ? p.FormFactor : null,
+        Attrs = p.AttrsString.Length > 0 ? p.AttrsString : null,
     };
 
     private void Record(long runId, GpuModel model, List<ListingCandidate> clean, List<ListingCandidate> flagged, int rawCount)
@@ -1343,7 +1456,6 @@ public sealed class ScanService
             {
                 // v3.1: the user's zip, so calculated shipping resolves correctly.
                 var details = await client.GetItemAsync(l.ItemId, settings.ZipCode, ct);
-                _partVerifyCalls++;
                 if (details != null)
                 {
                     reason = VerifyCpuItemDetails(details.CategoryPath);
@@ -1354,6 +1466,7 @@ public sealed class ScanService
                     _db.SaveCpuVerification(l.ItemId, reason == null, reason ?? "", shipInfo, details.VariationGroupId);
                     cachedGroup = details.VariationGroupId;
                 }
+                // details == null: unverifiable (ended item, hiccup) - keep the listing as-is
             }
 
             // v3.1 owner spec: multi-variation ("drop-down") listings are never priced
