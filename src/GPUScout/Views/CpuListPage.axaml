@@ -50,7 +50,7 @@
       <Border Classes="stat">
         <TextBlock x:Name="BestValueText" Text="" FontSize="12" Foreground="{StaticResource App.Dim}"/>
       </Border>
-      <TextBlock x:Name="SortHint" Text="Sorted by gaming pts/$100 - click a column header to re-sort"
+      <TextBlock x:Name="SortHint" Text="Sorted by gaming pts/$50 - click a column header to re-sort"
                  FontSize="11.5" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" Margin="4,0,0,0"/>
     </StackPanel>
 
@@ -88,14 +88,14 @@
           <DataGridTemplateColumn SortMemberPath="GamingPerDollar" Width="94">
             <DataGridTemplateColumn.Header>
               <StackPanel Orientation="Horizontal" Spacing="5">
-                <TextBlock Text="Gaming/$100" VerticalAlignment="Center"/>
+                <TextBlock Text="Gaming/$50" VerticalAlignment="Center"/>
                 <Button Classes="hint" Content="?">
                   <Button.Flyout>
                     <Flyout Placement="Bottom">
                       <StackPanel MaxWidth="340" Spacing="6">
-                        <TextBlock Text="Gaming points per $100" FontWeight="SemiBold" FontSize="12.5"/>
+                        <TextBlock Text="Gaming points per $50" FontWeight="SemiBold" FontSize="12.5"/>
                         <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource App.Dim}"
-                                   Text="The CPU gaming score (Ryzen 5 3600 = 100, see the Gaming column) divided by the trend average price of the lowest 3 clean listings, times 100. Read it as: this CPU delivers N points of gaming performance for every $100 you spend. The default sort: higher is more delivered gaming performance per dollar."/>
+                                   Text="The CPU gaming score (Ryzen 5 3600 = 100, see the Gaming column) divided by the trend average price of the lowest 3 clean listings, times 50. Read it as: this CPU delivers N points of gaming performance for every $50 you spend. The default sort: higher is more delivered gaming performance per dollar."/>
                       </StackPanel>
                     </Flyout>
                   </Button.Flyout>

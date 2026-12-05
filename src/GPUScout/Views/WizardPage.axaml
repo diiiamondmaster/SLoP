@@ -217,19 +217,70 @@
                              FontSize="11" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" MaxWidth="560" TextWrapping="Wrap"/>
                 </StackPanel>
 
-                <!-- storage -->
-                <StackPanel x:Name="StoragePanel" Orientation="Horizontal" Spacing="8">
-                  <TextBlock Text="Storage" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
-                  <ComboBox x:Name="StorageCombo" MinWidth="170" SelectedIndex="1">
-                    <ComboBoxItem Content="512GB NVMe"/>
-                    <ComboBoxItem Content="1TB NVMe"/>
-                    <ComboBoxItem Content="2TB NVMe"/>
-                    <ComboBoxItem Content="512GB SATA SSD"/>
-                    <ComboBoxItem Content="1TB SATA SSD"/>
-                    <ComboBoxItem Content="1TB M.2 SATA"/>
-                    <ComboBoxItem Content="2TB HDD"/>
-                    <ComboBoxItem Content="4TB HDD"/>
-                  </ComboBox>
+                <!-- storage (v5.0: 256GB tiers, M.2-on-legacy override, warnings) -->
+                <StackPanel x:Name="StoragePanel" Spacing="8">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Boot drive" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+                    <ComboBox x:Name="StorageCombo" MinWidth="190">
+                      <ComboBoxItem Content="256GB NVMe" Tag="256gb-nvme"/>
+                      <ComboBoxItem Content="512GB NVMe" Tag="512gb-nvme"/>
+                      <ComboBoxItem Content="1TB NVMe" Tag="1tb-nvme"/>
+                      <ComboBoxItem Content="2TB NVMe" Tag="2tb-nvme"/>
+                      <ComboBoxItem Content="256GB SATA SSD" Tag="256gb-sata"/>
+                      <ComboBoxItem Content="512GB SATA SSD" Tag="512gb-sata"/>
+                      <ComboBoxItem Content="1TB SATA SSD" Tag="1tb-sata"/>
+                      <ComboBoxItem Content="256GB M.2 SATA" Tag="256gb-m2sata"/>
+                      <ComboBoxItem Content="1TB M.2 SATA" Tag="1tb-m2sata"/>
+                      <ComboBoxItem Content="2TB HDD" Tag="2tb-hdd"/>
+                      <ComboBoxItem Content="4TB HDD" Tag="4tb-hdd"/>
+                    </ComboBox>
+                    <CheckBox x:Name="ChkM2Override" Content="My board has an M.2 slot" FontSize="11.5"
+                              Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
+                              ToolTip.Tip="LGA 1150 / 1151 v1 / 1155 boards almost never have an M.2 slot, so the wizard boots from a 2.5-inch SATA SSD by default. Tick this if your board actually has one."/>
+                  </StackPanel>
+                  <TextBlock x:Name="StorageHintText" FontSize="11" Foreground="{StaticResource App.Faint}"
+                             TextWrapping="Wrap" MaxWidth="760"
+                             Text="HDD boot drives are much slower than SSDs (fine for bulk storage); M.2 SATA needs a board slot that speaks SATA - many M.2 slots are NVMe-only."/>
+
+                  <!-- additional game storage (v5.0) -->
+                  <Border Background="{StaticResource App.Input}" CornerRadius="8" Padding="12,9"
+                          BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1">
+                    <StackPanel Spacing="7">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Additional game storage" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{StaticResource App.Text}" VerticalAlignment="Center"/>
+                        <TextBlock Text="cheaper 2.5-inch SATA SSD / HDD deals, balanced toward SSD" FontSize="11"
+                                   Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Target" FontSize="11.5" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+                        <ComboBox x:Name="GameStorageCombo" MinWidth="104">
+                          <ComboBoxItem Content="None" Tag="0"/>
+                          <ComboBoxItem Content="1 TB" Tag="1"/>
+                          <ComboBoxItem Content="2 TB" Tag="2"/>
+                          <ComboBoxItem Content="4 TB" Tag="4"/>
+                          <ComboBoxItem Content="8 TB" Tag="8"/>
+                          <ComboBoxItem Content="12 TB" Tag="12"/>
+                          <ComboBoxItem Content="16 TB" Tag="16"/>
+                        </ComboBox>
+                        <TextBlock Text="Drives" FontSize="11.5" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                        <ComboBox x:Name="GameDrivesCombo" MinWidth="64" SelectedIndex="1">
+                          <ComboBoxItem Content="1"/>
+                          <ComboBoxItem Content="2"/>
+                          <ComboBoxItem Content="3"/>
+                          <ComboBoxItem Content="4"/>
+                        </ComboBox>
+                        <TextBlock Text="Type" FontSize="11.5" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                        <ComboBox x:Name="GameTypeCombo" MinWidth="120" SelectedIndex="0">
+                          <ComboBoxItem Content="SSD + HDD"/>
+                          <ComboBoxItem Content="SSD only"/>
+                          <ComboBoxItem Content="HDD only"/>
+                        </ComboBox>
+                      </StackPanel>
+                      <TextBlock Text="The fill is the cheapest 1-4 listings that reach the target; within 10% of the cheapest it prefers more SSD capacity. It never blocks the rest of the build."
+                                 FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap" MaxWidth="760"/>
+                    </StackPanel>
+                  </Border>
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">

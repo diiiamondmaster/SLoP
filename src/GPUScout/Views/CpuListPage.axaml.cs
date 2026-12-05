@@ -32,7 +32,7 @@ public sealed class CpuRow
 
     /// <summary>Price-to-performance, gaming: CGS per dollar of trend avg
     /// (v3.3 - the default sort, was PassMark multi pts/$).</summary>
-    public double GamingPerDollar => Point != null && Point.AvgLow3 > 0 ? PerfScores.PointsPerHundred(Model.Cgs, Point.AvgLow3) : double.MinValue;
+    public double GamingPerDollar => Point != null && Point.AvgLow3 > 0 ? PerfScores.PointsPerFifty(Model.Cgs, Point.AvgLow3) : double.MinValue;
     public string GamingPerDollarText => Point == null ? "-" : $"{GamingPerDollar:F0}";
     public IBrush GamingPerDollarBrush { get; set; } = Brushes.Transparent;
 
@@ -134,7 +134,7 @@ public partial class CpuListPage : UserControl
     public string SummaryText()
     {
         var withListing = _all.Count(r => r.Point != null);
-        return $"{_all.Count} CPUs across {_catalog.Select(m => m.Socket).Distinct().Count()} sockets | {withListing} with a live listing | sorted by gaming pts/$100";
+        return $"{_all.Count} CPUs across {_catalog.Select(m => m.Socket).Distinct().Count()} sockets | {withListing} with a live listing | sorted by gaming pts/$50";
     }
 
     /// <summary>Loads rows OFF the UI thread (v1.9: mirrors the GPU deal list).</summary>
@@ -232,7 +232,7 @@ public partial class CpuListPage : UserControl
         var best = _visible.Where(r => r.Point != null).OrderByDescending(r => r.GamingPerDollar).FirstOrDefault();
         BestValueText.Text = best == null
             ? "no live listings match"
-            : $"best value: {best.ModelName} - {best.GamingPerDollar:F0} gaming pts/$100";
+            : $"best value: {best.ModelName} - {best.GamingPerDollar:F0} gaming pts/$50";
         if (_selected != null)
         {
             var again = list.FirstOrDefault(r => r.Model.Id == _selected.Model.Id);
@@ -262,7 +262,7 @@ public partial class CpuListPage : UserControl
         DetailsSpecs.Text =
             $"{m.Brand} | {m.Socket} | {m.Cores}C / {m.L3Mb:0.#}MB LLC / {m.MemType} / {m.TdpW} W | " +
             $"gaming {m.Cgs:F0} / work {m.Mts:F0} (PassMark {m.PassmarkMulti:N0} multi / {m.PassmarkSingle:N0} single) | " +
-            $"trend ${row.Point?.AvgLow3 ?? 0:F0} = {row.GamingPerDollar:F0} gaming pts/$100";
+            $"trend ${row.Point?.AvgLow3 ?? 0:F0} = {row.GamingPerDollar:F0} gaming pts/$50";
         BtnOpenLowest.IsEnabled = row.BestLive != null || row.Point != null;
         BtnCopyLink.IsEnabled = BtnOpenLowest.IsEnabled;
         RebuildListings(m.Id);

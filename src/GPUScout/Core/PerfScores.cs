@@ -206,4 +206,12 @@ public static class PerfScores
     /// </summary>
     public static double PointsPerHundred(double score, double priceUsd) =>
         priceUsd > 0 ? score / priceUsd * 100.0 : 0;
+
+    /// <summary>
+    /// The same ratio on a $50 scale. v5.0 (owner request): CPU price-to-performance
+    /// reads "gaming points per $50" so a typical $80-$120 CPU lands on a readable
+    /// 40-80 instead of 20-40. GPU keeps the $100 scale.
+    /// </summary>
+    public static double PointsPerFifty(double score, double priceUsd) =>
+        priceUsd > 0 ? score / priceUsd * 50.0 : 0;
 }

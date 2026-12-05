@@ -29,7 +29,7 @@ public enum SlotState { Need, Owned, Ignore }
 /// <summary>The wizard's ten slots (the sheet's slot-state dictionary).</summary>
 public enum WizardSlot
 {
-    Gpu, Cpu, Motherboard, Ram, Storage, Psu, Case, Cooler, Monitor, Extras,
+    Gpu, Cpu, Motherboard, Ram, Storage, GameStorage, Psu, Case, Cooler, Monitor, Extras,
 }
 
 /// <summary>Build goal presets (Step 1) - each sets a default slot-state map.</summary>
@@ -155,7 +155,19 @@ public sealed class WizardRequest
 
     // Step 3 - storage preference (shown when Storage is Need; the sheet leaves
     // the exact pick to the solver, which cannot price "storage" abstractly).
-    public string StorageTier { get; set; } = "1tb-nvme";      // 512gb-nvme | 1tb-nvme | 2tb-nvme | 512gb-sata | 1tb-sata | 1tb-m2sata | 2tb-hdd | 4tb-hdd
+    public string StorageTier { get; set; } = "1tb-nvme";      // 256gb-nvme | 512gb-nvme | 1tb-nvme | 2tb-nvme | 256gb-sata | 512gb-sata | 1tb-sata | 256gb-m2sata | 1tb-m2sata | 2tb-hdd | 4tb-hdd
+    /// <summary>v5.0: allow an M.2 boot drive on a legacy socket (LGA 1150/1151 v1/
+    /// 1155). Off by default - most of those boards have no M.2 slot, so the solver
+    /// steps the boot drive down to a 2.5" SATA SSD and says why.</summary>
+    public bool AllowM2OnLegacySocket { get; set; }
+    /// <summary>v5.0: extra game-storage target in TB (0 = no extra storage).
+    /// The solver fills it from 1-4 cheap 2.5" SATA SSD / HDD listings, balanced
+    /// toward SSD when the price is close.</summary>
+    public int GameStorageTb { get; set; }
+    /// <summary>Which drive types the game-storage fill may use: "ssd", "hdd" or "both".</summary>
+    public string GameStorageTypes { get; set; } = "both";
+    /// <summary>Maximum number of drives the game-storage fill may split into (1-4).</summary>
+    public int GameStorageMaxDrives { get; set; } = 2;
 
     /// <summary>Listing ids banned this session by the Exclude buttons -
     /// re-solving promotes backup #2 immediately.</summary>
@@ -180,6 +192,10 @@ public sealed class WizardRequest
         MonitorSizeIn = MonitorSizeIn,
         SecondarySizeIn = SecondarySizeIn,
         StorageTier = StorageTier,
+        AllowM2OnLegacySocket = AllowM2OnLegacySocket,
+        GameStorageTb = GameStorageTb,
+        GameStorageTypes = GameStorageTypes,
+        GameStorageMaxDrives = GameStorageMaxDrives,
         ExcludedItemIds = new HashSet<string>(ExcludedItemIds),
     };
 
@@ -669,7 +685,9 @@ public sealed class WizardSolver
         // ---- Storage ----
         if (req.Slots[WizardSlot.Storage] == SlotState.Need)
         {
-            var st = ctx.StoragePick();
+            var bootSocket = cpu?.Socket ?? (req.OwnedIds.TryGetValue(WizardSlot.Motherboard, out var ownedMobo)
+                ? PartsCatalog.Find(ownedMobo)?.CapacityLabel : null);
+            var st = ctx.StoragePick(bootSocket);
             if (st == null)
                 b.Warnings.Add("Storage: no live listing for the requested tier.");
             else b.Parts[WizardSlot.Storage] = st;
@@ -678,6 +696,15 @@ public sealed class WizardSolver
         {
             if (ctx.OwnedStoragePick() is { } stOwned)
                 b.Parts[WizardSlot.Storage] = stOwned;
+        }
+
+        // ---- Game storage (v5.0): extra bulk capacity, 1-4 cheap drives ----
+        if (req.GameStorageTb > 0)
+        {
+            var gs = ctx.GameStoragePick();
+            if (gs == null)
+                b.Warnings.Add($"Game storage: no live listings can reach {req.GameStorageTb}TB within {req.GameStorageMaxDrives} drive(s).");
+            else b.Parts[WizardSlot.GameStorage] = gs;
         }
 
         // ---- PSU (450W floor, GPU_TDP + CPU_TDP + 150W, smart upsize) ----
@@ -1086,7 +1113,8 @@ public sealed class WizardSolver
             min += RamEstimateMin();
             foreach (var s in PartsCatalog.PsuSeries)
                 if (s.WattageW >= 450 && LivePrice(s.Id) is { } p) { min += p; break; }
-            min += StoragePick()?.EffectivePrice ?? 0;
+            min += StoragePick(null)?.EffectivePrice ?? 0;
+            min += GameStorageEstimateMin();
             _minPlatform = min;
             return min;
         }
@@ -1250,30 +1278,84 @@ public sealed class WizardSolver
 
         // ---- storage ----
 
-        private PartPick? _storageCache;
-        private bool _storageResolved;
+        private readonly Dictionary<string, PartPick?> _storageBySocket = new();
 
-        public PartPick? StoragePick()
+        /// <summary>The boot drive for a build on <paramref name="socket"/> (null =
+        /// no CPU/motherboard yet - the cheapest tier wins). v5.0: M.2 boot drives
+        /// step down to a 2.5" SATA SSD on legacy sockets unless the owner overrides.</summary>
+        public PartPick? StoragePick(string? socket)
         {
-            if (_storageResolved) return _storageCache;
-            _storageCache = StoragePickUncached();
-            _storageResolved = true;
-            return _storageCache;
+            var key = socket ?? "";
+            if (_storageBySocket.TryGetValue(key, out var cached)) return cached;
+            var pick = StoragePickUncached(socket);
+            _storageBySocket[key] = pick;
+            return pick;
         }
 
-        private PartPick? StoragePickUncached()
+        /// <summary>Legacy sockets whose boards almost never carry an M.2 slot:
+        /// LGA 1150, LGA 1151 v1 (6th/7th gen) and LGA 1155. LGA 1151 v2 (300-series)
+        /// and newer are excluded - those boards routinely do have M.2.</summary>
+        public static bool LegacyNoM2Socket(string? socket)
+        {
+            if (string.IsNullOrEmpty(socket)) return false;
+            var s = socket.ToUpperInvariant();
+            return s.Contains("1150") || s.Contains("1155") || s.Contains("1151 V1") || s.Contains("1156");
+        }
+
+        private PartPick? StoragePickUncached(string? socket)
         {
             var (type, capLabel) = Req.StorageTier switch
             {
+                "256gb-nvme" => ("nvme", "256GB"),
                 "512gb-nvme" => ("nvme", "512GB"),
                 "2tb-nvme" => ("nvme", "2TB"),
+                "256gb-sata" => ("sata-ssd", "256GB"),
                 "512gb-sata" => ("sata-ssd", "512GB"),
                 "1tb-sata" => ("sata-ssd", "1TB"),
+                "256gb-m2sata" => ("m2-sata", "256GB"),
                 "1tb-m2sata" => ("m2-sata", "1TB"),
                 "2tb-hdd" => ("hdd", "2TB"),
                 "4tb-hdd" => ("hdd", "4TB"),
                 _ => ("nvme", "1TB"),
             };
+            var isM2 = type is "nvme" or "m2-sata";
+
+            // v5.0: no M.2 boot drive on a legacy board unless the owner overrides.
+            if (isM2 && LegacyNoM2Socket(socket) && !Req.AllowM2OnLegacySocket)
+            {
+                var sata = CheapestDrive("sata-ssd", capLabel)
+                           ?? CheapestDrive("sata-ssd", NextCapacity(capLabel));
+                if (sata != null)
+                {
+                    sata.Warnings.Add($"This platform ({socket}) rarely has an M.2 slot - boot drive stepped down to a 2.5\" SATA SSD. Tick 'My board has an M.2 slot' to override.");
+                    return sata;
+                }
+                return null;
+            }
+
+            var pick = CheapestDrive(type, capLabel) ?? CheapestDrive(type, NextCapacity(capLabel));
+            if (pick != null)
+            {
+                if (type == "hdd")
+                    pick.Warnings.Add("HDD boot drive: much slower boot and load times than an SSD - fine for bulk storage, painful as the system drive.");
+                else if (type == "m2-sata")
+                    pick.Warnings.Add("M.2 SATA boot drive: confirm the board has an M.2 SATA (B-key/M-key SATA) slot - many M.2 slots are NVMe-only.");
+                return pick;
+            }
+            return null;
+        }
+
+        /// <summary>The next capacity up in the same drive type (256 -> 512 -> 1TB -> 2TB).</summary>
+        private static string NextCapacity(string capLabel) => capLabel switch
+        {
+            "256GB" => "512GB",
+            "512GB" => "1TB",
+            "1TB" => "2TB",
+            _ => capLabel,
+        };
+
+        private PartPick? CheapestDrive(string type, string capLabel)
+        {
             PartPick? best = null;
             double bestPrice = double.MaxValue;
             foreach (var s in PartsCatalog.DriveSeries)
@@ -1304,6 +1386,110 @@ public sealed class WizardSolver
                 Slot = WizardSlot.Storage, State = SlotState.Owned, Id = s.Id,
                 Name = s.Name, Detail = s.CapacityLabel, PriceUsd = 0,
             };
+        }
+
+        // ---- game storage (v5.0) ----
+
+        private PartPick? _gameStorage;
+        private bool _gameStorageResolved;
+
+        /// <summary>Extra game-storage bundle: 1-4 cheap 2.5" SATA SSD / HDD
+        /// listings that reach the requested capacity. Lowest total cost wins;
+        /// among combos within 10% of the cheapest, the one with the most SSD
+        /// capacity wins (the "lower priority than performance, but still
+        /// balanced" rule). Null when the target cannot be reached.</summary>
+        public PartPick? GameStoragePick()
+        {
+            if (_gameStorageResolved) return _gameStorage;
+            _gameStorage = GameStoragePickUncached();
+            _gameStorageResolved = true;
+            return _gameStorage;
+        }
+
+        private PartPick? GameStoragePickUncached()
+        {
+            if (Req.GameStorageTb <= 0) return null;
+            var targetGb = Req.GameStorageTb * 1000.0;
+            var allowSsd = Req.GameStorageTypes is "ssd" or "both";
+            var allowHdd = Req.GameStorageTypes is "hdd" or "both";
+            var maxDrives = Math.Clamp(Req.GameStorageMaxDrives, 1, 4);
+
+            // Candidate listings: the cheapest few per (type, capacity) series.
+            var candidates = new List<(string type, int capacityGb, double total, string seriesId, string itemId, string title)>();
+            foreach (var s in PartsCatalog.DriveSeries)
+            {
+                if (s.TypeId == "sata-ssd" && !allowSsd) continue;
+                if (s.TypeId == "hdd" && !allowHdd) continue;
+                if (s.TypeId is not ("sata-ssd" or "hdd")) continue;
+                foreach (var l in ListingsFor(s.Id).Take(6))
+                {
+                    var cap = l.CapacityGb is { } c && c > 0 ? c : s.CapacityGb;
+                    candidates.Add((s.TypeId, (int)cap, l.Total, s.Id, l.ItemId ?? "", l.Title ?? ""));
+                }
+            }
+            if (candidates.Count == 0) return null;
+
+            var best = EnumerateGameStorage(candidates, targetGb, maxDrives);
+            if (best == null) return null;
+            var (combo, cost) = best.Value;
+            var names = combo.Select(c => $"{c.title} (${c.total:F0})").ToList();
+            var ssdTb = combo.Where(c => c.type == "sata-ssd").Sum(c => c.capacityGb) / 1000.0;
+            return new PartPick
+            {
+                Slot = WizardSlot.GameStorage, State = SlotState.Need, Id = "game-storage",
+                Name = $"Game storage {Req.GameStorageTb}TB ({combo.Count} drive{(combo.Count > 1 ? "s" : "")})",
+                Detail = $"{combo.Sum(c => c.capacityGb) / 1000.0:0.#}TB total, {ssdTb:0.#}TB SSD - {string.Join(" + ", combo.Select(c => c.title))}",
+                PriceUsd = cost,
+                Listings = combo.Select(c => new ListingSnapshotRow
+                {
+                    ItemId = c.itemId, Title = c.title, Total = c.total, Flag = "",
+                    Rank = 1, Url = "https://www.ebay.com/", CapacityGb = c.capacityGb,
+                }).ToList(),
+                CombinedListings = combo.Count,
+                Warnings = new List<string>(),
+            };
+        }
+
+        /// <summary>Enumerates drive combos up to <paramref name="maxDrives"/> that
+        /// reach the target; cheapest wins, with an SSD-balance tie-break inside 10%.</summary>
+        private static (List<(string type, int capacityGb, double total, string seriesId, string itemId, string title)> combo, double cost)? EnumerateGameStorage(
+            List<(string type, int capacityGb, double total, string seriesId, string itemId, string title)> candidates,
+            double targetGb, int maxDrives)
+        {
+            // Keep the cheapest ~40 candidates so the combination search stays tiny.
+            var pool = candidates.OrderBy(c => c.total).Take(40).ToList();
+            var best = new List<(List<(string, int, double, string, string, string)> combo, double cost, double ssdGb)>();
+            void Search(int start, List<(string type, int capacityGb, double total, string seriesId, string itemId, string title)> cur, double cap, double cost)
+            {
+                if (cur.Count > 0 && cap >= targetGb)
+                {
+                    var ssd = cur.Where(c => c.type == "sata-ssd").Sum(c => c.capacityGb);
+                    best.Add((new List<(string, int, double, string, string, string)>(cur.Select(c => (c.type, c.capacityGb, c.total, c.seriesId, c.itemId, c.title))), cost, ssd));
+                    return;
+                }
+                if (cur.Count >= maxDrives) return;
+                for (int i = start; i < pool.Count; i++)
+                {
+                    var c = pool[i];
+                    if (cur.Any(x => x.itemId == c.itemId)) continue;
+                    cur.Add(c);
+                    Search(i + 1, cur, cap + c.capacityGb, cost + c.total);
+                    cur.RemoveAt(cur.Count - 1);
+                }
+            }
+            Search(0, new(), 0, 0);
+            if (best.Count == 0) return null;
+            var minCost = best.Min(b => b.cost);
+            var balanced = best.Where(b => b.cost <= minCost * 1.10)
+                .OrderByDescending(b => b.ssdGb).ThenBy(b => b.cost).First();
+            return (balanced.combo, balanced.cost);
+        }
+
+        /// <summary>Cheapest possible game-storage fill (the budget-prune bound).</summary>
+        private double GameStorageEstimateMin()
+        {
+            if (Req.GameStorageTb <= 0) return 0;
+            return GameStoragePick()?.EffectivePrice ?? 0;
         }
 
         // ---- PSU ----

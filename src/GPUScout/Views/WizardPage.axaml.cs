@@ -87,6 +87,10 @@ public partial class WizardPage : UserControl
     private bool _allowDefects;
     private bool _allowAio;
     private string _storageTier = "1tb-nvme";
+    private bool _m2Override;
+    private int _gameTb;
+    private int _gameDrives = 2;
+    private string _gameTypes = "both";
 
     // Overlay state.
     private string? _openArchetype;
@@ -127,6 +131,10 @@ public partial class WizardPage : UserControl
         _allowDefects = false;
         _allowAio = false;
         _storageTier = "1tb-nvme";
+        _m2Override = false;
+        _gameTb = 0;
+        _gameDrives = 2;
+        _gameTypes = "both";
 
         foreach (var (slot, _) in SlotOrder)
             _slots[slot] = WizardPresets.SlotsFor(WizardPresets.FullPc)[slot];
@@ -432,7 +440,7 @@ public partial class WizardPage : UserControl
     }
 
     private static string SlotLabel(WizardSlot slot) =>
-        SlotOrder.First(s => s.slot == slot).label;
+        slot == WizardSlot.GameStorage ? "Game storage" : SlotOrder.First(s => s.slot == slot).label;
 
     private void RebuildOwnedPickers()
     {
@@ -654,12 +662,16 @@ public partial class WizardPage : UserControl
         RamTooltipText.Text = RamTooltips[ramIdx] + " " +
             "If the requested capacity cannot be built from live listings, the wizard steps down (64 GB -> 32 GB -> 16 GB) and shows a warning badge - it never invents a price.";
 
-        // Storage combo.
-        StorageCombo.SelectedIndex = _storageTier switch
-        {
-            "512gb-nvme" => 0, "2tb-nvme" => 2, "512gb-sata" => 3, "1tb-sata" => 4,
-            "1tb-m2sata" => 5, "2tb-hdd" => 6, "4tb-hdd" => 7, _ => 1,
-        };
+        // Storage combos (v5.0: tagged items, 256GB tiers, game storage).
+        StorageCombo.SelectedItem = StorageCombo.Items
+            .OfType<ComboBoxItem>()
+            .FirstOrDefault(i => (string?)i.Tag == _storageTier) ?? StorageCombo.Items.OfType<ComboBoxItem>().First(i => (string?)i.Tag == "1tb-nvme");
+        ChkM2Override.IsChecked = _m2Override;
+        GameStorageCombo.SelectedItem = GameStorageCombo.Items
+            .OfType<ComboBoxItem>()
+            .FirstOrDefault(i => (string?)i.Tag == _gameTb.ToString()) ?? GameStorageCombo.Items.OfType<ComboBoxItem>().First();
+        GameDrivesCombo.SelectedIndex = Math.Clamp(_gameDrives - 1, 0, 3);
+        GameTypeCombo.SelectedIndex = _gameTypes switch { "ssd" => 1, "hdd" => 2, _ => 0 };
 
         SettingsSlider.Value = _slider;
         SliderValueText.Text = SliderTexts[_slider + 2].label;
@@ -812,11 +824,17 @@ public partial class WizardPage : UserControl
         ChkDefect.IsCheckedChanged += (_, _) => _allowDefects = ChkDefect.IsChecked == true;
         StorageCombo.SelectionChanged += (_, _) =>
         {
-            _storageTier = StorageCombo.SelectedIndex switch
-            {
-                0 => "512gb-nvme", 2 => "2tb-nvme", 3 => "512gb-sata", 4 => "1tb-sata",
-                5 => "1tb-m2sata", 6 => "2tb-hdd", 7 => "4tb-hdd", _ => "1tb-nvme",
-            };
+            _storageTier = (StorageCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "1tb-nvme";
+        };
+        ChkM2Override.IsCheckedChanged += (_, _) => _m2Override = ChkM2Override.IsChecked == true;
+        GameStorageCombo.SelectionChanged += (_, _) =>
+        {
+            _gameTb = int.TryParse((GameStorageCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out var tb) ? tb : 0;
+        };
+        GameDrivesCombo.SelectionChanged += (_, _) => _gameDrives = GameDrivesCombo.SelectedIndex + 1;
+        GameTypeCombo.SelectionChanged += (_, _) => _gameTypes = GameTypeCombo.SelectedIndex switch
+        {
+            1 => "ssd", 2 => "hdd", _ => "both",
         };
         BtnMonitorConfig.Click += (_, _) => ShowMonitorFlyout();
         BtnSolve.Click += (_, _) => _ = SolveAsync(keepExclusions: false);
@@ -850,6 +868,10 @@ public partial class WizardPage : UserControl
             MonitorSizeIn = _monitorSize,
             SecondarySizeIn = _secondarySize,
             StorageTier = _storageTier,
+            AllowM2OnLegacySocket = _m2Override,
+            GameStorageTb = _gameTb,
+            GameStorageTypes = _gameTypes,
+            GameStorageMaxDrives = _gameDrives,
         };
         if (keepExclusions && _lastRequest != null)
             foreach (var id in _lastRequest.ExcludedItemIds) req.ExcludedItemIds.Add(id);
@@ -1025,6 +1047,8 @@ public partial class WizardPage : UserControl
                 _ => p.Name,
             });
         }
+        if (b.Parts.TryGetValue(WizardSlot.GameStorage, out var gs))
+            bits.Add(gs.Detail);
         return string.Join(" - ", bits);
     }
 
@@ -1112,6 +1136,8 @@ public partial class WizardPage : UserControl
             if (b.Parts.TryGetValue(slot, out var pick))
                 stack.Children.Add(PartRow(slot, pick));
         }
+        if (b.Parts.TryGetValue(WizardSlot.GameStorage, out var gameStorage))
+            stack.Children.Add(PartRow(WizardSlot.GameStorage, gameStorage));
 
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };
         var back2 = new Button { Classes = { "ghost" }, Content = "< Back to results" };
@@ -1203,7 +1229,21 @@ public partial class WizardPage : UserControl
         Grid.SetColumn(exclude, 4);
         grid.Children.Add(exclude);
 
-        row.Child = grid;
+        // v5.0: pick-level warnings (HDD boot performance, M.2 SATA compatibility,
+        // legacy-socket step-down) are rendered instead of silently dropped.
+        if (pick.Warnings.Count > 0)
+        {
+            var withWarnings = new StackPanel { Spacing = 4 };
+            withWarnings.Children.Add(grid);
+            foreach (var w in pick.Warnings)
+                withWarnings.Children.Add(new TextBlock
+                {
+                    Text = "! " + w, FontSize = 10.5, TextWrapping = TextWrapping.Wrap,
+                    Foreground = ResourceBrush("App.Warn"),
+                });
+            row.Child = withWarnings;
+        }
+        else row.Child = grid;
         return row;
     }
 

@@ -718,6 +718,143 @@ public class V40WizardTests
     }
 
     [Fact]
+    public void Points_Per_Fifty_Scales_The_Cpu_Column()
+    {
+        // v5.0: CPU price-to-performance reads gaming points per $50 (GPU keeps
+        // the $100 scale). A $100 CPU with score 100 reads 50 pts/$50.
+        Assert.Equal(50, PerfScores.PointsPerFifty(100, 100));
+        Assert.Equal(19.23, PerfScores.PointsPerFifty(100, 260), 2);
+        Assert.Equal(0, PerfScores.PointsPerFifty(100, 0));
+    }
+
+    // ---------------- v5.0 storage ----------------
+
+    [Fact]
+    public void Boot_Drive_Supports_256GB_Tiers()
+    {
+        var m = Market(
+            ("gtx-1080-ti", new[] { 260.0 }),
+            ("cpu-ryzen-5-3600", new[] { 95.0 }),
+            (Am4Mobo, new[] { 85.0 }),
+            ("ram-ddr4-32gb", new[] { 52.0 }),
+            ("drv-nvme3-256gb", new[] { 21.0 }),
+            ("psu-450w", new[] { 45.0 }));
+        var req = FullPc(700);
+        req.StorageTier = "256gb-nvme";
+        var res = Solver(m).Solve(req);
+        Assert.Equal("drv-nvme3-256gb", res.Balanced!.Parts[WizardSlot.Storage].Id);
+    }
+
+    [Fact]
+    public void Hdd_Boot_Drive_Carries_A_Performance_Warning()
+    {
+        var m = Market(
+            ("gtx-1080-ti", new[] { 260.0 }),
+            ("cpu-ryzen-5-3600", new[] { 95.0 }),
+            (Am4Mobo, new[] { 85.0 }),
+            ("ram-ddr4-32gb", new[] { 52.0 }),
+            ("drv-hdd-2tb", new[] { 30.0 }),
+            ("psu-450w", new[] { 45.0 }));
+        var req = FullPc(700);
+        req.StorageTier = "2tb-hdd";
+        var res = Solver(m).Solve(req);
+        var pick = res.Balanced!.Parts[WizardSlot.Storage];
+        Assert.Equal("drv-hdd-2tb", pick.Id);
+        Assert.Contains(pick.Warnings, w => w.Contains("HDD boot drive"));
+    }
+
+    [Fact]
+    public void M2_Sata_Boot_Drive_Carries_A_Compatibility_Warning()
+    {
+        var m = Market(
+            ("gtx-1080-ti", new[] { 260.0 }),
+            ("cpu-ryzen-5-3600", new[] { 95.0 }),
+            (Am4Mobo, new[] { 85.0 }),
+            ("ram-ddr4-32gb", new[] { 52.0 }),
+            ("drv-m2-sata-1tb", new[] { 44.0 }),
+            ("psu-450w", new[] { 45.0 }));
+        var req = FullPc(700);
+        req.StorageTier = "1tb-m2sata";
+        var res = Solver(m).Solve(req);
+        var pick = res.Balanced!.Parts[WizardSlot.Storage];
+        Assert.Equal("drv-m2-sata-1tb", pick.Id);
+        Assert.Contains(pick.Warnings, w => w.Contains("M.2 SATA"));
+    }
+
+    [Fact]
+    public void Legacy_Socket_Steps_M2_Boot_Down_To_Sata()
+    {
+        // LGA 1151 v1 (i7-7700K): no M.2 by default - the 1TB NVMe request boots
+        // from a 2.5" SATA SSD with a stated reason.
+        var m = Market(
+            ("gtx-1080-ti", new[] { 260.0 }),
+            ("cpu-i7-7700k", new[] { 80.0 }),
+            (Lga1151V1Mobo, new[] { 55.0 }),
+            ("ram-ddr4-32gb", new[] { 52.0 }),
+            ("drv-nvme3-1tb", new[] { 40.0 }),
+            ("drv-sata-ssd-1tb", new[] { 55.0 }),
+            ("psu-450w", new[] { 45.0 }));
+        var req = FullPc(800);
+        req.StorageTier = "1tb-nvme";
+        var res = Solver(m).Solve(req);
+        var pick = res.Balanced!.Parts[WizardSlot.Storage];
+        Assert.Equal("drv-sata-ssd-1tb", pick.Id);
+        Assert.Contains(pick.Warnings, w => w.Contains("M.2 slot"));
+
+        // The owner's override keeps the NVMe boot drive.
+        req.AllowM2OnLegacySocket = true;
+        res = Solver(m).Solve(req);
+        Assert.Equal("drv-nvme3-1tb", res.Balanced!.Parts[WizardSlot.Storage].Id);
+    }
+
+    [Fact]
+    public void Game_Storage_Splits_The_Target_Across_Cheap_Drives()
+    {
+        // Target 4TB, max 2 drives: the two cheapest 2TB HDDs ($30 each) beat the
+        // 4TB HDD ($75) and the SSD options.
+        var m = Market(
+            ("gtx-1080-ti", new[] { 260.0 }),
+            ("cpu-ryzen-5-3600", new[] { 95.0 }),
+            (Am4Mobo, new[] { 85.0 }),
+            ("ram-ddr4-32gb", new[] { 52.0 }),
+            ("drv-nvme3-1tb", new[] { 40.0 }),
+            ("drv-hdd-2tb", new[] { 30.0, 32.0 }),
+            ("drv-hdd-4tb", new[] { 75.0 }),
+            ("drv-sata-ssd-2tb", new[] { 90.0 }),
+            ("psu-450w", new[] { 45.0 }));
+        var req = FullPc(900);
+        req.GameStorageTb = 4;
+        req.GameStorageMaxDrives = 2;
+        var res = Solver(m).Solve(req);
+        var gs = res.Balanced!.Parts[WizardSlot.GameStorage];
+        Assert.NotNull(gs);
+        Assert.Equal(2, gs.CombinedListings);
+        Assert.Equal(62.0, gs.EffectivePrice, 2);   // 30 + 32
+        Assert.Contains("Game storage 4TB", gs.Name);
+        // The game storage price is part of the build total.
+        Assert.True(res.Balanced.TotalUsd >= 62.0);
+    }
+
+    [Fact]
+    public void Game_Storage_Warns_When_The_Target_Cannot_Be_Reached()
+    {
+        var m = Market(
+            ("gtx-1080-ti", new[] { 260.0 }),
+            ("cpu-ryzen-5-3600", new[] { 95.0 }),
+            (Am4Mobo, new[] { 85.0 }),
+            ("ram-ddr4-32gb", new[] { 52.0 }),
+            ("drv-nvme3-1tb", new[] { 40.0 }),
+            ("drv-hdd-2tb", new[] { 30.0 }),
+            ("psu-450w", new[] { 45.0 }));
+        var req = FullPc(900);
+        req.GameStorageTb = 16;
+        req.GameStorageMaxDrives = 1;
+        var res = Solver(m).Solve(req);
+        Assert.DoesNotContain(res.Balanced!.Parts, kv => kv.Key == WizardSlot.GameStorage);
+        Assert.Contains(res.Balanced.Warnings, w => w.Contains("Game storage"));
+    }
+
+    [Fact]
     public void Target_Display_Drives_The_Pairing_When_No_Monitor_Is_Bought()
     {
         // v4.1: resolution/refresh are required whenever a GPU or CPU is in the
