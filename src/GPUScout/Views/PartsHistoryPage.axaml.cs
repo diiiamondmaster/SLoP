@@ -166,7 +166,7 @@ public partial class PartsHistoryPage : UserControl
         PartKind.Cooler => Core.PartsCatalog.CoolerSeries,
         PartKind.Case => Core.PartsCatalog.CaseSeries,
         PartKind.Monitor => Core.PartsCatalog.MonitorSeries,
-        PartKind.Laptop => Core.LaptopCatalog.Series,
+        PartKind.Laptop => Core.LaptopCatalog.AllSeries,
         _ => Core.PartsCatalog.DriveSeries,
     };
 

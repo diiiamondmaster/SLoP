@@ -55,6 +55,48 @@ Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated de
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v6.1 - the four sourcing categories actually scan
+
+v6.0 shipped the cooler/case/monitor/laptop UI, but every one of those scans
+came back empty or threw `NullReferenceException`. v6.1 rebuilds the search and
+filter layer for all four (live-verified 2026-12-05: 10 targets, 0 errors, price
+points written for every category, including OLED and laptops):
+
+- **The query negations were the killer.** v6.0 negated words that appear in
+  almost every real title: `-fan -panel -psu` for cases, `-stand -cable -power
+  -glass` for monitors, `-radiator -pump -mount` for coolers, and
+  `-ram -ssd -cpu -gpu -display` for laptops. Those are gone; only unambiguous
+  accessory tokens are negated (lots, brackets, thermal paste, cooling pads),
+  and the accessory trade is rejected by the local title filter instead.
+- **The `Bounds()` NRE.** Coolers, cases, monitors and laptops were priced
+  through the RAM/drive $/GB sanity check, which answered `DriveType(...)!` -
+  null for those kinds - and killed the scan. They now use absolute-dollar
+  bounds ($8-600 coolers, $12-900 cases, $25-3,500 monitors, $120-6,000
+  laptops).
+- **Monitors:** 24"/24.5"/25"/`24in`/`24-inch` all parse now (v6.0 only
+  understood the word "inch"), resolution synonyms (QHD/WQHD/FHD/UHD) ride the
+  query's OR groups, the 24-25" band is one search, multi-size listings
+  ("22/23/24 inch") are rejected, and no-stand / scratch / dead-pixel are
+  separate listing attributes.
+- **Cases:** mATX/ATX is parsed with the right priority (Micro ATX contains
+  ATX), an unstated form factor is no longer silently called ATX, open-frame
+  test benches and panel/fan accessories are rejected, and bay counts, glass,
+  fans and ARGB parse from the title.
+- **Coolers:** sockets need `LGA`/`socket` in front of them (a bare `1200` is
+  no longer LGA1200), `115X` is a family, "radiator pump no fans" and
+  heatsink-only listings are rejected, and the wizard picks a cooler whose
+  socket list covers the CPU and whose class covers the TDP.
+- **Gaming laptops:** the 78-model catalog is a fallback, not a gate - a title
+  that names a catalog line lands in that model, everything else lands in a
+  per-GPU-family generic series, so a search never comes back empty because the
+  exact line is missing. A CPU mismatch (an i9 Omen vs the catalog's i7 model)
+  routes to the generic series instead of the wrong model. "No RAM/SSD/OS/
+  charger/battery" states are parsed (including slash lists) and flagged, and
+  the list sorts by GPU points per $100.
+- **The laptop search now covers 17 GPU families** (adds GTX 1660 Ti, RTX
+  2070/2080, RTX 4080, RTX 5060/5070/5080) at a $150 floor, still one search
+  per family - 17 searches for the whole laptop category.
+
 ## New in v6.0 - the wizard hits your target, coolers/cases/monitors/laptops
 
 - **The FPS floor:** a build below the minimum GPU score for your

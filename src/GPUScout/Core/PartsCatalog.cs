@@ -89,42 +89,49 @@ public static class EbayCategory
         "backplate", "spares", "salvage", "combo", "keychain",
     };
 
-    /// <summary>v6.0 CPU cooler: mounting brackets, screws, stands, backplates,
-    /// fans alone and the liquid loops' parts - the accessory trade around
-    /// coolers is enormous.</summary>
+    /// <summary>v6.1 CPU cooler: the accessory trade around coolers (mounting
+    /// brackets, screws, backplates, thermal paste) and the laptop heatsink/fan
+    /// pool. v6.0 negated "radiator"/"pump"/"block"/"tube"/"mount"/"kit" - words
+    /// legitimate AIO and air-cooler titles use ("240mm radiator", "mounting
+    /// hardware included") - which emptied the search. The rest is judged locally.</summary>
     public static readonly string[] CoolerTitleExclusions =
     {
-        "bracket", "screws", "standoff", "stand-offs", "backplate", "mount",
-        "kit", "gasket", "o-ring", "fitting", "tube", "reservoir", "pump",
-        "radiator", "block", "thermal", "paste", "pad", "adhesive", "keychain",
+        "laptop", "notebook", "macbook", "bracket", "backplate", "mounting",
+        "standoff", "standoffs", "screws", "raspberry", "thermal", "paste",
+        "adhesive", "keychain", "lot",
     };
 
-    /// <summary>v6.0 PC case: fans, panels, front I/O boards, thumbscrews,
-    /// brackets, risers and empty enclosures for other devices.</summary>
+    /// <summary>v6.1 PC case: lots, thumbscrews and non-PC enclosures. v6.0 also
+    /// negated "fan"/"panel"/"psu"/"hdd"/"ssd" - words almost every real case title
+    /// contains ("4 fans", "tempered glass side panel", "PSU shroud") - so the
+    /// category search returned nothing. Accessories are rejected locally instead.</summary>
     public static readonly string[] CaseTitleExclusions =
     {
-        "fan", "panel", "i/o", "io board", "switch", "cable", "adapter",
-        "bracket", "riser", "thumbscrew", "screw", "hdd", "ssd", "psu",
-        "enclosure", "docking", "raspberry", "keychain", "lot",
+        "lot", "thumbscrew", "thumbscrews", "screw", "screws", "raspberry",
+        "docking", "keychain",
     };
 
-    /// <summary>v6.0 monitor: stands, mounts, arms, bases, cables, power
-    /// adapters, screen protectors and dead-screen "for parts" units.</summary>
+    /// <summary>v6.1 monitor: lots, novelty keys and dead-screen units. v6.0
+    /// negated "stand"/"cable"/"power"/"glass"/"board" - words that appear in
+    /// perfectly good monitor titles ("with stand", "HDMI cable", "power cord",
+    /// "glass panel") - which is why every monitor search came back empty.
+    /// Stand-only / speaker / board listings are rejected by the local filter.</summary>
     public static readonly string[] MonitorTitleExclusions =
     {
-        "stand", "mount", "arm", "base", "cable", "adapter", "power",
-        "protector", "glass", "broken", "cracked", "line", "strip",
-        "backlight", "controller", "board", "kit", "keychain", "lot",
+        "lot", "keychain", "broken", "cracked", "repair", "parts",
     };
 
-    /// <summary>v6.0 gaming laptop: the accessory trade (coolers, chargers,
-        /// batteries, skins, shells) and desktop parts with laptop names.</summary>
+    /// <summary>v6.1 gaming laptop: the accessory trade (cooling pads, sleeves,
+    /// bags, docks, skins, shells, hinges) and desktop/mini-PC look-alikes. v6.0
+    /// also negated "ram"/"ssd"/"cpu"/"gpu"/"display"/"screen" - words that appear
+    /// in virtually every gaming-laptop title ("16GB RAM 512GB SSD") - so no laptop
+    /// ever passed. RAM/SSD/battery/charger wording is now parsed as listing state
+    /// instead. "Keyboard" is NOT negated: "RGB backlit keyboard" is in most
+    /// gaming-laptop titles; keyboard-replacement listings are rejected locally.</summary>
     public static readonly string[] LaptopTitleExclusions =
     {
-        "charger", "adapter", "battery", "cooling", "cooler", "fan", "skin",
-        "shell", "case", "hinge", "keyboard", "screen", "lcd", "display",
-        "motherboard", "cpu", "gpu", "ram", "ssd", "dock", "stand", "bag",
-        "sleeve", "power", "cable", "lot", "keychain", "desktop", "mini pc",
+        "cooling", "cooler", "sleeve", "bag", "dock", "skin", "shell", "hinge",
+        "motherboard", "stand", "desktop", "lot", "keychain",
     };
 
     /// <summary>CPU: dead wording, lots, keychain novelties, the READ marker.</summary>
@@ -434,10 +441,22 @@ public sealed class MonitorTypeDef
     public static readonly string[] Resolutions = { "1080p", "1440p", "4K" };
     /// <summary>One search per (size x resolution) - the refresh and panel are
     /// parsed from titles, not searched separately (the full 60-240Hz matrix is a
-    /// filter, not 60 queries).</summary>
-    public static string QueryFor(int inches, string resolution) =>
-        inches == 24 ? $"(24 inch, 24.5 inch, 25 inch) {resolution} gaming monitor"
-                     : $"{inches} inch {resolution} gaming monitor";
+    /// filter, not 60 queries). v6.1: the 24" band is one OR group
+    /// ("(24,24.5,25) inch ..."), resolution synonyms ride a second OR group
+    /// ("(1440p,QHD,WQHD)"), and "gaming" is gone - it was hiding the cheap
+    /// office monitors that fill the low end of every size band.</summary>
+    public static string QueryFor(int inches, string resolution)
+    {
+        var res = resolution switch
+        {
+            "1080p" => "(1080p,FHD)",
+            "1440p" => "(1440p,QHD,WQHD)",
+            _ => "(4K,UHD,2160p)",
+        };
+        return inches == 24
+            ? $"(24,24.5,25) inch {res} monitor"
+            : $"{inches} inch {res} monitor";
+    }
     public const int Category = 80053;            // Monitors
 }
 
@@ -522,9 +541,9 @@ public static class PartsCatalog
 
     public static readonly CoolerTypeDef[] CoolerTypes =
     {
-        new() { Id = "air", Name = "Air cooler", SearchFloorUsd = 12,
-                Variants = new[] { ("", "CPU air cooler tower", 131486, 220) } },
-        new() { Id = "aio", Name = "AIO liquid cooler", SearchFloorUsd = 25,
+        new() { Id = "air", Name = "Air cooler", SearchFloorUsd = 10,
+                Variants = new[] { ("", "CPU air cooler", 131486, 220) } },
+        new() { Id = "aio", Name = "AIO liquid cooler", SearchFloorUsd = 20,
                 Variants = new[]
                 {
                     ("240", "240mm AIO liquid cooler", 131503, 250),
@@ -535,10 +554,10 @@ public static class PartsCatalog
 
     public static readonly CaseTypeDef[] CaseTypes =
     {
-        new() { Id = "atx", Name = "ATX case", SearchQuery = "ATX mid tower PC case",
-                SearchFloorUsd = 25, FitsBoards = new[] { "ATX", "mATX", "ITX" } },
-        new() { Id = "matx", Name = "mATX case", SearchQuery = "micro ATX PC case mATX",
-                SearchFloorUsd = 22, FitsBoards = new[] { "mATX", "ITX" } },
+        new() { Id = "atx", Name = "ATX case", SearchQuery = "ATX mid tower case",
+                SearchFloorUsd = 20, FitsBoards = new[] { "ATX", "mATX", "ITX" } },
+        new() { Id = "matx", Name = "mATX case", SearchQuery = "micro ATX case",
+                SearchFloorUsd = 18, FitsBoards = new[] { "mATX", "ITX" } },
     };
 
     public static readonly PsuTypeDef[] PsuTypes =
@@ -845,18 +864,21 @@ public static class PartsCatalog
                 SearchQuery = t.SearchQuery, SearchFloorUsd = t.SearchFloorUsd,
             });
 
-        // v6.0: monitors - one series per (size band x resolution x panel family);
-        // the refresh rate, panel type and dead-pixel note are listing attributes.
+        // v6.1: monitors - one series per (size band x resolution x panel family);
+        // the refresh rate, panel type, stand state and dead-pixel note are listing
+        // attributes. v6.0's flat $40 floor let $30 speaker/stand/board listings
+        // through; the floor now scales with the panel class.
         foreach (var (inches, sizeLabel) in MonitorTypeDef.Sizes)
             foreach (var res in MonitorTypeDef.Resolutions)
             {
+                var floor = res == "1080p" ? 35 : res == "1440p" ? 45 : 55;
                 list.Add(new PartSeries
                 {
                     Id = $"mon-{inches}-{res.ToLowerInvariant()}",
                     Kind = PartKind.Monitor, TypeId = "monitor", TypeName = "Monitor",
                     CapacityLabel = $"{sizeLabel} {res}",
                     Name = $"{inches}\" {res} monitor",
-                    SearchQuery = MonitorTypeDef.QueryFor(inches, res), SearchFloorUsd = 40,
+                    SearchQuery = MonitorTypeDef.QueryFor(inches, res), SearchFloorUsd = floor,
                 });
                 if (res is "1440p" or "4K")
                     list.Add(new PartSeries
@@ -865,7 +887,7 @@ public static class PartsCatalog
                         Kind = PartKind.Monitor, TypeId = "monitor", TypeName = "OLED monitor",
                         CapacityLabel = $"{sizeLabel} {res} OLED",
                         Name = $"{inches}\" {res} OLED",
-                        SearchQuery = $"{inches} inch {res} OLED gaming monitor", SearchFloorUsd = 150,
+                        SearchQuery = $"{inches} inch {res} OLED monitor", SearchFloorUsd = 120,
                     });
             }
         return list;
@@ -912,13 +934,9 @@ public static class PartsCatalog
         return groups;
     }
 
-    /// <summary>The GPU families the laptop scan searches - the common, searchable
-    /// pool covers ~90% of the catalog; the rarer combos ride along by attribution.</summary>
-    public static readonly string[] LaptopGpuFamilies =
-    {
-        "GTX 1650", "RTX 2060", "RTX 3050", "RTX 3060", "RTX 3070", "RTX 3070 Ti",
-        "RTX 4050", "RTX 4060", "RTX 4070", "RX 6600M",
-    };
+    /// <summary>The GPU families the laptop scan searches (declared on
+    /// <see cref="LaptopCatalog.GpuFamilies"/> to avoid a static-init cycle).</summary>
+    public static readonly string[] LaptopGpuFamilies = LaptopCatalog.GpuFamilies;
 
     private static List<LaptopScanGroup> BuildLaptopGroups() =>
         LaptopGpuFamilies.Select(gpu => new LaptopScanGroup
@@ -927,8 +945,8 @@ public static class PartsCatalog
             Gpu = gpu,
             Name = $"Gaming laptop {gpu}",
             SearchQuery = $"{gpu} gaming laptop",
-            SearchFloorUsd = 220,
-            Series = LaptopCatalog.Series.ToList(),
+            SearchFloorUsd = 150,
+            Series = LaptopCatalog.AllSeries,
         }).ToList();
 
     /// <summary>The eBay-side search for a laptop group: the laptop category, the

@@ -550,7 +550,7 @@ public static partial class PartListingParser
     private static Regex Rx(string p) => new(p, O);
 }
 
-// ---------------- v6.0: coolers, cases, monitors ----------------
+// ---------------- v6.1: coolers, cases, monitors, laptops ----------------
 
 /// <summary>Cooler attributes parsed from a listing title.</summary>
 public sealed class CoolerParse
@@ -562,109 +562,309 @@ public sealed class CoolerParse
     /// <summary>ARGB lighting (title says "ARGB"; plain "RGB" also counts - the
     /// owners' ARGB ask covers addressable lighting of any branding).</summary>
     public bool Argb;
+    /// <summary>True for the accessory trade: a bracket, a mounting kit, a
+    /// standalone fan, thermal paste, a laptop heatsink, a "box only".</summary>
+    public bool Accessory;
 }
 
 /// <summary>Case attributes parsed from a listing title.</summary>
 public sealed class CaseParse
 {
-    public string FormFactor = "";      // ATX | mATX | ITX ("" = unknown)
+    /// <summary>ATX | mATX | ITX | E-ATX ("" = unknown - never guessed).</summary>
+    public string FormFactor = "";
     public int Bays35 = -1;             // 3.5" bay count (-1 = unknown)
     public int Bays25 = -1;             // 2.5" bay count (-1 = unknown)
     public bool Glass;                  // tempered-glass side panel
     public int Fans = -1;               // included fan count (-1 = unknown)
     public bool FanArgb;               // included fans are (AR)RGB
+    /// <summary>True for accessories: a front/side panel, a slot cover, a dust
+    /// filter, a fan pack "for" a case, a replacement part.</summary>
+    public bool Accessory;
 }
 
 /// <summary>Monitor attributes parsed from a listing title.</summary>
 public sealed class MonitorParse
 {
-    public int Inches;                  // 0 = unknown
+    /// <summary>Diagonal inches (0 = unknown). v6.1 parses 24", 24.5", 24in and
+    /// 24-inch - v6.0 only understood the word "inch", which is why most titles
+    /// parsed as size 0 and every monitor search came back empty.</summary>
+    public int Inches;
     public string Resolution = "";      // "1080p" | "1440p" | "4K" ("" = unknown)
     public int RefreshHz;              // 0 = unknown
-    public string Panel = "";           // IPS | VA | TN | OLED ("" = unknown)
+    public string Panel = "";           // IPS | VA | TN | PLS | OLED ("" = unknown)
     /// <summary>Minor dead-pixel damage ("1 dead pixel", "minor dead pixel").</summary>
     public bool DeadPixel;
+    /// <summary>Sold without the stand ("no stand", "stand not included").</summary>
+    public bool NoStand;
+    /// <summary>Stated screen scratch / backlight bleed - a defect, not a reject.</summary>
+    public bool CosmeticDamage;
+    /// <summary>True for the accessory trade: stand-only, speakers for, button
+    /// panel, main board, PCB, base panel, "accessories for".</summary>
+    public bool Accessory;
+    /// <summary>True when the title names several different diagonals
+    /// ("22/23/24 inch") - a multi-size listing whose search price cannot be
+    /// attributed to one band.</summary>
+    public bool AmbiguousSize;
+}
+
+/// <summary>Gaming-laptop attributes parsed from a listing title.</summary>
+public sealed class LaptopParse
+{
+    public string Brand = "";
+    public string Cpu = "";             // "i7-11800H" / "Ryzen 7 5800H" / "Core 5 210H"
+    public string Gpu = "";             // "RTX 3060"
+    public int RamGb;
+    public int StorageGb;
+    /// <summary>Completeness states the seller states ("no ram", "no charger"...).</summary>
+    public List<string> States = new();
+    /// <summary>Accessory listing (cooling pad, charger, keyboard, screen...).</summary>
+    public bool Accessory;
+    /// <summary>"For parts" / "as-is" / "not working" - not a working laptop.</summary>
+    public bool PartsOnly;
+    /// <summary>The seller's READ marker (disclosure in the description).</summary>
+    public bool ReadMarker;
 }
 
 public static partial class PartListingParser
 {
+    // v6.1: a bare number is NOT a socket - "1200RPM" and "24 inch" used to be
+    // parsed as LGA1200. A socket needs LGA/socket in front of it, or an AMD/TR
+    // token; 115x is the family that covers 1150/1151/1155/1156.
     private static readonly Regex CoolerSocketRx = new(
-        @"\b(am4|am5|lga\s?115[0156]|lga\s?1200|lga\s?1700|lga\s?1851|lga\s?2011(-3)?|lga\s?2066|2011(-3)?|115[0156]|1200|1700|1851|2066)\b", O);
-    private static readonly Regex WattRx = new(@"(\d{2,3})\s*w(?:atts?)?\b", O);
+        @"(?:\bLGA\s?|\bsocket\s*)(115[0156]|115x|1200|1700|1851|2011(?:-3)?|2066|3647)\b|\b(115x)\b|\b(AM[345]|AM3\+|TR4|sTRX4)\b", O);
+    private static readonly Regex WattRx = new(@"(?<![\d.])(\d{2,3})\s*w(?:atts?)?\b", O);
     private static readonly Regex ArgbRx = new(@"\ba?rgb\b", O);
+    private static readonly Regex CoolerAccessoryRx = new(
+        @"\b(?:bracket|backplate|mounting|standoffs?|screws?|thermal|paste|adhesive|raspberry|keychain)\b" +
+        @"|\bbox\s+only\b|\bheatsink\s+only\b|\bno\s+fan\b|\bfor\s+(?:dell|hp|lenovo|apple|macbook|asus|acer|msi)\b" +
+        @"|\blaptop\b|\bnotebook\b|\bmacbook\b|\bcase\s+fan\b|\bchassis\s+fan\b", O);
 
     public static CoolerParse ParseCooler(string title)
     {
         var r = new CoolerParse();
         foreach (Match m in CoolerSocketRx.Matches(title))
         {
-            var tok = m.Groups[1].Value.ToUpperInvariant().Replace(" ", "");
-            tok = tok.StartsWith("LGA") ? tok : (tok.Length <= 4 && !tok.StartsWith("AM") ? $"LGA{tok}" : tok);
+            var tok = (m.Groups[1].Success ? m.Groups[1].Value :
+                       m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value)
+                      .ToUpperInvariant().Replace(" ", "");
+            if (tok.StartsWith("AM") || tok.StartsWith("TR") || tok.StartsWith("STR"))
+                tok = tok.Replace("STRX", "sTRX");
+            else if (!tok.StartsWith("LGA"))
+                tok = $"LGA{tok}";
             if (!r.Sockets.Contains(tok)) r.Sockets.Add(tok);
         }
         var w = WattRx.Match(title);
         if (w.Success && int.TryParse(w.Groups[1].Value, out var tdp) && tdp is >= 30 and <= 500)
             r.TdpW = tdp;
         r.Argb = ArgbRx.IsMatch(title);
+        r.Accessory = CoolerAccessoryRx.IsMatch(title);
         return r;
     }
 
-    private static readonly Regex CaseFormRx = new(@"\bm[-\s]?atx\b|\bmicro\s+atx\b|\bmatx\b|\buatx\b", O);
-    private static readonly Regex ItxRx = new(@"\b(mini[-\s]?itx|itx)\b", O);
-    private static readonly Regex EatxRx = new(@"\b(e[-\s]?atx|eatx)\b", O);
-    private static readonly Regex GlassRx = new(@"tempered\s+glass|glass\s+side|side\s+glass|\bglass\b", O);
-    private static readonly Regex Bay35Rx = new(@"(\d)\s*x\s*3\.5", O);
-    private static readonly Regex Bay35Rx2 = new(@"(\d)\s*x\s*3\.5\s*in", O);
-    private static readonly Regex Bay25Rx = new(@"(\d)\s*x\s*2\.5", O);
-    private static readonly Regex FansRx = new(@"(\d)\s*(?:x\s*)?(?:pre-?installed\s+)?fans?\b", O);
-    private static readonly Regex FanRgbRx = new(@"(?:a)?rgb\s+fan|fan[s]?\s+.*(?:a)?rgb|(?:a)?rgb", O);
+    // ---- case ----
+    // Priority matters: "Micro ATX" contains "ATX", "Mini-ITX" contains "ITX",
+    // and "E-ATX" contains "ATX". Unknown stays "" - v6.0 defaulted every
+    // unmarked case to ATX, which silently swallowed the mATX series' listings.
+    private static readonly Regex CaseMatxRx = new(@"\bm(?:icro)?[-\s]?atx\b|\bmatx\b|\bmini[-\s]?tower\b", O);
+    private static readonly Regex CaseItxRx = new(@"\b(?:mini[-\s]?itx|itx)\b", O);
+    private static readonly Regex CaseEatxRx = new(@"\b(?:e[-\s]?atx|eatx)\b", O);
+    private static readonly Regex CaseAtxRx = new(@"\b(?:atx|mid[-\s]?tower|full[-\s]?tower)\b", O);
+    private static readonly Regex GlassRx = new(@"tempered\s+glass|glass\s+(?:side|panel)|side\s+glass|\bglass\b", O);
+    private static readonly Regex Bay35Rx = new(@"(\d+)\s*[xX]\s*3\.5", O);
+    private static readonly Regex Bay35WordsRx = new(@"3\.5\s*(?:in(?:ch)?\s*)?(?:bay|bays|slot|slots)?\s*[:xX]\s*(\d+)", O);
+    private static readonly Regex Bay25Rx = new(@"(\d+)\s*[xX]\s*2\.5", O);
+    private static readonly Regex Bay25WordsRx = new(@"2\.5\s*(?:in(?:ch)?\s*)?(?:bay|bays|slot|slots)?\s*[:xX]\s*(\d+)", O);
+    private static readonly Regex FansRx = new(
+        @"(\d+)\s*(?:x\s*)?(?:(?:pre-?installed|included|rgb|argb|pwm|silent)\s+)*fans?\b|\bfans?\s*[:xX]\s*(\d+)", O);
+    private static readonly Regex FanRgbRx = new(@"\ba?rgb\b", O);
+    private static readonly Regex CaseAccessoryRx = new(
+        @"\b(?:panel|slot|filter|grille|door)\s+(?:only|cover|replacement)\b|\b(?:front|side|rear)\s+panel\b" +
+        @"|\bslot\s+cover\b|\bdust\s+filter\b|\bfans?\s+for\b|\baccessor(?:y|ies)\s+for\b" +
+        @"|\breplacement\b|\bfor\s+[^,]{0,40}\bcase\b[^,]{0,30}\b(?:fan|panel|filter)\b" +
+        @"|\bopen\s+frame\b|\btest\s+bench\b|\bopen\s+air\s+(?:case|frame)\b", O);
 
     public static CaseParse ParseCase(string title)
     {
         var r = new CaseParse();
-        if (EatxRx.IsMatch(title)) r.FormFactor = "E-ATX";
-        else if (ItxRx.IsMatch(title)) r.FormFactor = "ITX";
-        else if (CaseFormRx.IsMatch(title)) r.FormFactor = "mATX";
-        else r.FormFactor = "ATX";
+        if (CaseEatxRx.IsMatch(title)) r.FormFactor = "E-ATX";
+        else if (CaseItxRx.IsMatch(title)) r.FormFactor = "ITX";
+        else if (CaseMatxRx.IsMatch(title)) r.FormFactor = "mATX";
+        else if (CaseAtxRx.IsMatch(title)) r.FormFactor = "ATX";
+        else r.FormFactor = "";
         var b = Bay35Rx.Match(title);
-        if (!b.Success) b = Bay35Rx2.Match(title);
         if (b.Success && int.TryParse(b.Groups[1].Value, out var n35)) r.Bays35 = n35;
+        if (r.Bays35 < 0)
+        {
+            b = Bay35WordsRx.Match(title);
+            if (b.Success && int.TryParse(b.Groups[1].Value, out var n35w)) r.Bays35 = n35w;
+        }
         var b2 = Bay25Rx.Match(title);
         if (b2.Success && int.TryParse(b2.Groups[1].Value, out var n25)) r.Bays25 = n25;
+        if (r.Bays25 < 0)
+        {
+            b2 = Bay25WordsRx.Match(title);
+            if (b2.Success && int.TryParse(b2.Groups[1].Value, out var n25w)) r.Bays25 = n25w;
+        }
         r.Glass = GlassRx.IsMatch(title);
         var f = FansRx.Match(title);
-        if (f.Success && int.TryParse(f.Groups[1].Value, out var fans) && fans is >= 0 and <= 12) r.Fans = fans;
-        r.FanArgb = FanRgbRx.IsMatch(title) && r.Fans != 0;
+        var fanToken = f.Groups[1].Success ? f.Groups[1].Value : f.Groups[2].Success ? f.Groups[2].Value : "";
+        if (int.TryParse(fanToken, out var fans) && fans is >= 0 and <= 16) r.Fans = fans;
+        r.FanArgb = r.Fans != 0 && FanRgbRx.IsMatch(title);
+        r.Accessory = CaseAccessoryRx.IsMatch(title);
         return r;
     }
 
-    private static readonly Regex InchRx = new(@"(\d{2}(?:\.\d)?)\s*(?:inch|in\b)", O);
-    private static readonly Regex HzRx = new(@"(\d{3})\s*(?:hz|hz\b)", O);
-    private static readonly Regex PanelRx = new(@"\b(ips|va|tn|oled|qdoled)\b", O);
-    private static readonly Regex ResRx = new(@"\b(4k|2160p|1440p|2k|1080p|qhd|fhd|uhd)\b", O);
-    private static readonly Regex DeadPixelRx = new(@"dead\s*pixel|stuck\s*pixel|minor\s+(?:screen\s+)?defect", O);
+    // ---- monitor ----
+    // v6.1: parses 24", 24.5", 24in, 24-inch and 24 inch - the quote and the
+    // bare "in" forms dominate real titles, and v6.0 understood neither.
+    private static readonly Regex InchRx = new(
+        @"(\d{2}(?:\.\d)?)\s*(?:inch\b|in\b|in\.|[-\s]?inch\b|[\x22\u2032\u2033\u201d])", O);
+    private static readonly Regex HzRx = new(@"(?<![\d.])(\d{2,3})\s*hz\b", O);
+    private static readonly Regex PanelRx = new(
+        @"\b(fast\s+ips|nano\s+ips|super\s+ips|ips|va|tn|pls|oled|qdoled|woled|quad\s+dot\s+oled)\b", O);
+    private static readonly Regex ResRx = new(
+        @"\b(3840\s*x\s*2160|2560\s*x\s*1440|1920\s*x\s*1080|4k|uhd|2160p|1440p|qhd|wqhd|2k|1080p|fhd)\b", O);
+    private static readonly Regex DeadPixelRx = new(
+        @"dead\s*pixel|stuck\s*pixel|hot\s*pixel|minor\s+(?:screen\s+)?defect|minor\s+(?:dead|damage|blemish)", O);
+    private static readonly Regex NoStandRx = new(
+        @"no\s+stand|without\s+stand|stand\s+not\s+included|stand\s+missing|missing\s+stand", O);
+    /// <summary>"22/23/24 inch" - a slash list of diagonals. Only the last number
+    /// is followed by "inch", so the plain inch scan sees one size and would
+    /// attribute a multi-size listing to the 24" band.</summary>
+    private static readonly Regex MultiSizeRx = new(
+        @"\d{2}(?:\.\d)?(?:\s*/\s*\d{2}(?:\.\d)?)+\s*(?:inch\b|in\b|[\x22\u2033\u201d])", O);
+    private static readonly Regex MonitorDamageRx = new(
+        @"scratch|backlight\s+bleed|backlight\s+issue|bright\s+spot|pressure\s+mark", O);
+    private static readonly Regex MonitorAccessoryRx = new(
+        @"\bstand\s+only\b|\bspeakers?\s+for\b|\bbutton\s+(?:control\s+)?panel\b|\bcontrol\s+panel\b" +
+        @"|\bmain\s+board\b|\bpcb\b|\bbase\s+(?:led\s+)?panel\b|\baccessor(?:y|ies)\s+for\b" +
+        @"|\bpower\s+board\b|\bscreen\s+only\b|\bpanel\s+only\b", O);
 
     public static MonitorParse ParseMonitor(string title)
     {
         var r = new MonitorParse();
-        var inch = InchRx.Match(title);
-        if (inch.Success && double.TryParse(inch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var inches))
-            r.Inches = (int)Math.Round(inches);
+        var sizes = new List<int>();
+        foreach (Match m in InchRx.Matches(title))
+        {
+            if (double.TryParse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var raw))
+            {
+                var rounded = (int)Math.Round(raw, MidpointRounding.AwayFromZero);
+                if (!sizes.Contains(rounded)) sizes.Add(rounded);
+            }
+        }
+        if (sizes.Count > 0)
+        {
+            r.Inches = sizes[0];
+            r.AmbiguousSize = sizes.Count > 1 || MultiSizeRx.IsMatch(title);
+        }
         var res = ResRx.Match(title);
         if (res.Success)
-            r.Resolution = res.Groups[1].Value.ToLowerInvariant() switch
+        {
+            var tok = res.Groups[1].Value.ToLowerInvariant().Replace(" ", "");
+            r.Resolution = tok switch
             {
-                "4k" or "2160p" or "uhd" => "4K",
-                "1440p" or "2k" or "qhd" => "1440p",
+                "3840x2160" or "4k" or "2160p" or "uhd" => "4K",
+                "2560x1440" or "1440p" or "qhd" or "wqhd" or "2k" => "1440p",
                 _ => "1080p",
             };
+        }
         var hz = HzRx.Match(title);
         if (hz.Success && int.TryParse(hz.Groups[1].Value, out var hzVal) && hzVal is >= 24 and <= 500)
             r.RefreshHz = hzVal;
         var panel = PanelRx.Match(title);
         if (panel.Success)
-            r.Panel = panel.Groups[1].Value.ToUpperInvariant() == "QDOLED" ? "OLED" : panel.Groups[1].Value.ToUpperInvariant();
+        {
+            var p = panel.Groups[1].Value.ToLowerInvariant();
+            r.Panel = p.Contains("oled") ? "OLED" : p.ToUpperInvariant() switch
+            {
+                var x when x.Contains("IPS") => "IPS",
+                "VA" => "VA",
+                "TN" => "TN",
+                "PLS" => "PLS",
+                _ => r.Panel,
+            };
+        }
         r.DeadPixel = DeadPixelRx.IsMatch(title);
+        r.NoStand = NoStandRx.IsMatch(title);
+        r.CosmeticDamage = MonitorDamageRx.IsMatch(title);
+        r.Accessory = MonitorAccessoryRx.IsMatch(title);
+        return r;
+    }
+
+    // ---- gaming laptop ----
+    private static readonly Regex LaptopBrandRx = new(
+        @"\b(asus|msi|lenovo|acer|hp|hewlett[-\s]?packard|dell|alienware|razer|gigabyte|aorus" +
+        @"|samsung|toshiba|microsoft|surface|origin|eluktronics|sager|xotic|maibenben|medion" +
+        @"|huawei|xiaomi|gpd|ayn|one[-\s]?netbook|chui)\b", O);
+    private static readonly Regex LaptopCpuRx = new(
+        @"\b(i[3579][- ]?\d{4,5}[A-Z]*|ryzen\s+[3579]\s+\d{4}[A-Z]*|core\s+(?:ultra\s+)?[579]\s+\d{3}[A-Z]*" +
+        @"|ultra\s+[579]\s+\d{3}[A-Z]*)\b", O);
+    private static readonly Regex LaptopGpuRx = new(@"\b((?:rtx|gtx)\s*\d{3,4}(?:\s*ti)?|rx\s*\d{4}m?)\b", O);
+    private static readonly Regex LaptopRamRx = new(@"(\d{1,3})\s*gb\s*(?:ram|ddr[45]|memory)", O);
+    private static readonly Regex LaptopStorageRx = new(
+        @"(\d{3,4})\s*gb\s*(?:ssd|nvme|storage|hard\s?drive|hdd)|(\d)\s*tb\b", O);
+    private static readonly Regex LaptopAccessoryRx = new(
+        @"\b(?:for|replacement|compatible\s+with)\b[^,]{0,50}\b(?:fan|cooler|keyboard|screen|lcd|hinge|shell|case|bezel|touchpad|motherboard|battery|charger|adapter)\b" +
+        @"|^\s*(?:fan|cooler|keyboard|screen|lcd|hinge|shell|case|bezel|touchpad|motherboard|battery|charger|adapter)\b" +
+        @"|\bcooling\s+pad\b|\blaptop\s+stand\b|\bsleeve\b|\bbag\b|\bdock\b|\bskin\b", O);
+    private static readonly Regex LaptopPartsRx = new(
+        @"\bfor\s+parts\b|\bparts\s+only\b|\bas[-\s]?is\b|\bnot\s+working\b|\bno\s+power\b|\bdead\b|\bcracked\s+screen\b|\bbroken\s+screen\b", O);
+    private static readonly Regex LaptopReadRx = new(@"\bread\b", O);
+    private static readonly Regex LaptopNoRamRx = new(@"no\s+ram|ram\s+not\s+included|without\s+ram", O);
+    private static readonly Regex LaptopNoDriveRx = new(@"no\s+(?:ssd|drive|hard\s?drive|hdd|nvme)|storage\s+not\s+included", O);
+    private static readonly Regex LaptopNoChargerRx = new(@"no\s+charger|charger\s+not\s+included|no\s+power\s+(?:adapter|cord)|without\s+charger", O);
+    private static readonly Regex LaptopNoOsRx = new(@"no\s+os\b|no\s+operating\s+system", O);
+    private static readonly Regex LaptopNoBatteryRx = new(@"no\s+battery|battery\s+not\s+included|without\s+battery", O);
+    private static readonly Regex LaptopBadBatteryRx = new(@"bad\s+battery|battery\s+(?:issue|problem|dead)", O);
+    private static readonly Regex LaptopNoGpuRx = new(@"no\s+gpu|gpu\s+not\s+included", O);
+    /// <summary>"No RAM/SSD/OS/Batt" - one "no" governing a slash list. The
+    /// individual state regexes only see the first token, so this expands the list.</summary>
+    private static readonly Regex LaptopNoListRx = new(
+        @"\bno\s+((?:ram|ssd|drive|hard\s?drive|hdd|nvme|os|operating\s+system|battery|batt)" +
+        @"(?:\s*/\s*(?:ram|ssd|drive|hard\s?drive|hdd|nvme|os|operating\s+system|battery|batt))+)", O);
+
+    public static LaptopParse ParseLaptop(string title)
+    {
+        var r = new LaptopParse();
+        var brand = LaptopBrandRx.Match(title);
+        if (brand.Success) r.Brand = brand.Groups[1].Value.ToUpperInvariant();
+        var cpu = LaptopCpuRx.Match(title);
+        if (cpu.Success) r.Cpu = System.Text.RegularExpressions.Regex.Replace(cpu.Groups[1].Value, @"\s+", " ").Trim();
+        var gpu = LaptopGpuRx.Match(title);
+        if (gpu.Success) r.Gpu = System.Text.RegularExpressions.Regex.Replace(gpu.Groups[1].Value, @"\s+", " ").ToUpperInvariant();
+        var ram = LaptopRamRx.Match(title);
+        if (ram.Success && int.TryParse(ram.Groups[1].Value, out var ramGb) && ramGb is >= 2 and <= 128) r.RamGb = ramGb;
+        var storage = LaptopStorageRx.Match(title);
+        if (storage.Success)
+        {
+            if (storage.Groups[1].Success && int.TryParse(storage.Groups[1].Value, out var stGb) && stGb is >= 64 and <= 8192)
+                r.StorageGb = stGb;
+            else if (storage.Groups[2].Success && int.TryParse(storage.Groups[2].Value, out var stTb) && stTb is >= 1 and <= 8)
+                r.StorageGb = stTb * 1000;
+        }
+        void AddState(string s)
+        {
+            if (!r.States.Contains(s)) r.States.Add(s);
+        }
+        var noList = LaptopNoListRx.Match(title);
+        if (noList.Success)
+        {
+            var toks = noList.Groups[1].Value.ToLowerInvariant();
+            if (toks.Contains("ram")) AddState("noram");
+            if (toks.Contains("ssd") || toks.Contains("drive") || toks.Contains("hdd") || toks.Contains("nvme")) AddState("nodrive");
+            if (toks.Contains("os")) AddState("noos");
+            if (toks.Contains("batt")) AddState("nobattery");
+        }
+        if (LaptopNoRamRx.IsMatch(title)) AddState("noram");
+        if (LaptopNoDriveRx.IsMatch(title)) AddState("nodrive");
+        if (LaptopNoChargerRx.IsMatch(title)) AddState("nocharger");
+        if (LaptopNoOsRx.IsMatch(title)) AddState("noos");
+        if (LaptopNoBatteryRx.IsMatch(title)) AddState("nobattery");
+        if (LaptopBadBatteryRx.IsMatch(title)) AddState("badbattery");
+        if (LaptopNoGpuRx.IsMatch(title)) AddState("nogpu");
+        r.Accessory = LaptopAccessoryRx.IsMatch(title);
+        r.PartsOnly = LaptopPartsRx.IsMatch(title);
+        r.ReadMarker = LaptopReadRx.IsMatch(title);
         return r;
     }
 }

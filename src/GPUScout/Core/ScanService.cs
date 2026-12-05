@@ -777,8 +777,9 @@ public sealed class ScanService
             list.Sort((a, b) => a.Total.CompareTo(b.Total));
     }
     /// <summary>Median of the series' recent clean averages (30 days), or null without history.</summary>
-    private double? PartMarketMedian(PartSeries series)
+    private double? PartMarketMedian(PartSeries? series)
     {
+        if (series == null) return null;
         var recent = _db.RecentAverages(series.Id, 30, 8);
         if (recent.Count < 3) return null;
         var ordered = recent.OrderBy(x => x).ToList();
@@ -852,7 +853,7 @@ public sealed class ScanService
         double? MedianOf(string seriesId)
         {
             if (medians.TryGetValue(seriesId, out var m)) return m;
-            medians[seriesId] = PartMarketMedian(LaptopCatalog.Series.FirstOrDefault(x => x.Id == seriesId));
+            medians[seriesId] = PartMarketMedian(LaptopCatalog.AllSeries.FirstOrDefault(x => x.Id == seriesId));
             return medians[seriesId];
         }
 
@@ -1237,8 +1238,8 @@ public sealed class ScanService
     private static string BestText(PartListing p) => p.Series.Kind switch
     {
         PartKind.Ram => $"${p.PerGb:F2}/GB (${p.Total:F2})",
-        PartKind.Psu => $"${p.Total:F2}",
-        _ => $"${p.Total:F2} (${p.PerGb:F3}/GB)",
+        PartKind.Drive => $"${p.Total:F2} (${p.PerGb:F3}/GB)",
+        _ => $"${p.Total:F2}",
     };
 
     private static ListingSnapshotRow PartRow(PartListing p, int rank, string flag) => new()

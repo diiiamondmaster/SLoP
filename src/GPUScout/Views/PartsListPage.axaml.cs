@@ -50,10 +50,13 @@ public sealed class PartsRow
                       $"{(A("bays25").Length > 0 ? $", {A("bays25")}x 2.5\"" : "")}" +
                       $"{(A("glass").Length > 0 ? " - glass" : "")}",
                 PartKind.Monitor => Best == null ? "-"
-                    : $"{(A("hz").Length > 0 ? $"{A("hz")}Hz" : "refresh n/a")}" +
+                    : $"{(A("inches").Length > 0 ? $"{A("inches")}\" " : "")}" +
+                      $"{(A("hz").Length > 0 ? $"{A("hz")}Hz" : "refresh n/a")}" +
                       $"{(A("panel").Length > 0 ? $" {A("panel")}" : "")}" +
                       $"{(A("res").Length > 0 ? $" {A("res")}" : "")}" +
-                      $"{(A("dp").Length > 0 ? " - dead px" : "")}",
+                      $"{(A("dp").Length > 0 ? " - dead px" : "")}" +
+                      $"{(A("nostand").Length > 0 ? " - no stand" : "")}" +
+                      $"{(A("damage").Length > 0 ? " - cosmetic wear" : "")}",
                 PartKind.Laptop => Point is { AvgLow3: > 0 }
                     ? $"{LaptopGpuScore:0} GPU - {LaptopPtsPer100:0.0} pts/$100"
                     : $"{LaptopGpuScore:0} GPU",
@@ -74,9 +77,13 @@ public sealed class PartsRow
     };
 
     private Core.LaptopModel? LaptopModel => Series.Kind == PartKind.Laptop ? Core.LaptopCatalog.Find(Series.Id) : null;
-    public double LaptopGpuScore => LaptopModel?.GpuScore ?? 0;
+    /// <summary>v6.1: catalog models carry their own anchored GPU score; the
+    /// generic per-family series read it from the listing attrs (the score table
+    /// lives in LaptopCatalog.GpuScores).</summary>
+    public double LaptopGpuScore => LaptopModel?.GpuScore
+        ?? (double.TryParse(PartListing.AttrOf(Best?.Attrs, "gpuscore"), out var s) ? s : 0);
     public double LaptopPtsPer100 => Point is { AvgLow3: > 0 } ? LaptopGpuScore / Point.AvgLow3 * 100.0 : 0;
-    public string LaptopCpu => LaptopModel?.Cpu ?? "";
+    public string LaptopCpu => LaptopModel?.Cpu ?? (PartListing.AttrOf(Best?.Attrs, "cpu") ?? "");
     public string StateText => Series.Kind == PartKind.Laptop
         ? (Best is { } b && b.Flag.StartsWith("state:", StringComparison.Ordinal)
             ? $" - {b.Flag["state:".Length..].Trim()}" : "")
@@ -357,7 +364,7 @@ public partial class PartsListPage : UserControl
         PartKind.Cooler => Core.PartsCatalog.CoolerSeries,
         PartKind.Case => Core.PartsCatalog.CaseSeries,
         PartKind.Monitor => Core.PartsCatalog.MonitorSeries,
-        PartKind.Laptop => Core.LaptopCatalog.Series,
+        PartKind.Laptop => Core.LaptopCatalog.AllSeries,
         _ => Core.PartsCatalog.DriveSeries,
     };
 
@@ -466,7 +473,8 @@ public partial class PartsListPage : UserControl
         var q = (SearchBox.Text ?? "").Trim().ToLowerInvariant();
         if (q.Length > 0)
         {
-            var hay = (s.Name + " " + s.TypeName + " " + (r.Best?.Title ?? r.Point?.Low1Title ?? "")).ToLowerInvariant();
+            var hay = (s.Name + " " + s.TypeName + " " + (r.Best?.Title ?? r.Point?.Low1Title ?? "") + " " +
+                       (r.Best?.Attrs ?? "")).ToLowerInvariant();
             if (!hay.Contains(q)) return false;
         }
         // drives only: max $/TB filter (RAM is not rated per TB - v1.6; PSUs too)
@@ -508,6 +516,8 @@ public partial class PartsListPage : UserControl
         // everything else by lowest price; unpriced rows sink to the bottom.
         if (_kind == PartKind.Ram)
             list.Sort((a, b) => a.PerGbValue.CompareTo(b.PerGbValue));
+        else if (_kind == PartKind.Laptop)
+            list.Sort((a, b) => b.LaptopPtsPer100.CompareTo(a.LaptopPtsPer100));   // GPU performance per $100, best first
         else
             list.Sort((a, b) => a.BestTotal.CompareTo(b.BestTotal));
         _visible = list;

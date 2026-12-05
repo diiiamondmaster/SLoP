@@ -71,8 +71,32 @@ public sealed class PartListing
     public string Panel { get; set; } = "";
     /// <summary>Monitors: minor dead-pixel damage stated in the title.</summary>
     public bool DeadPixel { get; set; }
+    /// <summary>Monitors: sold without the stand.</summary>
+    public bool NoStand { get; set; }
+    /// <summary>Monitors: stated scratch / backlight bleed (a defect, not a reject).</summary>
+    public bool CosmeticDamage { get; set; }
 
-    /// <summary>All v6.0 attributes as one compact "k=v;k=v" string for the
+    // ---- v6.1 laptop attributes ----
+    /// <summary>Laptops: the line/series the title names ("Legion 5", "TUF").</summary>
+    public string Line { get; set; } = "";
+    /// <summary>Laptops: the brand the title names ("ASUS").</summary>
+    public string Brand { get; set; } = "";
+    /// <summary>Laptops: the CPU the title names ("i7-11800H").</summary>
+    public string Cpu { get; set; } = "";
+    /// <summary>Laptops: RAM GB stated in the title (0 = unstated).</summary>
+    public int RamGb { get; set; }
+    /// <summary>Laptops: storage GB stated in the title (0 = unstated).</summary>
+    public int StorageGb { get; set; }
+    /// <summary>Laptops: the anchored GPU score (GTX 1080 Ti = 100, mobile derated).</summary>
+    public double GpuScore { get; set; }
+    /// <summary>Laptops: the CPU score (CGS scale).</summary>
+    public double CpuScore { get; set; }
+    /// <summary>Laptops: the completeness states ("noram,nocharger").</summary>
+    public string LaptopState { get; set; } = "";
+    /// <summary>Laptops: the seller's READ marker.</summary>
+    public bool ReadMarker { get; set; }
+
+    /// <summary>All v6.0/v6.1 attributes as one compact "k=v;k=v" string for the
     /// snapshot row (only the known values are written).</summary>
     public string AttrsString
     {
@@ -93,6 +117,17 @@ public sealed class PartListing
             if (RefreshHz > 0) bits.Add($"hz={RefreshHz}");
             if (Panel.Length > 0) bits.Add($"panel={Panel}");
             if (DeadPixel) bits.Add("dp=1");
+            if (NoStand) bits.Add("nostand=1");
+            if (CosmeticDamage) bits.Add("damage=1");
+            if (Brand.Length > 0) bits.Add($"brand={Brand}");
+            if (Line.Length > 0) bits.Add($"line={Line}");
+            if (Cpu.Length > 0) bits.Add($"cpu={Cpu}");
+            if (RamGb > 0) bits.Add($"ram={RamGb}");
+            if (StorageGb > 0) bits.Add($"storage={StorageGb}");
+            if (GpuScore > 0) bits.Add($"gpuscore={GpuScore:0}");
+            if (CpuScore > 0) bits.Add($"cpuscore={CpuScore:0}");
+            if (LaptopState.Length > 0) bits.Add($"state={LaptopState}");
+            if (ReadMarker) bits.Add("read=1");
             return string.Join(";", bits);
         }
     }
@@ -239,26 +274,26 @@ public sealed partial class PartListingFilter
     /// fans alone, spare parts).</summary>
     private static readonly Regex[] CoolerJunk =
     {
-        Rx(@"bracket|screws?|standoffs?|backplate|mount(ing)?\s+kit|spare"),
-        Rx(@"fans?\s+only|fan\s+3[-\s]?pack|case\s+fan"),
-        Rx(@"thermal\s+(?:pad|paste)|paste|pad[s]?"),
-        Rx(@"block|pump|reservoir|radiator(?!.*cooler)|tubing|o-?ring|fitting"),
+        Rx(@"\bbracket|\bscrews?\b|\bstandoffs?\b|\bbackplate\b|\bmount(ing)?\s+kit\b|\bspare"),
+        Rx(@"\bfans?\s+only\b|\bfan\s+3[-\s]?pack\b|\bcase\s+fan"),
+        Rx(@"\bthermal\s+(?:pad|paste)\b|\bpaste\b|\bpad[s]?\b"),
+        Rx(@"\bblock\b|\bpump\b|\breservoir\b|\bradiator\b(?!.*cooler)|\btubing\b|\bo-?ring\b|\bfitting\b"),
     };
 
     /// <summary>Case junk: fans, panels, I/O boards and the drive/PSU accessories.</summary>
     private static readonly Regex[] CaseJunk =
     {
-        Rx(@"fans?|panel|i/o|io\s+board|switch|cable|adapter|bracket|riser"),
-        Rx(@"hdd|ssd|psu|power\s+supply|enclosure|docking|cover|thumbscrews?|screws?"),
-        Rx(@"stand|doll|mini\s+itx\s+board|motherboard(?!.*case)"),
+        Rx(@"\bfans?\b|\bpanel\b|\bi/o\b|\bio\s+board\b|\bswitch\b|\bcable\b|\badapter\b|\bbracket\b|\briser\b"),
+        Rx(@"\bhdd\b|\bssd\b|\bpsu\b|\bpower\s+supply\b|\benclosure\b|\bdocking\b|\bcover\b|\bthumbscrews?\b|\bscrews?\b"),
+        Rx(@"\bstand\b|\bdoll\b|\bmini\s+itx\s+board\b|\bmotherboard\b(?!.*case)"),
     };
 
     /// <summary>Monitor junk: stands, mounts, cables, controllers and dead screens.</summary>
     private static readonly Regex[] MonitorJunk =
     {
-        Rx(@"stand|mount|arm|base(?!.{0,20}monitor)|cable|adapter|power\s+(?:cord|supply|brick)"),
-        Rx(@"protector|protetor|glass|controller|board|kit"),
-        Rx(@"broken|cracked|line[s]?\s+on|no\s+display|dead\s+screen|for\s+parts"),
+        Rx(@"\bstand\b|\bmount\b|\barm\b|\bbase\b(?!.{0,20}monitor)|\bcable\b|\badapter\b|\bpower\s+(?:cord|supply|brick)\b"),
+        Rx(@"\bprotector\b|\bprotetor\b|\bglass\b|\bcontroller\b|\bboard\b|\bkit\b"),
+        Rx(@"\bbroken\b|\bcracked\b|\bline[s]?\s+on\b|\bno\s+display\b|\bdead\s+screen\b|\bfor\s+parts\b"),
     }
 
     ;
@@ -485,16 +520,23 @@ public sealed partial class PartListingFilter
     /// parsed from the title; the class (air vs AIO size) must match the series.</summary>
     private PartListing? EvaluateCooler(PartSeries series, ListingCandidate l, string title, string condId, string cond, double? median)
     {
-        // The series' class must appear in the title: "AIO" for AIO series, an air
-        // tower for the air series. AIO sizes (240/280/360) route by their token.
         var isAioSeries = series.TypeId == "aio";
-        if (isAioSeries && !Regex.IsMatch(title, @"aio|all[-\s]?in[-\s]?one|liquid", O)) return null;
-        if (!isAioSeries && Regex.IsMatch(title, @"aio|all[-\s]?in[-\s]?one|liquid\s+cooler", O)) return null;
+        var saysAio = Regex.IsMatch(title, @"\baio\b|all[-\s]?in[-\s]?one|liquid\s+(?:cooler|cooling)", O);
+        if (isAioSeries && !saysAio) return null;
+        if (!isAioSeries && saysAio) return null;
         if (series.Id.EndsWith("240") && !title.Contains("240")) return null;
         if (series.Id.EndsWith("280") && !title.Contains("280")) return null;
         if (series.Id.EndsWith("360") && !title.Contains("360")) return null;
 
         var p = PartListingParser.ParseCooler(title);
+        if (p.Accessory) return null;                       // bracket / laptop heatsink / box only
+        // An AIO title often says only "AIO 360mm" / "Liquid Freezer II 360" -
+        // the AIO/liquid token is the noun. An air cooler must name cooler/heatsink.
+        if (!saysAio && !Regex.IsMatch(title, @"\bcooler\b|\bheatsink\b|heat\s+sink|cooling", O))
+            return null;                                    // not a cooler at all
+        if (Regex.IsMatch(title, @"\bheatsink\s+only\b|\bno\s+fans?\b|\bradiator\s+only\b|\bpump\s+only\b", O))
+            return null;                                    // incomplete unit
+
         var part = new PartListing
         {
             Candidate = l, Series = series,
@@ -510,9 +552,19 @@ public sealed partial class PartListingFilter
     private PartListing? EvaluateCase(PartSeries series, ListingCandidate l, string title, string condId, string cond, double? median)
     {
         var p = PartListingParser.ParseCase(title);
+        if (p.Accessory) return null;                       // panel / filter / fan pack / replacement
+        if (Regex.IsMatch(title, @"\bas[-\s]?is\b|\bfor\s+parts\b|\bnot\s+working\b", O)) return null;
+
         var wantMatx = series.TypeId == "matx";
         var isMatx = p.FormFactor is "mATX" or "ITX";
-        if (wantMatx != isMatx) return null;   // wrong form factor for this series
+        if (wantMatx)
+        {
+            if (!isMatx) return null;                       // mATX series needs a confirmed small case
+        }
+        else if (isMatx || p.FormFactor == "E-ATX")
+        {
+            return null;                                    // wrong form factor for the ATX series
+        }
 
         var part = new PartListing
         {
@@ -520,6 +572,10 @@ public sealed partial class PartListingFilter
             BoardForm = p.FormFactor, Bays35 = p.Bays35, Bays25 = p.Bays25,
             Glass = p.Glass, Fans = p.Fans, FanArgb = p.FanArgb,
         };
+        if (p.FormFactor.Length == 0)
+            part.FlagReason = "form factor not stated - assumed ATX, verify before buying";
+        if (Regex.IsMatch(title, @"\bincludes?\s+(?:a\s+)?(?:\d{3,4}w\s+)?psu\b|\bwith\s+(?:a\s+)?(?:\d{3,4}w\s+)?psu\b|\bbare\s*bones?\b", O))
+            part.FlagReason = string.Join("; ", new[] { part.FlagReason, "includes a PSU (budget avoids a duplicate)" }.Where(f => f.Length > 0));
         return FinishEvaluation(part, title, condId, cond, median);
     }
 
@@ -529,8 +585,11 @@ public sealed partial class PartListingFilter
     private PartListing? EvaluateMonitor(PartSeries series, ListingCandidate l, string title, string condId, string cond, double? median)
     {
         var p = PartListingParser.ParseMonitor(title);
-        if (p.Inches is < 20 or > 45) return null;              // not a monitor size
-        var sizeBand = p.Inches <= 26 ? 24 : p.Inches <= 30 ? 27 : 32;
+        if (p.Accessory) return null;                       // stand only / speakers / board / panel
+        if (p.AmbiguousSize) return null;                   // "22/23/24 inch" multi-size listing
+        if (p.Inches is < 20 or > 45) return null;          // not a monitor size
+        var sizeBand = MonitorBandOf(p.Inches);
+        if (sizeBand == 0) return null;                     // 22" or 30": outside every tracked band
         var seriesInches = int.TryParse(
             series.Id.Split('-')[1], System.Globalization.CultureInfo.InvariantCulture, out var si) ? si : 0;
         if (seriesInches > 0 && sizeBand != seriesInches) return null;   // wrong size band
@@ -540,15 +599,34 @@ public sealed partial class PartListingFilter
         var isOledSeries = series.Id.EndsWith("-oled");
         if (isOledSeries && p.Panel != "OLED") return null;
         if (!isOledSeries && p.Panel == "OLED") return null;
+        if (Regex.IsMatch(title, @"\bdead\s+screen\b|\bno\s+display\b|\bblack\s+screen\b|\blines\s+on\s+screen\b", O))
+            return null;                                    // dead panel, not a working monitor
 
         var part = new PartListing
         {
             Candidate = l, Series = series, Inches = p.Inches, Resolution = p.Resolution,
             RefreshHz = p.RefreshHz, Panel = p.Panel, DeadPixel = p.DeadPixel,
+            NoStand = p.NoStand, CosmeticDamage = p.CosmeticDamage,
         };
+        var flags = new List<string>();
         if (p.DeadPixel)
-            part.FlagReason = "minor dead pixel(s) stated in title - priced accordingly, shown for review";
+            flags.Add("minor dead pixel(s) stated in title - priced accordingly, shown for review");
+        if (p.NoStand)
+            flags.Add("no stand included - VESA arm or a separate stand needed");
+        if (p.CosmeticDamage)
+            flags.Add("cosmetic damage stated (scratch / backlight bleed) - priced accordingly");
+        if (flags.Count > 0) part.FlagReason = string.Join("; ", flags);
         return FinishEvaluation(part, title, condId, cond, median);
+    }
+
+    /// <summary>The tracked size band for a parsed diagonal: nearest of 24/27/32
+    /// within 1.5", else 0 (22" and 30" have no tracked band and must not pollute
+    /// the 24" and 32" series).</summary>
+    public static int MonitorBandOf(int inches)
+    {
+        int[] bands = { 24, 27, 32 };
+        var best = bands.OrderBy(b => Math.Abs(b - inches)).First();
+        return Math.Abs(best - inches) <= 1.5 ? best : 0;
     }
 
     /// <summary>RAM evaluation, group-based (v2.2): the scan sweeps one search per
@@ -596,13 +674,29 @@ public sealed partial class PartListingFilter
         // (owner spec: kick out the big multi listings) - bounds/flags never apply.
         if (part.RejectReason != null) return part;
 
-        // Price sanity: $/GB bounds are the scam floor AND the typo ceiling.
-        var perGb = part.PerGb;
-        var (minPerGb, maxPerGb) = Bounds(part.Series);
-        if (perGb < minPerGb || perGb > maxPerGb)
+        // Price sanity. RAM/drives are judged per GB (the scam floor and the typo
+        // ceiling); every other kind is judged in absolute dollars. v6.0 called
+        // Bounds() for coolers/cases/monitors/laptops too, and Bounds() answered
+        // with DriveType(typeId)! - null for those kinds, the exact
+        // NullReferenceException that killed every v6.0 cooler/monitor/laptop scan.
+        if (part.Series.Kind is PartKind.Ram or PartKind.Drive)
         {
-            part.RejectReason = $"${perGb:F3}/GB outside sanity range ${minPerGb:F3}-${maxPerGb:F2}/GB";
-            return part;
+            var perGb = part.PerGb;
+            var (minPerGb, maxPerGb) = Bounds(part.Series);
+            if (perGb < minPerGb || perGb > maxPerGb)
+            {
+                part.RejectReason = $"${perGb:F3}/GB outside sanity range ${minPerGb:F3}-${maxPerGb:F2}/GB";
+                return part;
+            }
+        }
+        else
+        {
+            var (minUsd, maxUsd) = AbsoluteBounds(part.Series.Kind);
+            if ((double)part.Total < minUsd || (double)part.Total > maxUsd)
+            {
+                part.RejectReason = $"${(double)part.Total:F2} outside sanity range ${minUsd:F0}-${maxUsd:F0}";
+                return part;
+            }
         }
 
         // ---- everything below only flags ----
@@ -615,6 +709,9 @@ public sealed partial class PartListingFilter
             flags.Add($"${part.Total:F2} total below ${_options.MinTotalUsd:F0} scam floor - click to check");
         foreach (var (rx, label) in FlagPatterns)
             if (rx.IsMatch(title)) { flags.Add(label); break; }
+        // v6.1: the READ marker is a disclosure signal everywhere, not just GPUs.
+        if (Regex.IsMatch(title, @"\bread\b|\*read\*", O))
+            flags.Add("seller asks to read the description");
         // v5.0 (database replay): OEM pulls legitimately end with a compatibility
         // suffix - "Samsung 8GB DDR5 4800 UDIMM Non-ECC PC5-4800B-U for DELL HP
         // Lenovo". A memory-form marker in the title means this is the module
@@ -632,11 +729,11 @@ public sealed partial class PartListingFilter
             unit < _options.SuspiciousMarketFraction * marketMedianPerUnit)
             flags.Add($"{UnitLabel(part.Series)} {unit:F2} = {(int)(100 * unit / marketMedianPerUnit)}% of market median");
 
-        part.FlagReason = string.Join("; ", flags);
+        part.FlagReason = string.Join("; ", flags.Distinct());
         return part;
     }
 
-    /// <summary>The market unit the suspicious-price check compares (RAM: $/GB, drives: $).</summary>
+    /// <summary>The market unit the suspicious-price check compares (RAM: $/GB, everything else: $).</summary>
     private static double? MedianUnit(PartSeries s, PartListing p) => s.Kind == PartKind.Ram ? p.PerGb : (double)p.Total;
     private static string UnitLabel(PartSeries s) => s.Kind == PartKind.Ram ? "$/GB" : "price";
     private static (double min, double max) Bounds(PartSeries s)
@@ -649,6 +746,19 @@ public sealed partial class PartListingFilter
         var d = PartsCatalog.DriveType(s.TypeId)!;
         return (d.MinPerGb, d.MaxPerGb);
     }
+
+    /// <summary>Absolute-dollar sanity bounds for the kinds that are not priced per
+    /// GB (v6.1). Wide enough to keep real market spread, tight enough to drop the
+    /// $5 "cooler" and the $9,999 typo.</summary>
+    public static (double min, double max) AbsoluteBounds(PartKind kind) => kind switch
+    {
+        PartKind.Cooler => (8.0, 600.0),
+        PartKind.Case => (12.0, 900.0),
+        PartKind.Monitor => (25.0, 3500.0),
+        PartKind.Laptop => (120.0, 6000.0),
+        PartKind.Psu or PartKind.Motherboard => (4.0, 2000.0),
+        _ => (0.0, double.MaxValue),
+    };
 
     // ---------------- RAM ----------------
 
@@ -1002,38 +1112,17 @@ public sealed partial class PartListingFilter
     }
 }
 
-// ================================ v6.0: gaming laptops ================================
+// ================================ v6.1: gaming laptops ================================
 
 public partial class PartListingFilter
 {
-
-    /// <summary>The laptop's completeness state: what the seller says is missing.
-    /// Each token becomes an attrs entry; "complete" listings carry none.</summary>
-    private static readonly (Regex rx, string attr)[] LaptopStateTokens =
-    {
-        (new(@"no\s+ram| RAM\b.*\bnot\s+included", O), "noram"),
-        (new(@"no\s+(?:ssd|drive|hard\s?drive|hdd|nvme)", O), "nodrive"),
-        (new(@"no\s+charger|no\s+power\s+(?:adapter|cord)", O), "nocharger"),
-        (new(@"no\s+(?:os|operating\s+system)", O), "noos"),
-        (new(@"no\s+battery|battery\s+not\s+included", O), "nobattery"),
-        (new(@"no\s+gpu|gpu\s+not\s+included", O), "nogpu"),
-        (new(@"bad\s+battery|battery\s+(?:issue|problem)", O), "badbattery"),
-    };
-
-    /// <summary>Laptop junk: accessories (chargers, coolers, keyboards, screens),
-    /// desktop parts that name laptop GPUs, and "for parts" shells.</summary>
-    private static readonly Regex[] LaptopJunk =
-    {
-        new(@"\bcharger\b|\badapter\b|\bbattery\b|\bcooling\b|\bcooler\b|\bfans?\b", O),
-        new(@"\bscreen\b|\blcd\b|\bdisplay\b|\bkeyboard\b|\bhinge\b|\bshell\b|\bcase\b|\bskin\b", O),
-        new(@"\bmotherboard\b|\bgpu\b|\bcpu\b|\bram\b|\bssd\b|\bdock\b|\bstand\b|\bbag\b|\bsleeve\b", O),
-        new(@"\bdesktop\b|\bmini\s?pc\b|\blot\b|\bkeychain\b|\bfor\s+parts\b|\bas[-\s]?is\b|\buntested\b", O),
-    };
-
-    /// <summary>v6.0 laptop evaluation: the title must name a catalog model (all
-    /// match tokens) AND the model's GPU; the completeness state ("no ram", "no
-    /// charger"...) is captured as attrs; missing-state listings are FLAGGED, not
-    /// rejected - a no-drive laptop is a real discount, priced as listed.</summary>
+    /// <summary>v6.1 laptop evaluation. v6.0 required the title to name a catalog
+    /// model with ALL match tokens, and its junk list negated ram/ssd/cpu/gpu/
+    /// display - words in virtually every gaming-laptop title - so no laptop ever
+    /// passed. Now: accessory and parts-only titles are rejected, the catalog model
+    /// is matched when its line tokens + the GPU token appear, and everything else
+    /// lands in the GPU family's GENERIC series. Completeness states are attrs and
+    /// flags; missing RAM/SSD/charger is a real discount, not a reject.</summary>
     public PartListing? Evaluate(LaptopScanGroup group, ListingCandidate l, Func<string, double?> medianBySeriesId)
     {
         var title = l.Title ?? "";
@@ -1052,28 +1141,75 @@ public partial class PartListingFilter
             if (cond.Contains("parts") || cond.Contains("not working") || cond.Contains("pièces")) return null;
         }
 
-        foreach (var rx in LaptopJunk) if (rx.IsMatch(title)) return null;
+        var p = PartListingParser.ParseLaptop(title);
+        if (p.Accessory || p.PartsOnly) return null;
 
-        // Model attribution: every match token + the GPU token (the GPU is part of
-        // the model identity - a Legion 5 with a 3050 is a different model).
-        var gpuToken = group.Gpu.ToLowerInvariant().Replace(" ", "");
-        var gpuShort = gpuToken.Replace("gtx", "").Replace("rtx", "").Replace("rx", "");
-        foreach (var model in LaptopCatalog.Models)
+        // The GPU the title names must be the family this search asked for; a
+        // title with no GPU token at all is accepted only when a catalog model
+        // matched (the model implies the GPU).
+        var gpuShort = group.Gpu.ToLowerInvariant().Replace(" ", "");
+        var titleHasGpu = p.Gpu.Length > 0 &&
+                          p.Gpu.Replace(" ", "").Equals(gpuShort, StringComparison.OrdinalIgnoreCase);
+
+        // Model attribution: prefer the model with the MOST line tokens (so a
+        // "Legion 5 Pro" never lands in the plain "Legion 5" series), and only
+        // when the title's CPU agrees with the model's CPU. A mismatch (an i9
+        // Omen 16 vs the catalog's i7 model) goes to the generic family series
+        // instead of being attributed to the wrong model.
+        LaptopModel? model = null;
+        foreach (var m in LaptopCatalog.Models
+                     .Where(m => m.Gpu == group.Gpu)
+                     .Where(m => m.MatchTokens.All(t => title.Contains(t, StringComparison.OrdinalIgnoreCase)))
+                     .Where(m => title.Contains(gpuShort.Replace("gtx", "").Replace("rtx", "").Replace("rx", ""), StringComparison.OrdinalIgnoreCase))
+                     .OrderByDescending(m => m.MatchTokens.Count))
         {
-            if (model.Gpu != group.Gpu) continue;
-            if (!model.MatchTokens.All(t => title.Contains(t, StringComparison.OrdinalIgnoreCase))) continue;
-            if (!title.Contains(gpuShort, StringComparison.OrdinalIgnoreCase)) continue;
-            var part = new PartListing
-            {
-                Candidate = l, Series = LaptopCatalog.Series.First(s => s.Id == model.Id),
-                Sockets = "", Resolution = model.Gpu,
-            };
-            var state = LaptopStateTokens.Where(t => t.rx.IsMatch(title)).Select(t => t.attr).ToList();
-            if (state.Count > 0)
-                part.FlagReason = $"state: {string.Join(", ", state)}";
-            var median = medianBySeriesId(model.Id);
-            return FinishEvaluation(part, title, condId, cond, median);
+            if (!LaptopCpuMatches(m.Cpu, p.Cpu)) continue;
+            model = m;
+            break;
         }
-        return null;   // no catalog model matches the title
+        if (model == null && !titleHasGpu) return null;      // neither a model nor this GPU
+
+        var series = model != null
+            ? LaptopCatalog.Series.First(s => s.Id == model.Id)
+            : LaptopCatalog.GenericSeries.First(s => s.Id == LaptopCatalog.GenericIdOf(group.Gpu));
+        var gpuScore = model?.GpuScore ?? LaptopCatalog.GpuScoreOf(group.Gpu);
+        var cpuScore = model?.Cgs ?? LaptopCatalog.CpuScoreOf(p.Cpu);
+
+        var part = new PartListing
+        {
+            Candidate = l, Series = series,
+            Sockets = "", Resolution = group.Gpu,
+            Brand = p.Brand, Line = model?.Name ?? "", Cpu = p.Cpu,
+            RamGb = p.RamGb, StorageGb = p.StorageGb,
+            GpuScore = gpuScore, CpuScore = cpuScore,
+            LaptopState = string.Join(",", p.States),
+            ReadMarker = p.ReadMarker,
+        };
+        var flags = new List<string>();
+        if (p.States.Count > 0)
+            flags.Add($"state: {string.Join(", ", p.States)}");
+        if (p.ReadMarker)
+            flags.Add("seller asks to read the description");
+        if (flags.Count > 0) part.FlagReason = string.Join("; ", flags);
+        var median = medianBySeriesId(series.Id);
+        return FinishEvaluation(part, title, condId, cond, median);
+    }
+
+    /// <summary>True when the title's CPU is compatible with the catalog model's
+    /// CPU. A bare family token ("i7", "Ryzen 7") accepts; a full model token
+    /// ("i9-12900H") must match the model's own token, otherwise the listing is
+    /// not that model.</summary>
+    private static bool LaptopCpuMatches(string modelCpu, string titleCpu)
+    {
+        if (string.IsNullOrWhiteSpace(modelCpu) || string.IsNullOrWhiteSpace(titleCpu)) return true;
+        static string Norm(string s)
+        {
+            var lower = s.ToLowerInvariant().Replace("intel", "").Replace("amd", "");
+            return new string(lower.Where(char.IsLetterOrDigit).ToArray());
+        }
+        var want = Norm(modelCpu);
+        var have = Norm(titleCpu);
+        if (have.Length <= 4) return true;                    // "i7" / "ryzen7" - family only
+        return want.Contains(have) || have.Contains(want);
     }
 }

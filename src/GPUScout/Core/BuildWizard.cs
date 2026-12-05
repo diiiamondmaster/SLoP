@@ -297,7 +297,7 @@ public sealed class WizardMarket
             .Concat(cpus.Models.Select(m => m.Id))
             .Concat(PartsCatalog.All.Select(s => s.Id))
             // v6.0: the wizard picks real coolers, cases and monitors too.
-            .Concat(LaptopCatalog.Series.Select(s => s.Id))
+            .Concat(LaptopCatalog.AllSeries.Select(s => s.Id))
             .ToList();
         var raw = db.LatestSnapshotsBatch(ids, 8);
         var listings = new Dictionary<string, List<ListingSnapshotRow>>();
@@ -1131,18 +1131,17 @@ public sealed class WizardSolver
         private PartPick? CoolerPickUncached(string? cpuSocket, int cpuTdpW)
         {
             var socket = cpuSocket?.ToUpperInvariant() ?? "";
-            var want = socket.Replace("LGA", "").Trim();
             PartPick? best = null;
             var bestPrice = double.MaxValue;
             foreach (var ser in PartsCatalog.CoolerSeries)
             {
                 // Air first for <= 150W; AIO above (the class' maxTdpW handles it).
+                var maxTdp = CoolerMaxTdp(ser.Id);
+                if (cpuTdpW > maxTdp) continue;               // this class cannot cool the CPU
                 foreach (var l in ListingsFor(ser.Id).Take(6))
                 {
                     var sockets = PartListing.AttrOf(l.Attrs, "sockets") ?? "";
-                    if (sockets.Length > 0 && socket.Length > 0 &&
-                        !sockets.Split(',').Any(t => t.Contains(want, StringComparison.Ordinal) || want.Contains(t.Replace("LGA", ""), StringComparison.Ordinal)))
-                        continue;
+                    if (!CoolerSocketFits(sockets, socket)) continue;
                     if ((double)l.Total < bestPrice)
                     {
                         bestPrice = (double)l.Total;
@@ -1166,6 +1165,41 @@ public sealed class WizardSolver
             else if (PartListing.AttrOf(best.Listings.FirstOrDefault()?.Attrs, "sockets") is not { Length: > 0 })
                 best.Warnings.Add("Cooler socket fit not stated in the title - verify before buying.");
             return best;
+        }
+
+        /// <summary>The coolest CPU each cooler class is rated for (the catalog's
+        /// max TDP per variant): air 220W, 240mm AIO 250W, 280mm 280W, 360mm 320W.</summary>
+        public static int CoolerMaxTdp(string seriesId) => seriesId switch
+        {
+            var s when s.EndsWith("240") => 250,
+            var s when s.EndsWith("280") => 280,
+            var s when s.EndsWith("360") => 320,
+            _ => 220,
+        };
+
+        /// <summary>v6.1 socket fit: a cooler listing's socket list must cover the
+        /// CPU socket. "LGA115X" is a family that covers 1150/1151/1155/1156, and
+        /// the wizard's "LGA 1151 v1" normalises to the same family token. An empty
+        /// cooler list is treated as universal (most tower coolers ship with every
+        /// mount) and the pick carries a "verify" warning.</summary>
+        public static bool CoolerSocketFits(string coolerSockets, string cpuSocket)
+        {
+            if (string.IsNullOrWhiteSpace(coolerSockets) || string.IsNullOrWhiteSpace(cpuSocket)) return true;
+            var want = cpuSocket.ToUpperInvariant().Replace("LGA", "").Replace(" ", "");
+            want = System.Text.RegularExpressions.Regex.Replace(want, @"V[12]$", "");
+            want = System.Text.RegularExpressions.Regex.Replace(want, @"\((?:X\d+|X399)\)", "");
+            if (want.Length == 0) return true;
+            foreach (var raw in coolerSockets.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var t = raw.Trim().ToUpperInvariant().Replace("LGA", "").Replace(" ", "");
+                if (t.Length == 0) continue;
+                if (want.StartsWith("115") && (t.StartsWith("115") || t == "115X")) return true;
+                if (t == want) return true;
+                if (want.StartsWith("2011-3") && t.StartsWith("2011-3")) return true;
+                if (want.StartsWith("2011") && !want.StartsWith("2011-3") &&
+                    t.StartsWith("2011") && !t.Contains('-')) return true;
+            }
+            return false;
         }
 
         public PartPick OwnedCoolerPick() => _ownedCoolerPick ??= new PartPick
@@ -1243,7 +1277,8 @@ public sealed class WizardSolver
             var bestPrice = double.MaxValue;
             foreach (var l in ListingsFor(seriesId).Take(10))
             {
-                if (int.TryParse(PartListing.AttrOf(l.Attrs, "hz"), out var hz) && hz < minHz) continue;
+                var hzKnown = int.TryParse(PartListing.AttrOf(l.Attrs, "hz"), out var hz);
+                if (hzKnown && hz < minHz) continue;
                 if (!Req.AllowMinorDefectPanels && (l.Flag ?? "").Contains("dead pixel")) continue;
                 if ((double)l.Total < bestPrice)
                 {
@@ -1253,12 +1288,14 @@ public sealed class WizardSolver
                         Slot = WizardSlot.Monitor, State = SlotState.Need, Id = seriesId,
                         Name = PartsCatalog.Find(seriesId)?.Name ?? "Monitor",
                         Detail = $"{Req.MonitorResolution}" +
-                                 $"{(PartListing.AttrOf(l.Attrs, "hz") is { Length: > 0 } h ? $" {h}Hz" : "")}" +
+                                 $"{(hzKnown ? $" {hz}Hz" : "")}" +
                                  $"{(PartListing.AttrOf(l.Attrs, "panel") is { Length: > 0 } p ? $" {p}" : "")}",
                         PriceUsd = bestPrice, Listings = ListingsFor(seriesId),
                     };
                 }
             }
+            if (best != null && !int.TryParse(PartListing.AttrOf(best.Listings.FirstOrDefault()?.Attrs, "hz"), out _) && minHz > 60)
+                best.Warnings.Add("refresh rate not stated in the title - verify it meets the target before buying.");
             if (best == null)
                 best = new PartPick
                 {
