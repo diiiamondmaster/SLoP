@@ -303,8 +303,13 @@ public sealed class WizardMarket
         var listings = new Dictionary<string, List<ListingSnapshotRow>>();
         foreach (var (id, rows) in raw)
         {
+            // v6.1.2 (owner report): LIVE listings only - the wizard priced an
+            // ended 2TB HDD the parts browser could not find. A past end date
+            // means the listing is really gone (BIN listings roll their end
+            // date forward); unparseable/missing dates count as live, exactly
+            // like the parts lists judge liveness.
             var clean = rows
-                .Where(r => string.IsNullOrEmpty(r.Flag) && r.Total > 0)
+                .Where(r => string.IsNullOrEmpty(r.Flag) && r.Total > 0 && r.IsLive)
                 .OrderBy(r => r.Total)
                 .Take(ListingsPerPart + 2)
                 .ToList();
@@ -315,7 +320,10 @@ public sealed class WizardMarket
     }
 
     public List<ListingSnapshotRow> ListingsFor(string id) =>
-        Listings.TryGetValue(id, out var l) ? l : new List<ListingSnapshotRow>();
+        // v6.1.2: live rows only - the solver, the backups and the peek all read
+        // through this one accessor, so an ended listing can never be priced,
+        // linked or offered as a backup again (the owner's 2TB HDD report).
+        Listings.TryGetValue(id, out var l) ? l.Where(r => r.IsLive).ToList() : new List<ListingSnapshotRow>();
 
     /// <summary>The cheapest live clean listing for the id, or null.</summary>
     public ListingSnapshotRow? PrimaryFor(string id) => ListingsFor(id).FirstOrDefault();
@@ -477,6 +485,7 @@ public sealed class WizardSolver
         // then do the MINIMUM that hits the target.
         var maxBudget = req.RequirementsFirst ? double.MaxValue : req.BudgetUsd * WizardRequest.GraceSlack;
         var builds = EnumerateBuilds(ctx, maxBudget);
+        ctx.EnumeratedBuilds = builds;
         var strict = builds.Where(b => b.TotalUsd <= req.BudgetUsd).ToList();
 
         // v6.0: the target floor. A build below the minimum GPU score for the
@@ -926,14 +935,96 @@ public sealed class WizardSolver
         return s.ToUpperInvariant();
     }
 
-    /// <summary>RDIMM is allowed only on the Xeon server platforms (LGA 2011 /
-    /// 2011-3 per the sheet, plus LGA 3647 whose boards only take registered
-    /// memory). Every consumer platform - AM4, AM5, LGA 115x v1/v2, LGA 1700,
-    /// 1851, Xeon E3 - takes normal DIMMs only.</summary>
-    public static bool RdimmAllowed(string cpuSocket) =>
-        SocketKey(cpuSocket) is "LGA 2011" or "LGA 2011-3" or "LGA 3647";
+    /// <summary>True for Xeon CPUs (E5/E3/Scalable families). v6.1.2: x79/x99
+    /// sockets host BOTH Xeons and consumer i7 Extremes, so ECC/RDIMM gating can
+    /// no longer key off the socket alone - the owner caught the wizard pairing
+    /// an i7-5820K with registered ECC DDR4, which cannot work.</summary>
+    public static bool IsXeon(CpuModel cpu) =>
+        cpu.Id.StartsWith("cpu-e5-", StringComparison.OrdinalIgnoreCase) ||
+        cpu.Id.StartsWith("cpu-e3-", StringComparison.OrdinalIgnoreCase) ||
+        cpu.Id.StartsWith("cpu-silver-", StringComparison.OrdinalIgnoreCase) ||
+        cpu.Id.StartsWith("cpu-gold-", StringComparison.OrdinalIgnoreCase) ||
+        cpu.Id.StartsWith("cpu-platinum-", StringComparison.OrdinalIgnoreCase) ||
+        cpu.Name.Contains("Xeon", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>v6.1.2: RDIMM is allowed ONLY on Xeon parts of the server
+    /// platforms (LGA 2011 / 2011-3 / 3647). The i7 Extremes that share those
+    /// sockets (x79/x99) are consumer parts - normal unbuffered DIMMs only.</summary>
+    public static bool RdimmAllowed(CpuModel cpu) =>
+        IsXeon(cpu) && SocketKey(cpu.Socket) is "LGA 2011" or "LGA 2011-3" or "LGA 3647";
+
+    /// <summary>E5 v3/v4 Xeons (X99) and the LGA 3647 Scalables officially take
+    /// registered DDR4 only - unbuffered kits are tried just as a flagged
+    /// fallback, never silently.</summary>
+    public static bool RdimmPreferred(CpuModel cpu) =>
+        IsXeon(cpu) && (SocketKey(cpu.Socket) == "LGA 2011-3" || RdimmRequired(cpu.Socket));
 
     public static bool RdimmRequired(string cpuSocket) => SocketKey(cpuSocket) == "LGA 3647";
+
+    /// <summary>The coolest CPU each cooler class is rated for (the catalog's
+    /// max TDP per variant): air 220W, 240mm AIO 250W, 280mm 280W, 360mm 320W.</summary>
+    public static int CoolerMaxTdp(string seriesId) => seriesId switch
+    {
+        var s when s.EndsWith("240") => 250,
+        var s when s.EndsWith("280") => 280,
+        var s when s.EndsWith("360") => 320,
+        _ => 220,
+    };
+
+    /// <summary>Cooler-mount families (v6.1.2): sockets that share physical
+    /// mounting hardware, so a cooler sold for one fits all of them.
+    /// LGA 1150/1151/1155/1156/1200 share the 75x75mm spacing; LGA
+    /// 2011/2011-3/2066 share the square ILM; LGA 1700/1851 share 78x78;
+    /// AMD kept the AM4 bracket on AM5.</summary>
+    private static readonly string[][] CoolerMountFamilies =
+    {
+        new[] { "1150", "1151", "1155", "1156", "1200", "115X" },
+        new[] { "2011", "2011-3", "2066" },
+        new[] { "1700", "1851" },
+        new[] { "AM4", "AM5" },
+        new[] { "AM3", "AM3+", "AM2", "AM2+" },
+        new[] { "TR4", "STRX4", "TR5" },
+    };
+
+    private static string CoolerMountFamily(string token)
+    {
+        foreach (var fam in CoolerMountFamilies)
+            if (fam.Contains(token)) return fam[0];
+        return token;
+    }
+
+    /// <summary>v6.1.2 socket fit: a cooler listing's socket list must cover
+    /// the CPU socket, with the physical mount families applied - an
+    /// "AM4/AM5" cooler fits AM5, an 115x cooler fits 1150/1151/1200, a
+    /// 2011 bracket fits 2011-3. An AMD bracket NEVER fits an Intel socket
+    /// and vice versa (the owner's "AM4 coolers stuck onto other sockets"
+    /// report). An empty cooler list is treated as universal (most tower
+    /// coolers ship with every mount) and the pick carries a "verify"
+    /// warning.</summary>
+    public static bool CoolerSocketFits(string coolerSockets, string cpuSocket)
+    {
+        if (string.IsNullOrWhiteSpace(coolerSockets) || string.IsNullOrWhiteSpace(cpuSocket)) return true;
+        var want = SocketToken(cpuSocket);
+        if (want.Length == 0) return true;
+        var wantFam = CoolerMountFamily(want);
+        foreach (var raw in coolerSockets.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var t = SocketToken(raw);
+            if (t.Length == 0) continue;
+            if (t == want || CoolerMountFamily(t) == wantFam) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Normalizes one socket label to a bare mount token
+    /// ("LGA 1151 v1" -> "1151", "AM4 (X570)" -> "AM4").</summary>
+    private static string SocketToken(string socket)
+    {
+        var s = socket.ToUpperInvariant().Replace("LGA", "").Replace(" ", "");
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"V[12]$", "");
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\((?:X\d+|X399)\)", "");
+        return s.Trim();
+    }
 
     /// <summary>The DDR families a CPU's MemType allows ("DDR4/DDR5"
     /// dual-capable parts accept either generation).</summary>
@@ -952,36 +1043,62 @@ public sealed class WizardSolver
         var pivots = new List<string>();
         var req = ctx.Req;
         var balanced = res.Balanced;
+        var allShown = res.AllBuilds.Concat(res.Alternates).ToList();
 
         // 1. Refresh trade-off (sheet 4.5): one refresh tier down lowers the
-        //    CPU pairing target - a cheaper CPU could fund a GPU tier.
+        //    CPU pairing target. v6.1.2: fires at EVERY tier with the numbers
+        //    spelled out (the old <0.9 gate only fired at 240Hz+, so the drawer
+        //    was usually empty boilerplate - the owner's "what if is still
+        //    broken" report).
         if (req.RefreshTier != "60-75" && balanced != null)
         {
             var lower = RefreshTierDown(req.RefreshTier);
             var targetNow = ctx.TargetCpuCgs(balanced.GpuScore);
             var targetDown = PairingTarget.Target(balanced.GpuScore, req.MonitorResolution, lower, req.SettingsSlider);
-            if (targetDown < targetNow * 0.9)
+            if (targetDown < targetNow * 0.95)
                 pivots.Add($"What if: dropping the monitor one refresh tier ({req.RefreshTier}Hz -> {lower}Hz) lowers the CPU pairing target from {targetNow:0} to {targetDown:0} CGS - a cheaper CPU could fund a bigger GPU.");
         }
 
-        // 2. Xeon E5 server bundle pivot: when the platform archetype landed on
-        //    an E5 chip, point at the alternative explicitly.
-        if (res.Platform != null &&
-            res.Platform.Parts.GetValueOrDefault(WizardSlot.Cpu)?.Id is { } cpuId &&
-            cpuId.StartsWith("cpu-e5-", StringComparison.Ordinal))
+        // 2. Xeon E5 server bundle pivot: when a SHOWN build landed on an E5
+        //    chip (not just the platform archetype), point at the alternative
+        //    explicitly.
+        if (allShown.Any(b => b.Parts.GetValueOrDefault(WizardSlot.Cpu)?.Id.StartsWith("cpu-e5-",
+                StringComparison.Ordinal) == true))
             pivots.Add("What if: a Xeon E5 platform (x99 board + cheap DDR4 RDIMM pulls) - huge multi-tasking score per dollar, weaker gaming consistency than the mainstream picks.");
 
         // 3. Minor-defect monitor panels (the sheet's unlock-cheap-specs toggle).
         if (!req.AllowMinorDefectPanels && req.Slots[WizardSlot.Monitor] == SlotState.Need)
             pivots.Add("What if: enabling minor-defect panels - barely noticeable stuck pixels or thin lines unlock much higher monitor specs for cheap. Tip: check local resale/thrift stores for $10-20 secondary 1080p monitors.");
 
-        // 4. The stretch, quantified.
+        // 4. The stretch, quantified - and when no stretch exists within the 8%
+        //    grace, the next real GPU tier beyond it (v6.1.2: "what would a bit
+        //    more budget buy" is the question the drawer exists to answer).
         if (res.Stretch != null && balanced != null)
             pivots.Add($"What if: {res.Stretch.TotalUsd - req.BudgetUsd:+0;-0} dollars over budget buys the {res.Stretch.GpuScore:0}-score GPU (vs {balanced.GpuScore:0}) - a {(res.Stretch.GpuScore / Math.Max(1, balanced.GpuScore) - 1) * 100:0}% tier jump.");
-        else if (balanced == null && res.MaxFps == null)
+        else if (balanced != null && !req.RequirementsFirst)
+        {
+            var bestStrictGpu = balanced.GpuScore;
+            var next = ctx.BuildsBeyondBudget(res, 1.15 * Math.Max(1, bestStrictGpu));
+            if (next != null)
+                pivots.Add($"What if: {next.TotalUsd - req.BudgetUsd:+$0;-0} dollars more ({next.TotalUsd:0} total) buys the {next.GpuScore:0}-score GPU (vs {bestStrictGpu:0}) - the next real tier jump past the 8% grace.");
+        }
+
+        // 5. Unspent budget, quantified (v6.1.2): when the best build leaves a
+        //    real margin, say what it could fund at live prices.
+        if (balanced != null && !req.RequirementsFirst && req.BudgetUsd - balanced.TotalUsd >= 40)
+        {
+            var leftover = req.BudgetUsd - balanced.TotalUsd;
+            var nextRamStep = ctx.NextRamStepPrice(balanced);
+            if (nextRamStep is { } step)
+                pivots.Add($"What if: the balanced build leaves ${leftover:0} unspent - doubling RAM to {step.Gb}GB is +${step.Price:0} at live prices.");
+            else
+                pivots.Add($"What if: the balanced build leaves ${leftover:0} unspent - a bigger boot drive or the better PSU tier are the usual homes for it.");
+        }
+
+        if (balanced == null && res.MaxFps == null)
             pivots.Add("No build fits this budget - try a higher budget, or set the parts you already own to OWNED.");
 
-        return pivots.Take(3).ToList();
+        return pivots.Take(4).ToList();
     }
 
     private static string RefreshTierDown(string tier) => tier switch
@@ -1037,6 +1154,40 @@ public sealed class WizardSolver
         }
 
         public CpuModel? FindCpu(string id) => _cpus.Find(id);
+
+        /// <summary>v6.1.2 what-if data: every build the solver enumerated under
+        /// the grace-slack budget, set once by Solve. Lets the pivots answer
+        /// "what would a bit more budget buy" with a REAL build.</summary>
+        public List<BuildCandidate> EnumeratedBuilds { get; set; } = new();
+
+        /// <summary>The cheapest build beyond the budget + grace whose GPU is a
+        /// real tier up (min score given) - the quantified "what if I spent a
+        /// little more" pivot. Null when nothing qualifies.</summary>
+        public BuildCandidate? BuildsBeyondBudget(WizardResult res, double minGpuScore)
+        {
+            var overBy = Req.BudgetUsd * WizardRequest.GraceSlack;
+            return EnumeratedBuilds
+                .Where(b => b.GpuScore >= minGpuScore && b.TotalUsd > overBy)
+                .OrderBy(b => b.TotalUsd)
+                .FirstOrDefault();
+        }
+
+        /// <summary>v6.1.2 what-if data: the live price of the NEXT RAM step
+        /// (double the requested capacity) for the given build's CPU, using the
+        /// same ECC/RDIMM gates as the pick itself. Null when that capacity has
+        /// no live listing.</summary>
+        public (int Gb, double Price)? NextRamStepPrice(BuildCandidate build)
+        {
+            var cpu = build.Parts.TryGetValue(WizardSlot.Cpu, out var c) ? FindCpu(c.Id) : null;
+            if (cpu == null) return null;
+            var families = RamFamiliesFor(cpu.MemType);
+            var allowReg = RdimmAllowed(cpu);
+            var requireReg = RdimmRequired(cpu.Socket);
+            var nextGb = Req.RamCapacityGb * 2;
+            if (nextGb > 256) return null;
+            var pick = RamPickAtCapacity(families, allowReg, requireReg, nextGb);
+            return pick != null ? (nextGb, pick.EffectivePrice) : null;
+        }
 
         // ---- candidate pools ----
 
@@ -1145,11 +1296,19 @@ public sealed class WizardSolver
                     if ((double)l.Total < bestPrice)
                     {
                         bestPrice = (double)l.Total;
+                        // v6.1.2 (owner report: "AM4 coolers stuck onto other
+                        // sockets"): the card's listings and backups are the
+                        // SOCKET-FITTING ones only - the price, the linked listing
+                        // and every backup now describe the same platform.
+                        var fitting = ListingsFor(ser.Id)
+                            .Where(x => CoolerSocketFits(PartListing.AttrOf(x.Attrs, "sockets") ?? "", socket))
+                            .OrderBy(x => x.Total)
+                            .ToList();
                         best = new PartPick
                         {
                             Slot = WizardSlot.Cooler, State = SlotState.Need, Id = ser.Id,
                             Name = ser.Name, Detail = sockets.Length > 0 ? sockets : "universal fit",
-                            PriceUsd = bestPrice, Listings = ListingsFor(ser.Id),
+                            PriceUsd = bestPrice, Listings = fitting,
                         };
                     }
                 }
@@ -1162,44 +1321,9 @@ public sealed class WizardSolver
                     Name = "CPU cooler", Detail = Req.AllowUsedAio ? "Air or used AIO allowed" : "Air cooling only (default)",
                     Warnings = { "No compatible cooler in the current listings - remember to source one separately." },
                 };
-            else if (PartListing.AttrOf(best.Listings.FirstOrDefault()?.Attrs, "sockets") is not { Length: > 0 })
+            else if (PartListing.AttrOf(best.Chosen?.Attrs, "sockets") is not { Length: > 0 })
                 best.Warnings.Add("Cooler socket fit not stated in the title - verify before buying.");
             return best;
-        }
-
-        /// <summary>The coolest CPU each cooler class is rated for (the catalog's
-        /// max TDP per variant): air 220W, 240mm AIO 250W, 280mm 280W, 360mm 320W.</summary>
-        public static int CoolerMaxTdp(string seriesId) => seriesId switch
-        {
-            var s when s.EndsWith("240") => 250,
-            var s when s.EndsWith("280") => 280,
-            var s when s.EndsWith("360") => 320,
-            _ => 220,
-        };
-
-        /// <summary>v6.1 socket fit: a cooler listing's socket list must cover the
-        /// CPU socket. "LGA115X" is a family that covers 1150/1151/1155/1156, and
-        /// the wizard's "LGA 1151 v1" normalises to the same family token. An empty
-        /// cooler list is treated as universal (most tower coolers ship with every
-        /// mount) and the pick carries a "verify" warning.</summary>
-        public static bool CoolerSocketFits(string coolerSockets, string cpuSocket)
-        {
-            if (string.IsNullOrWhiteSpace(coolerSockets) || string.IsNullOrWhiteSpace(cpuSocket)) return true;
-            var want = cpuSocket.ToUpperInvariant().Replace("LGA", "").Replace(" ", "");
-            want = System.Text.RegularExpressions.Regex.Replace(want, @"V[12]$", "");
-            want = System.Text.RegularExpressions.Regex.Replace(want, @"\((?:X\d+|X399)\)", "");
-            if (want.Length == 0) return true;
-            foreach (var raw in coolerSockets.Split(',', StringSplitOptions.RemoveEmptyEntries))
-            {
-                var t = raw.Trim().ToUpperInvariant().Replace("LGA", "").Replace(" ", "");
-                if (t.Length == 0) continue;
-                if (want.StartsWith("115") && (t.StartsWith("115") || t == "115X")) return true;
-                if (t == want) return true;
-                if (want.StartsWith("2011-3") && t.StartsWith("2011-3")) return true;
-                if (want.StartsWith("2011") && !want.StartsWith("2011-3") &&
-                    t.StartsWith("2011") && !t.Contains('-')) return true;
-            }
-            return false;
         }
 
         public PartPick OwnedCoolerPick() => _ownedCoolerPick ??= new PartPick
@@ -1224,23 +1348,29 @@ public sealed class WizardSolver
                 var t = PartsCatalog.CaseType(ser.Id.Replace("case-", ""));
                 if (t == null) continue;
                 if (boardForm is { Length: > 0 } bf && !t.FitsBoards.Contains(bf)) continue;
+                // v6.1.2: one bay-budget predicate shared by the pick and its
+                // backups, so the linked listing is always one that fits.
+                bool Fits(ListingSnapshotRow l)
+                {
+                    var b35 = PartListing.AttrOf(l.Attrs, "bays35");
+                    var b25 = PartListing.AttrOf(l.Attrs, "bays25");
+                    return !(int.TryParse(b35, out var n35) && int.TryParse(b25, out var n25) && n35 + n25 < drivesNeeded);
+                }
                 foreach (var l in ListingsFor(ser.Id).Take(6))
                 {
-                    var bays35 = PartListing.AttrOf(l.Attrs, "bays35");
-                    var bays25 = PartListing.AttrOf(l.Attrs, "bays25");
-                    if (int.TryParse(bays35, out var n35) && int.TryParse(bays25, out var n25) &&
-                        n35 + n25 < drivesNeeded) continue;
+                    if (!Fits(l)) continue;
                     if ((double)l.Total < bestPrice)
                     {
                         bestPrice = (double)l.Total;
                         var spec = $"{(PartListing.AttrOf(l.Attrs, "form") is { Length: > 0 } f ? f : ser.CapacityLabel)}" +
-                                   $"{(bays35 is { Length: > 0 } ? $" - {bays35}x 3.5\"" : "")}" +
-                                   $"{(bays25 is { Length: > 0 } ? $", {bays25}x 2.5\"" : "")}" +
+                                   $"{(PartListing.AttrOf(l.Attrs, "bays35") is { Length: > 0 } ? $" - {PartListing.AttrOf(l.Attrs, "bays35")}x 3.5\"" : "")}" +
+                                   $"{(PartListing.AttrOf(l.Attrs, "bays25") is { Length: > 0 } ? $", {PartListing.AttrOf(l.Attrs, "bays25")}x 2.5\"" : "")}" +
                                    $"{(PartListing.AttrOf(l.Attrs, "glass") is { Length: > 0 } ? " - glass" : "")}";
                         best = new PartPick
                         {
                             Slot = WizardSlot.Case, State = SlotState.Need, Id = ser.Id,
-                            Name = ser.Name, Detail = spec, PriceUsd = bestPrice, Listings = ListingsFor(ser.Id),
+                            Name = ser.Name, Detail = spec, PriceUsd = bestPrice,
+                            Listings = ListingsFor(ser.Id).Where(Fits).OrderBy(x => x.Total).ToList(),
                         };
                     }
                 }
@@ -1273,13 +1403,17 @@ public sealed class WizardSolver
             var minHz = Req.RefreshTier switch { "60-75" => 60, "90-120" => 90, "144-180" => 144, _ => 200 };
             var oled = Req.PanelPreference == "oled";
             var seriesId = $"mon-{sizeBand}-{Req.MonitorResolution.ToLowerInvariant()}{(oled ? "-oled" : "")}";
+            // v6.1.2: the pick's listings/backups are the ones that actually
+            // meet the refresh + defect rules (the card linked the wrong panel
+            // before - the price came from a matched listing, the link did not).
+            bool Fits(ListingSnapshotRow l) =>
+                (!int.TryParse(PartListing.AttrOf(l.Attrs, "hz"), out var hz) || hz >= minHz) &&
+                (Req.AllowMinorDefectPanels || !(l.Flag ?? "").Contains("dead pixel"));
             PartPick? best = null;
             var bestPrice = double.MaxValue;
             foreach (var l in ListingsFor(seriesId).Take(10))
             {
-                var hzKnown = int.TryParse(PartListing.AttrOf(l.Attrs, "hz"), out var hz);
-                if (hzKnown && hz < minHz) continue;
-                if (!Req.AllowMinorDefectPanels && (l.Flag ?? "").Contains("dead pixel")) continue;
+                if (!Fits(l)) continue;
                 if ((double)l.Total < bestPrice)
                 {
                     bestPrice = (double)l.Total;
@@ -1288,13 +1422,13 @@ public sealed class WizardSolver
                         Slot = WizardSlot.Monitor, State = SlotState.Need, Id = seriesId,
                         Name = PartsCatalog.Find(seriesId)?.Name ?? "Monitor",
                         Detail = $"{Req.MonitorResolution}" +
-                                 $"{(hzKnown ? $" {hz}Hz" : "")}" +
+                                 $"{(int.TryParse(PartListing.AttrOf(l.Attrs, "hz"), out var hz) ? $" {hz}Hz" : "")}" +
                                  $"{(PartListing.AttrOf(l.Attrs, "panel") is { Length: > 0 } p ? $" {p}" : "")}",
-                        PriceUsd = bestPrice, Listings = ListingsFor(seriesId),
+                        PriceUsd = bestPrice, Listings = ListingsFor(seriesId).Where(Fits).OrderBy(x => x.Total).ToList(),
                     };
                 }
             }
-            if (best != null && !int.TryParse(PartListing.AttrOf(best.Listings.FirstOrDefault()?.Attrs, "hz"), out _) && minHz > 60)
+            if (best != null && !int.TryParse(PartListing.AttrOf(best.Chosen?.Attrs, "hz"), out _) && minHz > 60)
                 best.Warnings.Add("refresh rate not stated in the title - verify it meets the target before buying.");
             if (best == null)
                 best = new PartPick
@@ -1463,12 +1597,46 @@ public sealed class WizardSolver
         private PartPick? RamPickForCpuUncached(CpuModel cpu)
         {
             var families = RamFamiliesFor(cpu.MemType);
-            var allowReg = RdimmAllowed(cpu.Socket);
+            // v6.1.2 (owner report: "ECC RAM with non-Xeon x79/x99 CPUs"): the
+            // RDIMM gate is CPU-aware, not socket-aware - the i7 Extremes on
+            // x79/x99 get consumer DIMMs only. X99 Xeons (E5 v3/v4) officially
+            // take registered DDR4, so registered is tried FIRST there and an
+            // unbuffered fallback carries an explicit warning.
+            var allowReg = RdimmAllowed(cpu);
+            var preferReg = RdimmPreferred(cpu);
             var requireReg = RdimmRequired(cpu.Socket);
 
             // Capacity step-down ladder (sheet 4.2): 128 -> 64 -> 32 -> 16 -> 8.
             var ladder = new List<int>();
             for (var cap = Req.RamCapacityGb; cap >= 8; cap /= 2) ladder.Add(cap);
+
+            if (preferReg && !requireReg)
+            {
+                // Registered-only pass first (the cheap server pulls the platform
+                // is about); consumer DIMMs only as a warned fallback.
+                foreach (var capacity in ladder)
+                {
+                    var pick = RamPickAtCapacity(families, allowReg: true, requireReg: true, capacityGb: capacity);
+                    if (pick != null)
+                    {
+                        if (capacity != Req.RamCapacityGb)
+                            pick.Warnings.Add($"Stepped down to {capacity}GB - no live listings could build {Req.RamCapacityGb}GB for this platform.");
+                        return pick;
+                    }
+                }
+                foreach (var capacity in ladder)
+                {
+                    var pick = RamPickAtCapacity(families, allowReg: false, requireReg: false, capacityGb: capacity);
+                    if (pick != null)
+                    {
+                        if (capacity != Req.RamCapacityGb)
+                            pick.Warnings.Add($"Stepped down to {capacity}GB - no live listings could build {Req.RamCapacityGb}GB for this platform.");
+                        pick.Warnings.Add("No live registered DDR4 at this capacity - this unbuffered kit is a fallback. E5 v3/v4 Xeons officially take registered memory; verify before buying.");
+                        return pick;
+                    }
+                }
+                return null;
+            }
 
             foreach (var capacity in ladder)
             {
@@ -1524,7 +1692,12 @@ public sealed class WizardSolver
                 {
                     Slot = WizardSlot.Ram, State = SlotState.Need, Id = best.s.Id,
                     Name = best.s.Name, Detail = $"{best.s.TypeName} - {best.s.CapacityLabel} (2x{capacityGb / 2}GB)",
-                    PriceUsd = (double)best.l.Total, Listings = ListingsFor(best.s.Id),
+                    // v6.1.2: the card links and backs up ONLY 2-stick kits -
+                    // the price, the linked listing and the backups now describe
+                    // the same kit (it used to link the cheapest listing of the
+                    // series, which could be a single stick).
+                    PriceUsd = (double)best.l.Total,
+                    Listings = ListingsFor(best.s.Id).Where(x => x.Sticks is null or 2).OrderBy(x => x.Total).ToList(),
                 };
             }
             if (fourStick.Count > 0)
@@ -1534,7 +1707,8 @@ public sealed class WizardSolver
                 {
                     Slot = WizardSlot.Ram, State = SlotState.Need, Id = best.s.Id,
                     Name = best.s.Name, Detail = $"{best.s.TypeName} - {best.s.CapacityLabel} (4x{capacityGb / 4}GB)",
-                    PriceUsd = (double)best.l.Total, Listings = ListingsFor(best.s.Id),
+                    PriceUsd = (double)best.l.Total,
+                    Listings = ListingsFor(best.s.Id).Where(x => x.Sticks is null or >= 4).OrderBy(x => x.Total).ToList(),
                 };
             }
             // v6.0 fix (owner report): "I selected 32GB and it wanted two 32GB sticks".
@@ -1559,7 +1733,8 @@ public sealed class WizardSolver
                 {
                     Slot = WizardSlot.Ram, State = SlotState.Need, Id = best.s.Id,
                     Name = best.s.Name, Detail = $"{best.s.TypeName} - {best.s.CapacityLabel} (1x{capacityGb}GB)",
-                    PriceUsd = (double)best.l.Total, Listings = ListingsFor(best.s.Id),
+                    PriceUsd = (double)best.l.Total,
+                    Listings = ListingsFor(best.s.Id).Where(x => x.Sticks is null or 1).OrderBy(x => x.Total).ToList(),
                     Warnings = new List<string> { "Only a single-stick listing is live at this capacity - dual channel needs a second stick." },
                 };
             }
@@ -1627,9 +1802,11 @@ public sealed class WizardSolver
             };
             if (cpu == null) return pick;
             // Hard constraints: the owned family must match the CPU's memory
-            // generation, and RDIMM sticks only belong on server platforms.
+            // generation, and RDIMM sticks only belong on Xeon server platforms
+            // (v6.1.2: the CPU-aware gate - an owned Reg ECC kit is rejected
+            // for the i7 Extremes that share the x79/x99 sockets too).
             var isReg = s.TypeId.EndsWith("-reg", StringComparison.Ordinal);
-            if (isReg && !RdimmAllowed(cpu.Socket)) return null;
+            if (isReg && !RdimmAllowed(cpu)) return null;
             if (!isReg && RdimmRequired(cpu.Socket)) return null;
             if (!RamFamiliesFor(cpu.MemType).Contains(FamilyOf(s.TypeId))) return null;
             return pick;

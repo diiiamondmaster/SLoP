@@ -55,6 +55,37 @@ Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated de
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v6.1.2 - every page shows its data, the wizard stays compatible
+
+Four owner reports, four root causes: the cooler/case/monitor/laptop list
+pages and graphs showed NOTHING after a scan (they were never wired into the
+refresh chain - the data was in the database all along), the what-if drawer
+had almost nothing to say (the refresh trade-off only fired at 240Hz+, and
+there was no "what would more budget buy" line), the wizard paired i7
+Extremes on x79/x99 with registered ECC RAM (the RDIMM gate keyed off the
+socket, not the CPU), and the wizard linked AM4-only coolers onto Intel
+builds while pricing listings that had already ended.
+
+- **All ten categories refresh.** The eight v6.x pages joined the dirty-page
+  refresh chain, and the `--shots` automation report now covers them - the
+  demo walk shows every list priced (coolers 4/4, cases 2/2, monitors 15/15,
+  laptops 95/95). Demo mode seeds real cooler/case/monitor/laptop data now.
+- **The what-if drawer answers questions.** The refresh-tier trade-off is
+  quantified at every tier, a new pivot names the next real GPU tier past the
+  8% grace slack with its price, and leftover budget is spent on a live RAM
+  step. Up to four concrete "What if:" lines.
+- **ECC/RDIMM gating is CPU-aware.** i7 Extremes (x79/x99) get consumer
+  unbuffered DIMMs only; E5 v3/v4 Xeons prefer registered DDR4 with a warned
+  fallback; X79 Xeons accept both, as before.
+- **Coolers match the platform.** The price, the linked listing AND every
+  backup are socket-fitting (with the real mount families: AM4=AM5,
+  115x=1200, 2011=2011-3, 1700=1851) - an AMD bracket never lands on an
+  Intel build. Monitors (refresh/defects), cases (bays) and RAM kits (stick
+  count) get the same treatment.
+- **The wizard only prices live listings.** One shared liveness definition
+  (end date in the future) gates the wizard market, the solver, the peek, the
+  parts lists and the drawer - the ended 2TB HDD can no longer be picked.
+
 ## New in v6.1.1 - shipping is back in the Best price total
 
 The v5.1 change made every "Best price" column show the bare item price, which

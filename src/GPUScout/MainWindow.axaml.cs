@@ -133,6 +133,10 @@ public partial class MainWindow : Window
         PsuListPage.DataLoaded += UpdatePageSubtitle;
         CpuListPage.DataLoaded += UpdatePageSubtitle;
         MoboListPage.DataLoaded += UpdatePageSubtitle;
+        CoolerListPage.DataLoaded += UpdatePageSubtitle;
+        CaseListPage.DataLoaded += UpdatePageSubtitle;
+        MonitorListPage.DataLoaded += UpdatePageSubtitle;
+        LaptopListPage.DataLoaded += UpdatePageSubtitle;
 
         void Segment(ToggleButton b, ToggleButton other, Action<bool> apply)
         {
@@ -235,6 +239,11 @@ public partial class MainWindow : Window
     {
         if (page == null) return;
         if (!_dirtyPages.Remove(page)) return;
+        // v6.1.2 fix (owner report: coolers/cases/monitors/laptops "completely not
+        // showing up in the actual listing browser, or the graph"): the eight v6.x
+        // pages were added to the dirty set but never to this chain, so opening
+        // them after a scan consumed the dirty flag and showed NOTHING - while
+        // the wizard (one line below) refreshed fine and happily picked parts.
         if (ReferenceEquals(page, DealsPage)) DealsPage.RefreshData();
         else if (ReferenceEquals(page, HistoryPage)) HistoryPage.RefreshData();
         else if (ReferenceEquals(page, RamListPage)) RamListPage.RefreshData();
@@ -247,6 +256,14 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(page, CpuHistoryPage)) CpuHistoryPage.RefreshData();
         else if (ReferenceEquals(page, MoboListPage)) MoboListPage.RefreshData();
         else if (ReferenceEquals(page, MoboHistoryPage)) MoboHistoryPage.RefreshData();
+        else if (ReferenceEquals(page, CoolerListPage)) CoolerListPage.RefreshData();
+        else if (ReferenceEquals(page, CoolerHistoryPage)) CoolerHistoryPage.RefreshData();
+        else if (ReferenceEquals(page, CaseListPage)) CaseListPage.RefreshData();
+        else if (ReferenceEquals(page, CaseHistoryPage)) CaseHistoryPage.RefreshData();
+        else if (ReferenceEquals(page, MonitorListPage)) MonitorListPage.RefreshData();
+        else if (ReferenceEquals(page, MonitorHistoryPage)) MonitorHistoryPage.RefreshData();
+        else if (ReferenceEquals(page, LaptopListPage)) LaptopListPage.RefreshData();
+        else if (ReferenceEquals(page, LaptopHistoryPage)) LaptopHistoryPage.RefreshData();
         else if (ReferenceEquals(page, WizardPage)) WizardPage.RefreshData();
     }
 
@@ -332,6 +349,22 @@ public partial class MainWindow : Window
             PageSubtitle.Text = MoboListPage.SummaryText();
         else if (ReferenceEquals(_activePage, MoboHistoryPage))
             PageSubtitle.Text = "Average of the 3 lowest clean working boards per socket, shipping included";
+        else if (ReferenceEquals(_activePage, CoolerListPage))
+            PageSubtitle.Text = CoolerListPage.SummaryText();
+        else if (ReferenceEquals(_activePage, CoolerHistoryPage))
+            PageSubtitle.Text = "Average of the 3 lowest clean coolers per class, shipping included";
+        else if (ReferenceEquals(_activePage, CaseListPage))
+            PageSubtitle.Text = CaseListPage.SummaryText();
+        else if (ReferenceEquals(_activePage, CaseHistoryPage))
+            PageSubtitle.Text = "Average of the 3 lowest clean cases per form factor, shipping included";
+        else if (ReferenceEquals(_activePage, MonitorListPage))
+            PageSubtitle.Text = MonitorListPage.SummaryText();
+        else if (ReferenceEquals(_activePage, MonitorHistoryPage))
+            PageSubtitle.Text = "Average of the 3 lowest clean panels per size/resolution, shipping included";
+        else if (ReferenceEquals(_activePage, LaptopListPage))
+            PageSubtitle.Text = LaptopListPage.SummaryText();
+        else if (ReferenceEquals(_activePage, LaptopHistoryPage))
+            PageSubtitle.Text = "Average of the 3 lowest clean gaming laptops per GPU family, shipping included";
         else if (ReferenceEquals(_activePage, ScanPage))
             PageSubtitle.Text = "Manual runs, the automatic schedule and the activity log";
         else if (ReferenceEquals(_activePage, WizardPage))
@@ -496,6 +529,42 @@ public partial class MainWindow : Window
             await Dwell("14-mobo-history");
             ShowView(list: true);
 
+            // v6.1.2: the four v6.x categories are in the walk AND the report -
+            // their pages silently skipped refreshes in v6.0-v6.1.1 (empty browser
+            // + empty graph while the wizard still picked parts), and the report
+            // never noticed because it did not look at them.
+            ShowCategory(NavCoolers);
+            shown["cooler-list"] = CoolerListPage.IsVisible;
+            await Dwell("24-cooler-list");
+
+            ShowView(list: false);
+            await Dwell("25-cooler-history");
+            ShowView(list: true);
+
+            ShowCategory(NavCases);
+            shown["case-list"] = CaseListPage.IsVisible;
+            await Dwell("26-case-list");
+
+            ShowView(list: false);
+            await Dwell("27-case-history");
+            ShowView(list: true);
+
+            ShowCategory(NavMonitors);
+            shown["monitor-list"] = MonitorListPage.IsVisible;
+            await Dwell("28-monitor-list");
+
+            ShowView(list: false);
+            await Dwell("29-monitor-history");
+            ShowView(list: true);
+
+            ShowCategory(NavLaptops);
+            shown["laptop-list"] = LaptopListPage.IsVisible;
+            await Dwell("30-laptop-list");
+
+            ShowView(list: false);
+            await Dwell("31-laptop-history");
+            ShowView(list: true);
+
             ShowPage(ScanPage, NavScan);
             await Dwell("15-scan");
 
@@ -537,6 +606,10 @@ public partial class MainWindow : Window
                 ("psu-list", PsuListPage.RowCounts),
                 ("cpu-list", CpuListPage.RowCounts),
                 ("mobo-list", MoboListPage.RowCounts),
+                ("cooler-list", CoolerListPage.RowCounts),
+                ("case-list", CaseListPage.RowCounts),
+                ("monitor-list", MonitorListPage.RowCounts),
+                ("laptop-list", LaptopListPage.RowCounts),
             }.Select(x => $"{x.page}: shown={shown.GetValueOrDefault(x.page)} " +
                           $"rows={x.c.visible} of {x.c.all}, priced={x.c.priced}"));
             await System.IO.File.WriteAllTextAsync(System.IO.Path.Combine(dir, "report.txt"),

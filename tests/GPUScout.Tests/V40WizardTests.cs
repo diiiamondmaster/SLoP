@@ -151,17 +151,30 @@ public class V40WizardTests
     }
 
     [Fact]
-    public void Rdimm_Only_On_Server_Platforms()
+    public void Rdimm_Only_On_Xeon_Server_Platforms()
     {
-        Assert.True(WizardSolver.RdimmAllowed("LGA 2011 (X79)"));
-        Assert.True(WizardSolver.RdimmAllowed("LGA 2011-3 (X99)"));
-        Assert.True(WizardSolver.RdimmAllowed("LGA 3647"));
+        // v6.1.2: the gate is CPU-aware - the i7 Extremes that share the x79/x99
+        // sockets with the Xeons are consumer parts and must never get RDIMM
+        // (the owner caught a DDR4 Reg ECC pick beside an i7-5820K).
+        Assert.True(WizardSolver.RdimmAllowed(C("cpu-e5-2670")));        // X79 Xeon
+        Assert.True(WizardSolver.RdimmAllowed(C("cpu-e5-2680-v4")));     // X99 Xeon
+        Assert.True(WizardSolver.RdimmAllowed(C("cpu-gold-6142")));      // LGA 3647
         Assert.True(WizardSolver.RdimmRequired("LGA 3647"));
-        foreach (var consumer in new[] { "AM4", "AM5", "LGA 1151 v1", "LGA 1151 v2", "LGA 1200", "LGA 1700", "LGA 1851" })
+
+        Assert.False(WizardSolver.RdimmAllowed(C("cpu-i7-5820k")));       // X99 i7 Extreme
+        Assert.False(WizardSolver.RdimmAllowed(C("cpu-i7-3930k")));       // X79 i7 Extreme
+        foreach (var consumer in new[] { "cpu-ryzen-5-3600", "cpu-i7-7700k", "cpu-i9-9900k" })
         {
-            Assert.False(WizardSolver.RdimmAllowed(consumer), consumer + " must not take RDIMM");
-            Assert.False(WizardSolver.RdimmRequired(consumer));
+            Assert.False(WizardSolver.RdimmAllowed(C(consumer)), consumer + " must not take RDIMM");
         }
+        foreach (var consumerSocket in new[] { "AM4", "AM5", "LGA 1151 v1", "LGA 1151 v2", "LGA 1200", "LGA 1700", "LGA 1851" })
+            Assert.False(WizardSolver.RdimmRequired(consumerSocket));
+        // E5 v3/v4 (X99) officially take registered DDR4 - preferred, with a
+        // warned consumer fallback; X79 (v1/v2) accepts both.
+        Assert.True(WizardSolver.RdimmPreferred(C("cpu-e5-2680-v4")));
+        Assert.True(WizardSolver.RdimmPreferred(C("cpu-gold-6142")));
+        Assert.False(WizardSolver.RdimmPreferred(C("cpu-e5-2670")));
+        Assert.False(WizardSolver.RdimmPreferred(C("cpu-i7-5820k")));
     }
 
     [Fact]

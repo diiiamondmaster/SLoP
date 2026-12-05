@@ -171,6 +171,15 @@ public sealed class ListingSnapshotRow
     /// column exists so a full motherboard spec database can be layered on without
     /// another schema break.</summary>
     public string? FormFactor { get; set; }
+
+    /// <summary>v6.1.2: TRUE when the listing has not ended. Buy-It-Now listings
+    /// roll their end date forward, so a past date means it is really gone; a
+    /// missing/unparseable end date counts as live. The single shared definition
+    /// for the parts lists, the wizard market and the peek (the owner's report:
+    /// the wizard priced an ended 2TB HDD the browser could not find).</summary>
+    public bool IsLive =>
+        !DateTime.TryParse(EndTime, null, System.Globalization.DateTimeStyles.RoundtripKind, out var end) ||
+        end > DateTime.UtcNow.AddMinutes(5);
     /// <summary>NVMe listings only (v3.0): PCIe generation parsed from the title
     /// (3/4/5, 0 = Gen3-default/unstated) - a filterable listing attribute now that
     /// all NVMe generations share one series.</summary>

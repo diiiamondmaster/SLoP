@@ -235,6 +235,67 @@ public static class DemoDataSeeder
         return id;
     }
 
+    // ---- v6.1.2: coolers / cases / monitors / laptops demo data ----
+    // The demo walk's report.txt (MainWindow --shots) covers these categories
+    // now; without seeded rows the UI read path cannot be verified for them.
+
+    private static readonly string[] CoolerBrandModels =
+    {
+        "Thermalright Peerless Assassin 120", "DeepCool AK620", "Cooler Master Hyper 212 EVO",
+        "be quiet! Dark Rock 4", "Noctua NH-U12S", "Scythe Fuma 2", "ARCTIC Freezer 34",
+        "Corsair iCUE H100i", "NZXT Kraken 240", "ARCTIC Liquid Freezer II 280", "EVGA CLC 360",
+    };
+
+    private static (double price, string title, string attrs) DemoCooler(PartSeries s, int i)
+    {
+        var sockets = s.Id.Contains("240") || s.Id.Contains("280") || s.Id.Contains("360")
+            ? (i % 2 == 0 ? "LGA1700,LGA1851,AM4,AM5" : "AM4,AM5")
+            : (i % 3 == 0 ? "AM4,AM5" : i % 3 == 1 ? "LGA1700,LGA1851,LGA115X" : "LGA1700,AM4,AM5");
+        var brand = CoolerBrandModels[Rnd.Next(CoolerBrandModels.Length)];
+        var aio = s.TypeId == "aio";
+        var price = aio ? s.Id.EndsWith("240") ? 72 : s.Id.EndsWith("280") ? 88 : 102
+            : 24 + i * 4;
+        return (price,
+            $"[demo] {brand} {(aio ? $"{s.Id[^3..]}mm AIO liquid CPU cooler" : "dual-tower air CPU cooler")} for {sockets} - tested",
+            $"sockets={sockets}{(aio ? "" : ";tdp=220")}");
+    }
+
+    private static (double price, string title, string attrs) DemoCase(PartSeries s, int i)
+    {
+        var atx = s.TypeId == "atx";
+        var brand = Rnd.Next(3) == 0 ? "Phanteks" : Rnd.Next(3) == 0 ? "Fractal Design" : "Cooler Master";
+        var bays35 = atx ? 2 : 1;
+        var fans = atx ? 3 + (i % 2) : 2;
+        var price = (atx ? 52 : 44) + i * 6;
+        return (price,
+            $"[demo] {brand} {(atx ? "mid tower ATX case" : "micro ATX mini tower case")} - {fans} fans, {bays35}x 3.5\" bays, tempered glass",
+            $"form={(atx ? "ATX" : "mATX")};bays35={bays35};bays25=2;fans={fans};glass=1");
+    }
+
+    private static (double price, string title, string attrs) DemoMonitor(PartSeries s, int i)
+    {
+        var id = s.Id;                       // mon-24-1080p / mon-27-1440p / mon-32-4k / ...-oled
+        var inches = id.Contains("24") ? 24 : id.Contains("27") ? 27 : 32;
+        var res = id.Contains("1080p") ? "1080p" : id.Contains("1440p") ? "1440p" : "4K";
+        var hz = id.Contains("24") ? 100 + i * 20 : id.Contains("27") ? 144 : 60;
+        var oled = id.Contains("oled");
+        var panel = oled ? "OLED" : i % 2 == 0 ? "IPS" : "VA";
+        var brand = Rnd.Next(3) == 0 ? "LG" : Rnd.Next(3) == 0 ? "ASUS" : "Dell";
+        var price = (inches switch { 24 => 78, 27 => 148, _ => 218 }) + (oled ? 190 : 0) + i * 14;
+        return (price,
+            $"[demo] {brand} {inches}\" {res} {hz}Hz {panel} gaming monitor - tested, no dead pixels",
+            $"inches={inches};res={res};hz={hz};panel={panel}");
+    }
+
+    private static (double price, string title, string attrs) DemoLaptop(Core.LaptopModel m, int i)
+    {
+        var price = Math.Round(m.GpuScore * 1.1 + m.Cgs * 0.35 + 220 + i * 45, 0);
+        var state = i == 2 ? ";state=no charger" : "";
+        return (price,
+            $"[demo] {m.Name} - {m.Gpu}, {m.Cpu}, tested",
+            $"cpu={m.Cpu};gpuscore={m.GpuScore:0};cpuscore={m.Cgs:0};ram=16;storage=512{state}");
+    }
+
     public static void SeedPartsHistory(Core.Db db, long runId = 0)
     {
         var days = 21;
@@ -242,8 +303,24 @@ public static class DemoDataSeeder
         {
             var isRam = s.Kind == PartKind.Ram;
             var isMobo = s.Kind == PartKind.Motherboard;
+            // v6.1.2: coolers / cases / monitors get real demo titles, attrs and
+            // prices (they used to fall into the drive title/price fallbacks,
+            // which produced nonsense like an SSD title on a cooler series).
+            var isCooler = s.Kind == PartKind.Cooler;
+            var isCase = s.Kind == PartKind.Case;
+            var isMonitor = s.Kind == PartKind.Monitor;
+            var demoCooler = new (double, string, string)[3];
+            var demoCase = new (double, string, string)[3];
+            var demoMon = new (double, string, string)[3];
+            if (isCooler) for (int i = 0; i < 3; i++) demoCooler[i] = DemoCooler(s, i);
+            if (isCase) for (int i = 0; i < 3; i++) demoCase[i] = DemoCase(s, i);
+            if (isMonitor) for (int i = 0; i < 3; i++) demoMon[i] = DemoMonitor(s, i);
             var baseVal = isRam ? RamBasePerGb(s) : s.Kind == PartKind.Psu ? PsuBasePrice(s)
-                : isMobo ? MoboBasePrice(s) : DriveBasePrice(s);
+                : isMobo ? MoboBasePrice(s)
+                : isCooler ? demoCooler[0].Item1
+                : isCase ? demoCase[0].Item1
+                : isMonitor ? demoMon[0].Item1
+                : DriveBasePrice(s);
             var trend = (Rnd.NextDouble() - 0.45) * 0.002;
             // v5.0: kit composition is a listing attribute - give the demo listings a
             // plausible 2-stick shape for the common capacities.
@@ -258,8 +335,11 @@ public static class DemoDataSeeder
             {
                 var total = isRam
                     ? Math.Round((baseVal * capGb) * (1 + i * 0.06), 2)
-                    : Math.Round(baseVal * (1 + i * 0.07), 2);
+                    : isCooler || isCase || isMonitor
+                        ? Math.Round((i == 0 ? baseVal : rows[^1].Total * 1.07), 2)
+                        : Math.Round(baseVal * (1 + i * 0.07), 2);
                 var price = Math.Round(total * 0.92, 2);
+                var attrs = isCooler ? demoCooler[i].Item3 : isCase ? demoCase[i].Item3 : isMonitor ? demoMon[i].Item3 : null;
                 rows.Add(new Core.ListingSnapshotRow
                 {
                     ModelId = s.Id, Ts = DateTime.UtcNow, Rank = i + 1,
@@ -267,6 +347,9 @@ public static class DemoDataSeeder
                     Title = isRam ? DemoRamTitle(s)
                         : s.Kind == PartKind.Psu ? DemoPsuTitle(s)
                         : isMobo ? DemoMoboTitle(s, ff)
+                        : isCooler ? demoCooler[i].Item2
+                        : isCase ? demoCase[i].Item2
+                        : isMonitor ? demoMon[i].Item2
                         : DemoDriveTitle(s),
                     Price = price, Ship = Math.Round(total - price, 2), Total = total,
                     Seller = DemoSeller(), Url = "https://www.ebay.com/", Condition = "Used",
@@ -274,8 +357,8 @@ public static class DemoDataSeeder
                     CapacityGb = capGb, Sticks = isRam ? sticks : null,
                     SpeedMt = isRam ? ramSpeed : null,
                     FormFactor = isMobo ? ff : null,
-                    PerGb = Math.Round(total / capGb, 3),
-                    
+                    PerGb = isRam || s.Kind == PartKind.Drive ? Math.Round(total / capGb, 3) : null,
+                    Attrs = attrs,
                 });
             }
             rows.Add(new Core.ListingSnapshotRow
@@ -284,6 +367,9 @@ public static class DemoDataSeeder
                 ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
                 Title = isRam
                     ? DemoRamTitle(s) + " - UNTESTED pull, sold as-is"
+                    : isCooler ? demoCooler[2].Item2 + " - UNTESTED pull, sold as-is"
+                    : isCase ? demoCase[2].Item2 + " - UNTESTED pull, sold as-is"
+                    : isMonitor ? demoMon[2].Item2 + " - UNTESTED pull, sold as-is"
                     : DemoDriveTitle(s) + " - UNTESTED pull, sold as-is",
                 Price = Math.Round((isRam ? baseVal * capGb : baseVal) * 0.3, 2), Ship = 0,
                 Total = Math.Round((isRam ? baseVal * capGb : baseVal) * 0.3, 2),
@@ -291,7 +377,7 @@ public static class DemoDataSeeder
                 Flag = "untested; sold as-is; seller has 0 feedback; price well below market median",
                 CapacityGb = capGb, Sticks = isRam ? sticks : null,
                 SpeedMt = isRam ? ramSpeed : null,
-                PerGb = Math.Round((isRam ? baseVal * capGb : baseVal) * 0.3 / capGb, 3),
+                PerGb = isRam || s.Kind == PartKind.Drive ? Math.Round((isRam ? baseVal * capGb : baseVal) * 0.3 / capGb, 3) : null,
             });
             db.InsertSnapshots(runId, s.Id, DateTime.UtcNow, rows);
 
@@ -318,7 +404,12 @@ public static class DemoDataSeeder
                         Low1Ship = useSnapshots ? low1.Ship : Math.Round((isRam ? val * capGb : val) * 0.08, 2),
                         Low1Total = useSnapshots ? low1.Total : Math.Round(isRam ? val * capGb : val, 2),
                         Low1ItemId = useSnapshots ? low1.ItemId : $"demo{Rnd.Next(10000000, 99999999)}",
-                        Low1Title = useSnapshots ? low1.Title : (isRam ? DemoRamTitle(s) : DemoDriveTitle(s)),
+                        Low1Title = useSnapshots ? low1.Title
+                            : isRam ? DemoRamTitle(s)
+                            : isCooler ? demoCooler[0].Item2
+                            : isCase ? demoCase[0].Item2
+                            : isMonitor ? demoMon[0].Item2
+                            : DemoDriveTitle(s),
                         Low1Url = "https://www.ebay.com/", Low1Seller = DemoSeller(), Low1Condition = "Used",
                         Low1PerGb = isRam ? Math.Round(val, 3) : null,
                         AvgLow3Total = !isRam ? null : Math.Round(useSnapshots
@@ -330,6 +421,73 @@ public static class DemoDataSeeder
             }
         }
         Core.Log.Info($"Demo mode: seeded {PartsCatalog.All.Count} part series (RAM + drives).");
+        SeedLaptopHistory(db, runId);
+    }
+
+    /// <summary>v6.1.2: seeds the gaming-laptop series (demo mode) - laptops live
+    /// in LaptopCatalog, not PartsCatalog, so they were never seeded and the
+    /// demo laptop list/graph stayed empty.</summary>
+    public static void SeedLaptopHistory(Core.Db db, long runId = 0)
+    {
+        var days = 21;
+        foreach (var s in Core.LaptopCatalog.AllSeries)
+        {
+            var model = Core.LaptopCatalog.Find(s.Id);
+            var trend = (Rnd.NextDouble() - 0.45) * 0.002;
+            var rows = new List<Core.ListingSnapshotRow>();
+            for (int i = 0; i < 3; i++)
+            {
+                var (basePrice, title, attrs) = model != null
+                    ? DemoLaptop(model, i)
+                    : DemoLaptopGeneric(s, i);
+                var total = Math.Round(basePrice * (1 + i * 0.06), 2);
+                var price = Math.Round(total * 0.92, 2);
+                rows.Add(new Core.ListingSnapshotRow
+                {
+                    ModelId = s.Id, Ts = DateTime.UtcNow, Rank = i + 1,
+                    ItemId = $"demo{Rnd.Next(10000000, 99999999)}",
+                    Title = title,
+                    Price = price, Ship = Math.Round(total - price, 2), Total = total,
+                    Seller = DemoSeller(), Url = "https://www.ebay.com/", Condition = "Used",
+                    Attrs = attrs,
+                });
+            }
+            db.InsertSnapshots(runId, s.Id, DateTime.UtcNow, rows);
+            for (int d = days; d >= 0; d--)
+            {
+                var day = DateTime.UtcNow.Date.AddDays(-d);
+                var histRun = HistoryRun(db, day);
+                var ts = day.AddHours(12);
+                if (ts > DateTime.UtcNow) continue;
+                var val = rows[0].Total * Math.Exp(trend * (days - d)) * (1 + (Rnd.NextDouble() - 0.5) * 0.05);
+                db.InsertPricePoint(histRun, new Core.PricePoint
+                {
+                    RunId = histRun, ModelId = s.Id, Ts = ts,
+                    AvgLow3 = d == 0 ? Math.Round(rows.Average(r => r.Total), 2) : Math.Round(val, 2),
+                    Low1Price = Math.Round(val * 0.92, 2), Low1Ship = Math.Round(val * 0.08, 2),
+                    Low1Total = Math.Round(val, 2),
+                    Low1ItemId = $"demo{Rnd.Next(10000000, 99999999)}", Low1Title = rows[0].Title,
+                    Low1Url = "https://www.ebay.com/", Low1Seller = DemoSeller(), Low1Condition = "Used",
+                    ListingsFound = 8 + Rnd.Next(20), ListingsValid = 3 + Rnd.Next(5),
+                });
+            }
+        }
+        Core.Log.Info($"Demo mode: seeded {Core.LaptopCatalog.AllSeries.Count} laptop series with price history.");
+    }
+
+    /// <summary>Demo listing for a GENERIC laptop series (no catalog model):
+    /// a plausible machine from that GPU family.</summary>
+    private static (double price, string title, string attrs) DemoLaptopGeneric(PartSeries s, int i)
+    {
+        // The generic series' CapacityLabel IS the GPU family ("RTX 3060").
+        var family = s.CapacityLabel;
+        var score = Core.LaptopCatalog.GpuScoreOf(family);
+        if (score <= 0) score = 80;
+        var brands = new[] { "ASUS TUF", "HP Victus", "Lenovo IdeaPad Gaming 3", "MSI Katana" };
+        var price = Math.Round(score * 1.1 + 200 + i * 40, 0);
+        return (price,
+            $"[demo] {brands[Rnd.Next(brands.Length)]} gaming laptop - {family}, tested",
+            $"gpuscore={score:0};ram=16;storage=512");
     }
 
     /// <summary>Seeds synthetic history for CPU models (demo mode).</summary>

@@ -134,12 +134,8 @@ public sealed class PartsRow
 
     /// <summary>v5.1: live clean backups from the last scan - the drawer's option
     /// count. RAM rows lead with this because the backup pool is the point.</summary>
-    public int Backups => Snapshots.Count(s => !s.IsFlagged && IsLive(s));
+    public int Backups => Snapshots.Count(s => !s.IsFlagged && s.IsLive);
     public string BackupsText => Backups.ToString();
-
-    private static bool IsLive(ListingSnapshotRow s) =>
-        !DateTime.TryParse(s.EndTime, null, System.Globalization.DateTimeStyles.RoundtripKind, out var end) ||
-        end > DateTime.UtcNow.AddMinutes(5);
 
     public string Url => Best?.Url ?? Point?.Low1Url ?? "";
 
@@ -412,6 +408,10 @@ public partial class PartsListPage : UserControl
             PartKind.Ram => "RAM capacities",
             PartKind.Psu => "PSU wattages",
             PartKind.Motherboard => "sockets",
+            PartKind.Cooler => "cooler classes",
+            PartKind.Case => "case form factors",
+            PartKind.Monitor => "monitor bands",
+            PartKind.Laptop => "laptop GPU families",
             _ => "drive buckets",
         };
         return $"{_all.Count} {kindName} tracked | {withData} with a live listing";
@@ -427,6 +427,10 @@ public partial class PartsListPage : UserControl
     private static ListingSnapshotRow? PickBest(PartsRow r, string? formFactor, string modularFilter = "", int maxSticks = 0)
     {
         IEnumerable<ListingSnapshotRow> pool = r.Snapshots.Where(s => !s.IsFlagged);
+        // v6.1.2: the browser and the wizard now agree on liveness - only listings
+        // that have not ended can be the row's Best (the wizard pricing an ended
+        // HDD the browser could not show was the owner's report).
+        pool = pool.Where(s => s.IsLive);
         // v5.0: max sticks is a listing filter (kit composition is a listing attribute).
         if (maxSticks > 0 && r.Series.Kind == PartKind.Ram)
             pool = pool.Where(s => !s.Sticks.HasValue || s.Sticks.Value <= maxSticks);
@@ -436,16 +440,12 @@ public partial class PartsListPage : UserControl
         if (modularFilter.Length > 0)
             pool = pool.Where(s => (s.ModularType ?? "") == modularFilter ||
                                    (modularFilter == "non" && string.IsNullOrEmpty(s.ModularType)));
-        // Live listings beat stale ones; then cheapest wins. A pool emptied by the
-        // filters leaves the row unpriced ("no listing") instead of lying.
-        return pool.OrderByDescending(IsLive).ThenBy(s => s.Total).FirstOrDefault();
+        return pool.OrderBy(s => s.Total).FirstOrDefault();
     }
 
     /// <summary>True when the snapshot's listing has not ended (Buy-It-Now listings
     /// roll their end date forward, so a past date means it is really gone).</summary>
-    private static bool IsLive(ListingSnapshotRow s) =>
-        !DateTime.TryParse(s.EndTime, null, System.Globalization.DateTimeStyles.RoundtripKind, out var end) ||
-        end > DateTime.UtcNow.AddMinutes(5);
+    private static bool IsLive(ListingSnapshotRow s) => s.IsLive;
 
     private bool SeriesMatches(PartsRow r)
     {
@@ -541,13 +541,22 @@ public partial class PartsListPage : UserControl
                              ? $" - {hiddenEmpty} empty hidden (tick 'Show empty series')"
                              : "");
         var best = _visible.Where(r => r.Best != null);
-        BestValueText.Text = _kind == PartKind.Ram
-            ? best.OrderBy(r => r.PerGbValue).FirstOrDefault() is { } bv
+        BestValueText.Text = _kind switch
+        {
+            PartKind.Ram => best.OrderBy(r => r.PerGbValue).FirstOrDefault() is { } bv
                 ? $"best value: {bv.Series.Name} - ${bv.PerGbValue:F2}/GB"
-                : "no live listings match"
-            : best.OrderBy(r => r.BestTotal).FirstOrDefault() is { } bl
-                ? $"best value: {bl.Series.Name} - ${bl.PerTb:N0}/TB"
-                : "no live listings match";
+                : "no live listings match",
+            PartKind.Drive => best.OrderBy(r => r.BestTotal).FirstOrDefault() is { } bd
+                ? $"best value: {bd.Series.Name} - ${bd.PerTb:N0}/TB"
+                : "no live listings match",
+            PartKind.Laptop => best.OrderByDescending(r => r.LaptopPtsPer100).FirstOrDefault() is { } bl2
+                ? $"best value: {bl2.Series.Name} - {bl2.LaptopPtsPer100:0.0} pts/$100"
+                : "no live listings match",
+            // Coolers, cases, monitors: no per-unit metric - the cheapest live wins.
+            _ => best.OrderBy(r => r.BestTotal).FirstOrDefault() is { } bc
+                ? $"cheapest live: {bc.Series.Name} - ${bc.BestTotal:F2}"
+                : "no live listings match",
+        };
     }
 
     private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
