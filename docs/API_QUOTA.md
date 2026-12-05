@@ -164,15 +164,16 @@ the same 97% soft stop as scheduled scans, so a manual run late in the quota day
 aborted partway and the categories after the stop were never scanned. Calls still
 count against the quota exactly the same; only the early-stop rule differs.
 
-## RAM fast-bucket gap searches (v3.0)
+## RAM capacity-chunk searches (v5.0)
 
-Full scans also run ONE OR-grouped "gap" search per RAM family whose fast bucket
-still has no data (up to 12 per scan, budget-gated, never on priority partials -
-see docs/SEARCH_METHODOLOGY.md). v2.4 needed ~134 per-exact-speed gap searches;
-the OR-grouped buckets collapsed that to ~26 total, one per family. Their cost is
-transient: each gap stops searching once its bucket has data and gives up after
-four fruitless tries, so the first scans after upgrading pay the most and the
-extra spend decays to zero as the options fill in.
+RAM is swept by 20 OR-grouped capacity-chunk searches (down from 26 groups plus
+12 speed-gap searches): each family runs 2-3 queries such as
+`(4GB,8GB) DDR4 RAM`, `(16GB,32GB) DDR4 RAM` and `(64GB,128GB) DDR4 RAM`, each at
+the API's maximum page size (200 results - the same single call as a smaller
+page). Every group carries the whole family and cross-routes its results into the
+matching total-capacity series, so the chunk that finds a listing does not have
+to be the chunk that owns its series. There are no gap searches and no
+per-exact-speed searches any more.
 
 **v3.0 also made every result slot count more**: searches are category-restricted
 and keyword-excluded on eBay's side, so a page of results is nearly all usable

@@ -157,24 +157,31 @@ OR group of queries (`q=(GT 1030, GTX 1050, GTX 1050 Ti, ...) -broken -bricked
 price band, so price-sorted pages serve them fairly, and ~20 searches per full
 scan collapse into ~5. (Design intent; the per-model searches are live today.)
 
-### RAM - speed buckets, capacity with kit composition (owner spec, biggest change)
+### RAM - total-capacity series and OR-grouped chunks (v5.0)
 
-- **Speed is a BUCKET, not a series dimension.** Every family splits at its
-  JEDEC/OC boundary: DDR3 standard (<=1600) / fast (1866+), DDR4 standard
-  (<=2933) / fast (3000+), DDR5 standard (<=5600) / fast (6000+). A series is
-  (family x per-stick x sticks x bucket) - e.g. "DDR4 16GB (2x8) fast".
-  The exact MT/s of each listing still parses and displays in its row.
-- **Capacity is the primary read: "64GB (4x16)"** - total first, kit
-  composition in parentheses, exactly the owner's requested format.
-- **Searches stay one per (family x per-stick)** (`8GB DDR4 RAM`) plus ONE
-  speed-bucket gap search per group for the fast bucket -
-  `q=(3000,3200,3600,4000) 8GB DDR4 RAM` with a raised floor - which
-  self-retires once the fast-bucket series have data. The OR group is what
-  collapses ~134 old gap searches into ~26.
-- **SODIMM routing is part-number-aware** now (the kicked-list analysis showed
-  laptop pulls with no SODIMM word in the title): Samsung `M471*`, Hynix
-  `HMA..S6/S8`, Crucial `CT..4S..` patterns route to the laptop families, and
-  the deep-verify "Form Factor" aspect remains the authoritative backstop.
+- **The series is the TOTAL capacity.** A series is (family x form factor x ECC
+  type x total GB) - "DDR4 32GB", "DDR3 Reg ECC 64GB", "Laptop DDR5 16GB". Kit
+  composition and the exact MT/s are listing attributes; the old per-stick x
+  sticks x speed-bucket model (174 series) fragmented one capacity across up to
+  eight entries and made a series' history disappear when a speed-gap search
+  stopped. The new model tracks 43 capacities.
+- **Searches are OR-grouped capacity chunks.** Each family runs 2-3 queries such
+  as `(4GB,8GB) DDR4 RAM`, `(16GB,32GB) DDR4 RAM` and `(64GB,128GB) DDR4 RAM`;
+  20 RAM groups total (down from 26 groups plus 12 gap searches). The chunks are
+  split so the cheapest 200 results of one query are not 96% 4GB sticks - the
+  live probe showed a combined `(4GB,8GB,16GB)` query returning 193 4GB, 5 8GB
+  and 2 16GB listings, which starved the 8/16GB series.
+- **Every group carries the whole family and cross-routes.** A listing found by
+  one chunk is attributed to the total capacity it actually sells, so a 32GB kit
+  found by the 4/8GB chunk still lands in DDR4 32GB. A series keeps its price
+  history even when its own search returns nothing one day.
+- **Speed is optional** for attribution (it remains a displayed listing
+  attribute); any stick count from 1 to 8 is a valid total.
+- **SODIMM routing is part-number-aware** (the kicked-list analysis showed
+  laptop pulls with no SODIMM word in the title): Samsung `M471*` and `M425*`,
+  Hynix `HMA..S6/S8` and `HMCG*`, Crucial `CT..4S..` and `CT..G..C..S*`, Corsair
+  `CMSX*/CMSO*`, Kingston Fury `KF5..S*` route to the laptop families, and the
+  deep-verify "Form Factor" aspect remains the authoritative backstop.
 - Reg ECC families search `8GB DDR4 ECC Registered` as before.
 
 ### Storage - NVMe generations as separate entries (v3.2)

@@ -290,6 +290,31 @@ hosted web version).
 
 ---
 
+## v5.0 - the RAM rebuild, storage wizard, UI overhaul
+
+**Shipped in v5.0** (the owner's 2026-12-05 review):
+
+- **RAM identity rebuilt around the total capacity.** A series is
+  (family x form factor x ECC x total GB) - "DDR4 32GB" - with kit shape and MT/s
+  as listing attributes. 43 capacities replace 174 per-stick/sticks/bucket
+  series; the DDR4 16GB hole and the duplicated 128GB entries are gone, and a
+  series' price history no longer fragments or disappears.
+- **20 OR-grouped capacity-chunk searches** replace 26 per-stick groups plus 12
+  speed-gap searches. Every group cross-routes into the whole family, so the
+  chunk that finds a listing does not need to be the chunk that owns its series.
+- **Price history stays populated:** unique (run, model) price points, per-series
+  deep verification (3 clean + 1 flagged, capped at 48 calls/scan), weekly retry
+  of cached "no shipping" verdicts, and PSU/motherboard items no longer
+  verified as junk.
+- **Wizard storage:** 256GB tiers, HDD/M.2 SATA warnings, LGA 1150/1151 v1/1155
+  M.2 guard with override, and 1-16TB of additional game storage filled from
+  1-4 cheap SATA SSD/HDD listings.
+- **CPU value scale** is gaming points per $50 (GPU stays $100).
+- **UI overhaul:** one brand accent (Fluent overrides), refreshed palette/type
+  scale, stretched nav rail, collapsed list drawers, one-row GPU toolbar, cleaner
+  chart, scan coverage strip, wizard how-it-works strip, sticky Solve footer,
+  three-up build cards with priced parts, scrollable build detail.
+
 **Shipped in v4.1** (the owner's prototype review): the wizard rebuilt as a
 run-through flow (Goal -> Owned -> Requirements -> a separate results page, fresh
 on every navigation), compact title cards with click-to-expand build details, a

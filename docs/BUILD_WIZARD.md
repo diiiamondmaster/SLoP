@@ -175,9 +175,22 @@ chargers - plugs into the same System Score, Value Score and compare tray.
 The implementation sheet leaves three details open; these are the choices made,
 all visible in the UI and pinned by tests:
 
-1. **Storage input** - Step 3 shows a storage tier picker (512GB-2TB NVMe / SATA
-   SSD / M.2 SATA / HDD) when Storage is NEED: the solver cannot price "storage"
-   abstractly, and the sheet names no input for it.
+1. **Storage input** - Step 3 shows a storage tier picker (256GB-2TB NVMe /
+   256GB-1TB SATA SSD / 256GB-1TB M.2 SATA / 2-4TB HDD) when Storage is NEED: the
+   solver cannot price "storage" abstractly, and the sheet names no input for it.
+   v5.0 adds 256GB tiers, an HDD performance warning, an M.2 SATA compatibility
+   warning, and a legacy-socket guard: on LGA 1150 / 1151 v1 / 1155 the boot drive
+   steps down to a 2.5" SATA SSD unless "My board has an M.2 slot" is ticked.
+2. **Additional game storage (v5.0)** - a target of 1-16TB, 1-4 drives, and
+   SSD + HDD / SSD only / HDD only. The solver enumerates combinations of the
+   cheapest live 2.5" SATA SSD and HDD listings, picks the lowest total cost, and
+   among combinations within 10% of the cheapest prefers the most SSD capacity
+   ("lower priority than the main performance, but still balanced"). The bundle is
+   a priced part row with its own peek and warnings; it never blocks the build
+   when the target cannot be reached.
+3. **CPU value scale (v5.0)** - the CPU list's price-to-performance column reads
+   gaming points per $50 (the GPU column stays per $100), so a typical $80-$120
+   CPU lands on a readable 40-80.
 2. **Tolerance thresholds** ("below $450 / above $1,500") are read as the platform
    cost (CPU + board + RAM) - the reading that matches "capture deep Xeon/legacy
    deals".

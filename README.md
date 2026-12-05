@@ -55,6 +55,34 @@ Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated de
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v5.0 - the RAM rebuild, storage wizard, and a new look
+
+- **RAM series are total capacities now.** "DDR4 32GB" is one entry whether the
+  kit is 2x16GB, 4x8GB or a single stick; kit shape and MT/s are listing
+  attributes. This fixes the empty DDR4 16GB series, the duplicated 128GB
+  entries and the series that vanished from the price charts after a rescan.
+  Searches are 20 OR-grouped capacity chunks (was 26 groups + 12 gap searches),
+  each page at the API maximum of 200 results, with every result cross-routed to
+  the capacity it actually sells.
+- **Graphs stay populated.** Price points are unique per scan run and model;
+  deep verification runs per series (3 clean + 1 flagged, capped at 48 calls per
+  scan) instead of a flat per-search budget; cached "no shipping" verdicts retry
+  after a week; PSU and motherboard items are no longer verified as junk.
+- **The wizard's storage step grew up.** 256GB boot tiers, HDD and M.2 SATA
+  boot-drive warnings, an LGA 1150/1151 v1/1155 M.2 guard with an override, and
+  **additional game storage** - pick 1-16TB and 1-4 drives, and the solver fills
+  it from the cheapest 2.5" SATA SSD and HDD listings, balanced toward SSD.
+- **CPU price-to-performance reads gaming points per $50** (GPU stays per $100).
+- **The UI was overhauled:** one brand accent across every stock control, a
+  refreshed palette and type scale, a stretched navigation rail, collapsed list
+  drawers (more table rows), a cleaner chart, a scan page that shows what one
+  scan covers, and a wizard with a how-it-works strip, a sticky Solve footer,
+  three-up build cards with priced parts and a scrollable build detail.
+
+![RAM List](docs/screenshots/ram-list.png)
+
+![RAM Price History](docs/screenshots/ram-history.png)
+
 ## New in v4.1 - the wizard you run through, and a readable value metric
 
 **The build wizard is now a run-through flow, not one long form.** Goal ->
@@ -240,12 +268,12 @@ eBay keyword-operator exclusions (`-broken -bracket -read ...`, stacked single
 tokens) and merges similar searches with OR groups (kept under ~12 terms) - junk
 never costs a result slot or an API call in the first place.
 
-- **RAM reads the way you asked.** Speed is a BUCKET, not a series dimension:
-  every family splits into standard and fast (DDR4 at 2933/3000, DDR5 at
-  5600/6000), entries read like **"DDR4 64GB (4x16) fast"**, and each listing
-  still shows its exact MT/s. The fast bucket fills via ONE OR-grouped search
-  per family ("(3000,3200,3600,4000) 8GB DDR4 RAM") instead of one search per
-  speed - the missing-options problem, fixed for a fraction of the API cost.
+- **RAM reads the way you asked.** A RAM series is the **total capacity** -
+  "DDR4 32GB" is one entry whether the kit is 2x16GB, 4x8GB or a single stick,
+  and each listing still shows its kit shape and exact MT/s. Searches are 20
+  OR-grouped capacity chunks (down from 26 groups plus 12 speed-gap searches),
+  and every chunk cross-routes its results into the right total-capacity entry,
+  so a series keeps its price history even when its own search comes back empty.
 - **All NVMe generations are one list with a PCIe-gen filter** (Gen3/Gen4/Gen5,
   parsed from the title or the known-model table). Hard drives get a
   best-effort **era badge** ("c.2012-2016").
@@ -545,7 +573,7 @@ into `src/GPUScout/Core/Data/gpu_catalog.json`; the app icon by `scripts/make_ic
 MIT licensed - see [LICENSE](LICENSE). eBay API usage is subject to eBay's Developer
 Program terms; you use your own API keys and your own API quota (eBay's default
 keyset allows 5,000 calls per application per day - a full sweep of all 273 series
-- 78 GPUs + 26 RAM + 25 drives + 10 PSU wattages + 126 CPUs + 11 board sockets -
+- 78 GPUs + 20 RAM groups + 26 drive buckets + 10 PSU wattages + 173 CPUs + 13 board sockets -
 uses roughly 400-600 calls; the quota scheduler paces the day to your target
 budget, see **[docs/API_QUOTA.md](docs/API_QUOTA.md)**; turn off categories you
 don't care about in Settings).

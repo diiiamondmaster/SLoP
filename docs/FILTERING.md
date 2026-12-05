@@ -285,44 +285,61 @@ model numbers...). Clean history is untouched; no manual reset is needed. A full
 remains available in **Settings -> Data -> Reset price history**.
 
 
-## RAM and drive listings (v1.4.0, RAM series reworked in v2.2)
+## RAM and drive listings (v1.4.0, RAM series rebuilt in v5.0)
 
 The RAM Tracker and Drives Tracker run through their own filter built on the same
 three-verdict model, with every rule validated against live eBay search results
-(46 probe queries, ~2,700 raw listings).
+and the owner's real scan database.
 
-**RAM series dimension (v3.0, owner spec): speed is a BUCKET, not a series
-dimension.** A RAM series is (family x per-stick GB x stick count x bucket) - the
-label reads **"DDR4 64GB (4x16) fast"**: total capacity first, kit composition in
-parentheses, the speed bucket after it, and every listing shows its exact MT/s in
-its own row. Every family splits at its JEDEC/OC boundary: DDR4 standard <=2933 /
-fast >=3000, DDR5 standard <=5600 / fast >=6000, DDR3 at 1866, reg-ECC and laptop
-families at their own lines. The SCAN unit stays one search per (family x
-per-stick GB) plus ONE fast-bucket gap search per family ("(3000,3200,3600,4000)
-8GB DDR4 RAM") - the ~134 per-speed gap searches of v2.4 collapsed into ~26, and
-each stops once its bucket has data. The parsed per-stick size must match the
-search group (fuzzy noise of other sizes drops), and a kit whose stick count is
-not tracked for the family drops as well. Laptop pulls whose titles carry no
-laptop word are routed by their OEM part numbers (Samsung M471*, Hynix ..S6,
-Crucial CT..G4S, HMT..S6).
+**RAM series identity (v5.0): the TOTAL capacity.** A RAM series is
+(family x form factor x ECC type x total GB) - the label reads **"DDR4 32GB"**,
+"DDR3 Reg ECC 64GB" or "Laptop DDR5 16GB". Kit composition ("2x16GB", "4x8GB",
+"1x32GB") and the exact MT/s are **listing attributes**, shown on each row and
+filterable, never series dimensions. The old per-stick x sticks x speed-bucket
+model tracked 174 series for eight families and fragmented one capacity across
+up to eight entries; the new model tracks 43 capacities and a series' price
+history stays continuous across kit shapes and speeds.
 
-**RAM fast-bucket gap searches (v3.0):** the per-stick query sorts by price, so its
-first pages are the cheapest kits - the standard pool. The premium bucket sits pages
-deeper ("a lot of missing ram options"). The scan therefore also runs ONE
-OR-grouped query per family ("(3000,3200,3600,4000) 8GB DDR4 RAM") while that
-family's fast bucket has no recorded data: up to 12 per full scan (never on
-priority partials), budget-gated like every other target, self-limiting - a gap
-stops once its bucket has data and gives up after four fruitless searches, so the
-extra API spend decays to zero as the options fill in.
+**Search chunks (v5.0).** Each family runs 2-3 OR-grouped capacity queries, for
+example `(4GB,8GB) DDR4 RAM`, `(16GB,32GB) DDR4 RAM` and
+`(64GB,128GB) DDR4 RAM` - 20 RAM groups in total (down from 26 groups plus 12
+speed-gap searches). Every group carries the WHOLE family: a listing found by
+one chunk is attributed to whichever total capacity it actually sells, so a
+32GB kit found by the 4/8GB chunk still lands in DDR4 32GB. This cross-routing is
+what keeps a series' graph continuous when its own search returns nothing.
+Positive OR groups stay under 12 terms (eBay's operator limit).
+
+**Attribution.** The title must state the DDR generation, the form factor must
+match the family (SO-DIMM markers or OEM part numbers route laptop pulls; DDR5
+adds Samsung M425*, SK hynix HMCG*, Crucial CT..G..C..S*, Corsair CMSX*/CMSO*
+and Kingston Fury KF5..S*), and ECC/registered wording routes to the Reg ECC
+families. The parsed total capacity is bucketed into the family's nearest
+tracked capacity (+-7%), so a 2x16GB kit is 32GB. Speed is **not** required: a
+"16GB DDR4" title with no MT/s token is still 16GB of DDR4 and is attributed.
+Any stick count from 1 to 8 is a valid total (a 3x8GB kit is 24GB); 5+ packs are
+rejected as lots.
+
+**OEM compatibility suffixes.** "Samsung 8GB DDR5 4800 UDIMM Non-ECC
+PC5-4800B-U for DELL HP Lenovo" is a valid OEM pull, not an accessory. The
+"for <system>" review flag is dropped when the title also carries a memory-form
+marker (DIMM/UDIMM/SODIMM/RDIMM, a PCx speed code, MT/s or an OEM part number).
+
+**Open Box (conditionId 1500) is accepted as clean** alongside the used grades
+(3000/4000/5000/6000).
+
+**Empty series are hidden by default** in the RAM list; the "Show empty series"
+toggle reveals them, and the "All types" entry shows every family at once.
 
 **RAM - a listing must state, unambiguously:**
 - The DDR generation (`DDR4`, `DDR3L`, `PC4-...`). LPDDR (soldered) and DDR2 are rejected.
-- One consistent speed: `DDR4-3200`, `3200MHz`, `6000MT/s`, `PC4-25600` (=3200),
-  `PC5-6000` all snap to the nearest standard speed; two conflicting speeds in one
-  title ("DDR5-6000" + "PC5-57600" = 7200) reject as ambiguous.
+- A consistent speed when one is stated: `DDR4-3200`, `3200MHz`, `6000MT/s`,
+  `PC4-25600` (=3200), `PC5-6000` all snap to the nearest standard speed; two
+  conflicting speeds in one title ("DDR5-6000" + "PC5-57600" = 7200) reject as
+  ambiguous. **Speed is optional** - a title with no MT/s token still attributes
+  (v5.0; the old requirement dropped a large share of used listings).
 - A parseable kit capacity: "16GB (2x8GB)" = 16GB total / 2 sticks; a bare "2x8GB"
-  = 16GB / 2 sticks; "4GB (4x1GB)" = 4GB / 4 sticks. Kit sizes outside 1/2/4 sticks
-  ("Lot of 3") are rejected; 4-stick kits can be disabled in Settings.
+  = 16GB / 2 sticks; "4GB (4x1GB)" = 4GB / 4 sticks. Any stick count from 1 to 8
+  is a valid total (a 3x8GB kit is 24GB); 5+ packs are rejected as lots.
 - Registered ECC sticks only match the REG ECC series; "Non-ECC" wording stays
   consumer; ECC unbuffered is excluded from both (rare, ambiguous).
 
