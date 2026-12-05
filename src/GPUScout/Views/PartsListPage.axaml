@@ -47,15 +47,6 @@
           <TextBlock Text="-" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
           <TextBox x:Name="MaxCap" Width="56" Watermark="max GB"/>
         </StackPanel>
-        <StackPanel x:Name="SpeedPanel" Orientation="Horizontal" Spacing="5" Margin="0,0,12,6" VerticalAlignment="Center">
-          <TextBlock Text="Speed" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
-                     ToolTip.Tip="Speed bucket - 'standard' is the family's base pool (e.g. DDR4 up to 2933), 'fast' the premium bucket (3000+). Every listing shows its exact MT/s."/>
-          <ComboBox x:Name="ComboSpeed" MinWidth="96" SelectedIndex="0">
-            <ComboBoxItem Content="any"/>
-            <ComboBoxItem Content="standard"/>
-            <ComboBoxItem Content="fast"/>
-          </ComboBox>
-        </StackPanel>
         <StackPanel x:Name="GenPanel" Orientation="Horizontal" Spacing="5" Margin="0,0,12,6" VerticalAlignment="Center" IsVisible="False">
           <TextBlock Text="PCIe gen" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
                      ToolTip.Tip="NVMe only - filter the series ROWS by PCIe generation (every generation is its own entry; 'any' shows them all at once)"/>
@@ -80,6 +71,9 @@
           <TextBlock Text="Max $/TB" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
           <TextBox x:Name="MaxPerTb" Width="76" Watermark="any"/>
         </StackPanel>
+        <CheckBox x:Name="ChkShowEmpty" Content="Show empty series" Margin="0,0,12,6" VerticalAlignment="Center"
+                  FontSize="12" Foreground="{StaticResource App.Dim}"
+                  ToolTip.Tip="Series with no live listing and no recorded price point are hidden by default"/>
         <Button x:Name="FilterReset" Classes="ghost small" Content="Reset" Margin="0,0,0,6" VerticalAlignment="Center"/>
       </WrapPanel>
     </Border>

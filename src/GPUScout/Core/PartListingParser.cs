@@ -112,13 +112,20 @@ public static class PartListingParser
     /// (M471* = Samsung SODIMM prefix), "Hynix HMA81GS6AFR8N / HMA851S6AFR6N"
     /// (the S after HMA8xG = SODIMM family code; desktop is HMA81GU6...), "Crucial
     /// CT8G4SFS8266" (CT..G4S.. = Crucial SODIMM; desktop is CT..G4D..). Desktop
-    /// families must never take these. Micron is deliberately absent - its
-    /// desktop and SODIMM number shapes overlap too closely for a safe regex.</summary>
+    /// families must never take these. v5.0 (database replay): DDR5 SODIMM pulls use
+    /// a different code family entirely - Samsung M425R*/M425A*, SK hynix HMCG*,
+    /// Micron MTC*, Crucial CT..G..C..S*, Corsair CMSX*/CMSO*, Kingston Fury
+    /// KF5..S.. - all added. Desktop DDR5 never carries these prefixes.</summary>
     private static readonly Regex LaptopPartNumberRx = new(
-        @"\bm471[a-z0-9]{6,}\b" +                                  // Samsung SODIMM
+        @"\bm471[a-z0-9]{6,}\b" +                                  // Samsung DDR4 SODIMM
         @"|\bhma[0-9a-z]{2,4}s[0-9][a-z0-9]{5,}\b" +               // Hynix ..S6/..S8 SODIMM codes
         @"|\bct\d{1,2}g[45]s[0-9a-z]+\b" +                         // Crucial CT..G4S.. SODIMM
-        @"|\bhmt[0-9a-z]{2,3}s[0-9a-z]{5,}\b", O);                 // SK Hynix DDR3 SODIMM (HMT351S6..)
+        @"|\bhmt[0-9a-z]{2,3}s[0-9a-z]{5,}\b" +                    // SK hynix DDR3 SODIMM (HMT351S6..)
+        @"|\bm425[a-z0-9]{6,}\b" +                                 // Samsung DDR5 SODIMM (M425R4GA3BB0)
+        @"|\bhmcg[0-9a-z]{6,}\b" +                                 // SK hynix DDR5 SODIMM (HMCG88AGBSA)
+        @"|\bct\d{1,2}g\d{2}[a-z]\d{2}s\d[0-9a-z]*\b" +            // Crucial DDR5 SODIMM (CT16G48C40S5)
+        @"|\bcms[ox][0-9a-z]{6,}\b" +                              // Corsair SODIMM (CMSX32GX5M1A)
+        @"|\bkf5\d{2}s[0-9a-z]{4,}\b", O);                         // Kingston Fury SODIMM (KF556S40IBK2)
 
     /// <summary>v2.1 ECC routing regexes (replaced the old combined EccServerRx, which
     /// only produced a single reject flag and could not tell registered from

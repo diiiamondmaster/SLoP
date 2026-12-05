@@ -216,6 +216,7 @@ public sealed class ScanService
         var manual = string.Equals(request.Trigger, "manual", StringComparison.OrdinalIgnoreCase);
         Log.Info($"Scan started ({request.Trigger}){(request.IsPartial ? " [PRIORITY PARTIAL]" : "")}{(manual ? " [FULL: manual scans bypass the soft budget]" : "")}: {models.Count} GPU models, {ramGroups.Count} RAM groups, {driveGroups.Count} drive groups, {series.Count} part series, {cpus.Count} CPUs.");
         _localCheckerTally.Clear();
+        _partRun.Clear();   // v5.0: per-run part accumulator
         _consecutive429 = 0;
         int done = 0;
         string? note = null;
@@ -256,8 +257,10 @@ public sealed class ScanService
             try { await Task.Delay(400, ct); } catch (OperationCanceledException) { }
         }
 
-        // ---- RAM: one search per (family x per-stick GB) group; each search's
-        // listings are attributed to the exact (sticks x speed) series it sells ----
+        // ---- RAM (v5.0): one search per (family x capacity chunk). The chunk's
+        // OR-grouped query returns every kit in that capacity band, and the filter
+        // cross-routes each listing into its matching (family, form factor, ECC,
+        // total GB) series - including capacities from the other chunk. ----
         foreach (var g in ramGroups)
         {
             if (ct.IsCancellationRequested) break;
@@ -287,17 +290,6 @@ public sealed class ScanService
             Report(done, total, g.Name, "done");
             try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
         }
-
-        // ---- v2.4 RAM speed-gap sweep: the tracked series list has ~134
-        // (family x per-stick x speed) combinations whose faster speeds never
-        // appear in the plain per-stick search's price-sorted pages, so their
-        // series stayed empty ("a lot of missing ram options"). A gap search is a
-        // speed-targeted query over the same group; it runs ONLY while that speed
-        // has no recorded data, and it stops for a combination that has produced
-        // nothing after several tries (eBay simply has no such kits) - so the extra
-        // API spend decays to zero as the options fill in.
-        if (settings.ScanRam && request.RamGroups == null && !request.IsPartial && !ct.IsCancellationRequested)
-            await RamGapSweepAsync(runId, client, partFilter, settings, ct);
 
         // ---- Drives (v3.2): one search per (type x capacity) GROUP; each search's
         // listings are attributed to the NVMe generation series inside the group
@@ -775,25 +767,21 @@ public sealed class ScanService
             return medians[seriesId];
         }
 
-        for (int page = 0; page < 2; page++)
+        // v5.0: ONE page at the API's maximum size (limit=200 costs the same single
+        // call as a smaller page) - the OR-grouped chunk query needs the depth to
+        // cover every capacity band it asks for.
+        var batch = await client.SearchAsync(PartsCatalog.SpecFor(group), settings.ZipCode,
+            settings.UsOnlyItems ? "US" : null, limit: 200, offset: 0, ct: ct);
+        rawCount += batch.Count;
+        foreach (var l in batch)
         {
-            var batch = await client.SearchAsync(PartsCatalog.SpecFor(group), settings.ZipCode,
-                settings.UsOnlyItems ? "US" : null, limit: 100, offset: page * 100, ct: ct);
-            rawCount += batch.Count;
-            foreach (var l in batch)
-            {
-                if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
-                if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
-                if (l.LocalPickup && l.Shipping is null) { Tally("local pickup only - no shipping"); continue; }   // v3.2
-                var part = filter.Evaluate(group, l, MedianOf);
-                if (part == null || part.RejectReason != null) { Tally("title junk"); continue; }   // other series / certain junk
-                if (part.FlagReason.Length == 0) clean.Add(part);
-                else { part.FlagReason = TruncFlags(part.FlagReason); flagged.Add(part); }
-            }
-            // v3.1 compression: 8 clean listings feed every (sticks x bucket) series of
-            // the group; a third page is almost never worth its call.
-            if (clean.Count >= 8 || batch.Count < 100) break;
-            if (ct.IsCancellationRequested) break;
+            if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
+            if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
+            if (l.LocalPickup && l.Shipping is null) { Tally("local pickup only - no shipping"); continue; }   // v3.2
+            var part = filter.Evaluate(group, l, MedianOf);
+            if (part == null || part.RejectReason != null) { Tally("title junk"); continue; }   // other series / certain junk
+            if (part.FlagReason.Length == 0) clean.Add(part);
+            else { part.FlagReason = TruncFlags(part.FlagReason); flagged.Add(part); }
         }
         SortPartList(clean);
         SortPartList(flagged);
@@ -853,72 +841,6 @@ public sealed class ScanService
         return (clean, flagged, rawCount);
     }
 
-    /// <summary>How many gap searches one full scan may run (bounded burst; the
-    /// quota soft-stop and the per-combination give-up rule keep the rest in check).</summary>
-    public const int MaxRamGapSearchesPerScan = 12;
-
-    /// <summary>A combination is given up on after this many fruitless searches -
-    /// it then only re-tries if a scan ever recorded something for it.</summary>
-    private const int GapGiveUpAfterScans = 4;
-
-    /// <summary>v2.4 RAM speed-gap sweep: for every (family x per-stick x speed)
-    /// combination that still has no recorded price point, run the speed-targeted
-    /// query over the same group series set. Full scans only (never priority
-    /// partials), budget-gated like every other target, capped per scan, and each
-    /// gap stops asking once its series have data (or after several fruitless tries
-    /// - eBay has no such kits).</summary>
-    private async Task RamGapSweepAsync(long runId, EbayClient client, PartListingFilter filter, AppSettings settings, CancellationToken ct)
-    {
-        var hasData = _db.SeriesIdsWithPricePoints();
-        var stats = _db.AllTargetStats();
-        int run = 0;
-        foreach (var gap in PartsCatalog.RamGapSearches)
-        {
-            if (run >= MaxRamGapSearchesPerScan) break;
-            if (ct.IsCancellationRequested) break;
-            if (DayBudgetOut(false)) { Log.Warn("RAM gap sweep stopped early: eBay API day budget is exhausted."); break; }
-
-            var baseGroup = PartsCatalog.RamGroups.FirstOrDefault(b => b.Id == gap.BaseGroupId);
-            if (baseGroup == null) continue;
-            var bucketSeries = baseGroup.Series.Where(s => s.SpeedBucket == gap.BucketName).ToList();
-
-            // Series already fed by any search? Then this gap is filled.
-            if (bucketSeries.Any(s => hasData.Contains(s.Id))) continue;
-
-            // Gave up: several scans with nothing to show for it and still no data.
-            if (stats.TryGetValue(gap.Id, out var st) && st.Scans >= GapGiveUpAfterScans && st.Changes == 0)
-                continue;
-
-            var group = new RamScanGroup
-            {
-                Id = gap.Id,
-                TypeId = baseGroup.TypeId,
-                Name = gap.Name,
-                PerStickGb = baseGroup.PerStickGb,
-                SearchQuery = gap.SearchQuery,
-                SearchFloorUsd = baseGroup.SearchFloorUsd,
-                Series = baseGroup.Series,
-            };
-            run++;
-            Report(0, 1, gap.Name, "searching");
-            var callsBefore = client.ApiCallCount;
-            var prev = PreviousCleanTotals(group.Series.Select(s => s.Id));
-            try
-            {
-                var (clean, flagged, rawCount) = await FetchAndFilterRamAsync(client, filter, group, settings, ct);
-                RecordPartList(runId, clean, flagged, rawCount);
-                _db.UpdateTargetStats(gap.Id, "ram-gap", (int)(client.ApiCallCount - callsBefore),
-                    CountChanged(clean.Select(p => (p.Candidate.ItemId, (double)p.Total)), prev));
-                if (clean.Count > 0)
-                    Log.Info($"  gap {gap.Name}: {clean.Count} clean (cheapest ${clean[0].Total:F2})");
-            }
-            catch (OperationCanceledException) { break; }
-            catch (Exception ex) { Log.Error($"  gap {gap.Name}: {ex.Message}"); }
-            try { await Task.Delay(250, ct); } catch (OperationCanceledException) { break; }
-        }
-        if (run > 0) Log.Info($"RAM gap sweep: {run} fast-bucket searches this scan.");
-    }
-
     private async Task<(List<PartListing> clean, List<PartListing> flagged, int rawCount)> FetchAndFilterPartAsync(
         EbayClient client, PartListingFilter filter, PartSeries series, AppSettings settings, CancellationToken ct)
     {
@@ -964,6 +886,10 @@ public sealed class ScanService
         return (clean, flagged, rawCount);
     }
 
+    /// <summary>Upper bound on single-item verification calls per part search
+    /// (v5.0). Warm caches cost zero; this only bounds a cold-cache scan.</summary>
+    public const int MaxPartVerificationsPerScan = 48;
+
     /// <summary>Same deep verification as GPUs, with a separate verdict cache (a RAM
     /// stick listed under "Memory (RAM)" is junk for a GPU search but exactly right
     /// for a RAM search). Also patches the authoritative shipping cost onto the
@@ -983,14 +909,20 @@ public sealed class ScanService
         var toRemove = new List<PartListing>();
         var toPromote = new List<PartListing>();
 
-        // Process order: cheapest clean (the price leaders), then the top flagged ones.
-        // v3.1: that is the whole verification budget (5 + 3) - the v3.0 loop that also
-        // resolved every unknown-shipping listing is what cost ~6 calls per target;
-        // shipping resolution now happens for the price leaders only, cached forever.
-        var targets = clean.Take(5).ToList();
-        targets.AddRange(flagged.Take(3));
+        // v5.0: the verification budget is PER SERIES, not per search. One RAM search
+        // feeds every capacity of a family, and the old flat "5 clean + 3 flagged per
+        // group" budget starved most of those series of a known shipping cost - which
+        // is exactly how a series ended up with listings in the table and no price
+        // point on its chart. The global cap keeps a cold-cache scan bounded.
+        var targets = clean.GroupBy(p => p.Series.Id)
+            .SelectMany(g => g.OrderBy(p => p.Total).Take(3))
+            .Concat(flagged.GroupBy(p => p.Series.Id).SelectMany(g => g.OrderBy(p => p.Total).Take(1)))
+            .Distinct()
+            .OrderBy(p => p.Total)
+            .Take(MaxPartVerificationsPerScan)
+            .ToList();
 
-        foreach (var p in targets.Distinct())
+        foreach (var p in targets)
         {
             if (ct.IsCancellationRequested) break;
             var l = p.Candidate;
@@ -1007,6 +939,12 @@ public sealed class ScanService
                 shipInfo = v.shipCost;
                 cachedGroup = v.variationGroup;
                 if (l.Shipping is null && v.shipCost is null) needFetch = true;
+                // v5.0: a cached "-1" (no shipping exposed) is retried once the row is a
+                // week old - calculated-shipping listings can resolve later, and this is
+                // what keeps the cheapest listings from being demoted forever.
+                if (l.Shipping is null && v.shipCost < 0 && v.verifiedAt is { } at &&
+                    DateTime.UtcNow - at > TimeSpan.FromDays(7))
+                    needFetch = true;
             }
             else reason = null;
 
@@ -1089,64 +1027,93 @@ public sealed class ScanService
         SortPartList(flagged);
     }
 
-    /// <summary>Records the scan results for one search (RAM group or part series):
-    /// snapshots + a price point for EVERY fine series the results attributed to
-    /// (v2.2: one RAM search feeds many (sticks x speed) series, each gets its own
-    /// price point and its own snapshot pool).</summary>
+    /// <summary>Per-run part accumulator (v5.0). Cross-routing means one series can be
+    /// touched by several searches in the same run; the pools are merged here and
+    /// written once per series, so a run never records duplicate price points or
+    /// partial snapshot pools for the same series.</summary>
+    private sealed class PartRunAccumulator
+    {
+        public readonly List<PartListing> Clean = new();
+        public readonly List<PartListing> Flagged = new();
+        public readonly HashSet<string> Seen = new();
+        public int Found;
+    }
+
+    private readonly Dictionary<string, PartRunAccumulator> _partRun = new();
+
+    /// <summary>Records the scan results for one search (RAM group or part series).
+    /// The lists are merged into the run's per-series pools and the series' snapshots
+    /// and price point are rewritten from the merged pool (idempotent per run).</summary>
     private void RecordPartList(long runId, List<PartListing> clean, List<PartListing> flagged, int rawCount)
     {
         var now = DateTime.UtcNow;
         var touched = clean.Select(p => p.Series).Concat(flagged.Select(p => p.Series)).Distinct().ToList();
         foreach (var series in touched)
         {
-            var cleanS = clean.Where(p => p.Series == series).ToList();
-            var flaggedS = flagged.Where(p => p.Series == series).ToList();
-
-            // 6 clean snapshots per series is plenty now that a series IS one exact
-            // kit config (v1.7 kept 12 because speed/sticks were pool sub-filters).
-            var snapshotRows = cleanS.Take(6).Select((p, i) => PartRow(p, i + 1, "")).ToList();
-            snapshotRows.AddRange(flaggedS.Take(5).Select((p, i) => PartRow(p, 100 + i + 1, p.FlagReason)));
-            if (snapshotRows.Count > 0)
-                _db.InsertSnapshots(runId, series.Id, now, snapshotRows);
-
-            if (cleanS.Count == 0) continue;
-
-            // RAM charts track $/GB (kit totals vary across series); drive charts
-            // track total price. Both average the lowest 3 clean listings, exactly
-            // like the GPU pipeline; RAM rows also carry the dollar average
-            // (avg_low3_total) so the price history chart can plot dollars.
-            // v3.0: listings without an exposed shipping cost stay visible but do
-            // not enter the stats.
-            var top = cleanS.Where(p => p.Candidate.Shipping != null).Take(3).ToList();
-            if (top.Count == 0) continue;
-            var avgLow3 = series.Kind == PartKind.Ram
-                ? top.Average(p => p.PerGb)
-                : top.Average(p => (double)p.Total);
-            var avgLow3Total = series.Kind == PartKind.Ram ? (double?)top.Average(p => p.Total) : null;
-            var low1 = top[0];
-            _db.InsertPricePoint(runId, new PricePoint
+            if (!_partRun.TryGetValue(series.Id, out var acc))
             {
-                RunId = runId,
-                ModelId = series.Id,
-                Ts = now,
-                AvgLow3 = avgLow3,
-                Low1Price = (double)low1.Candidate.Price,
-                Low1Ship = (double)(low1.Candidate.Shipping ?? 0m),
-                Low1Total = (double)low1.Candidate.Total,
-                Low1ItemId = low1.Candidate.ItemId,
-                Low1Title = low1.Candidate.Title,
-                Low1Url = low1.Candidate.Url,
-                Low1Seller = low1.Candidate.Seller,
-                Low1Condition = low1.Candidate.Condition,
-                Low1End = low1.Candidate.ItemEndDate,
-                ListingsFound = rawCount,
-                ListingsValid = cleanS.Count,
-                Low1PerGb = series.Kind is PartKind.Ram or PartKind.Drive ? low1.PerGb : null,
-                AvgLow3Total = avgLow3Total,
-            });
-            Log.Info($"  {series.Name}: avg(lowest {top.Count}) {(series.Kind == PartKind.Ram ? $"${avgLow3:F3}/GB" : $"${avgLow3:F2}")} | lowest {BestText(low1)}" +
-                     (flaggedS.Count > 0 ? $" | {flaggedS.Count} flagged" : ""));
+                acc = new PartRunAccumulator();
+                _partRun[series.Id] = acc;
+            }
+            acc.Found = Math.Max(acc.Found, rawCount);
+            foreach (var p in clean.Where(p => p.Series == series))
+                if (p.Candidate.ItemId is { } id && acc.Seen.Add(id)) acc.Clean.Add(p);
+            foreach (var p in flagged.Where(p => p.Series == series))
+                if (p.Candidate.ItemId is { } id && acc.Seen.Add(id)) acc.Flagged.Add(p);
+            WritePartSeries(runId, series, acc, now);
         }
+    }
+
+    private void WritePartSeries(long runId, PartSeries series, PartRunAccumulator acc, DateTime now)
+    {
+        var cleanS = acc.Clean.ToList();
+        var flaggedS = acc.Flagged.ToList();
+        SortPartList(cleanS);
+        SortPartList(flaggedS);
+
+        // 6 clean snapshots per series is plenty now that a series IS one exact
+        // kit config (v1.7 kept 12 because speed/sticks were pool sub-filters).
+        var snapshotRows = cleanS.Take(6).Select((p, i) => PartRow(p, i + 1, "")).ToList();
+        snapshotRows.AddRange(flaggedS.Take(5).Select((p, i) => PartRow(p, 100 + i + 1, p.FlagReason)));
+        _db.ReplaceSnapshots(runId, series.Id, now, snapshotRows);
+
+        if (cleanS.Count == 0) return;
+
+        // RAM charts track $/GB (kit totals vary across series); drive charts
+        // track total price. Both average the lowest 3 clean listings, exactly
+        // like the GPU pipeline; RAM rows also carry the dollar average
+        // (avg_low3_total) so the price history chart can plot dollars.
+        // v3.0: listings without an exposed shipping cost stay visible but do
+        // not enter the stats.
+        var top = cleanS.Where(p => p.Candidate.Shipping != null).Take(3).ToList();
+        if (top.Count == 0) return;
+        var avgLow3 = series.Kind == PartKind.Ram
+            ? top.Average(p => p.PerGb)
+            : top.Average(p => (double)p.Total);
+        var avgLow3Total = series.Kind == PartKind.Ram ? (double?)top.Average(p => p.Total) : null;
+        var low1 = top[0];
+        _db.InsertPricePoint(runId, new PricePoint
+        {
+            RunId = runId,
+            ModelId = series.Id,
+            Ts = now,
+            AvgLow3 = avgLow3,
+            Low1Price = (double)low1.Candidate.Price,
+            Low1Ship = (double)(low1.Candidate.Shipping ?? 0m),
+            Low1Total = (double)low1.Candidate.Total,
+            Low1ItemId = low1.Candidate.ItemId,
+            Low1Title = low1.Candidate.Title,
+            Low1Url = low1.Candidate.Url,
+            Low1Seller = low1.Candidate.Seller,
+            Low1Condition = low1.Candidate.Condition,
+            Low1End = low1.Candidate.ItemEndDate,
+            ListingsFound = acc.Found,
+            ListingsValid = cleanS.Count,
+            Low1PerGb = series.Kind is PartKind.Ram or PartKind.Drive ? low1.PerGb : null,
+            AvgLow3Total = avgLow3Total,
+        });
+        Log.Info($"  {series.Name}: avg(lowest {top.Count}) {(series.Kind == PartKind.Ram ? $"${avgLow3:F3}/GB" : $"${avgLow3:F2}")} | lowest {BestText(low1)}" +
+                 (flaggedS.Count > 0 ? $" | {flaggedS.Count} flagged" : ""));
     }
 
     private static string BestText(PartListing p) => p.Series.Kind switch

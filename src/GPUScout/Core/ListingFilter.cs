@@ -532,7 +532,7 @@ public sealed class ListingFilter
     /// <summary>conditionIds that eBay's Used-tier listings carry. The display string
     /// is localized ("Used", "D'occasion", "Gebraucht") and must never be trusted -
     /// the id is the truth (3000 Used, 4000 Very Good, 5000 Good, 6000 Acceptable).</summary>
-    private static readonly HashSet<string> UsedTierConditionIds = new() { "3000", "4000", "5000", "6000" };
+    private static readonly HashSet<string> UsedTierConditionIds = new() { "1500", "3000", "4000", "5000", "6000" };
 
     /// <summary>VRAM sizes stated in a GPU title: "12GB", "8G" (GALAX style),
     /// "8GB GDDR6X". Two different sizes = 0 (conflict, no single value).</summary>

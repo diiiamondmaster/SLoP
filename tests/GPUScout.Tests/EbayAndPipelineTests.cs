@@ -494,14 +494,18 @@ public class DbTests : IDisposable
     [Fact]
     public void RecentAverages_And_ClearHistory_Work()
     {
-        var run = _db.BeginRun("t");
+        // One point per run - a run records at most one point per model (v5.0 unique
+        // (run_id, model_id)); the five runs give the 30-day window its history.
         for (int i = 0; i < 5; i++)
+        {
+            var run = _db.BeginRun("t");
             _db.InsertPricePoint(run, new PricePoint
             {
                 RunId = run, ModelId = "rtx-3080-10gb",
                 Ts = DateTime.UtcNow.AddHours(-i),
                 AvgLow3 = 400 + i, Low1Price = 390, Low1Ship = 10, Low1Total = 400,
             });
+        }
         var recent = _db.RecentAverages("rtx-3080-10gb", 30, 8);
         Assert.Equal(5, recent.Count);
         Assert.Equal(400, recent[0]); // newest first
@@ -797,7 +801,11 @@ public class DeepVerificationPipelineTests : IDisposable
         await scanner.RunScanAsync("test2", new[] { model }, new CancellationTokenSource());
         Assert.Equal(callsAfterFirst, server.ItemCalls["444"]);
         var cached = _db.GetVerification("444");
-        Assert.Equal((false, "verified category: Fans & Heatsinks", -1.0, ""), cached); // -1 = fetched, eBay exposes no shipping; "" = not a variation (v3.1)
+        Assert.NotNull(cached);
+        Assert.False(cached!.Value.ok);
+        Assert.Equal("verified category: Fans & Heatsinks", cached.Value.reason);
+        Assert.Equal(-1.0, cached.Value.shipCost);   // -1 = fetched, eBay exposes no shipping
+        Assert.Equal("", cached.Value.variationGroup); // "" = not a variation (v3.1)
     }
 
     [Fact]

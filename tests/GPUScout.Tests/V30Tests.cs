@@ -61,7 +61,7 @@ public class V30Tests
     public void Part_Searches_Carry_The_Right_Category_And_Exclusions()
     {
         // RAM: Computer Memory (RAM).
-        var ram = PartsCatalog.SpecFor(PartsCatalog.RamGroups.First(g => g.Id == "ramgrp-ddr4-8gb"));
+        var ram = PartsCatalog.SpecFor(PartsCatalog.RamGroups.First(g => g.Id == "ramgrp-ddr4-a"));
         Assert.Equal(new[] { 170083 }, ram.CategoryIds);
         Assert.Contains("lot", ram.Query);                                 // the kicked weird-bits pattern
         Assert.DoesNotContain("read", ram.Query);                         // read/write is RAM-legit phrasing
@@ -148,50 +148,59 @@ public class V30Tests
     // ---------------- RAM buckets (owner's biggest change) ----------------
 
     [Fact]
-    public void Series_Count_Collapses_To_Buckets()
+    public void Series_Count_Collapses_To_Totals()
     {
-        // One series per (family x per-stick x sticks x bucket) - e.g. DDR4:
-        // 4 sizes x 4 stick counts x 2 buckets = 32 (was 128 with per-speed series).
-        Assert.Equal(32, PartsCatalog.RamSeries.Count(s => s.TypeId == "ddr4"));
-        // The owner's display format: "64GB (4x16)".
-        var q = PartsCatalog.Find("ram-ddr4-16gbx4-fast")!;
-        Assert.Equal("64GB (4x16)", q.CapacityLabel);
-        Assert.Equal("DDR4 64GB (4x16) fast", q.Name);
-        Assert.Equal("fast", q.SpeedBucket);
-        var single = PartsCatalog.Find("ram-ddr5-8gbx1-std")!;
-        Assert.Equal("8GB (1x8)", single.CapacityLabel);
+        // v5.0: one series per (family x TOTAL capacity) - DDR4 tracks 6 totals
+        // (was 32 per-stick x sticks x bucket series, and 128 with per-speed series).
+        Assert.Equal(6, PartsCatalog.RamSeries.Count(s => s.TypeId == "ddr4"));
+        // The owner's display format is the total: "64GB".
+        var q = PartsCatalog.Find("ram-ddr4-64gb")!;
+        Assert.Equal("64GB", q.CapacityLabel);
+        Assert.Equal("DDR4 64GB", q.Name);
+        Assert.Equal("", q.SpeedBucket);
+        var single = PartsCatalog.Find("ram-ddr5-8gb")!;
+        Assert.Equal("8GB", single.CapacityLabel);
     }
 
     [Fact]
-    public void Listings_Attribute_To_Their_Speed_Bucket_Keeping_Exact_Speed()
+    public void Listings_Attribute_To_The_Total_Capacity_Keeping_Exact_Speed()
     {
-        // The same scan group: a 2666 kit lands in std, a 3200 kit in fast, and
-        // each listing's exact MT/s is preserved for display.
-        var g = PartsCatalog.RamGroups.First(x => x.Id == "ramgrp-ddr4-8gb");
+        // The same scan group: a 2666 kit and a 3200 kit both land in "DDR4 16GB",
+        // and each listing's exact MT/s is preserved for display.
+        var g = PartsCatalog.RamGroups.First(x => x.Id == "ramgrp-ddr4-a");
         var std = _filter.Evaluate(g, L("SK hynix 16GB (2x8GB) DDR4 2666 PC4-21300 Desktop Kit", 25.00m), _ => null);
         Assert.NotNull(std);
-        Assert.Equal("std", std!.Series.SpeedBucket);
+        Assert.Equal("ram-ddr4-16gb", std!.Series.Id);
         Assert.Equal(2666, std.SpeedMt);
-        Assert.Equal("16GB (2x8)", std.Series.CapacityLabel);
+        Assert.Equal(16, std.CapacityGb);
+        Assert.Equal(2, std.Sticks);
 
         var fast = _filter.Evaluate(g, L("G.Skill Ripjaws V 16GB (2x8GB) DDR4 3200 CL16", 32.00m), _ => null);
         Assert.NotNull(fast);
-        Assert.Equal("fast", fast!.Series.SpeedBucket);
-        Assert.Equal(3200, fast.SpeedMt);
-        // Same kit shape, different buckets -> different series.
-        Assert.NotEqual(std.Series.Id, fast.Series.Id);
+        Assert.Equal(3200, fast!.SpeedMt);
+        // Same total capacity -> the SAME series (speed is a listing attribute).
+        Assert.Equal(std.Series.Id, fast.Series.Id);
     }
 
     [Fact]
-    public void Fast_Bucket_Gap_Query_Is_One_Or_Grouped_Search_Per_Group()
+    public void Ram_Group_Queries_Are_Or_Grouped_Chunks()
     {
-        // ~26 gap searches total (one per group), replacing v2.4's ~134.
-        Assert.Equal(PartsCatalog.RamGroups.Count, PartsCatalog.RamGapSearches.Count);
-        var gap = PartsCatalog.RamGapSearches.First(g => g.Id == "ramgap-ddr4-8gb-fast");
-        Assert.Equal("(3000,3200,3600,4000) 8GB DDR4 RAM", gap.SearchQuery);
-        // DDR5's boundary is 6000 - the user's "mainly with ddr5" concern.
-        var ddr5 = PartsCatalog.RamGapSearches.First(g => g.Id == "ramgap-ddr5-16gb-fast");
-        Assert.Equal("(6000,6400,6800,7200,7600,8000) 16GB DDR5 RAM", ddr5.SearchQuery);
+        // v5.0: 1-2 OR-grouped capacity chunk queries per family, 16 groups total
+        // (down from 26 groups + 12 gap searches), and no gap searches at all.
+        Assert.Equal(16, PartsCatalog.RamGroups.Count);
+        Assert.All(PartsCatalog.RamGroups, g =>
+        {
+            Assert.StartsWith("(", g.SearchQuery);
+            Assert.Contains("GB", g.SearchQuery);
+            Assert.All(g.Series, s => Assert.Equal(g.TypeId, s.TypeId));
+        });
+        var ddr4 = PartsCatalog.RamGroups.First(g => g.Id == "ramgrp-ddr4-a");
+        Assert.Equal("(4GB,8GB,16GB) DDR4 RAM", ddr4.SearchQuery);
+        var ddr4b = PartsCatalog.RamGroups.First(g => g.Id == "ramgrp-ddr4-b");
+        Assert.Equal("(32GB,64GB,128GB) DDR4 RAM", ddr4b.SearchQuery);
+        // Every group carries the WHOLE family (cross-routing).
+        Assert.Equal(6, ddr4.Series.Count);
+        Assert.Equal(6, ddr4b.Series.Count);
     }
 
     // ---------------- SODIMM part-number routing (kicked-list report) ----------------
@@ -336,7 +345,7 @@ public class V30Tests
         // "a lot of stuff wasn't included that were good listings, simply because
         // there was no data on shipping" - 4,397 such listings were parked in the
         // review queue. Unknown shipping is data we don't have, not a suspicion.
-        var p = _filter.Evaluate(S("ram-ddr4-8gbx1-std"),
+        var p = _filter.Evaluate(S("ram-ddr4-8gb"),
             L("SK hynix 8GB (1x8GB) DDR4 2400 PC4-19200 Desktop", 14.99m, ship: null), null);
         Assert.NotNull(p);
         Assert.Equal("", p!.FlagReason);
@@ -347,8 +356,8 @@ public class V30Tests
     [Fact]
     public void Catalog_Counts()
     {
-        // RAM: every family's (sizes x sticks x 2 buckets).
-        var expected = PartsCatalog.RamTypes.Sum(t => t.PerStickGb.Length * t.Sticks.Length * 2);
+        // RAM: every family's tracked TOTAL capacities (v5.0).
+        var expected = PartsCatalog.RamTypes.Sum(t => t.TotalGb.Length);
         Assert.Equal(expected, PartsCatalog.RamSeries.Count());
         // Drives: HDD 6 + SATA SSD 4 + NVMe 12 (3 gens x 4 caps, v3.2) + M.2 SATA 4 = 26.
         Assert.Equal(26, PartsCatalog.DriveSeries.Count());
@@ -415,11 +424,10 @@ public class V30DbTests : IDisposable
         }
         using var reopened = new Db(_dbPath);   // the migration runs on open
         var ids = reopened.LatestPoints().Select(p => p.ModelId).ToList();
-        Assert.Contains("ram-ddr4-8gbx2-fast", ids);   // 3200 >= 3000 -> fast
-        Assert.Contains("ram-ddr4-8gbx2-std", ids);   // 2400 -> std
-        Assert.Contains("ram-ddr5-16gbx2-fast", ids); // 6000 >= 6000 -> fast
+        Assert.Contains("ram-ddr4-16gb", ids);   // 8gbx2 (both speeds) -> the 16GB total
+        Assert.Contains("ram-ddr5-32gb", ids);   // 16gbx2 -> the 32GB total
         Assert.Contains("drv-nvme3-1tb", ids);   // epoch-8 merged it, epoch-9 split it by pcie_gen (absent -> Gen3)
-        Assert.Contains("ram-ddr4-reg-16gbx1-std", ids); // reg boundary is 3200: 2133 -> std
-        Assert.DoesNotContain(ids, id => id == "ram-ddr4-8gbx2-3200");
+        Assert.Contains("ram-ddr4-reg-16gb", ids); // 16gbx1 -> the 16GB reg total
+        Assert.DoesNotContain(ids, id => id.Contains("gbx"));
     }
 }

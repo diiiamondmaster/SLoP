@@ -154,7 +154,7 @@ public class V32ShippingTests
     {
         // The filter itself does not reject anything for shipping reasons - the
         // gates live in the scan consume loops and the deep-verify (verified there).
-        var part = Evaluate("ram-ddr4-16gbx1-fast", L("Samsung 16GB DDR4-3200 Desktop", 20m, null, true));
+        var part = Evaluate("ram-ddr4-16gb", L("Samsung 16GB DDR4-3200 Desktop", 20m, null, true));
         Assert.Null(part.RejectReason);
     }
 }
@@ -241,7 +241,7 @@ public class V32PickupPipelineTests : IDisposable
         // only have local shipping" - the pickupOptions marker with no parsable
         // shipping cost never enters the lists; a both (pickup + shipping) listing
         // stays clean with its real shipping cost.
-        _server.ResultsByQuery["16GB DDR4"] = new List<object>
+        _server.ResultsByQuery["(4GB,8GB,16GB) DDR4 RAM"] = new List<object>
         {
             PickupItem("p1", "Kingston 32GB (2x16GB) DDR4 2133MHz Kit", "29.99"),   // pickup-only
             BothItem("b1", "SK hynix 32GB (2x16GB) DDR4 3200MHz Kit", "50.00", "4.00"), // ships + pickup
@@ -254,11 +254,11 @@ public class V32PickupPipelineTests : IDisposable
         Assert.True(summary.ModelsErr == 0, string.Join("; ", summary.Errors));
 
         // The pickup-only listing is nowhere: no snapshot, no point, not even flagged.
-        Assert.Empty(_db.LatestSnapshots("ram-ddr4-16gbx2-std", 12).Where(s => s.ItemId == "p1"));
+        Assert.Empty(_db.LatestSnapshots("ram-ddr4-32gb", 12).Where(s => s.ItemId == "p1"));
         Assert.DoesNotContain(_db.LatestPoints().SelectMany(p => new[] { p.Low1ItemId }), id => id == "p1");
 
         // The both-listing is CLEAN with its real shipping in the total ($50 + $4).
-        var snaps = _db.LatestSnapshots("ram-ddr4-16gbx2-fast", 12);
+        var snaps = _db.LatestSnapshots("ram-ddr4-32gb", 12);
         var both = snaps.Single(s => s.ItemId == "b1");
         Assert.Equal(54.0, both.Total, 1);
         Assert.Equal("", both.Flag);
@@ -271,7 +271,7 @@ public class V32PickupPipelineTests : IDisposable
         // eBay shape) reaches the clean list with unknown shipping; the deep-verify
         // fetch sees deliveryOptions = pickup-only and rejects it outright, caching
         // the verdict so later scans never re-fetch it.
-        _server.ResultsByQuery["16GB DDR4"] = new List<object>
+        _server.ResultsByQuery["(4GB,8GB,16GB) DDR4 RAM"] = new List<object>
         {
             PlainItem("u1", "Kingston 32GB (2x16GB) DDR4 2133MHz Kit", "29.99", ""),   // no ship row
             PlainItem("n1", "Crucial 32GB (2x16GB) DDR4 3200MHz Kit", "60.00", "0.00"),
@@ -285,7 +285,7 @@ public class V32PickupPipelineTests : IDisposable
         var summary = await scanner.RunScanAsync("test", null, cts);
         Assert.True(summary.ModelsErr == 0, string.Join("; ", summary.Errors));
 
-        Assert.Empty(_db.LatestSnapshots("ram-ddr4-16gbx2-std", 12).Where(s => s.ItemId == "u1"));
+        Assert.Empty(_db.LatestSnapshots("ram-ddr4-32gb", 12).Where(s => s.ItemId == "u1"));
         // The verdict is cached as a reject - the price point never uses u1.
         Assert.DoesNotContain(_db.LatestPoints(), p => p.Low1ItemId == "u1");
 

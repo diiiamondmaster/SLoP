@@ -120,33 +120,32 @@ public static class DemoDataSeeder
             "ddr4-sodimm" => 1.45, "ddr5-sodimm" => 2.80, _ => 1.0,
         };
         // Bigger kits are slightly cheaper per GB - the real market's volume discount.
-        var sizeIdx = s.PerStickGb switch { 4 => 0, 8 => 1, 16 => 2, 24 => 3, 32 => 3, 48 => 4, _ => 2 };
-        var kitIdx = s.Sticks switch { 1 => 0, 2 => 1, _ => 2 };
-        return perGb * (1.0 - 0.07 * sizeIdx) * (1.0 - 0.05 * kitIdx);
+        var sizeIdx = s.CapacityGb switch { 4 => 0, 8 => 1, 16 => 2, 24 => 3, 32 => 3, 48 => 4, 64 => 4, _ => 5 };
+        return perGb * (1.0 - 0.07 * sizeIdx);
     }
 
-    /// <summary>Everything a demo RAM listing needs is on the series itself (v2.2):
-    /// per-stick capacity, stick count and speed are series dimensions.</summary>
+    /// <summary>Everything a demo RAM listing needs is on the series itself (v5.0):
+    /// the series IS the total capacity; the kit composition is a listing attribute.</summary>
     private static string DemoRamTitle(PartSeries s)
     {
         var brands = new[] { "Samsung", "SK hynix", "Micron", "Crucial", "Kingston" };
         var b = brands[Rnd.Next(brands.Length)];
         var gen = s.TypeId.Contains("ddr3") ? "3" : s.TypeId.Contains("ddr4") ? "4" : "5";
-        var kit = s.Sticks > 1 ? $" ({s.Sticks}x{s.PerStickGb}GB)" : "";
+        // A plausible kit shape for the total (2x for the common sizes, 1x otherwise).
+        var sticks = s.CapacityGb is 16 or 32 or 64 ? 2 : 1;
+        var kit = sticks > 1 ? $" ({sticks}x{s.CapacityGb / sticks}GB)" : "";
         var form = s.TypeId.Contains("sodimm") ? "SO-DIMM Laptop Memory" : "Desktop Memory";
         var ecc = PartsCatalog.IsRegEcc(s) ? " ECC Registered" : "";
         return $"[demo] {b} {s.CapacityGb}GB{kit} DDR{gen} {RepSpeed(s)}MHz{ecc} {form}";
     }
 
-    /// <summary>v3.0: a representative speed for the series' bucket (the demo data
-    /// seeds the title's exact speed; real listings carry their own).</summary>
+    /// <summary>A representative speed per generation (the demo data seeds the
+    /// title's exact speed; real listings carry their own).</summary>
     private static int RepSpeed(PartSeries s)
     {
         var t = PartsCatalog.RamType(s.TypeId);
-        if (t == null || t.Speeds.Length == 0) return 0;
-        return s.SpeedBucket == "fast"
-            ? t.FastBucketMinMt
-            : t.Speeds.Where(x => x < t.FastBucketMinMt).DefaultIfEmpty(t.Speeds[0]).Max();
+        if (t == null) return 0;
+        return t.Gen switch { 3 => 1600, 4 => 3200, _ => 6000 };
     }
 
     private static double DriveBasePrice(PartSeries s) => (s.TypeId, s.CapacityLabel) switch
@@ -223,6 +222,19 @@ public static class DemoDataSeeder
     }
 
     /// <summary>Seeds synthetic history + snapshots for every RAM/drive series (demo mode).</summary>
+    /// <summary>One scan run per demo history day (v5.0: a run records at most one
+    /// price point per model, so the 21-day history needs 21 runs).</summary>
+    private static readonly Dictionary<DateTime, long> DemoHistoryRuns = new();
+
+    private static long HistoryRun(Core.Db db, DateTime day)
+    {
+        if (DemoHistoryRuns.TryGetValue(day, out var id)) return id;
+        id = db.BeginRun("demo history");
+        db.FinishRun(id, 1, 0, 0, "demo history");
+        DemoHistoryRuns[day] = id;
+        return id;
+    }
+
     public static void SeedPartsHistory(Core.Db db, long runId = 0)
     {
         var days = 21;
@@ -285,16 +297,17 @@ public static class DemoDataSeeder
             for (int d = days; d >= 0; d--)
             {
                 var day = DateTime.UtcNow.Date.AddDays(-d);
-                foreach (var hour in new[] { 4, 12, 20 })
+                var histRun = HistoryRun(db, day);
+                foreach (var hour in new[] { 12 })
                 {
                     var ts = day.AddHours(hour);
                     if (ts > DateTime.UtcNow) continue;   // never seed future points
                     var val = baseVal * Math.Exp(trend * (days - d)) * (1 + (Rnd.NextDouble() - 0.5) * 0.05);
                     var low1 = rows[0];
                     var useSnapshots = d == 0;
-                    db.InsertPricePoint(runId, new Core.PricePoint
+                    db.InsertPricePoint(histRun, new Core.PricePoint
                     {
-                        RunId = runId, ModelId = s.Id, Ts = ts,
+                        RunId = histRun, ModelId = s.Id, Ts = ts,
                         AvgLow3 = useSnapshots
                             ? (isRam ? Math.Round(rows.Average(r => r.Total / capGb), 3) : Math.Round(rows.Average(r => r.Total), 2))
                             : Math.Round(val, isRam ? 3 : 2),
@@ -341,14 +354,15 @@ public static class DemoDataSeeder
             for (int d = days; d >= 0; d--)
             {
                 var day = DateTime.UtcNow.Date.AddDays(-d);
-                for (int h = 0; h < 2; h++)
+                var histRun = HistoryRun(db, day);
+                for (int h = 0; h < 1; h++)
                 {
-                    var ts = day.AddHours(10 + h * 6);
+                    var ts = day.AddHours(12);
                     if (ts > DateTime.UtcNow) continue;
                     var val = baseVal * Math.Exp(trend * (days - d)) * (1 + (Rnd.NextDouble() - 0.5) * 0.05);
-                    db.InsertPricePoint(runId, new Core.PricePoint
+                    db.InsertPricePoint(histRun, new Core.PricePoint
                     {
-                        RunId = runId, ModelId = m.Id, Ts = ts,
+                        RunId = histRun, ModelId = m.Id, Ts = ts,
                         AvgLow3 = Math.Round(val, 2), Low1Price = Math.Round(val * 0.92, 2),
                         Low1Ship = Math.Round(val * 0.08, 2), Low1Total = Math.Round(val, 2),
                         Low1ItemId = $"demo{Rnd.Next(10000000, 99999999)}", Low1Title = DemoCpuTitle(m),

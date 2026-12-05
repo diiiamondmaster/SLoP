@@ -1101,10 +1101,7 @@ public sealed class WizardSolver
             if (!_ramByCapacity.TryGetValue(Req.RamCapacityGb, out var series)) return 0;
             double min = double.MaxValue;
             foreach (var s in series)
-            {
-                if (s.Sticks < 2) continue;
                 if (LivePrice(s.Id) is { } p && p < min) min = p;
-            }
             return min == double.MaxValue ? 0 : min;
         }
 
@@ -1152,17 +1149,17 @@ public sealed class WizardSolver
 
         private Dictionary<int, List<PartSeries>>? _ramByCapacity;
 
-        /// <summary>The cheapest live RAM at one capacity for the allowed
-        /// families. Dual-channel priority (sheet 4.2): 2-stick kits first, then
-        /// 4-stick kits, then (DDR3/DDR4 only) two separate 1x listings - never
-        /// two 1x DDR5 listings.</summary>
+        /// <summary>The cheapest live RAM at one capacity for the allowed families.
+        /// v5.0: kit composition is a listing attribute, so dual-channel priority
+        /// (sheet 4.2) is applied over the live listings - a 2-stick kit first, then
+        /// a 4-stick kit, then (DDR3/DDR4 only) two separate 1x listings. Never two
+        /// 1x DDR5 listings.</summary>
         private PartPick? RamPickAtCapacity(string[] families, bool allowReg, bool requireReg, int capacityGb)
         {
-            var kits = new List<(PartSeries s, double price)>();          // sticks >= 2
-            var singles = new List<(PartSeries s, double price)>();       // 1x series
+            var twoStick = new List<(PartSeries s, ListingSnapshotRow l)>();
+            var fourStick = new List<(PartSeries s, ListingSnapshotRow l)>();
+            var oneStick = new List<(PartSeries s, ListingSnapshotRow l)>();
 
-            // Index the ~420 RAM series by capacity once per solve; a pick at
-            // one capacity only scans that capacity's ~24 series.
             _ramByCapacity ??= PartsCatalog.RamSeries
                 .GroupBy(s => s.CapacityGb)
                 .ToDictionary(g => g.Key, g => g.ToList());
@@ -1175,52 +1172,55 @@ public sealed class WizardSolver
                 if (isReg && !allowReg) continue;                 // consumer: normal only
                 if (!families.Contains(FamilyOf(s.TypeId))) continue;
 
-                if (s.Sticks >= 2)
+                foreach (var l in ListingsFor(s.Id))
                 {
-                    if (LivePrice(s.Id) is { } p && p > 0) kits.Add((s, p));
-                }
-                else
-                {
-                    // Combining two separate 1x listings: DDR3/DDR4 only (never
-                    // DDR5, per the sheet) - and the same series already
-                    // guarantees matching generation, ecc_type and speed bucket.
-                    var family = FamilyOf(s.TypeId);
-                    if (family is "ddr3" or "ddr4")
-                    {
-                        var listings = ListingsFor(s.Id);
-                        double? p = listings.Count >= 2
-                            ? listings[0].Total + listings[1].Total
-                            : listings.Count == 1 ? listings[0].Total * 2 : null;
-                        if (p is > 0) singles.Add((s, p!.Value));
-                    }
+                    var sticks = l.Sticks ?? 1;
+                    if (sticks == 2) twoStick.Add((s, l));
+                    else if (sticks >= 4) fourStick.Add((s, l));
+                    else oneStick.Add((s, l));
                 }
             }
 
-            if (kits.Count > 0)
+            if (twoStick.Count > 0)
             {
-                // 2x kits before 4x (the sheet's "prefer 2x kits first").
-                var best = kits.OrderBy(k => k.price + (k.s.Sticks == 2 ? 0 : 1)).First();
+                var best = twoStick.OrderBy(x => x.l.Total).First();
                 return new PartPick
                 {
                     Slot = WizardSlot.Ram, State = SlotState.Need, Id = best.s.Id,
-                    Name = best.s.Name, Detail = best.s.TypeName + " - " + best.s.CapacityLabel,
-                    PriceUsd = best.price, Listings = ListingsFor(best.s.Id),
+                    Name = best.s.Name, Detail = $"{best.s.TypeName} - {best.s.CapacityLabel} (2x{capacityGb / 2}GB)",
+                    PriceUsd = (double)best.l.Total, Listings = ListingsFor(best.s.Id),
                 };
             }
-
-            if (singles.Count > 0)
+            if (fourStick.Count > 0)
             {
-                var best = singles.OrderBy(s => s.price).First();
+                var best = fourStick.OrderBy(x => x.l.Total).First();
+                return new PartPick
+                {
+                    Slot = WizardSlot.Ram, State = SlotState.Need, Id = best.s.Id,
+                    Name = best.s.Name, Detail = $"{best.s.TypeName} - {best.s.CapacityLabel} (4x{capacityGb / 4}GB)",
+                    PriceUsd = (double)best.l.Total, Listings = ListingsFor(best.s.Id),
+                };
+            }
+            if (oneStick.Count > 0)
+            {
+                var best = oneStick.OrderBy(x => x.l.Total).First();
+                var family = FamilyOf(best.s.TypeId);
                 var listings = ListingsFor(best.s.Id);
-                return new PartPick
+                // Two separate 1x listings: DDR3/DDR4 only (never DDR5, per the sheet).
+                // Only a combined pair counts as dual-channel capacity - a lone single
+                // stick is never presented as the requested capacity (never a doubled
+                // DDR5 price, per the sheet).
+                if (family is "ddr3" or "ddr4" && listings.Count >= 2)
                 {
-                    Slot = WizardSlot.Ram, State = SlotState.Need, Id = best.s.Id,
-                    Name = best.s.Name, Detail = best.s.TypeName + " - " + best.s.CapacityLabel + " (two 1x listings)",
-                    PriceUsd = best.price, Listings = listings, CombinedListings = 2,
-                    Warnings = listings.Count == 1
-                        ? new List<string> { "Single 1x listing priced x2 - confirm the seller has 2+ units." }
-                        : new List<string> { "Two separate 1x listings combined (dual channel)." },
-                };
+                    return new PartPick
+                    {
+                        Slot = WizardSlot.Ram, State = SlotState.Need, Id = best.s.Id,
+                        Name = best.s.Name, Detail = $"{best.s.TypeName} - {best.s.CapacityLabel} (two 1x listings)",
+                        PriceUsd = (double)(listings[0].Total + listings[1].Total), Listings = listings,
+                        CombinedListings = 2,
+                        Warnings = new List<string> { "Two separate 1x listings combined (dual channel)." },
+                    };
+                }
             }
             return null;
         }

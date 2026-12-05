@@ -25,10 +25,15 @@ public class V40WizardTests
 
     // ---------------- synthetic market ----------------
 
-    private static ListingSnapshotRow Listing(string itemId, double total, string title = "listing") => new()
+    private static ListingSnapshotRow Listing(string itemId, double total, string title = "listing", int sticks = 0) => new()
     {
         ItemId = itemId, Title = title, Total = total, Flag = "", Rank = 1, Url = "https://ebay.example/" + itemId,
+        // RAM market rows default to a 2-stick kit (the common case); tests that need
+        // singles pass sticks: 1 explicitly.
+        Sticks = id_starts_with_ram(itemId) ? (sticks > 0 ? sticks : 2) : sticks,
     };
+
+    private static bool id_starts_with_ram(string id) => id.StartsWith("ram-", StringComparison.Ordinal);
 
     /// <summary>Builds a market from (id -> totals) pairs: one listing per
     /// total, item ids "{id}-1", "{id}-2", ... (cheapest first).</summary>
@@ -37,6 +42,16 @@ public class V40WizardTests
         var listings = new Dictionary<string, List<ListingSnapshotRow>>();
         foreach (var (id, totals) in entries)
             listings[id] = totals.Select((t, i) => Listing($"{id}-{i + 1}", t, $"{id} listing {i + 1}")).ToList();
+        return new WizardMarket { Listings = listings, TrendUsd = new Dictionary<string, double>() };
+    }
+
+    /// <summary>Market with explicit stick counts for RAM rows (the kit composition is
+    /// a listing attribute in v5.0).</summary>
+    private static WizardMarket MarketSticks(params (string id, double[] totals, int sticks)[] entries)
+    {
+        var listings = new Dictionary<string, List<ListingSnapshotRow>>();
+        foreach (var (id, totals, sticks) in entries)
+            listings[id] = totals.Select((t, i) => Listing($"{id}-{i + 1}", t, $"{id} listing {i + 1}", sticks)).ToList();
         return new WizardMarket { Listings = listings, TrendUsd = new Dictionary<string, double>() };
     }
 
@@ -195,10 +210,10 @@ public class V40WizardTests
         ("mobo-am5", new[] { 180.0 }),
         ("mobo-lga-2011", new[] { 90.0 }),
         // RAM 32GB DDR4: 2x16 kit (preferred) and 1x16 singles (fallback)
-        ("ram-ddr4-16gbx2-std", new[] { 52.0, 58.0 }),
-        ("ram-ddr4-16gbx1-std", new[] { 27.0, 29.0 }),
+        ("ram-ddr4-32gb", new[] { 52.0, 58.0 }),
+        ("ram-ddr4-16gb", new[] { 27.0, 29.0 }),
         // 32GB DDR5 kit for the AM5 stretch platform
-        ("ram-ddr5-16gbx2-std", new[] { 95.0 }),
+        ("ram-ddr5-32gb", new[] { 95.0 }),
         // Storage 1TB NVMe (gen3 cheapest)
         ("drv-nvme3-1tb", new[] { 55.0 }),
         ("drv-nvme4-1tb", new[] { 75.0 }),
@@ -314,7 +329,7 @@ public class V40WizardTests
         var ram = res.Balanced!.Parts[WizardSlot.Ram];
         // The 2x16 kit ($52) is preferred even though two 1x16 singles ($54)
         // are near it, and the 4x kits are absent here.
-        Assert.Equal("ram-ddr4-16gbx2-std", ram.Id);
+        Assert.Equal("ram-ddr4-32gb", ram.Id);
         Assert.Equal(1, ram.CombinedListings);
     }
 
@@ -334,16 +349,16 @@ public class V40WizardTests
     public void Ram_Singles_Combine_Only_When_No_Kit_Exists()
     {
         // A market with ONLY 1x16 DDR4 listings for a 32GB target.
-        var m = Market(
-            ("gtx-1080-ti", new[] { 260.0 }),
-            ("cpu-ryzen-5-3600", new[] { 95.0 }),
-            (Am4Mobo, new[] { 85.0 }),
-            ("ram-ddr4-16gbx1-std", new[] { 27.0, 31.0 }),
-            ("drv-nvme3-1tb", new[] { 55.0 }),
-            ("psu-450w", new[] { 45.0 }));
+        var m = MarketSticks(
+            ("gtx-1080-ti", new[] { 260.0 }, 0),
+            ("cpu-ryzen-5-3600", new[] { 95.0 }, 0),
+            (Am4Mobo, new[] { 85.0 }, 0),
+            ("ram-ddr4-16gb", new[] { 27.0, 31.0 }, 1),
+            ("drv-nvme3-1tb", new[] { 55.0 }, 0),
+            ("psu-450w", new[] { 45.0 }, 0));
         var res = Solver(m).Solve(FullPc(600));
         var ram = res.Balanced!.Parts[WizardSlot.Ram];
-        Assert.Equal("ram-ddr4-16gbx1-std", ram.Id);
+        Assert.Equal("ram-ddr4-16gb", ram.Id);
         Assert.Equal(2, ram.CombinedListings);
         // The combined price is the sum of the two cheapest listings.
         Assert.Equal(27.0 + 31.0, ram.EffectivePrice, 2);
@@ -356,13 +371,13 @@ public class V40WizardTests
         // 32GB target: no kit, and 1x DDR5 listings never combine - the RAM
         // step-down ladder runs out and the build warns (never a doubled
         // price for DDR5).
-        var m = Market(
-            ("rtx-3080-10gb", new[] { 400.0 }),
-            ("cpu-ryzen-5-7600", new[] { 140.0 }),
-            ("mobo-am5", new[] { 105.0 }),
-            ("ram-ddr5-16gbx1-std", new[] { 45.0, 49.0 }),
-            ("drv-nvme3-1tb", new[] { 55.0 }),
-            ("psu-450w", new[] { 45.0 }));
+        var m = MarketSticks(
+            ("rtx-3080-10gb", new[] { 400.0 }, 0),
+            ("cpu-ryzen-5-7600", new[] { 140.0 }, 0),
+            ("mobo-am5", new[] { 105.0 }, 0),
+            ("ram-ddr5-16gb", new[] { 45.0, 49.0 }, 1),
+            ("drv-nvme3-1tb", new[] { 55.0 }, 0),
+            ("psu-450w", new[] { 45.0 }, 0));
         var res = Solver(m).Solve(FullPc(800));
         Assert.NotNull(res.Balanced);
         var ram = res.Balanced!.Parts.GetValueOrDefault(WizardSlot.Ram);
@@ -370,7 +385,7 @@ public class V40WizardTests
         {
             // Whatever was picked, it was not a doubled DDR5 single.
             Assert.Equal(1, ram.CombinedListings);
-            Assert.NotEqual("ram-ddr5-16gbx1-std", ram.Id);
+            Assert.NotEqual("ram-ddr5-16gb", ram.Id);
         }
         else
         {
@@ -386,12 +401,12 @@ public class V40WizardTests
             ("gtx-1080-ti", new[] { 260.0 }),
             ("cpu-e5-2680-v4", new[] { 65.0 }),
             (X99Mobo, new[] { 110.0 }),
-            ("ram-ddr4-16gbx2-std", new[] { 52.0 }),
-            ("ram-ddr4-reg-16gbx2-std", new[] { 38.0 }),
+            ("ram-ddr4-32gb", new[] { 52.0 }),
+            ("ram-ddr4-reg-32gb", new[] { 38.0 }),
             ("drv-nvme3-1tb", new[] { 55.0 }),
             ("psu-450w", new[] { 45.0 }));
         var res = Solver(m).Solve(FullPc(600));
-        Assert.Equal("ram-ddr4-reg-16gbx2-std", res.Balanced!.Parts[WizardSlot.Ram].Id);
+        Assert.Equal("ram-ddr4-reg-32gb", res.Balanced!.Parts[WizardSlot.Ram].Id);
 
         // A consumer AM4 build (Ryzen 5 1600, in the 1080 Ti's pairing band)
         // never takes the RDIMM kit even when it is cheaper.
@@ -399,12 +414,12 @@ public class V40WizardTests
             ("gtx-1080-ti", new[] { 260.0 }),
             ("cpu-ryzen-5-1600", new[] { 40.0 }),
             (Am4Mobo, new[] { 85.0 }),
-            ("ram-ddr4-16gbx2-std", new[] { 52.0 }),
-            ("ram-ddr4-reg-16gbx2-std", new[] { 38.0 }),
+            ("ram-ddr4-32gb", new[] { 52.0 }),
+            ("ram-ddr4-reg-32gb", new[] { 38.0 }),
             ("drv-nvme3-1tb", new[] { 55.0 }),
             ("psu-450w", new[] { 45.0 }));
         var res2 = Solver(m2).Solve(FullPc(600));
-        Assert.Equal("ram-ddr4-16gbx2-std", res2.Balanced!.Parts[WizardSlot.Ram].Id);
+        Assert.Equal("ram-ddr4-32gb", res2.Balanced!.Parts[WizardSlot.Ram].Id);
     }
 
     [Fact]
@@ -452,7 +467,7 @@ public class V40WizardTests
             ("cpu-ryzen-5-1600", new[] { price }),
             (Lga1151V2Mobo, new[] { 78.0 }),
             (Am4Mobo, new[] { 85.0 }),
-            ("ram-ddr4-16gbx2-std", new[] { 52.0 }),
+            ("ram-ddr4-32gb", new[] { 52.0 }),
             ("drv-nvme3-1tb", new[] { 55.0 }),
             ("psu-550w", new[] { 55.0 }));
 
@@ -553,7 +568,7 @@ public class V40WizardTests
         req.Slots = new Dictionary<WizardSlot, SlotState>(WizardPresets.SlotsFor(WizardPresets.GpuPsu));
         req.OwnedIds[WizardSlot.Cpu] = "cpu-ryzen-5-3600";
         req.OwnedIds[WizardSlot.Motherboard] = Am4Mobo;
-        req.OwnedIds[WizardSlot.Ram] = "ram-ddr4-16gbx2-std";
+        req.OwnedIds[WizardSlot.Ram] = "ram-ddr4-32gb";
         req.OwnedIds[WizardSlot.Storage] = "drv-nvme3-1tb";
         req.OwnedIds[WizardSlot.Psu] = "650";
         req.OwnedIds[WizardSlot.Case] = "owned";
@@ -598,7 +613,7 @@ public class V40WizardTests
         req.Slots = new Dictionary<WizardSlot, SlotState>(WizardPresets.SlotsFor(WizardPresets.GpuPsu));
         req.OwnedIds[WizardSlot.Cpu] = "cpu-ryzen-5-7600";
         req.OwnedIds[WizardSlot.Motherboard] = "mobo-am5";
-        req.OwnedIds[WizardSlot.Ram] = "ram-ddr4-16gbx2-std";
+        req.OwnedIds[WizardSlot.Ram] = "ram-ddr4-32gb";
         req.OwnedIds[WizardSlot.Psu] = "850";
         foreach (var slot in new[] { WizardSlot.Storage, WizardSlot.Case, WizardSlot.Cooler, WizardSlot.Monitor })
             req.OwnedIds[slot] = "owned";

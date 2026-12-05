@@ -27,7 +27,7 @@ public static class EbayCategory
     public const int Cpu = 164;         // CPUs/Processors
 
     /// <summary>Used + used grades (7000 "for parts" never returns).</summary>
-    public const string UsedConditionIds = "{3000|4000|5000|6000}";
+    public const string UsedConditionIds = "{1500|3000|4000|5000|6000}";
     /// <summary>NEW + like-new + used (x79/x99 boards: the new Chinese-board market).</summary>
     public const string UsedAndNewConditionIds = "{1000|1500|3000|4000|5000|6000}";
 
@@ -201,47 +201,29 @@ public sealed class PartSeries
     public string SpeedBucketLabel => SpeedBucket == "fast" ? "fast" : SpeedBucket == "std" ? "standard" : "";
 }
 
-/// <summary>The RAM scan unit: one search per (family x per-stick GB).
-/// The group's query ("8GB DDR4 RAM") returns every kit built from 8GB sticks,
-/// and the filter attributes each listing to one of the group's bucket series
-/// ((sticks x speed-bucket) combinations). The fast bucket additionally gets
-/// one OR-grouped speed search ("(3000,3200,3600,4000) 8GB DDR4 RAM").</summary>
+/// <summary>The RAM scan unit (v5.0): one search per (family x capacity chunk).
+/// The chunk's OR-grouped query ("(4GB,8GB,16GB) DDR4 RAM") returns every kit in
+/// that capacity band, and the filter routes EVERY valid listing into its matching
+/// (family, form factor, ECC, total GB) series - including listings from another
+/// chunk's band, which is what keeps a series' history continuous when its own
+/// search happens to return nothing one day.</summary>
 public sealed class RamScanGroup
 {
-    public string Id { get; init; } = "";            // "ramgrp-ddr4-8gb"
+    public string Id { get; init; } = "";            // "ramgrp-ddr4-a"
     public string TypeId { get; init; } = "";        // "ddr4"
-    public string Name { get; init; } = "";          // "DDR4 8GB/stick"
-    public int PerStickGb { get; init; }
+    public string Name { get; init; } = "";          // "DDR4 4/8/16GB"
+    /// <summary>The capacity tokens this chunk's query asks for (GB).</summary>
+    public int[] Capacities { get; init; } = Array.Empty<int>();
     public string SearchQuery { get; init; } = "";
     public int SearchFloorUsd { get; init; }
-    /// <summary>Every (sticks x bucket) series built from this per-stick size, in
-    /// catalog order.</summary>
+    /// <summary>EVERY series of the family - cross-routing means a listing found by
+    /// this chunk can belong to any of the family's capacities.</summary>
     public IReadOnlyList<PartSeries> Series { get; init; } = Array.Empty<PartSeries>();
 }
 
-/// <summary>One speed-bucket gap search (v3.0): the premium bucket of a
-/// (family x per-stick) group - ONE OR-grouped query over the family's fast
-/// speeds with the base query, replacing the v2.4 per-exact-speed gap ladder
-/// (~134 searches) with one per group (~26). Runs only while the group's fast
-/// bucket has no recorded data and gives up after several fruitless tries.</summary>
-public sealed class RamGapSearch
-{
-    /// <summary>Stable target id ("ramgap-ddr4-8gb-fast").</summary>
-    public required string Id { get; init; }
-    /// <summary>The (family x per-stick) group this gap belongs to.</summary>
-    public required string BaseGroupId { get; init; }
-    public required string TypeId { get; init; }
-    public required int PerStickGb { get; init; }
-    /// <summary>The bucket this search feeds ("fast").</summary>
-    public required string BucketName { get; init; }
-    public string Name { get; init; } = "";          // "DDR4 8GB/stick fast bucket"
-    public string SearchQuery { get; init; } = "";
-    public int SearchFloorUsd { get; init; }
-}
-
-/// <summary>A RAM family: per-stick capacities and kit stick counts define the
-/// tracked series (crossed with the family's two SPEED BUCKETS), $/GB sanity
-/// bounds are the scam floor.</summary>
+/// <summary>A RAM family: tracked TOTAL kit capacities (v5.0 - kit composition is a
+/// listing attribute, not a series dimension) and the search chunks that cover
+/// them. $/GB sanity bounds are the scam floor.</summary>
 public sealed class RamTypeDef
 {
     public string Id { get; init; } = "";
@@ -251,42 +233,32 @@ public sealed class RamTypeDef
     /// <summary>Registered ECC section: RDIMM / server pulls get their own series
     /// so they stop polluting the consumer buckets.</summary>
     public bool RegisteredEcc { get; init; }
-    /// <summary>Per-stick capacities tracked for this family, GB.</summary>
-    public int[] PerStickGb { get; init; } = Array.Empty<int>();
-    /// <summary>Kit stick counts tracked (1 = single stick; laptops stop at 2).</summary>
-    public int[] Sticks { get; init; } = Array.Empty<int>();
-    /// <summary>Per-stick-capacity eBay price floors, same order as PerStickGb.</summary>
-    public int[] SearchFloorsUsd { get; init; } = Array.Empty<int>();
-    /// <summary>The family's speed ladder (parse snapping + the fast-bucket OR group).</summary>
-    public int[] Speeds { get; init; } = Array.Empty<int>();
-    /// <summary>v3.0: the standard/fast bucket boundary (MT/s) - the family's
-    /// speeds at or above this are the "fast" bucket series, below it the
-    /// "standard" pool the plain per-stick search already surfaces first.</summary>
-    public int FastBucketMinMt { get; init; }
+    /// <summary>Tracked TOTAL kit capacities, GB (v5.0: the series identity is the
+    /// total - "DDR4 32GB" - and the kit composition is a listing attribute).</summary>
+    public int[] TotalGb { get; init; } = Array.Empty<int>();
+    /// <summary>Search chunks: capacity tokens OR-grouped into one query each
+    /// (positive OR groups stay under 12 terms - eBay's operator limit).</summary>
+    public int[][] SearchChunks { get; init; } = Array.Empty<int[]>();
+    /// <summary>One eBay-side item-price floor for the whole family.</summary>
+    public int SearchFloorUsd { get; init; }
     public double MinPerGb { get; init; }
     public double MaxPerGb { get; init; }
 
     /// <summary>The DDR generation digit of a type id ("ddr4-sodimm" -> 4).</summary>
-    private static int GenOf(string typeId) =>
-        typeId.Contains("ddr5") ? 5 : typeId.Contains("ddr4") ? 4 : 3;
+    public int Gen => Id.Contains("ddr5") ? 5 : Id.Contains("ddr4") ? 4 : 3;
 
-    /// <summary>One group search per per-stick size: a query naming the PER-STICK
-    /// capacity returns every kit built from that stick size ("8GB DDR4 RAM"
-    /// matches "16GB (2x8GB)" and bare "2x8GB" alike), so one search covers all
-    /// kit counts and both speed buckets' base pool.</summary>
-    public string QueryFor(int perStickGb) =>
-        RegisteredEcc ? $"{perStickGb}GB DDR{GenOf(Id)} ECC Registered" :
-        LaptopDimm ? $"{perStickGb}GB DDR{GenOf(Id)} SODIMM" : $"{perStickGb}GB DDR{GenOf(Id)} RAM";
+    /// <summary>The family's base query: "DDR4 RAM", "DDR5 SODIMM",
+    /// "DDR3 ECC Registered".</summary>
+    public string BaseQuery =>
+        RegisteredEcc ? $"DDR{Gen} ECC Registered" :
+        LaptopDimm ? $"DDR{Gen} SODIMM" : $"DDR{Gen} RAM";
 
-    /// <summary>The fast-bucket OR-grouped gap query (v3.0): the price-sorted base
-    /// search surfaces the cheap pool first, so the premium speeds need their own
-    /// targeted query - one per group now, instead of one per speed.</summary>
-    public string FastBucketQueryFor(int perStickGb)
-    {
-        var fastSpeeds = Speeds.Where(s => s >= FastBucketMinMt).Select(s => s.ToString()).ToArray();
-        if (fastSpeeds.Length == 0) return QueryFor(perStickGb);
-        return $"{EbayCategory.OrGroup(fastSpeeds)} {QueryFor(perStickGb)}";
-    }
+    /// <summary>One query naming a total capacity.</summary>
+    public string QueryFor(int totalGb) => $"{totalGb}GB {BaseQuery}";
+
+    /// <summary>One OR-grouped chunk query: "(4GB,8GB,16GB) DDR4 RAM".</summary>
+    public string QueryForChunk(int[] caps) =>
+        $"{EbayCategory.OrGroup(caps.Select(c => $"{c}GB").ToArray())} {BaseQuery}";
 }
 
 /// <summary>A drive family: HDD, SATA SSD, M.2 SATA or NVMe. v3.2 (owner
@@ -380,64 +352,47 @@ public sealed class MoboTypeDef
 /// <summary>Baked-in catalog of tracked RAM, drive and PSU series.</summary>
 public static class PartsCatalog
 {
-    /// <summary>RAM families. v3.0: series are (per-stick x sticks x speed-BUCKET) -
-    /// "1 stick of 8GB" and "2x8GB kit" are separate entries, speed splits into
-    /// the family's standard/fast buckets, and each entry reads like
-    /// "DDR4 16GB (2x8) fast" with every listing showing its exact MT/s.</summary>
+    /// <summary>RAM families. v5.0: the series identity is the TOTAL kit capacity
+    /// ("DDR4 32GB") - kit composition (2x16GB, 4x8GB...) and speed are listing
+    /// attributes, so one search per capacity band covers every kit shape and a
+    /// series' price history never fragments across stick counts or speed buckets.
+    /// Each family searches 1-2 OR-grouped capacity chunks (positive OR groups stay
+    /// under 12 terms - eBay's operator limit).</summary>
     public static readonly RamTypeDef[] RamTypes =
     {
-        new() { Id = "ddr3", Name = "DDR3", PerStickGb = new[] { 4, 8, 16 },
-                Sticks = new[] { 1, 2, 4, 8 },
-                SearchFloorsUsd = new[] { 3, 5, 10 },
-                Speeds = new[] { 1066, 1333, 1600, 1866, 2133 },
-                FastBucketMinMt = 1866,
-                MinPerGb = 0.15, MaxPerGb = 10.0 },
-        new() { Id = "ddr4", Name = "DDR4", PerStickGb = new[] { 4, 8, 16, 32 },
-                Sticks = new[] { 1, 2, 4, 8 },
-                SearchFloorsUsd = new[] { 4, 6, 10, 20 },
-                Speeds = new[] { 2133, 2400, 2666, 2933, 3000, 3200, 3600, 4000 },
-                FastBucketMinMt = 3000,
-                MinPerGb = 0.20, MaxPerGb = 12.0 },
-        new() { Id = "ddr5", Name = "DDR5", PerStickGb = new[] { 8, 16, 24, 32, 48 },
-                Sticks = new[] { 1, 2, 4 },
-                SearchFloorsUsd = new[] { 15, 20, 28, 35, 55 },
-                Speeds = new[] { 4800, 5200, 5600, 6000, 6400, 6800, 7200, 7600, 8000 },
-                FastBucketMinMt = 6000,
-                MinPerGb = 0.50, MaxPerGb = 25.0 },
+        new() { Id = "ddr3", Name = "DDR3", TotalGb = new[] { 4, 8, 16, 32, 64 },
+                SearchChunks = new[] { new[] { 4, 8, 16 }, new[] { 32, 64 } },
+                SearchFloorUsd = 3, MinPerGb = 0.15, MaxPerGb = 10.0 },
+        new() { Id = "ddr4", Name = "DDR4", TotalGb = new[] { 4, 8, 16, 32, 64, 128 },
+                SearchChunks = new[] { new[] { 4, 8, 16 }, new[] { 32, 64, 128 } },
+                SearchFloorUsd = 4, MinPerGb = 0.20, MaxPerGb = 12.0 },
+        new() { Id = "ddr5", Name = "DDR5", TotalGb = new[] { 8, 16, 24, 32, 48, 64, 96 },
+                SearchChunks = new[] { new[] { 8, 16, 24, 32 }, new[] { 48, 64, 96 } },
+                SearchFloorUsd = 15, MinPerGb = 0.50, MaxPerGb = 25.0 },
         // Registered ECC sections: server pulls are cheap per GB and get their
         // own series so consumer buckets stay pure.
         new() { Id = "ddr3-reg", Name = "DDR3 Reg ECC", RegisteredEcc = true,
-                PerStickGb = new[] { 4, 8, 16 }, Sticks = new[] { 1, 2, 4, 8 },
-                SearchFloorsUsd = new[] { 3, 5, 12 },
-                Speeds = new[] { 800, 1066, 1333, 1600, 1866 },
-                FastBucketMinMt = 1600,
-                MinPerGb = 0.12, MaxPerGb = 10.0 },
+                TotalGb = new[] { 4, 8, 16, 32, 64 },
+                SearchChunks = new[] { new[] { 4, 8, 16 }, new[] { 32, 64 } },
+                SearchFloorUsd = 3, MinPerGb = 0.12, MaxPerGb = 10.0 },
         new() { Id = "ddr4-reg", Name = "DDR4 Reg ECC", RegisteredEcc = true,
-                PerStickGb = new[] { 8, 16, 32 }, Sticks = new[] { 1, 2, 4, 8 },
-                SearchFloorsUsd = new[] { 7, 12, 25 },
-                Speeds = new[] { 2133, 2400, 2666, 2933, 3200 },
-                FastBucketMinMt = 3200,
-                MinPerGb = 0.15, MaxPerGb = 12.0 },
+                TotalGb = new[] { 8, 16, 32, 64, 128 },
+                SearchChunks = new[] { new[] { 8, 16, 32 }, new[] { 64, 128 } },
+                SearchFloorUsd = 7, MinPerGb = 0.15, MaxPerGb = 12.0 },
         new() { Id = "ddr5-reg", Name = "DDR5 Reg ECC", RegisteredEcc = true,
-                PerStickGb = new[] { 16, 32 }, Sticks = new[] { 1, 2, 4, 8 },
-                SearchFloorsUsd = new[] { 20, 40 },
-                Speeds = new[] { 4800, 5200, 5600, 6400 },
-                FastBucketMinMt = 6400,
-                MinPerGb = 0.50, MaxPerGb = 25.0 },
+                TotalGb = new[] { 16, 32, 64, 128 },
+                SearchChunks = new[] { new[] { 16, 32 }, new[] { 64, 128 } },
+                SearchFloorUsd = 20, MinPerGb = 0.50, MaxPerGb = 25.0 },
         // Laptop sections: SO-DIMMs only, routed by form-factor markers in the
         // title and (v3.0) OEM part-number patterns.
         new() { Id = "ddr4-sodimm", Name = "Laptop DDR4", LaptopDimm = true,
-                PerStickGb = new[] { 4, 8, 16 }, Sticks = new[] { 1, 2 },
-                SearchFloorsUsd = new[] { 4, 6, 12 },
-                Speeds = new[] { 2133, 2400, 2666, 2933, 3200 },
-                FastBucketMinMt = 3000,
-                MinPerGb = 0.30, MaxPerGb = 15.0 },
+                TotalGb = new[] { 4, 8, 16, 32, 64 },
+                SearchChunks = new[] { new[] { 4, 8, 16 }, new[] { 32, 64 } },
+                SearchFloorUsd = 4, MinPerGb = 0.30, MaxPerGb = 15.0 },
         new() { Id = "ddr5-sodimm", Name = "Laptop DDR5", LaptopDimm = true,
-                PerStickGb = new[] { 8, 16, 32 }, Sticks = new[] { 1, 2 },
-                SearchFloorsUsd = new[] { 14, 22, 40 },
-                Speeds = new[] { 4800, 5200, 5600, 6000, 6400 },
-                FastBucketMinMt = 6000,
-                MinPerGb = 0.60, MaxPerGb = 25.0 },
+                TotalGb = new[] { 8, 16, 32, 64 },
+                SearchChunks = new[] { new[] { 8, 16, 32 }, new[] { 64 } },
+                SearchFloorUsd = 14, MinPerGb = 0.60, MaxPerGb = 25.0 },
     };
 
     /// <summary>Drive families. v3.2: NVMe tracks one series per (PCIe generation x
@@ -510,16 +465,13 @@ public static class PartsCatalog
 
     public static readonly IReadOnlyList<PartSeries> All = Build();
 
-    /// <summary>One scan group per (RAM family x per-stick GB).</summary>
+    /// <summary>One scan group per (RAM family x capacity chunk) - v5.0's
+    /// cross-routing scan unit.</summary>
     public static readonly IReadOnlyList<RamScanGroup> RamGroups = BuildRamGroups();
 
     /// <summary>One scan group per (drive type x capacity) - the v3.2 drive scan
     /// unit (one search per capacity, attributed per NVMe generation).</summary>
     public static readonly IReadOnlyList<DriveScanGroup> DriveGroups = BuildDriveGroups();
-
-    /// <summary>Every fast-bucket gap search (v3.0): one per (family x per-stick)
-    /// group - a single OR-grouped query over the family's fast speeds.</summary>
-    public static readonly IReadOnlyList<RamGapSearch> RamGapSearches = BuildRamGapSearches();
 
     // ---------------- eBay-side search specs (v3.0) ----------------
 
@@ -592,15 +544,6 @@ public static class PartsCatalog
     private static bool IncludesNewCondition(string typeId, string socket) =>
         MoboType(typeId)?.Sockets.Any(t => t.socket == socket && t.includeNew) == true;
 
-    /// <summary>The eBay-side search for a fast-bucket gap: the OR-grouped speed
-    /// query over the same category/conditions/floor as its group.</summary>
-    public static EbayClient.SearchSpec SpecFor(RamGapSearch gap) => new()
-    {
-        Query = EbayCategory.Query(gap.SearchQuery, EbayCategory.RamTitleExclusions),
-        CategoryIds = new[] { EbayCategory.Ram },
-        PriceMinUsd = gap.SearchFloorUsd,
-    };
-
     /// <summary>The eBay-side search for a GPU model: category-restricted to
     /// Graphics/Video Cards (receivers, LEGO sets and PC2-6400 RAM never return),
     /// with the unambiguous damage/accessory token exclusions.</summary>
@@ -633,42 +576,31 @@ public static class PartsCatalog
     public static PsuTypeDef? PsuType(string typeId) => PsuTypes.FirstOrDefault(t => t.Id == typeId);
     public static MoboTypeDef? MoboType(string typeId) => MoboTypes.FirstOrDefault(t => t.Id == typeId);
 
-    /// <summary>RAM bucket for a parsed speed (v3.0): "fast" at/above the family's
-    /// boundary, "std" below it.</summary>
-    public static string BucketOfSpeed(string typeId, int speedMt)
-    {
-        var t = RamType(typeId);
-        if (t == null) return "std";
-        return speedMt >= t.FastBucketMinMt ? "fast" : "std";
-    }
+    /// <summary>RAM capacity bucket match with ~7% tolerance, so 480/500/512GB
+    /// listings land in the nearest tracked total and a 2x16GB kit (32GB) never
+    /// misses its bucket.</summary>
+    public static bool RamCapacityMatches(int bucketGb, double parsedGb) =>
+        parsedGb >= bucketGb * 0.93 && parsedGb <= bucketGb * 1.07;
 
     private static List<PartSeries> Build()
     {
         var list = new List<PartSeries>();
-        // v3.0 RAM: one series per (per-stick x sticks x bucket) - "DDR4 16GB (2x8)
-        // fast" is its own series; the exact speed is a listing attribute now.
+        // v5.0 RAM: one series per (family x TOTAL capacity) - "DDR4 32GB". Kit
+        // composition and speed are listing attributes, never series dimensions.
         foreach (var t in RamTypes)
-        foreach (var perStick in t.PerStickGb)
-        foreach (var sticks in t.Sticks)
-        foreach (var bucket in new[] { "std", "fast" })
+        foreach (var total in t.TotalGb)
             {
-                var capacity = perStick * sticks;
-                var capLabel = sticks == 1 ? $"{capacity}GB (1x{perStick})" : $"{capacity}GB ({sticks}x{perStick})";
                 list.Add(new PartSeries
                 {
-                    Id = $"ram-{t.Id}-{perStick}gbx{sticks}-{bucket}",
+                    Id = $"ram-{t.Id}-{total}gb",
                     Kind = PartKind.Ram,
                     TypeId = t.Id,
                     TypeName = t.Name,
-                    PerStickGb = perStick,
-                    Sticks = sticks,
-                    SpeedBucket = bucket,
-                    CapacityGb = capacity,
-                    CapacityLabel = capLabel,
-                    Name = $"{t.Name} {capLabel}{(bucket == "fast" ? " fast" : "")}",
-                    SearchQuery = t.QueryFor(perStick),
-                    SearchFloorUsd = t.SearchFloorsUsd.Length == t.PerStickGb.Length
-                        ? t.SearchFloorsUsd[Array.IndexOf(t.PerStickGb, perStick)] : 4,
+                    CapacityGb = total,
+                    CapacityLabel = $"{total}GB",
+                    Name = $"{t.Name} {total}GB",
+                    SearchQuery = t.QueryFor(total),
+                    SearchFloorUsd = t.SearchFloorUsd,
                 });
             }
         foreach (var t in DriveTypes)
@@ -735,24 +667,25 @@ public static class PartsCatalog
         return list;
     }
 
-    /// <summary>RAM scan groups: one per (family x per-stick GB), each carrying every
-    /// (sticks x bucket) series built from that stick size. ~26 groups total.</summary>
+    /// <summary>RAM scan groups: one per (family x capacity chunk). Every group
+    /// carries ALL of the family's series, because a listing found by one chunk
+    /// can belong to any of the family's capacities (cross-routing).</summary>
     private static List<RamScanGroup> BuildRamGroups()
     {
         var groups = new List<RamScanGroup>();
         foreach (var t in RamTypes)
-        for (int i = 0; i < t.PerStickGb.Length; i++)
+        for (int i = 0; i < t.SearchChunks.Length; i++)
         {
-            var perStick = t.PerStickGb[i];
+            var caps = t.SearchChunks[i];
             groups.Add(new RamScanGroup
             {
-                Id = $"ramgrp-{t.Id}-{perStick}gb",
+                Id = $"ramgrp-{t.Id}-{(char)('a' + i)}",
                 TypeId = t.Id,
-                Name = $"{t.Name} {perStick}GB/stick",
-                PerStickGb = perStick,
-                SearchQuery = t.QueryFor(perStick),
-                SearchFloorUsd = t.SearchFloorsUsd.Length == t.PerStickGb.Length ? t.SearchFloorsUsd[i] : 4,
-                Series = All.Where(s => s.Kind == PartKind.Ram && s.TypeId == t.Id && s.PerStickGb == perStick).ToList(),
+                Name = $"{t.Name} {string.Join("/", caps)}GB",
+                Capacities = caps,
+                SearchQuery = t.QueryForChunk(caps),
+                SearchFloorUsd = t.SearchFloorUsd,
+                Series = All.Where(s => s.Kind == PartKind.Ram && s.TypeId == t.Id).ToList(),
             });
         }
         return groups;
@@ -779,31 +712,6 @@ public static class PartsCatalog
                     Series = All.Where(s => s.Kind == PartKind.Drive && s.TypeId == t.Id && s.CapacityLabel == t.CapacityLabels[i]).ToList(),
                 });
         return groups;
-    }
-
-    /// <summary>Fast-bucket gap searches (v3.0): one per (family x per-stick) group,
-    /// OR-grouping every fast speed of the family into a single query.</summary>
-    private static List<RamGapSearch> BuildRamGapSearches()
-    {
-        var gaps = new List<RamGapSearch>();
-        foreach (var t in RamTypes)
-        for (int i = 0; i < t.PerStickGb.Length; i++)
-        {
-            if (t.Speeds.All(s => s < t.FastBucketMinMt)) continue;   // no fast bucket in this family
-            var perStick = t.PerStickGb[i];
-            gaps.Add(new RamGapSearch
-            {
-                Id = $"ramgap-{t.Id}-{perStick}gb-fast",
-                BaseGroupId = $"ramgrp-{t.Id}-{perStick}gb",
-                TypeId = t.Id,
-                PerStickGb = perStick,
-                BucketName = "fast",
-                Name = $"{t.Name} {perStick}GB/stick fast bucket",
-                SearchQuery = t.FastBucketQueryFor(perStick),
-                SearchFloorUsd = t.SearchFloorsUsd.Length == t.PerStickGb.Length ? t.SearchFloorsUsd[i] : 4,
-            });
-        }
-        return gaps;
     }
 
     /// <summary>RAM per-stick match with a small tolerance, so a parsed 7.9GB stick still

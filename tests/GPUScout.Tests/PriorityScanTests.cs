@@ -54,14 +54,14 @@ public class PriorityScanTests : IDisposable
     public void Planner_Ranks_By_Yield_With_A_Modest_Explore_Bonus()
     {
         // High-yield target (3.0), low-yield target (0.02), never-scanned targets (1.5).
-        _db.UpdateTargetStats("ramgrp-ddr4-8gb", "ram-group", calls: 10, changes: 30);
+        _db.UpdateTargetStats("ramgrp-ddr4-a", "ram-group", calls: 10, changes: 30);
         _db.UpdateTargetStats("drvgrp-hdd-2tb", "drive-group", calls: 50, changes: 1);
         var settings = new AppSettings { ScanGpus = false, ScanRam = true, ScanDrives = true, ScanPsus = false, ScanCpus = false, ScanMotherboards = false };
         var planner = new ScanPlanner(_db, () => settings, new GpuCatalog(new List<GpuModel>()));
 
         var ranked = planner.RankedTargets();
         // A genuinely high-yield target outranks every never-scanned target...
-        Assert.Equal("ramgrp-ddr4-8gb", ranked[0].Id);
+        Assert.Equal("ramgrp-ddr4-a", ranked[0].Id);
         Assert.True(ranked[0].Priority > 3.0);
         // ...never-scanned targets carry a modest explore bonus (1.5) in between...
         var neverScanned = ranked.First(t => t.Id == "drvgrp-hdd-4tb");
@@ -76,7 +76,7 @@ public class PriorityScanTests : IDisposable
     {
         // Two measured targets with sky-high yield (10+) outrank the never-scanned
         // horde (1.5), so they get packed first.
-        _db.UpdateTargetStats("ramgrp-ddr4-8gb", "ram-group", calls: 5, changes: 60);   // est 5 calls, yield 12
+        _db.UpdateTargetStats("ramgrp-ddr4-a", "ram-group", calls: 5, changes: 60);   // est 5 calls, yield 12
         _db.UpdateTargetStats("drvgrp-hdd-2tb", "drive-group", calls: 5, changes: 55);    // est 5 calls, yield 11
         var settings = new AppSettings { ScanGpus = false, ScanRam = true, ScanDrives = true, ScanPsus = false, ScanCpus = false, ScanMotherboards = false };
         var planner = new ScanPlanner(_db, () => settings, new GpuCatalog(new List<GpuModel>()));
@@ -85,7 +85,7 @@ public class PriorityScanTests : IDisposable
         // rest (est 12 each: two more fit at 48 calls total).
         var req = planner.BuildPriorityScan(60)!;
         Assert.True(req.IsPartial);
-        Assert.Contains(req.RamGroups, g => g.Id == "ramgrp-ddr4-8gb");
+        Assert.Contains(req.RamGroups, g => g.Id == "ramgrp-ddr4-a");
         Assert.Contains(req.DriveGroups, g => g.Id == "drvgrp-hdd-2tb");
         // The pack respects the budget: estimated calls stay within it.
         Assert.True(req.TargetCount >= 2);
@@ -196,33 +196,35 @@ public class PartialPipelineTests : IDisposable
     [Fact]
     public async Task Partial_Request_Scans_Only_Its_Targets_And_Accounts_Them()
     {
-        _server.ResultsByQuery["16GB DDR4"] = new List<object>
+        _server.ResultsByQuery["(4GB,8GB,16GB) DDR4 RAM"] = new List<object>
         {
-            RamItem("p1", "SK hynix 32GB (2x16GB) DDR4 3200MHz Kit", "56.00"),
+            RamItem("p1", "SK hynix 16GB (2x8GB) DDR4 3200MHz Kit", "26.00"),
             RamItem("p2", "Samsung 32GB Kit (2x16GB) DDR4-3200 Desktop RAM", "62.00", "5.00"),
         };
-        _server.ResultsByQuery["32GB DDR4"] = new List<object>
+        _server.ResultsByQuery["(32GB,64GB,128GB) DDR4 RAM"] = new List<object>
         {
             RamItem("p3", "Micron 32GB DDR4-3200 1Rx8 Desktop DIMM", "85.00"),
         };
 
         var scanner = new ScanService(GpuCatalog.LoadDefault(), _db, () => Settings(_server));
-        // A PARTIAL request: only the 16GB DDR4 group (not the whole catalog).
+        // A PARTIAL request: only the first DDR4 capacity chunk (not the whole catalog).
         var request = new ScanRequest
         {
             Trigger = "priority test", IsPartial = true,
-            RamGroups = new List<RamScanGroup> { PartsCatalog.RamGroups.First(g => g.Id == "ramgrp-ddr4-16gb") },
+            RamGroups = new List<RamScanGroup> { PartsCatalog.RamGroups.First(g => g.Id == "ramgrp-ddr4-a") },
         };
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         await scanner.RunScanAsync(request, cts);
 
-        // The 16GB group's fine series got its point; the 32GB group was never touched.
-        Assert.Contains(_db.LatestPoints(), p => p.ModelId == "ram-ddr4-16gbx2-fast");
-        Assert.DoesNotContain(_db.LatestPoints(), p => p.ModelId == "ram-ddr4-32gbx1-fast");
+        // Cross-routing (v5.0): the chunk's 16GB kit and its 32GB kit both land in
+        // their total-capacity series, and the untouched chunk's series stay empty.
+        Assert.Contains(_db.LatestPoints(), p => p.ModelId == "ram-ddr4-16gb");
+        Assert.Contains(_db.LatestPoints(), p => p.ModelId == "ram-ddr4-32gb");
+        Assert.DoesNotContain(_db.LatestPoints(), p => p.ModelId == "ram-ddr4-64gb");
 
         // Accounting: one scan, calls spent (search + verifications > 0), and every
         // listing was new -> changes == 2 (the two clean kit listings).
-        var st = _db.AllTargetStats()["ramgrp-ddr4-16gb"];
+        var st = _db.AllTargetStats()["ramgrp-ddr4-a"];
         Assert.Equal(1, st.Scans);
         Assert.True(st.Calls >= 1);
         Assert.Equal(2, st.Changes);
@@ -231,13 +233,13 @@ public class PartialPipelineTests : IDisposable
 
         // Second scan with identical listings: same itemIds, same totals -> 0 changes,
         // counters accumulate. A price move counts as a change.
-        _server.ResultsByQuery["16GB DDR4"] = new List<object>
+        _server.ResultsByQuery["(4GB,8GB,16GB) DDR4 RAM"] = new List<object>
         {
             RamItem("p1", "SK hynix 32GB (2x16GB) DDR4 3200MHz Kit", "53.00"),   // price moved
             RamItem("p2", "Samsung 32GB Kit (2x16GB) DDR4-3200 Desktop RAM", "62.00", "5.00"), // identical
         };
         await scanner.RunScanAsync(request, new CancellationTokenSource(TimeSpan.FromSeconds(60)));
-        st = _db.AllTargetStats()["ramgrp-ddr4-16gb"];
+        st = _db.AllTargetStats()["ramgrp-ddr4-a"];
         Assert.Equal(2, st.Scans);
         Assert.Equal(3, st.Changes);   // 2 new on scan 1 + 1 price move on scan 2
     }

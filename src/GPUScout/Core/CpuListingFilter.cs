@@ -77,7 +77,7 @@ public sealed class CpuListingFilter
         (Rx(@"\bgrade [abc]\b|\bheavy use\b|\bwell used\b"), "cosmetic grade wording"),
     };
 
-    private static readonly HashSet<string> UsedTierConditionIds = new() { "3000", "4000", "5000", "6000" };
+    private static readonly HashSet<string> UsedTierConditionIds = new() { "1500", "3000", "4000", "5000", "6000" };
 
     private readonly CpuFilterOptions _options;
     private readonly CpuCatalog _catalog;

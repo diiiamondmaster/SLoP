@@ -78,6 +78,22 @@ public sealed class Db : IDisposable
             """;
         cmd.ExecuteNonQuery();
 
+        // v5.0: one price point per (run, model). Cross-routing means a series can be
+        // touched by more than one search in the same run; the old plain INSERT wrote
+        // duplicate points (two pairs existed in the owner's real database). Existing
+        // duplicates collapse onto the highest id first, then the unique index makes
+        // the upsert in InsertPricePoint possible.
+        try
+        {
+            using var dedupe = c.CreateCommand();
+            dedupe.CommandText = "DELETE FROM price_points WHERE id NOT IN (SELECT MAX(id) FROM price_points GROUP BY run_id, model_id)";
+            dedupe.ExecuteNonQuery();
+            using var uniq = c.CreateCommand();
+            uniq.CommandText = "CREATE UNIQUE INDEX IF NOT EXISTS ux_pp_run_model ON price_points(run_id, model_id)";
+            uniq.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* index already exists */ }
+
         // Migration for databases created before v1.1.0: snapshots can now carry a review flag.
         try
         {
@@ -517,6 +533,131 @@ public sealed class Db : IDisposable
         }
         catch (SqliteException) { /* fresh database or already migrated */ }
         catch (InvalidOperationException) { /* column already exists guard for remap races */ }
+        // v5.0 RAM total-capacity remap (epoch 10): the series identity changed from
+        // (per-stick x sticks x speed bucket) to the TOTAL capacity ("ram-ddr4-32gb").
+        // Old price_points / listing_snapshots ids are rewritten so the price history
+        // carries over, and the old per-stick group stats merge onto the family's
+        // first capacity-chunk group. Runs once ('v5_ram_total_remap').
+        try
+        {
+            using var probe5 = c.CreateCommand();
+            probe5.CommandText = "SELECT COUNT(*) FROM migration_log WHERE name = 'v5_ram_total_remap'";
+            if (Convert.ToInt64(probe5.ExecuteScalar()) == 0)
+            {
+                using var tx5 = c.BeginTransaction();
+                // The remap can collide two old ids onto one new id; drop the unique
+                // index for the duration and recreate it after the dedupe.
+                using (var dropIdx = c.CreateCommand())
+                {
+                    dropIdx.Transaction = tx5;
+                    dropIdx.CommandText = "DROP INDEX IF EXISTS ux_pp_run_model";
+                    dropIdx.ExecuteNonQuery();
+                }
+                var oldRamRx = new System.Text.RegularExpressions.Regex(
+                    @"^ram-(ddr3|ddr4|ddr5|ddr3-reg|ddr4-reg|ddr5-reg|ddr4-sodimm|ddr5-sodimm)-(\d+)gbx(\d+)-(std|fast)$");
+                string? NewRamId(string id)
+                {
+                    var m = oldRamRx.Match(id);
+                    if (!m.Success) return null;
+                    var total = int.Parse(m.Groups[2].Value) * int.Parse(m.Groups[3].Value);
+                    return $"ram-{m.Groups[1].Value}-{total}gb";
+                }
+                foreach (var (tbl, col) in new[] { ("price_points", "model_id"), ("listing_snapshots", "model_id") })
+                {
+                    var ids = new List<string>();
+                    using (var sel = c.CreateCommand())
+                    {
+                        sel.Transaction = tx5;
+                        sel.CommandText = $"SELECT DISTINCT {col} FROM {tbl} WHERE {col} LIKE 'ram-%gbx%'";
+                        using var r = sel.ExecuteReader();
+                        while (r.Read()) ids.Add(r.GetString(0));
+                    }
+                    foreach (var id in ids)
+                    {
+                        var newId = NewRamId(id);
+                        if (newId == null || newId == id) continue;
+                        using var upd = c.CreateCommand();
+                        upd.Transaction = tx5;
+                        upd.CommandText = $"UPDATE {tbl} SET {col} = $new WHERE {col} = $old";
+                        upd.Parameters.AddWithValue("$new", newId);
+                        upd.Parameters.AddWithValue("$old", id);
+                        upd.ExecuteNonQuery();
+                    }
+                }
+                // Collapse duplicate (run, model) points the remap may have created.
+                using (var dedupe5 = c.CreateCommand())
+                {
+                    dedupe5.Transaction = tx5;
+                    dedupe5.CommandText = "DELETE FROM price_points WHERE id NOT IN (SELECT MAX(id) FROM price_points GROUP BY run_id, model_id)";
+                    dedupe5.ExecuteNonQuery();
+                }
+                using (var uniq5 = c.CreateCommand())
+                {
+                    uniq5.Transaction = tx5;
+                    uniq5.CommandText = "CREATE UNIQUE INDEX IF NOT EXISTS ux_pp_run_model ON price_points(run_id, model_id)";
+                    uniq5.ExecuteNonQuery();
+                }
+                // target_stats: old ramgrp-<fam>-<perStick>gb / ramgap-... merge onto
+                // the family's first chunk group id.
+                var stats5 = new List<(string id, string kind, long scans, long calls, long changes, string? ls, string? lc)>();
+                using (var sel = c.CreateCommand())
+                {
+                    sel.Transaction = tx5;
+                    sel.CommandText = "SELECT target_id, kind, scans, calls, changes, last_scan_utc, last_change_utc FROM target_stats WHERE target_id LIKE 'ramgrp-%' OR target_id LIKE 'ramgap-%'";
+                    using var r = sel.ExecuteReader();
+                    while (r.Read())
+                        stats5.Add((r.GetString(0), r.GetString(1), r.GetInt64(2), r.GetInt64(3), r.GetInt64(4),
+                            r.IsDBNull(5) ? null : r.GetString(5), r.IsDBNull(6) ? null : r.GetString(6)));
+                }
+                var merged5 = new Dictionary<string, (string kind, long scans, long calls, long changes, string? ls, string? lc)>();
+                foreach (var (id, kind, scans, calls, changes, ls, lc) in stats5)
+                {
+                    var fam = id.Contains("ddr3-reg") ? "ddr3-reg" : id.Contains("ddr4-reg") ? "ddr4-reg"
+                            : id.Contains("ddr5-reg") ? "ddr5-reg" : id.Contains("ddr4-sodimm") ? "ddr4-sodimm"
+                            : id.Contains("ddr5-sodimm") ? "ddr5-sodimm"
+                            : id.Contains("ddr3") ? "ddr3" : id.Contains("ddr4") ? "ddr4" : "ddr5";
+                    var newId = $"ramgrp-{fam}-a";
+                    if (merged5.TryGetValue(newId, out var acc))
+                        merged5[newId] = (acc.kind, acc.scans + scans, acc.calls + calls, acc.changes + changes,
+                            string.CompareOrdinal(ls ?? "", acc.ls ?? "") > 0 ? ls : acc.ls,
+                            string.CompareOrdinal(lc ?? "", acc.lc ?? "") > 0 ? lc : acc.lc);
+                    else merged5[newId] = (kind, scans, calls, changes, ls, lc);
+                }
+                using (var del5 = c.CreateCommand())
+                {
+                    del5.Transaction = tx5;
+                    del5.CommandText = "DELETE FROM target_stats WHERE target_id LIKE 'ramgrp-%' OR target_id LIKE 'ramgap-%'";
+                    del5.ExecuteNonQuery();
+                }
+                using (var ins5 = c.CreateCommand())
+                {
+                    ins5.Transaction = tx5;
+                    ins5.CommandText = "INSERT INTO target_stats(target_id, kind, scans, calls, changes, last_scan_utc, last_change_utc) VALUES($id, $kind, $scans, $calls, $changes, $ls, $lc)";
+                    var pId5 = ins5.Parameters.Add("$id", SqliteType.Text);
+                    var pKind5 = ins5.Parameters.Add("$kind", SqliteType.Text);
+                    var pSc5 = ins5.Parameters.Add("$scans", SqliteType.Integer);
+                    var pCa5 = ins5.Parameters.Add("$calls", SqliteType.Integer);
+                    var pCh5 = ins5.Parameters.Add("$changes", SqliteType.Integer);
+                    var pLs5 = ins5.Parameters.Add("$ls", SqliteType.Text);
+                    var pLc5 = ins5.Parameters.Add("$lc", SqliteType.Text);
+                    foreach (var (newId, acc) in merged5)
+                    {
+                        pId5.Value = newId; pKind5.Value = acc.kind; pSc5.Value = acc.scans;
+                        pCa5.Value = acc.calls; pCh5.Value = acc.changes;
+                        pLs5.Value = (object?)acc.ls ?? DBNull.Value;
+                        pLc5.Value = (object?)acc.lc ?? DBNull.Value;
+                        ins5.ExecuteNonQuery();
+                    }
+                }
+                tx5.Commit();
+                using var mark5 = c.CreateCommand();
+                mark5.CommandText = "INSERT OR REPLACE INTO migration_log (name, applied_at) VALUES ('v5_ram_total_remap', datetime('now'))";
+                mark5.ExecuteNonQuery();
+            }
+        }
+        catch (SqliteException) { /* fresh database or already migrated */ }
+        catch (InvalidOperationException) { /* column guard for remap races */ }
+
         // Migration for databases created before v2.3: scan_runs records whether the
         // run was a priority PARTIAL scan. Whole scans (is_partial = 0) are what the
         // smart-scanner learning gate counts - partials never count toward the 10
@@ -536,7 +677,7 @@ public sealed class Db : IDisposable
     /// exposes none), reused without another API call on later scans. variationGroup is
     /// the item's multi-variation group id when it is a "drop-down" root (v3.1 - the
     /// pick-list reject gate); NULL on rows written before v3.1, which refetch once.</summary>
-    public (bool ok, string reason, double? shipCost, string? variationGroup)? GetVerification(string itemId)
+    public (bool ok, string reason, double? shipCost, string? variationGroup, DateTime? verifiedAt)? GetVerification(string itemId)
         => GetVer("item_verifications", itemId);
 
     public void SaveVerification(string itemId, bool ok, string reason, double? shipCost = null, string? variationGroup = null)
@@ -547,7 +688,7 @@ public sealed class Db : IDisposable
     /// a RAM listing, so the two caches are kept separate. variationGroup is the item's
     /// multi-variation group id when the item is a "drop-down" root (null/empty = not
     /// a variation, null never-fetched = treated as not-a-variation with the old rows).</summary>
-    public (bool ok, string reason, double? shipCost, string? variationGroup)? GetPartVerification(string itemId)
+    public (bool ok, string reason, double? shipCost, string? variationGroup, DateTime? verifiedAt)? GetPartVerification(string itemId)
         => GetVer("part_verifications", itemId);
 
     public void SavePartVerification(string itemId, bool ok, string reason, double? shipCost, string? variationGroup = null)
@@ -555,13 +696,13 @@ public sealed class Db : IDisposable
 
     /// <summary>Verification cache for CPU items (a GPU verdict must never judge a
     /// CPU listing, and vice versa) - same shape, variation group included.</summary>
-    public (bool ok, string reason, double? shipCost, string? variationGroup)? GetCpuVerification(string itemId)
+    public (bool ok, string reason, double? shipCost, string? variationGroup, DateTime? verifiedAt)? GetCpuVerification(string itemId)
         => GetVer("cpu_verifications", itemId);
 
     public void SaveCpuVerification(string itemId, bool ok, string reason, double? shipCost, string? variationGroup = null)
         => SaveVer("cpu_verifications", itemId, ok, reason, shipCost, variationGroup);
 
-    private (bool ok, string reason, double? shipCost, string? variationGroup)? GetVer(string table, string itemId)
+    private (bool ok, string reason, double? shipCost, string? variationGroup, DateTime? verifiedAt)? GetVer(string table, string itemId)
     {
         lock (_lock)
         using (var c = Open())
@@ -569,8 +710,8 @@ public sealed class Db : IDisposable
         {
             var wantsGroup = table is "part_verifications" or "cpu_verifications" or "item_verifications";   // v3.1: all three carry the variation group
             cmd.CommandText = wantsGroup
-                ? $"SELECT ok, reason, shipping_cost, variation_group FROM {table} WHERE item_id = $id"
-                : $"SELECT ok, reason, shipping_cost FROM {table} WHERE item_id = $id";
+                ? $"SELECT ok, reason, shipping_cost, variation_group, verified_at FROM {table} WHERE item_id = $id"
+                : $"SELECT ok, reason, shipping_cost, verified_at FROM {table} WHERE item_id = $id";
             cmd.Parameters.AddWithValue("$id", itemId);
             using var r = cmd.ExecuteReader();
             if (!r.Read()) return null;
@@ -579,7 +720,10 @@ public sealed class Db : IDisposable
             // '' = verified NOT a variation (never refetch); NULL = a row written
             // before the column existed (GPU cache pre-v3.1) - the caller refetches once.
             if (wantsGroup && !r.IsDBNull(3) && r.GetValue(3) is string g) group = g;
-            return (r.GetInt64(0) != 0, r.GetString(1), ship, group);
+            var verifiedAt = DateTime.TryParse(
+                r.IsDBNull(wantsGroup ? 4 : 3) ? null : r.GetString(wantsGroup ? 4 : 3), null,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var at) ? at : (DateTime?)null;
+            return (r.GetInt64(0) != 0, r.GetString(1), ship, group, verifiedAt);
         }
     }
 
@@ -1044,7 +1188,17 @@ public sealed class Db : IDisposable
                   low1_seller, low1_condition, low1_end, low1_lot, listings_found, listings_valid, low1_per_gb,
                   avg_low3_total)
                 VALUES(@run, @mid, @ts, @avg,
-                  @p1, @s1, @t1, @i1, @ti, @u1, @se, @co, @en, @lot, @lf, @lv, @lpgb, @avg3t);
+                  @p1, @s1, @t1, @i1, @ti, @u1, @se, @co, @en, @lot, @lf, @lv, @lpgb, @avg3t)
+                ON CONFLICT(run_id, model_id) DO UPDATE SET
+                  ts=excluded.ts, avg_low3=excluded.avg_low3,
+                  low1_price=excluded.low1_price, low1_ship=excluded.low1_ship,
+                  low1_total=excluded.low1_total, low1_item_id=excluded.low1_item_id,
+                  low1_title=excluded.low1_title, low1_url=excluded.low1_url,
+                  low1_seller=excluded.low1_seller, low1_condition=excluded.low1_condition,
+                  low1_end=excluded.low1_end, low1_lot=excluded.low1_lot,
+                  listings_found=MAX(price_points.listings_found, excluded.listings_found),
+                  listings_valid=MAX(price_points.listings_valid, excluded.listings_valid),
+                  low1_per_gb=excluded.low1_per_gb, avg_low3_total=excluded.avg_low3_total;
                 """;
             FillPoint(cmd, runId, p);
             cmd.ExecuteNonQuery();
@@ -1109,6 +1263,66 @@ public sealed class Db : IDisposable
         using (var tx = c.BeginTransaction())
         {
             foreach (var r in rows)
+            {
+                using var cmd = c.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = """
+                    INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
+                      price, ship, total, seller, url, condition, end_time, lot_count, flag,
+                      capacity_gb, sticks, speed_mt, per_gb, adj_per_gb, form_factor,
+                      pcie_gen, modular_type, drive_era)
+                    VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag,
+                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era);
+                    """;
+                cmd.Parameters.AddWithValue("@run", runId);
+                cmd.Parameters.AddWithValue("@mid", modelId);
+                cmd.Parameters.AddWithValue("@ts", ts.ToString("o"));
+                cmd.Parameters.AddWithValue("@rank", r.Rank);
+                cmd.Parameters.AddWithValue("@iid", r.ItemId);
+                cmd.Parameters.AddWithValue("@ti", r.Title);
+                cmd.Parameters.AddWithValue("@p", r.Price);
+                cmd.Parameters.AddWithValue("@s", r.Ship);
+                cmd.Parameters.AddWithValue("@t", r.Total);
+                cmd.Parameters.AddWithValue("@se", r.Seller);
+                cmd.Parameters.AddWithValue("@u", r.Url);
+                cmd.Parameters.AddWithValue("@co", r.Condition);
+                cmd.Parameters.AddWithValue("@en", r.EndTime);
+                cmd.Parameters.AddWithValue("@lot", r.LotCount);
+                cmd.Parameters.AddWithValue("@flag", r.Flag);
+                cmd.Parameters.AddWithValue("@cap", (object?)r.CapacityGb ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@sticks", (object?)r.Sticks ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@spd", (object?)r.SpeedMt ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@pgb", (object?)r.PerGb ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@apgb", (object?)r.AdjPerGb ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@ff", (object?)r.FormFactor ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@gen", (object?)r.PcieGen ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@mod", (object?)r.ModularType ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@era", (object?)r.DriveEra ?? DBNull.Value);
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+    }
+
+    /// <summary>Replaces one (run, model) snapshot pool atomically (v5.0): the
+    /// cross-routing scan can touch the same series from more than one search, so
+    /// each write installs the merged pool instead of appending duplicates.</summary>
+    public void ReplaceSnapshots(long runId, string modelId, DateTime ts, IEnumerable<ListingSnapshotRow> rows)
+    {
+        var list = rows.ToList();
+        lock (_lock)
+        using (var c = Open())
+        using (var tx = c.BeginTransaction())
+        {
+            using (var del = c.CreateCommand())
+            {
+                del.Transaction = tx;
+                del.CommandText = "DELETE FROM listing_snapshots WHERE run_id = @run AND model_id = @mid";
+                del.Parameters.AddWithValue("@run", runId);
+                del.Parameters.AddWithValue("@mid", modelId);
+                del.ExecuteNonQuery();
+            }
+            foreach (var r in list)
             {
                 using var cmd = c.CreateCommand();
                 cmd.Transaction = tx;

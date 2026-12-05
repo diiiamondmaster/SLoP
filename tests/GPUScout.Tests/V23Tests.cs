@@ -214,9 +214,12 @@ public class V23Tests : IDisposable
             RunId = run, ModelId = "cpu-ryzen-5-3600", Ts = DateTime.UtcNow,
             AvgLow3 = 12, Low1ItemId = "lot1", Low1Total = 12, Low1IsLot = true,
         });
-        _db.InsertPricePoint(run, new PricePoint
+        // A run records at most one point per model (v5.0 unique index), so the clean
+        // point lives in its own run.
+        var run2 = _db.BeginRun("manual");
+        _db.InsertPricePoint(run2, new PricePoint
         {
-            RunId = run, ModelId = "cpu-ryzen-5-3600", Ts = DateTime.UtcNow,
+            RunId = run2, ModelId = "cpu-ryzen-5-3600", Ts = DateTime.UtcNow,
             AvgLow3 = 85, Low1ItemId = "one1", Low1Total = 85, Low1IsLot = false,
         });
         _db.InsertPricePoint(run, new PricePoint
@@ -278,7 +281,7 @@ public class V23PipelineTests : IDisposable
     [Fact]
     public async Task Kicked_Items_Are_Never_Scanned_Again()
     {
-        _server.ResultsByQuery["16GB DDR4"] = new List<object>
+        _server.ResultsByQuery["(4GB,8GB,16GB) DDR4 RAM"] = new List<object>
         {
             RamItem("k1", "SK hynix 32GB (2x16GB) DDR4 3200MHz Kit", "20.00"),   // kicked junk price
             RamItem("k2", "Samsung 32GB Kit (2x16GB) DDR4-3200 Desktop RAM", "56.00", "5.00"),
@@ -292,9 +295,9 @@ public class V23PipelineTests : IDisposable
         await scanner.RunScanAsync(new ScanRequest { Trigger = "manual" }, cts);
 
         // k1 never recorded: not among snapshots, and it is not the price point's low1.
-        var snaps = _db.LatestSnapshots("ram-ddr4-16gbx2-fast", 12);
+        var snaps = _db.LatestSnapshots("ram-ddr4-32gb", 12);
         Assert.DoesNotContain(snaps, s => s.ItemId == "k1");
-        var point = _db.LatestPoints().Single(p => p.ModelId == "ram-ddr4-16gbx2-fast");
+        var point = _db.LatestPoints().Single(p => p.ModelId == "ram-ddr4-32gb");
         Assert.Equal("k2", point.Low1ItemId);
         Assert.Equal(61, point.Low1Total, 2);
     }
@@ -302,7 +305,7 @@ public class V23PipelineTests : IDisposable
     [Fact]
     public async Task Manual_Scans_Run_Every_Category_Past_The_Soft_Budget_Stop()
     {
-        _server.ResultsByQuery["16GB DDR4"] = new List<object>
+        _server.ResultsByQuery["(4GB,8GB,16GB) DDR4 RAM"] = new List<object>
         {
             RamItem("m1", "SK hynix 32GB (2x16GB) DDR4 3200MHz Kit", "56.00"),
             RamItem("m2", "Samsung 32GB Kit (2x16GB) DDR4-3200 Desktop RAM", "62.00", "5.00"),
@@ -316,7 +319,7 @@ public class V23PipelineTests : IDisposable
         await scanner.RunScanAsync(new ScanRequest { Trigger = "manual" }, cts);
 
         // The manual scan still covered the RAM group - no blank category.
-        Assert.Contains(_db.LatestPoints(), p => p.ModelId == "ram-ddr4-16gbx2-fast");
+        Assert.Contains(_db.LatestPoints(), p => p.ModelId == "ram-ddr4-32gb");
 
         // A scheduled scan at the same usage stops early (note = quota, no coverage).
         _db.DeleteListingEverywhere("m1"); _db.DeleteListingEverywhere("m2");
@@ -372,10 +375,12 @@ public class V23UiWiringTests
         // Both chart pages have a FilterPanel...
         Assert.Contains("FilterPanel", partsXaml);
         Assert.Contains("FilterPanel", gpuXaml);
-        // ...the parts page builds kind-aware controls (RAM sticks/capacity/speed)...
-        Assert.Contains("Max sticks", partsCode);
+        // ...the parts page builds kind-aware controls (RAM capacity, drive gen,
+        // PSU wattage - speed and sticks are listing attributes since v5.0)...
         Assert.Contains("\"Capacity\"", partsCode);
-        Assert.Contains("\"Speed\"", partsCode);
+        Assert.Contains("\"PCIe gen\"", partsCode);
+        Assert.Contains("\"Wattage\"", partsCode);
+        Assert.DoesNotContain("\"Speed\"", partsCode);
         // ...and the plotted set is checked AND filter-visible series.
         Assert.Matches(new Regex(@"Checked && visibleIds\.Contains\(s\.Id\)"), partsCode);
         // The GPU/CPU chart filters by socket/brand/VRAM the same way.

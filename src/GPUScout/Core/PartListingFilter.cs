@@ -159,6 +159,13 @@ public sealed class PartListingFilter
         Rx(@"(?<![0-9a-z.])[2-9]\s*x\s*(?:\d+(?:\.\d+)?\s*(?:gb|tb)\b|ssd|hdd|nvme|drives?\b)"),
     };
 
+    /// <summary>Memory-form markers that prove a title is the module itself (an OEM
+    /// pull with a "for DELL HP Lenovo" compatibility suffix), not an accessory.
+    /// v5.0 database replay fix.</summary>
+    private static readonly Regex OemPullMarkerRx =
+        new(@"\b(?:u|so|r|lr)?dimm\b|\bpc[345]l?-?\d{4,5}\b|\d+\s*mt/?s\b|\b(?:m471|m425|hmcg|mtc|cms[ox]|kf5\d{2}s)[a-z0-9]*",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     /// <summary>(pattern, label) pairs whose match flags a listing for review.</summary>
     private static readonly (Regex rx, string label)[] FlagPatterns =
     {
@@ -167,6 +174,11 @@ public sealed class PartListingFilter
         (Rx(@"renewed|refurbished|recertified"), "refurbished/renewed wording"),
         (Rx(@"read description|see description|check description"), "asks to read description"),
         (Rx(@"\bgrade [abc]\b|\bheavy use\b|\bwell used\b"), "cosmetic grade wording"),
+        // v5.0 (database replay): OEM pulls legitimately end with a compatibility
+        // suffix - "Samsung 8GB DDR5 4800 UDIMM Non-ECC PC5-4800B-U for DELL HP
+        // Lenovo". Only flag the phrase when the title has no memory-form marker
+        // (DIMM / UDIMM / SODIMM / RDIMM / a PCx speed code / MT/s), which is the
+        // shape of an actual accessory listing ("8GB RAM for Dell OptiPlex").
         (Rx(@"\bfor\s+(?:dell|hp|lenovo|asus|acer|msi|toshiba|imac)"), "'for <system>' upgrade phrasing"),
     };
 
@@ -194,7 +206,7 @@ public sealed class PartListingFilter
     /// <summary>conditionIds that eBay's Used-tier listings carry. Localized display
     /// strings ("D'occasion") are ignored - the id is the truth (3000 Used, 4000 Very
     /// Good, 5000 Good, 6000 Acceptable; 7000 For Parts is filtered API-side).</summary>
-    private static readonly HashSet<string> UsedTierConditionIds = new() { "3000", "4000", "5000", "6000" };
+    private static readonly HashSet<string> UsedTierConditionIds = new() { "1500", "3000", "4000", "5000", "6000" };
     /// <summary>NEW / like-new condition ids - accepted ONLY for sockets whose catalog
     /// entry carries includeNew (v3.0, owner spec: "take new listings for the x79 and
     /// x99 boards - those are much more common"; the new HUANANZHI/Jingsha market).
@@ -347,7 +359,7 @@ public sealed class PartListingFilter
             if (rx.IsMatch(title)) return null;
 
         PartListing? part = series.Kind == PartKind.Ram
-            ? EvaluateRam(PartsCatalog.RamGroups.First(g => g.TypeId == series.TypeId && g.PerStickGb == series.PerStickGb), l, title)
+            ? EvaluateRam(PartsCatalog.RamGroups.First(g => g.TypeId == series.TypeId), l, title)
             : EvaluateDrive(series, l, title);
         if (part == null) return null;
 
@@ -418,6 +430,13 @@ public sealed class PartListingFilter
             flags.Add($"${part.Total:F2} total below ${_options.MinTotalUsd:F0} scam floor - click to check");
         foreach (var (rx, label) in FlagPatterns)
             if (rx.IsMatch(title)) { flags.Add(label); break; }
+        // v5.0 (database replay): OEM pulls legitimately end with a compatibility
+        // suffix - "Samsung 8GB DDR5 4800 UDIMM Non-ECC PC5-4800B-U for DELL HP
+        // Lenovo". A memory-form marker in the title means this is the module
+        // itself, not an accessory, so the "for <system>" review flag is dropped.
+        if (part.Series.Kind == PartKind.Ram && flags.Contains("'for <system>' upgrade phrasing") &&
+            OemPullMarkerRx.IsMatch(title))
+            flags.Remove("'for <system>' upgrade phrasing");
         if (condId.Length == 0 && cond.Length > 0 && !cond.StartsWith("used") && !cond.Contains("occasion"))
             flags.Add($"condition: {part.Candidate.Condition}");
         if (part.Candidate.SellerFeedbackScore > 0 &&
@@ -448,10 +467,12 @@ public sealed class PartListingFilter
 
     // ---------------- RAM ----------------
 
-    /// <summary>RAM attribution (v2.2): parse the title, route by family (generation /
-    /// laptop / ECC), then attribute to the exact (sticks x speed) series inside the
-    /// scan group. A listing whose per-stick size belongs to another group (fuzzy
-    /// search noise) returns null - that other group's search is its home.</summary>
+    /// <summary>RAM attribution (v5.0): parse the title, route by family (generation /
+    /// laptop / ECC), then bucket the listing's TOTAL capacity into the family's
+    /// tracked series. Kit composition (2x8GB, 4x16GB...) and speed are listing
+    /// attributes - a series is "DDR4 32GB", not "DDR4 32GB (2x16) fast", so a
+    /// series' price history never fragments across kit shapes or speed buckets.
+    /// A capacity this family does not track returns null (fuzzy search noise).</summary>
     private PartListing? EvaluateRam(RamScanGroup group, ListingCandidate l, string title)
     {
         var type = PartsCatalog.RamType(group.TypeId)!;
@@ -478,7 +499,6 @@ public sealed class PartListingFilter
             // Consumer families stay pure: any ECC/registered/server wording routes out.
             if (p.EccOrServer) return null;
         }
-        if (p.SpeedAmbiguous || p.SpeedMt == 0) return null;
         // v3.1 owner spec: multi-capacity ("drop-down") titles are REJECTED, not
         // expanded - the search price of such a listing is only its cheapest option
         // and can never be attributed honestly ("kick out the big multi listings,
@@ -491,18 +511,16 @@ public sealed class PartListingFilter
                 RejectReason = "multi-capacity pick-list (price is only the cheapest option)",
             };
         }
-        if (p.Sticks is not (1 or 2 or 4 or 8)) return null;     // 3/6-stick kits unsupported
+        // v5.0: kit composition is a listing attribute, so any stick count from 1 to
+        // 8 is a valid total (a 3x8GB kit is 24GB of RAM). 5+ packs are already
+        // rejected by RamJunk before this point.
+        if (p.Sticks < 1 || p.Sticks > 8) return null;
 
-        // Per-stick size: the listing must be built from THIS group's stick size
-        // (the group's per-stick search also returns fuzzy noise of other sizes).
-        var perStickGb = p.TotalGb / p.Sticks;
-        if (!PartsCatalog.RamPerStickMatches(group.PerStickGb, perStickGb)) return null;
-
-        // Attribute to the (sticks x speed-BUCKET) series of this group (v3.0: the
-        // exact speed is a listing attribute; the series is the family's bucket).
-        var bucket = PartsCatalog.BucketOfSpeed(group.TypeId, p.SpeedMt);
-        var series = group.Series.FirstOrDefault(s => s.Sticks == p.Sticks && s.SpeedBucket == bucket);
-        if (series == null) return null;      // kit count not tracked for this family
+        // v5.0: bucket the TOTAL capacity into the family's tracked series. Speed is
+        // not required - a "16GB DDR4" title with no MT/s token is still 16GB of
+        // DDR4, and dropping it is what emptied whole series before.
+        var series = group.Series.FirstOrDefault(s => PartsCatalog.RamCapacityMatches(s.CapacityGb, p.TotalGb));
+        if (series == null) return null;      // capacity not tracked for this family
 
         var perGb = (double)l.Total / p.TotalGb;
         return new PartListing

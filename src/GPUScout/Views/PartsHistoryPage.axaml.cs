@@ -176,11 +176,11 @@ public partial class PartsHistoryPage : UserControl
 
     private static string[] DefaultSelection(PartKind kind) => kind switch
     {
-        // v3.0 RAM series: (family x per-stick x sticks x bucket)
+        // v5.0 RAM series: the TOTAL capacity per family
         PartKind.Ram => new[]
         {
-            "ram-ddr4-8gbx1-std", "ram-ddr4-8gbx2-std", "ram-ddr4-16gbx2-std",
-            "ram-ddr5-16gbx2-std", "ram-ddr5-24gbx2-std",
+            "ram-ddr4-8gb", "ram-ddr4-16gb", "ram-ddr4-32gb",
+            "ram-ddr5-16gb", "ram-ddr5-32gb",
         },
         PartKind.Psu => new[] { "psu-650w", "psu-750w", "psu-850w" },
         PartKind.Motherboard => new[] { "mobo-lga-1700", "mobo-lga-1200", "mobo-am4", "mobo-am5" },
@@ -310,30 +310,11 @@ public partial class PartsHistoryPage : UserControl
 
         if (kind == PartKind.Ram)
         {
-            var sticks = Row("Max sticks", "Kits with more sticks than this are hidden from the picker and the chart");
-            var cb = new ComboBox { MinWidth = 64 };
-            foreach (var i in new[] { "any", "1", "2", "4", "8" }) cb.Items.Add(new ComboBoxItem { Content = i });
-            cb.SelectedIndex = 0;
-            cb.SelectionChanged += (_, _) => { RebuildSeriesList(); ReloadChart(); };
-            _maxSticksCombo = cb;
-            _filterCombos.Add(cb);
-            sticks.Children.Add(cb);
-            FilterPanel.Children.Add(sticks);
-
-            var cap = Row("Capacity", "Total kit capacity range in GB");
+            var cap = Row("Capacity", "Total kit capacity range in GB (the series is the total capacity)");
             Box(cap, "min GB", 56);
             cap.Children.Add(new TextBlock { Text = "-", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
             Box(cap, "max GB", 56);
             FilterPanel.Children.Add(cap);
-
-            var spd = Row("Speed", "Speed bucket - standard is the family's base pool, fast the premium bucket");
-            var cb2 = new ComboBox { MinWidth = 90 };
-            foreach (var i in new[] { "any", "standard", "fast" }) cb2.Items.Add(new ComboBoxItem { Content = i });
-            cb2.SelectedIndex = 0;
-            cb2.SelectionChanged += (_, _) => { RebuildSeriesList(); ReloadChart(); };
-            _filterCombos.Add(cb2);
-            spd.Children.Add(cb2);
-            FilterPanel.Children.Add(spd);
         }
         else if (kind == PartKind.Psu)
         {
@@ -379,17 +360,10 @@ public partial class PartsHistoryPage : UserControl
         switch (_kind)
         {
             case PartKind.Ram:
-                // combo items: any/1/2/4/8 -> SelectedIndex 0/1/2/3/4 (same as the list page)
-                var maxSticks = _maxSticksCombo?.SelectedIndex switch { 1 => 1, 2 => 2, 3 => 4, 4 => 8, _ => 0 };
-                if (maxSticks > 0 && s.Sticks > maxSticks) return false;
+                // v5.0: the series IS the total capacity; kit composition and speed are
+                // listing attributes, so only the capacity range filters rows.
                 if (minA is { } capMin && s.CapacityGb < capMin) return false;
                 if (maxA is { } capMax && s.CapacityGb > capMax) return false;
-                // v3.0: the speed filter is the bucket combo (combo #2 in _filterCombos
-                // after max-sticks; the old MT/s boxes were removed).
-                var bucketCombo = _filterCombos.Count > 1 ? _filterCombos[1] : null;
-                var bucketIdx = bucketCombo?.SelectedIndex ?? 0;
-                if (bucketIdx == 1 && s.SpeedBucket != "std") return false;
-                if (bucketIdx == 2 && s.SpeedBucket != "fast") return false;
                 return true;
             case PartKind.Psu:
                 if (minA is { } wMin && s.WattageW < wMin) return false;

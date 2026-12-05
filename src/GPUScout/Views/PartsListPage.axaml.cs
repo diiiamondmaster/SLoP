@@ -43,11 +43,12 @@ public sealed class PartsRow
         _ => "",
     };
 
-    /// <summary>Total capacity: v3.0 the series label reads "16GB (2x8)" - total
-    /// first, kit composition in parentheses (owner spec). Drives keep the bucket.</summary>
+    /// <summary>Total capacity: the series label is the total ("32GB"); drives keep
+    /// the bucket. Kit composition and speed are listing attributes (v5.0), so the
+    /// row shows the best listing's sticks and MT/s.</summary>
     public double KitGb => IsRam ? Series.CapacityGb : (Best?.CapacityGb ?? Series.CapacityGb);
-    public string SticksText => !IsRam ? "-" : Series.Sticks == 1 ? "1" : $"{Series.Sticks}x";
-    public string SpeedText => !IsRam ? "-" : Series.SpeedBucketLabel;
+    public string SticksText => !IsRam ? "-" : Best?.Sticks is { } n && n > 0 ? (n == 1 ? "1" : $"{n}x") : "-";
+    public string SpeedText => !IsRam ? "-" : Best?.SpeedMt is { } m and > 0 ? $"{m}" : "-";
     public string CapText => IsRam ? Series.CapacityLabel
         : (Best?.CapacityGb is { } gb and > 0 ? FormatCap(gb) : FormatCap(Series.CapacityGb));
 
@@ -132,7 +133,6 @@ public partial class PartsListPage : UserControl
         ComboType.SelectionChanged += (_, _) => { RebuildSubFilter(); Rebuild(); };
         ComboSub.SelectionChanged += (_, _) => Rebuild();
         ComboMaxSticks.SelectionChanged += (_, _) => Rebuild();
-        ComboSpeed.SelectionChanged += (_, _) => Rebuild();
         ComboGen.SelectionChanged += (_, _) => Rebuild();
         ComboModular.SelectionChanged += (_, _) => Rebuild();
         MaxPerTb.TextChanged += (_, _) => { _searchDebounce.Start(); };
@@ -145,7 +145,6 @@ public partial class PartsListPage : UserControl
             SearchBox.Text = "";
             ComboMaxSticks.SelectedIndex = 0;
             MinCap.Text = ""; MaxCap.Text = "";
-            ComboSpeed.SelectedIndex = 0;
             ComboGen.SelectedIndex = 0;
             ComboModular.SelectedIndex = 0;
             MaxPerTb.Text = "";
@@ -156,6 +155,7 @@ public partial class PartsListPage : UserControl
         {
             if (_selected != null) RebuildListings(_selected.Series.Id);
         };
+        ChkShowEmpty.IsCheckedChanged += (_, _) => Rebuild();
         BtnOpenLowest.Click += (_, _) => OpenSelected();
         Grid.SelectionChanged += OnSelectionChanged;
         BtnToggleDetails.IsCheckedChanged += (_, _) =>
@@ -178,7 +178,6 @@ public partial class PartsListPage : UserControl
         SubLabel.Text = psu ? "Wattage" : mobo ? "Form factor" : "Capacity";
         SticksPanel.IsVisible = ram;
         CapacityPanel.IsVisible = ram;
-        SpeedPanel.IsVisible = ram;
         GenPanel.IsVisible = false;
         ModularPanel.IsVisible = psu;
         SubPanel.IsVisible = !ram;
@@ -226,8 +225,6 @@ public partial class PartsListPage : UserControl
     private string? SelectedTypeId => (ComboType.SelectedItem as ComboBoxItem)?.Tag?.ToString();
     private string? SelectedSub => (ComboSub.SelectedItem as ComboBoxItem)?.Content?.ToString();
     private int MaxSticks => ComboMaxSticks.SelectedIndex switch { 1 => 1, 2 => 2, 3 => 4, 4 => 8, _ => 0 };
-    /// <summary>RAM speed bucket filter (v3.0): "" = any, "std"/"fast".</summary>
-    private string? SelectedBucket => ComboSpeed.SelectedIndex switch { 1 => "std", 2 => "fast", _ => null };
     /// <summary>NVMe generation filter (v3.2): 0 = any, else 3/4/5. With the gen as a
     /// series dimension this filters whole ROWS - every "NVMe Gen4 <cap>" entry at
     /// once, exactly the "see them all and filter by them" ask.</summary>
@@ -314,7 +311,7 @@ public partial class PartsListPage : UserControl
         var withData = _all.Count(r => r.Point != null);
         var kindName = _kind switch
         {
-            PartKind.Ram => "RAM kit configs",
+            PartKind.Ram => "RAM capacities",
             PartKind.Psu => "PSU wattages",
             PartKind.Motherboard => "sockets",
             _ => "drive buckets",
@@ -329,9 +326,12 @@ public partial class PartsListPage : UserControl
     /// v3.2: the NVMe PCIe-gen filter now hides whole ROWS too (the generation is a
     /// series dimension - "NVMe Gen4 1TB" - so a row's pool is already gen-pure);
     /// the modular/form-factor listing filters remain pool filters.</summary>
-    private static ListingSnapshotRow? PickBest(PartsRow r, string? formFactor, string modularFilter = "")
+    private static ListingSnapshotRow? PickBest(PartsRow r, string? formFactor, string modularFilter = "", int maxSticks = 0)
     {
         IEnumerable<ListingSnapshotRow> pool = r.Snapshots.Where(s => !s.IsFlagged);
+        // v5.0: max sticks is a listing filter (kit composition is a listing attribute).
+        if (maxSticks > 0 && r.Series.Kind == PartKind.Ram)
+            pool = pool.Where(s => !s.Sticks.HasValue || s.Sticks.Value <= maxSticks);
         if (r.Series.Kind == PartKind.Motherboard && formFactor is { Length: > 0 } ff)
             pool = pool.Where(s => s.FormFactor == ff);
         // v3.0/v3.2: PSU modular filter (listing attribute).
@@ -367,11 +367,11 @@ public partial class PartsListPage : UserControl
 
         if (_kind == PartKind.Ram)
         {
-            // v3.0: max sticks, capacity range, speed BUCKET filter
-            if (MaxSticks > 0 && s.Sticks > MaxSticks) return false;
+            // v5.0: capacity range is a ROW filter (the series is the total capacity);
+            // max sticks is a LISTING filter applied when the row's best listing is
+            // picked (kit composition is a listing attribute now).
             if (GbFilter(MinCap, s.CapacityGb, fromBelow: true)) return false;
             if (GbFilter(MaxCap, s.CapacityGb, fromBelow: false)) return false;
-            if (SelectedBucket is { Length: > 0 } bucket && s.SpeedBucket != bucket) return false;
         }
 
         // free-text search: series name or the best listing's title (brand, model...)
@@ -408,9 +408,14 @@ public partial class PartsListPage : UserControl
         string? form = _kind == PartKind.Motherboard && SelectedSub is "ATX" or "mATX" ? SelectedSub : null;
         var mod = _kind == PartKind.Psu ? SelectedModular : "";
         foreach (var r in _all)
-            r.Best = PickBest(r, form, mod);
+            r.Best = PickBest(r, form, mod, MaxSticks);
 
-        var list = _all.Where(SeriesMatches).ToList();
+        // v5.0: series with no live listing and no recorded price point are hidden by
+        // default (the attachment's "hide 0-listing series from the default table") -
+        // the toolbar toggle brings them back for troubleshooting.
+        var list = _all.Where(SeriesMatches)
+            .Where(r => ChkShowEmpty.IsChecked == true || r.Point != null || r.Snapshots.Count > 0)
+            .ToList();
         // Default order (user spec v2.2): RAM by $/GB ascending (best value first),
         // everything else by lowest price; unpriced rows sink to the bottom.
         if (_kind == PartKind.Ram)
