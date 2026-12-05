@@ -46,7 +46,7 @@ overhaul. v5.0.0 addresses all of it.
 - **Deep verification is per series**, not a flat 5+3 budget per search. One RAM
   search feeds many capacities; the old budget left most of them with no known
   shipping cost, so they had listings but no price point. The new budget verifies
-  the cheapest 3 clean + 1 flagged listing per series, capped globally at 48
+  the cheapest 3 clean + 1 flagged listing per series, capped globally at 160
   calls per scan (warm caches cost zero).
 - **Cached "no shipping exposed" verdicts retry after a week**, so calculated
   shipping listings are not demoted forever.

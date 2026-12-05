@@ -65,7 +65,7 @@ your real data).
   each page at the API maximum of 200 results, with every result cross-routed to
   the capacity it actually sells.
 - **Graphs stay populated.** Price points are unique per scan run and model;
-  deep verification runs per series (3 clean + 1 flagged, capped at 48 calls per
+  deep verification runs per series (3 clean + 1 flagged, capped at 160 calls per
   scan) instead of a flat per-search budget; cached "no shipping" verdicts retry
   after a week; PSU and motherboard items are no longer verified as junk.
 - **The wizard's storage step grew up.** 256GB boot tiers, HDD and M.2 SATA

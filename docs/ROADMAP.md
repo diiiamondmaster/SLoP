@@ -303,7 +303,7 @@ hosted web version).
   speed-gap searches. Every group cross-routes into the whole family, so the
   chunk that finds a listing does not need to be the chunk that owns its series.
 - **Price history stays populated:** unique (run, model) price points, per-series
-  deep verification (3 clean + 1 flagged, capped at 48 calls/scan), weekly retry
+  deep verification (3 clean + 1 flagged, capped at 160 calls/scan), weekly retry
   of cached "no shipping" verdicts, and PSU/motherboard items no longer
   verified as junk.
 - **Wizard storage:** 256GB tiers, HDD/M.2 SATA warnings, LGA 1150/1151 v1/1155
