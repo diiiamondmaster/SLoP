@@ -91,6 +91,7 @@ public partial class WizardPage : UserControl
     private int _gameTb;
     private int _gameDrives = 2;
     private string _gameTypes = "both";
+    private readonly Flyout _storageWarningFlyout = new() { Placement = PlacementMode.Bottom };
 
     // Overlay state.
     private string? _openArchetype;
@@ -222,6 +223,28 @@ public partial class WizardPage : UserControl
     // ---------------- step navigation ----------------
 
     private bool AnyOwned => SlotOrder.Any(s => _slots[s.slot] == SlotState.Owned);
+
+    /// <summary>v5.0: the tiny selection-time warning for HDD (performance) and
+    /// M.2 SATA (compatibility) boot drives. The same warnings also ride on the
+    /// solved part row.</summary>
+    private void ShowStorageWarning(string tier)
+    {
+        string? message = tier switch
+        {
+            "2tb-hdd" or "4tb-hdd" =>
+                "HDD boot drive: much slower boot and load times than an SSD. Fine for bulk storage, painful as the system drive.",
+            "256gb-m2sata" or "1tb-m2sata" =>
+            "M.2 SATA boot drive: confirm your board has an M.2 SATA (B-key/M-key SATA) slot - many M.2 slots are NVMe-only.",
+            _ => null,
+        };
+        if (message == null) return;
+        _storageWarningFlyout.Content = new TextBlock
+        {
+            Text = message, MaxWidth = 320, TextWrapping = TextWrapping.Wrap, FontSize = 11.5,
+            Foreground = ResourceBrush("App.Warn"),
+        };
+        _storageWarningFlyout.ShowAt(StorageCombo);
+    }
 
     private void ShowStep(int step)
     {
@@ -826,6 +849,7 @@ public partial class WizardPage : UserControl
         StorageCombo.SelectionChanged += (_, _) =>
         {
             _storageTier = (StorageCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "1tb-nvme";
+            ShowStorageWarning(_storageTier);
         };
         ChkM2Override.IsCheckedChanged += (_, _) => _m2Override = ChkM2Override.IsChecked == true;
         GameStorageCombo.SelectionChanged += (_, _) =>
