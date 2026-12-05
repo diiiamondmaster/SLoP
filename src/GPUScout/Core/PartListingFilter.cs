@@ -141,6 +141,9 @@ public sealed class PartListingFilter
         // NOT RAM - they only work in Xeon servers as PMem, and at $92 for "128GB"
         // they dragged the DDR4 128GB bucket down by a factor of ~3.
         Rx(@"\boptane\b|\bdcpmm\b|persistent\s+memory|\bpmem\b|3d\s*xpoint"),
+        // v5.1: CAMM / CAMM2 is a laptop-only module format (not a DIMM or SO-DIMM);
+        // it was leaking into the DDR5 desktop and laptop series.
+        Rx(@"\bcamm2?\b"),
         // Multi-packs of singles ("lot of 4 sticks" without kit semantics) can't be
         // attributed to one capacity either - they ride the variation path or drop.
         Rx(@"(?<![0-9a-z])([5-9]|[1-9]\d)\s*x\s*(?:\d+(?:\.\d+)?\s*(?:gb|tb)\b|sticks?\b|modules?\b)"),

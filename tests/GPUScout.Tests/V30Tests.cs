@@ -187,7 +187,7 @@ public class V30Tests
     {
         // v5.0: 1-2 OR-grouped capacity chunk queries per family, 16 groups total
         // (down from 26 groups + 12 gap searches), and no gap searches at all.
-        Assert.Equal(20, PartsCatalog.RamGroups.Count);
+        Assert.Equal(25, PartsCatalog.RamGroups.Count);
         Assert.All(PartsCatalog.RamGroups, g =>
         {
             Assert.StartsWith("(", g.SearchQuery);

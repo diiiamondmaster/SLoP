@@ -97,6 +97,29 @@ public class PartsCatalogTests
         Assert.Equal(0, s.Sticks);
         Assert.Equal(0, s.PerStickGb);
     }
+
+    [Fact]
+    public void Ram_Searches_Carry_The_Form_Factor_Aspect()
+    {
+        // v5.1: the item aspect is the authoritative form-factor gate. A title-only
+        // gate cannot catch a laptop pull with no laptop word; eBay's aspect can.
+        var desktop = PartsCatalog.SpecFor(PartsCatalog.RamGroups.First(g => g.Id == "ramgrp-ddr4-a"));
+        Assert.Equal("categoryId:170083,Form Factor:{DIMM}", desktop.AspectFilter);
+        var laptop = PartsCatalog.SpecFor(PartsCatalog.RamGroups.First(g => g.Id == "ramgrp-ddr4-sodimm-a"));
+        Assert.Equal("categoryId:170083,Form Factor:{SO-DIMM}", laptop.AspectFilter);
+        var reg = PartsCatalog.SpecFor(PartsCatalog.RamGroups.First(g => g.Id == "ramgrp-ddr4-reg-a"));
+        Assert.Null(reg.AspectFilter);   // server pulls do not map cleanly onto the aspect
+    }
+
+    [Fact]
+    public void Ram_Hotspot_Queries_Exist()
+    {
+        // v5.1: the DDR4 16GB kit hotspot and the 32GB DDR4 laptop hole get their own
+        // targeted queries on top of the capacity chunks.
+        Assert.Contains(PartsCatalog.RamGroups, g => g.SearchQuery == "(2x8GB) DDR4 RAM");
+        Assert.Contains(PartsCatalog.RamGroups, g => g.SearchQuery == "(32GB) DDR4 SODIMM");
+        Assert.NotNull(PartsCatalog.Find("ram-ddr4-sodimm-32gb"));
+    }
 }
 
 // ================================ RAM parser ================================
@@ -635,6 +658,16 @@ public class PartFilterTests
         Assert.NotNull(PartListingFilter.VerifyItemDetails("Computers/Tablets & Networking|Computer Components & Parts|Fans & Heatsinks"));
         Assert.Null(PartListingFilter.VerifyItemDetails(""));   // unknown never rejects
     }
+
+    [Fact]
+    public void Camm_Modules_Are_Rejected()
+    {
+        // v5.1: CAMM/CAMM2 is a laptop-only module format, not a DIMM or SO-DIMM -
+        // it was leaking into the DDR5 series.
+        Assert.Null(Eval("ram-ddr5-16gb", "Samsung 16GB CAMM2 DDR5 7467MHz Laptop Memory", 99.00m));
+        Assert.Null(Eval("ram-ddr5-16gb", "Micron 32GB DDR5 CAMM Memory Module", 189.00m));
+    }
+
 }
 
 // ================================ pipeline (mock server) ================================

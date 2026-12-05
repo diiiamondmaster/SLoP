@@ -219,7 +219,7 @@ public class V24Tests : IDisposable
         // v5.0: the per-stick + speed-bucket gap ladder is gone. Each family runs
         // 1-2 OR-grouped capacity chunk queries, and every group cross-routes into
         // the whole family.
-        Assert.Equal(20, PartsCatalog.RamGroups.Count);
+        Assert.Equal(25, PartsCatalog.RamGroups.Count);
         Assert.All(PartsCatalog.RamGroups, g =>
         {
             Assert.StartsWith("(", g.SearchQuery);

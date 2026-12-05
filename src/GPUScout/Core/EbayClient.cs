@@ -206,6 +206,12 @@ public sealed class EbayClient : IDisposable
         public string? ConditionIds { get; init; }
         /// <summary>Item-price floor (the junk band). Null = no price filter.</summary>
         public decimal? PriceMinUsd { get; init; }
+        /// <summary>v5.1: server-side item-aspect filter, e.g.
+        /// "categoryId:170083,Form Factor:{SO-DIMM}". The category id must match
+        /// <see cref="CategoryIds"/> (eBay requires both). This is the authoritative
+        /// form-factor gate for RAM: a title-only gate cannot catch a laptop pull
+        /// with no laptop word, but the item aspect can.</summary>
+        public string? AspectFilter { get; init; }
     }
 
     /// <summary>Default search for legacy callers (tests/probes): plain query,
@@ -244,22 +250,28 @@ public sealed class EbayClient : IDisposable
         // Fallback ladder, verified against live 400s: (1) the extended used-condition
         // set, then the classic Used id; (2) if a defensive filter piece is rejected
         // (excludeCategoryIds etc.), strip it. Never drop the whole scan on a 400.
-        var results = await SearchWithFilterAsync(spec.Query, filter, spec.CategoryIds, token, zipCode, limit, offset, ct);
+        var aspect = spec.AspectFilter;
+        var results = await SearchWithFilterAsync(spec.Query, filter, spec.CategoryIds, token, zipCode, limit, offset, ct, aspect);
         if (results is null) // 400: try the classic Used condition id
         {
             filters[0] = $"conditionIds:{UsedConditionIdsFallback}";
             filter = string.Join(",", filters);
-            results = await SearchWithFilterAsync(spec.Query, filter, spec.CategoryIds, token, zipCode, limit, offset, ct);
+            results = await SearchWithFilterAsync(spec.Query, filter, spec.CategoryIds, token, zipCode, limit, offset, ct, aspect);
+        }
+        if (results is null && aspect != null) // 400: drop the aspect filter (older category trees)
+        {
+            aspect = null;
+            results = await SearchWithFilterAsync(spec.Query, filter, spec.CategoryIds, token, zipCode, limit, offset, ct, null);
         }
         if (results is null && spec.ExcludeCategoryIds is { Length: > 0 }) // 400: drop the exclude filter
         {
             filters.RemoveAll(f => f.StartsWith("excludeCategoryIds", StringComparison.Ordinal));
             filter = string.Join(",", filters);
-            results = await SearchWithFilterAsync(spec.Query, filter, spec.CategoryIds, token, zipCode, limit, offset, ct);
+            results = await SearchWithFilterAsync(spec.Query, filter, spec.CategoryIds, token, zipCode, limit, offset, ct, aspect);
         }
         if (results is null && spec.CategoryIds is { Length: > 0 }) // 400: drop the category restriction
         {
-            results = await SearchWithFilterAsync(spec.Query, filter, null, token, zipCode, limit, offset, ct);
+            results = await SearchWithFilterAsync(spec.Query, filter, null, token, zipCode, limit, offset, ct, aspect);
         }
         if (results is null)
             throw new EbayApiException(400,
@@ -268,13 +280,15 @@ public sealed class EbayClient : IDisposable
     }
 
     private async Task<List<ListingCandidate>?> SearchWithFilterAsync(string query, string filter, int[]? categoryIds,
-        string token, string zip, int limit, int offset, CancellationToken ct)
+        string token, string zip, int limit, int offset, CancellationToken ct, string? aspectFilter = null)
     {
         var url = new StringBuilder($"{_baseUrl}/buy/browse/v1/item_summary/search?");
         url.Append("q=").Append(Uri.EscapeDataString(query));
         url.Append("&filter=").Append(Uri.EscapeDataString(filter));
         if (categoryIds is { Length: > 0 })
             url.Append("&category_ids=").Append(string.Join(",", categoryIds));
+        if (!string.IsNullOrEmpty(aspectFilter))
+            url.Append("&aspect_filter=").Append(Uri.EscapeDataString(aspectFilter));
         url.Append("&sort=price");
         url.Append("&limit=").Append(Math.Clamp(limit, 1, 200));
         url.Append("&offset=").Append(Math.Max(0, offset));

@@ -1081,8 +1081,10 @@ public sealed class ScanService
 
         // 6 clean snapshots per series is plenty now that a series IS one exact
         // kit config (v1.7 kept 12 because speed/sticks were pool sub-filters).
-        var snapshotRows = cleanS.Take(6).Select((p, i) => PartRow(p, i + 1, "")).ToList();
-        snapshotRows.AddRange(flaggedS.Take(5).Select((p, i) => PartRow(p, 100 + i + 1, p.FlagReason)));
+        // v5.1: 12 clean + 8 flagged per series - the RAM drawer is the backup
+        // picker, and the owner asked for "a few options" with visible $/GB.
+        var snapshotRows = cleanS.Take(12).Select((p, i) => PartRow(p, i + 1, "")).ToList();
+        snapshotRows.AddRange(flaggedS.Take(8).Select((p, i) => PartRow(p, 100 + i + 1, p.FlagReason)));
         _db.ReplaceSnapshots(runId, series.Id, now, snapshotRows);
 
         if (cleanS.Count == 0) return;

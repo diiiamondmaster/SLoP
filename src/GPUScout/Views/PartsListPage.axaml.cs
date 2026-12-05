@@ -33,14 +33,8 @@ public sealed class PartsRow
     public double BestTotal => Best?.Total ?? (Point?.Low1Total ?? double.MaxValue);
     public string BestTotalText => Best switch
     {
-        { } b => $"${b.Total:F2}",
-        null => Point != null ? $"${Point.Low1Total:F2}*" : "-",
-    };
-    public string ShipInlineText => Best switch
-    {
-        { Ship: <= 0 } => "free ship ",
-        { Ship: > 0 and var s } => $"${s:F2} ship ",
-        _ => "",
+        { } b => $"${b.Price:F2}",
+        null => Point != null ? $"${Point.Low1Price:F2}*" : "-",
     };
 
     /// <summary>Total capacity: the series label is the total ("32GB"); drives keep
@@ -77,6 +71,15 @@ public sealed class PartsRow
     public IBrush AgeBrush => Point == null || AgeHours > 26 ? WarnBrush : DimBrush;
     public double Listings => Point?.ListingsValid ?? 0;
     public string ListingsText => Point == null ? "0" : Point.ListingsValid.ToString();
+
+    /// <summary>v5.1: live clean backups from the last scan - the drawer's option
+    /// count. RAM rows lead with this because the backup pool is the point.</summary>
+    public int Backups => Snapshots.Count(s => !s.IsFlagged && IsLive(s));
+    public string BackupsText => Backups.ToString();
+
+    private static bool IsLive(ListingSnapshotRow s) =>
+        !DateTime.TryParse(s.EndTime, null, System.Globalization.DateTimeStyles.RoundtripKind, out var end) ||
+        end > DateTime.UtcNow.AddMinutes(5);
 
     public string Url => Best?.Url ?? Point?.Low1Url ?? "";
 
@@ -188,6 +191,9 @@ public partial class PartsListPage : UserControl
         Column("Capacity").IsVisible = !psu && !mobo;
         Column("Sticks").IsVisible = ram;
         Column("Speed").IsVisible = ram;
+        // v5.1: RAM leads with the backup pool; the old "Listings" count duplicated it.
+        Column("Listings").IsVisible = !ram;
+        Column("Backups").IsVisible = true;
         SearchBox.Watermark = ram ? "Search DDR4, 2x8GB, 3200, Samsung..."
             : psu ? "Search 650W, Corsair, EVGA..."
             : mobo ? "Search LGA 1700, Z690, ASUS..."
@@ -301,7 +307,7 @@ public partial class PartsListPage : UserControl
                     .Where(p => ids.Contains(p.ModelId))
                     .ToDictionary(p => p.ModelId, p => p);
                 var weekAgo = AppServices.Database.PointsAtOrBefore(ids, DateTime.UtcNow.AddDays(-7));
-                var lowSnaps = AppServices.Database.LatestSnapshotsBatch(ids, 12);
+                var lowSnaps = AppServices.Database.LatestSnapshotsBatch(ids, 20);
                 return SeriesOfKind.Select(s => new PartsRow
                 {
                     Series = s,
@@ -500,7 +506,7 @@ private void LoadDetails(PartsRow row)
     private void RebuildListings(string seriesId)
     {
         // Live listings only: ended items are hidden until the next scan refreshes them.
-        var snaps = AppServices.Database.LatestSnapshots(seriesId, 14)
+        var snaps = AppServices.Database.LatestSnapshots(seriesId, 20)
             .Where(s => IsLive(s))
             .ToList();
         bool showFlagged = ChkShowFlagged.IsChecked == true;
@@ -518,7 +524,9 @@ private void LoadDetails(PartsRow row)
                     ? $" Gen{s.PcieGen ?? 3}" : "";
                 var perTb = _kind == PartKind.Drive && s.PerGb is { } v
                     ? $"${Core.PartsCatalog.PerTb(v):N0}/TB"
-                    : "";
+                    : _kind == PartKind.Ram && s.PerGb is { } pg
+                        ? $"${pg:F2}/GB"
+                        : "";
                 return new PartListingDisplay
                 {
                     RankText = s.IsFlagged ? "\u26A0" : $"#{s.Rank}",

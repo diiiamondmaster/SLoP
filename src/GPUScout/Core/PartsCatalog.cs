@@ -239,6 +239,11 @@ public sealed class RamTypeDef
     /// <summary>Search chunks: capacity tokens OR-grouped into one query each
     /// (positive OR groups stay under 12 terms - eBay's operator limit).</summary>
     public int[][] SearchChunks { get; init; } = Array.Empty<int[]>();
+    /// <summary>v5.1: extra targeted queries for coverage holes the capacity chunks
+    /// cannot reach - the DDR4 16GB kit hotspot ("(2x8GB) DDR4 RAM") and the 32GB
+    /// DDR4 laptop hole ("(32GB) DDR4 SODIMM"). Each extra query cross-routes into
+    /// the whole family exactly like a chunk.</summary>
+    public (string query, string name)[] ExtraQueries { get; init; } = Array.Empty<(string, string)>();
     /// <summary>One eBay-side item-price floor for the whole family.</summary>
     public int SearchFloorUsd { get; init; }
     public double MinPerGb { get; init; }
@@ -365,9 +370,15 @@ public static class PartsCatalog
                 SearchFloorUsd = 3, MinPerGb = 0.15, MaxPerGb = 10.0 },
         new() { Id = "ddr4", Name = "DDR4", TotalGb = new[] { 4, 8, 16, 32, 64, 128 },
                 SearchChunks = new[] { new[] { 4, 8 }, new[] { 16, 32 }, new[] { 64, 128 } },
+                ExtraQueries = new[]
+                {
+                    ("(2x8GB) DDR4 RAM", "16GB kits"), ("(2x16GB) DDR4 RAM", "32GB kits"),
+                    ("(64GB) DDR4 RAM", "64GB"),
+                },
                 SearchFloorUsd = 4, MinPerGb = 0.20, MaxPerGb = 12.0 },
         new() { Id = "ddr5", Name = "DDR5", TotalGb = new[] { 8, 16, 24, 32, 48, 64, 96, 128, 192 },
                 SearchChunks = new[] { new[] { 8, 16, 24 }, new[] { 32, 48 }, new[] { 64, 96, 128, 192 } },
+                ExtraQueries = new[] { ("(48GB) DDR5 RAM", "48GB kits") },
                 SearchFloorUsd = 15, MinPerGb = 0.50, MaxPerGb = 25.0 },
         // Registered ECC sections: server pulls are cheap per GB and get their
         // own series so consumer buckets stay pure.
@@ -388,6 +399,7 @@ public static class PartsCatalog
         new() { Id = "ddr4-sodimm", Name = "Laptop DDR4", LaptopDimm = true,
                 TotalGb = new[] { 4, 8, 16, 32, 64 },
                 SearchChunks = new[] { new[] { 4, 8 }, new[] { 16, 32 }, new[] { 64 } },
+                ExtraQueries = new[] { ("(32GB) DDR4 SODIMM", "32GB laptop") },
                 SearchFloorUsd = 4, MinPerGb = 0.30, MaxPerGb = 15.0 },
         new() { Id = "ddr5-sodimm", Name = "Laptop DDR5", LaptopDimm = true,
                 TotalGb = new[] { 8, 16, 32, 64 },
@@ -477,12 +489,24 @@ public static class PartsCatalog
 
     /// <summary>The eBay-side search for a RAM scan group: category-restricted,
     /// junk-token-excluded, floored.</summary>
-    public static EbayClient.SearchSpec SpecFor(RamScanGroup g) => new()
+    public static EbayClient.SearchSpec SpecFor(RamScanGroup g)
     {
-        Query = EbayCategory.Query(g.SearchQuery, EbayCategory.RamTitleExclusions),
-        CategoryIds = new[] { EbayCategory.Ram },
-        PriceMinUsd = g.SearchFloorUsd,
-    };
+        var t = RamType(g.TypeId);
+        // v5.1: the item aspect is the authoritative form-factor gate. A title-only
+        // gate cannot catch a laptop pull with no laptop word; eBay's Form Factor
+        // aspect can. Reg ECC families are left unfiltered (server pulls use DIMM and
+        // RDIMM wording that does not map cleanly onto the aspect).
+        var aspect = t is { RegisteredEcc: false }
+            ? $"categoryId:{EbayCategory.Ram},Form Factor:{{{(t.LaptopDimm ? "SO-DIMM" : "DIMM")}}}"
+            : null;
+        return new EbayClient.SearchSpec
+        {
+            Query = EbayCategory.Query(g.SearchQuery, EbayCategory.RamTitleExclusions),
+            CategoryIds = new[] { EbayCategory.Ram },
+            PriceMinUsd = g.SearchFloorUsd,
+            AspectFilter = aspect,
+        };
+    }
 
     /// <summary>The eBay-side search for a DRIVE scan group (v3.2): one search per
     /// (type x capacity) - HDD keeps its own category/exclusion set, everything
@@ -674,19 +698,36 @@ public static class PartsCatalog
     {
         var groups = new List<RamScanGroup>();
         foreach (var t in RamTypes)
-        for (int i = 0; i < t.SearchChunks.Length; i++)
         {
-            var caps = t.SearchChunks[i];
-            groups.Add(new RamScanGroup
+            var familySeries = All.Where(s => s.Kind == PartKind.Ram && s.TypeId == t.Id).ToList();
+            for (int i = 0; i < t.SearchChunks.Length; i++)
             {
-                Id = $"ramgrp-{t.Id}-{(char)('a' + i)}",
-                TypeId = t.Id,
-                Name = $"{t.Name} {string.Join("/", caps)}GB",
-                Capacities = caps,
-                SearchQuery = t.QueryForChunk(caps),
-                SearchFloorUsd = t.SearchFloorUsd,
-                Series = All.Where(s => s.Kind == PartKind.Ram && s.TypeId == t.Id).ToList(),
-            });
+                var caps = t.SearchChunks[i];
+                groups.Add(new RamScanGroup
+                {
+                    Id = $"ramgrp-{t.Id}-{(char)('a' + i)}",
+                    TypeId = t.Id,
+                    Name = $"{t.Name} {string.Join("/", caps)}GB",
+                    Capacities = caps,
+                    SearchQuery = t.QueryForChunk(caps),
+                    SearchFloorUsd = t.SearchFloorUsd,
+                    Series = familySeries,
+                });
+            }
+            for (int i = 0; i < t.ExtraQueries.Length; i++)
+            {
+                var (query, name) = t.ExtraQueries[i];
+                groups.Add(new RamScanGroup
+                {
+                    Id = $"ramgrp-{t.Id}-x{i + 1}",
+                    TypeId = t.Id,
+                    Name = $"{t.Name} {name}",
+                    Capacities = Array.Empty<int>(),
+                    SearchQuery = query,
+                    SearchFloorUsd = t.SearchFloorUsd,
+                    Series = familySeries,
+                });
+            }
         }
         return groups;
     }

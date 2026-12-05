@@ -1427,7 +1427,7 @@ public partial class WizardPage : UserControl
             });
             summaryStack.Children.Add(new TextBlock
             {
-                Text = summaryPart.Detail + $" - {listings.Count} live listing" + (listings.Count == 1 ? "" : "s"),
+                Text = summaryPart.Detail + $" - {listings.Count} live backup" + (listings.Count == 1 ? "" : "s"),
                 FontSize = 10.5, Foreground = ResourceBrush("App.Faint"), TextWrapping = TextWrapping.Wrap,
             });
             summaryCard.Child = summaryStack;
@@ -1468,13 +1468,30 @@ public partial class WizardPage : UserControl
                 Text = l.Condition, FontSize = 9.5, Foreground = ResourceBrush("App.Faint"),
             });
             rg.Children.Add(titleStack);
-            var price = new TextBlock
+            // v5.1: the popup sub-list shows the item price, the shipping cost on its
+            // own line, and the RAM $/GB - the three numbers the owner asked to see
+            // when comparing backups.
+            var priceStack = new StackPanel
             {
-                Text = $"${l.Total:0}", FontSize = 11.5, Classes = { "mono" },
-                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 0,
             };
-            Grid.SetColumn(price, 2);
-            rg.Children.Add(price);
+            priceStack.Children.Add(new TextBlock
+            {
+                Text = $"${l.Price:0}", FontSize = 11.5, Classes = { "mono" },
+            });
+            priceStack.Children.Add(new TextBlock
+            {
+                Text = l.Ship < 0 ? "? ship" : l.Ship <= 0 ? "free ship" : $"+${l.Ship:0} ship",
+                FontSize = 9.5, Foreground = ResourceBrush("App.Faint"),
+            });
+            if (l.PerGb is { } pg && slot is WizardSlot.Ram or WizardSlot.GameStorage)
+                priceStack.Children.Add(new TextBlock
+                {
+                    Text = $"${pg:F2}/GB", FontSize = 9.5, Classes = { "mono" },
+                    Foreground = ResourceBrush("App.Dim"),
+                });
+            Grid.SetColumn(priceStack, 2);
+            rg.Children.Add(priceStack);
             var open = new Button { Content = "Open", Classes = { "small" }, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
             open.Click += (_, _) => MainWindow.OpenUrl(l.Url);
             Grid.SetColumn(open, 3);
