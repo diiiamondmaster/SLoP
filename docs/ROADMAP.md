@@ -290,6 +290,23 @@ hosted web version).
 
 ---
 
+## v5.1 - RAM backups and form-factor filtering
+
+**Shipped in v5.1** (the owner's 2026-12-05 scan review):
+
+- **Form factor is an eBay item aspect.** Desktop RAM searches carry
+  `Form Factor: DIMM`, laptop searches `SO-DIMM`; a title with no laptop word
+  can no longer leak a laptop pull into a desktop series. CAMM/CAMM2 is
+  rejected.
+- **25 RAM groups** (20 capacity chunks plus 5 hotspot queries) fill the DDR4
+  16GB kit hotspot, the 32GB kit and 64GB holes, and the missing 32GB DDR4
+  laptop option.
+- **Backups are the point:** 12 clean + 8 flagged snapshots per series, a
+  Backups column on the RAM list, and $/GB on every RAM backup in the drawer
+  and the wizard's part peek.
+- **Shipping is out of the list column:** Best price shows the item price only;
+  the drawer breaks out `price + ship = total` per listing.
+
 ## v5.0 - the RAM rebuild, storage wizard, UI overhaul
 
 **Shipped in v5.0** (the owner's 2026-12-05 review):

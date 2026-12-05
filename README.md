@@ -55,13 +55,29 @@ Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated de
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v5.1 - RAM backups, form-factor filtering, honest shipping
+
+- **RAM form factor is filtered by eBay's item aspect**, not the title: desktop
+  searches ask for `Form Factor: DIMM`, laptop searches for `SO-DIMM`. Laptop
+  sticks no longer leak into the desktop section. CAMM/CAMM2 is rejected.
+- **The coverage holes are filled:** 25 RAM groups (20 capacity chunks plus
+  targeted hotspots), including `(2x8GB) DDR4 RAM` for the 16GB kit hotspot,
+  `(2x16GB) DDR4 RAM`, `(64GB) DDR4 RAM`, and `(32GB) DDR4 SODIMM` for the
+  missing 32GB laptop option.
+- **Backups are the point:** 12 clean + 8 flagged snapshots per series, a
+  Backups column on the RAM list, and $/GB on every RAM listing in the drawer
+  and the wizard's part peek.
+- **Shipping is out of the list column:** every category's Best price column
+  shows the item price only; the drawer breaks out `price + ship = total` per
+  listing.
+
 ## New in v5.0 - the RAM rebuild, storage wizard, and a new look
 
 - **RAM series are total capacities now.** "DDR4 32GB" is one entry whether the
   kit is 2x16GB, 4x8GB or a single stick; kit shape and MT/s are listing
   attributes. This fixes the empty DDR4 16GB series, the duplicated 128GB
   entries and the series that vanished from the price charts after a rescan.
-  Searches are 20 OR-grouped capacity chunks (was 26 groups + 12 gap searches),
+  Searches are 25 OR-grouped capacity and hotspot queries (was 26 groups + 12 gap searches),
   each page at the API maximum of 200 results, with every result cross-routed to
   the capacity it actually sells.
 - **Graphs stay populated.** Price points are unique per scan run and model;
@@ -573,7 +589,7 @@ into `src/GPUScout/Core/Data/gpu_catalog.json`; the app icon by `scripts/make_ic
 MIT licensed - see [LICENSE](LICENSE). eBay API usage is subject to eBay's Developer
 Program terms; you use your own API keys and your own API quota (eBay's default
 keyset allows 5,000 calls per application per day - a full sweep of all 273 series
-- 78 GPUs + 20 RAM groups + 26 drive buckets + 10 PSU wattages + 173 CPUs + 13 board sockets -
+- 78 GPUs + 25 RAM groups + 26 drive buckets + 10 PSU wattages + 173 CPUs + 13 board sockets -
 uses roughly 400-600 calls; the quota scheduler paces the day to your target
 budget, see **[docs/API_QUOTA.md](docs/API_QUOTA.md)**; turn off categories you
 don't care about in Settings).

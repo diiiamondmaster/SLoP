@@ -300,14 +300,23 @@ model tracked 174 series for eight families and fragmented one capacity across
 up to eight entries; the new model tracks 43 capacities and a series' price
 history stays continuous across kit shapes and speeds.
 
-**Search chunks (v5.0).** Each family runs 2-3 OR-grouped capacity queries, for
-example `(4GB,8GB) DDR4 RAM`, `(16GB,32GB) DDR4 RAM` and
-`(64GB,128GB) DDR4 RAM` - 20 RAM groups in total (down from 26 groups plus 12
-speed-gap searches). Every group carries the WHOLE family: a listing found by
+**Search chunks (v5.0, expanded in v5.1).** Each family runs 2-3 OR-grouped
+capacity queries, for example `(4GB,8GB) DDR4 RAM`, `(16GB,32GB) DDR4 RAM` and
+`(64GB,128GB) DDR4 RAM`, plus targeted hotspot queries - `(2x8GB) DDR4 RAM`,
+`(2x16GB) DDR4 RAM`, `(64GB) DDR4 RAM`, `(32GB) DDR4 SODIMM`, `(48GB) DDR5 RAM` -
+25 RAM groups in total (down from 26 groups plus 12 speed-gap searches). Every group carries the WHOLE family: a listing found by
 one chunk is attributed to whichever total capacity it actually sells, so a
 32GB kit found by the 4/8GB chunk still lands in DDR4 32GB. This cross-routing is
 what keeps a series' graph continuous when its own search returns nothing.
 Positive OR groups stay under 12 terms (eBay's operator limit).
+
+**Form factor is an eBay item aspect (v5.1).** Every consumer RAM search carries
+`aspect_filter=categoryId:170083,Form Factor:{DIMM}` for desktop families and
+`Form Factor:{SO-DIMM}` for laptop families. A laptop pull whose title never
+says "laptop" or "SODIMM" can no longer land in a desktop series, because the
+item's own aspect says what it is. Reg ECC families stay unfiltered (server
+RDIMM wording does not map cleanly onto the aspect). CAMM / CAMM2 modules are
+rejected outright - a laptop-only module format, not a DIMM or SO-DIMM.
 
 **Attribution.** The title must state the DDR generation, the form factor must
 match the family (SO-DIMM markers or OEM part numbers route laptop pulls; DDR5

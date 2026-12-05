@@ -166,7 +166,7 @@ count against the quota exactly the same; only the early-stop rule differs.
 
 ## RAM capacity-chunk searches (v5.0)
 
-RAM is swept by 20 OR-grouped capacity-chunk searches (down from 26 groups plus
+RAM is swept by 25 OR-grouped capacity-chunk and hotspot searches (down from 26 groups plus
 12 speed-gap searches): each family runs 2-3 queries such as
 `(4GB,8GB) DDR4 RAM`, `(16GB,32GB) DDR4 RAM` and `(64GB,128GB) DDR4 RAM`, each at
 the API's maximum page size (200 results - the same single call as a smaller

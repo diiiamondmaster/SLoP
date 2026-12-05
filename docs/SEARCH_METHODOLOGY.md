@@ -165,9 +165,13 @@ scan collapse into ~5. (Design intent; the per-model searches are live today.)
   sticks x speed-bucket model (174 series) fragmented one capacity across up to
   eight entries and made a series' history disappear when a speed-gap search
   stopped. The new model tracks 43 capacities.
-- **Searches are OR-grouped capacity chunks.** Each family runs 2-3 queries such
-  as `(4GB,8GB) DDR4 RAM`, `(16GB,32GB) DDR4 RAM` and `(64GB,128GB) DDR4 RAM`;
-  20 RAM groups total (down from 26 groups plus 12 gap searches). The chunks are
+- **Searches are OR-grouped capacity chunks plus targeted hotspots.** Each
+  family runs 2-3 capacity queries such as `(4GB,8GB) DDR4 RAM`,
+  `(16GB,32GB) DDR4 RAM` and `(64GB,128GB) DDR4 RAM`, plus hotspot queries for
+  the coverage holes: `(2x8GB) DDR4 RAM` (16GB kits), `(2x16GB) DDR4 RAM`
+  (32GB kits), `(64GB) DDR4 RAM`, `(32GB) DDR4 SODIMM` (the missing laptop
+  option) and `(48GB) DDR5 RAM`. 25 RAM groups total (down from 26 groups plus
+  12 gap searches). The chunks are
   split so the cheapest 200 results of one query are not 96% 4GB sticks - the
   live probe showed a combined `(4GB,8GB,16GB)` query returning 193 4GB, 5 8GB
   and 2 16GB listings, which starved the 8/16GB series.
@@ -177,6 +181,11 @@ scan collapse into ~5. (Design intent; the per-model searches are live today.)
   history even when its own search returns nothing one day.
 - **Speed is optional** for attribution (it remains a displayed listing
   attribute); any stick count from 1 to 8 is a valid total.
+- **Form factor is an eBay item aspect (v5.1).** Consumer desktop searches
+  carry `aspect_filter=categoryId:170083,Form Factor:{DIMM}` and laptop
+  searches `Form Factor:{SO-DIMM}`. The aspect is authoritative where a title
+  is silent: a laptop pull with no laptop word is still a SO-DIMM. Reg ECC
+  families stay unfiltered. CAMM/CAMM2 is rejected outright.
 - **SODIMM routing is part-number-aware** (the kicked-list analysis showed
   laptop pulls with no SODIMM word in the title): Samsung `M471*` and `M425*`,
   Hynix `HMA..S6/S8` and `HMCG*`, Crucial `CT..4S..` and `CT..G..C..S*`, Corsair

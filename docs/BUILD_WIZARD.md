@@ -191,6 +191,11 @@ all visible in the UI and pinned by tests:
 3. **CPU value scale (v5.0)** - the CPU list's price-to-performance column reads
    gaming points per $50 (the GPU column stays per $100), so a typical $80-$120
    CPU lands on a readable 40-80.
+4. **RAM backups (v5.1)** - the wizard's RAM pick ranks the live backup pool
+   (2-stick kits first, then 4-stick, then two 1x listings), and the part peek
+   shows up to 12 clean backups with the item price, the shipping cost and the
+   $/GB on separate lines. The RAM list's Backups column shows the same pool
+   size before you open the wizard.
 2. **Tolerance thresholds** ("below $450 / above $1,500") are read as the platform
    cost (CPU + board + RAM) - the reading that matches "capture deep Xeon/legacy
    deals".
