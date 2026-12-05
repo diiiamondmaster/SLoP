@@ -217,6 +217,7 @@ public sealed class ScanService
         Log.Info($"Scan started ({request.Trigger}){(request.IsPartial ? " [PRIORITY PARTIAL]" : "")}{(manual ? " [FULL: manual scans bypass the soft budget]" : "")}: {models.Count} GPU models, {ramGroups.Count} RAM groups, {driveGroups.Count} drive groups, {series.Count} part series, {cpus.Count} CPUs.");
         _localCheckerTally.Clear();
         _partRun.Clear();   // v5.0: per-run part accumulator
+        _partVerifyCalls = 0;
         _consecutive429 = 0;
         int done = 0;
         string? note = null;
@@ -886,9 +887,14 @@ public sealed class ScanService
         return (clean, flagged, rawCount);
     }
 
-    /// <summary>Upper bound on single-item verification calls per part search
-    /// (v5.0). Warm caches cost zero; this only bounds a cold-cache scan.</summary>
-    public const int MaxPartVerificationsPerScan = 48;
+    /// <summary>Upper bound on single-item verification calls per part scan
+    /// (v5.0). Warm caches cost zero; this only bounds a cold-cache scan. The cap is
+    /// GLOBAL for the run, not per search: one RAM search feeds many series, and a
+    /// per-search budget multiplied by 20 groups could spike the day's quota.</summary>
+    public const int MaxPartVerificationsPerScan = 160;
+
+    /// <summary>Single-item part verifications spent in the current run.</summary>
+    private int _partVerifyCalls;
 
     /// <summary>Same deep verification as GPUs, with a separate verdict cache (a RAM
     /// stick listed under "Memory (RAM)" is junk for a GPU search but exactly right
@@ -914,12 +920,13 @@ public sealed class ScanService
         // group" budget starved most of those series of a known shipping cost - which
         // is exactly how a series ended up with listings in the table and no price
         // point on its chart. The global cap keeps a cold-cache scan bounded.
+        var budget = Math.Max(0, MaxPartVerificationsPerScan - _partVerifyCalls);
         var targets = clean.GroupBy(p => p.Series.Id)
             .SelectMany(g => g.OrderBy(p => p.Total).Take(3))
             .Concat(flagged.GroupBy(p => p.Series.Id).SelectMany(g => g.OrderBy(p => p.Total).Take(1)))
             .Distinct()
             .OrderBy(p => p.Total)
-            .Take(MaxPartVerificationsPerScan)
+            .Take(budget)
             .ToList();
 
         foreach (var p in targets)
@@ -952,6 +959,7 @@ public sealed class ScanService
             {
                 // v3.1: the user's zip, so calculated shipping resolves correctly.
                 var details = await client.GetItemAsync(l.ItemId, settings.ZipCode, ct);
+                _partVerifyCalls++;
                 if (details != null)
                 {
                     reason = PartListingFilter.VerifyItemDetails(details.CategoryPath);
@@ -1333,6 +1341,7 @@ public sealed class ScanService
             {
                 // v3.1: the user's zip, so calculated shipping resolves correctly.
                 var details = await client.GetItemAsync(l.ItemId, settings.ZipCode, ct);
+                _partVerifyCalls++;
                 if (details != null)
                 {
                     reason = VerifyCpuItemDetails(details.CategoryPath);
