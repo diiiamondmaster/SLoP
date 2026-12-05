@@ -28,7 +28,7 @@
         <StackPanel Margin="18,14,18,10" Spacing="10">
 
           <!-- ============ STEP 1: goal + slots ============ -->
-          <StackPanel x:Name="Step1Panel" Spacing="10">
+          <StackPanel x:Name="Step1Panel" Spacing="10" VerticalAlignment="Center">
             <Border Classes="card" Padding="14,12">
               <StackPanel Spacing="10">
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -322,7 +322,7 @@
           </StackPanel>
 
           <!-- ============ RESULTS ============ -->
-          <StackPanel x:Name="ResultsPanel" Spacing="10" IsVisible="False">
+          <StackPanel x:Name="ResultsPanel" Spacing="10" IsVisible="False" VerticalAlignment="Center">
             <Border Classes="card" Padding="14,12">
               <StackPanel Spacing="10">
                 <Grid ColumnDefinitions="*,Auto,Auto">
@@ -338,7 +338,9 @@
                 <TextBlock Text="Click a build to see every part, its backups and the live listings." FontSize="11"
                            Foreground="{StaticResource App.Faint}"/>
                 <UniformGrid x:Name="BuildCards" Columns="3"/>
-                <Expander x:Name="WhatIfDrawer" Header="What if - more ideas" IsExpanded="False" IsVisible="False">
+                <Expander x:Name="WhatIfDrawer" Header="What if - more ideas" IsExpanded="False" IsVisible="False"
+                          Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}"
+                          BorderThickness="1" CornerRadius="8" Padding="10,6" Foreground="{StaticResource App.Dim}">
                   <StackPanel x:Name="WhatIfList" Spacing="6" Margin="0,6,0,0"/>
                 </Expander>
               </StackPanel>

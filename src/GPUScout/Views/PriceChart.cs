@@ -213,7 +213,7 @@ public sealed class PriceChart : Control
         var yFmt = yStep < 0.99 ? "0.00" : "N0";   // cents only for sub-$1 series
         for (var v = yMin; v <= yMax + yStep * 0.01; v += yStep)
         {
-            var y = Y(v);
+            var y = Math.Floor(Y(v)) + 0.5;   // snap to the pixel centre: 1px lines on half-pixels render crisply
             if (y < plot.Top - 1 || y > plot.Bottom + 1) continue;
             ctx.DrawLine(gridPen, new Point(plot.X, y), new Point(plot.Right, y));
             DrawText(ctx, $"${v.ToString(yFmt, CultureInfo.InvariantCulture)}", new Point(plot.X - 8, y), 11, axisBrush, alignRight: true);

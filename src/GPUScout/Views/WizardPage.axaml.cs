@@ -319,7 +319,7 @@ public partial class WizardPage : UserControl
             content.Children.Add(new TextBlock
             {
                 Text = "NEED: " + need, FontSize = 9.5, Foreground = ResourceBrush("App.Faint"),
-                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.Wrap, MaxWidth = 300,
             });
 
             var b = new Button { Classes = { "preset" }, Content = content, Tag = id };
