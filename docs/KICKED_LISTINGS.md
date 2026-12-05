@@ -10,7 +10,7 @@ so [the maintainer] can analyze them later to fix").
 ## What a kick does
 
 1. **Recorded** in `kicked.db` - its own SQLite file in the data folder
-   (`%APPDATA%\GPUScout\kicked.db`; the demo mode uses its separate demo folder),
+   (`%APPDATA%\SLoP\kicked.db`; the demo mode uses its separate demo folder),
    deliberately separate from the main price database so it can be shared on its
    own, without any price history or settings.
 2. **Removed everywhere** in the main database: every snapshot row for that item

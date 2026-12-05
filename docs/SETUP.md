@@ -1,8 +1,8 @@
 # Getting eBay API keys (free, ~5 minutes)
 
-GPUScout needs an eBay developer application's **App ID (Client ID)** and
+SLoP needs an eBay developer application's **App ID (Client ID)** and
 **Cert ID (Client Secret)**. The keys are free; the Browse API tier included with a
-new app allows 5,000 calls/day, which is far more than GPUScout needs
+new app allows 5,000 calls/day, which is far more than SLoP needs
 (~80-160 calls per full scan).
 
 ## Steps
@@ -13,18 +13,18 @@ new app allows 5,000 calls/day, which is far more than GPUScout needs
 3. Open **Application Keys** (`https://developer.ebay.com/my/keys`). You will see a
    default key set named **"YourAppName - Production"**.
 4. Copy two values from the Production key set:
-   - **App ID (Client ID)** - looks like `YourName-GPUScout-PRD-1234567-abcd123`
+   - **App ID (Client ID)** - looks like `YourName-SLoP-PRD-1234567-abcd123`
    - **Cert ID (Client Secret)** - click *Show* to reveal it. Long string.
-5. In GPUScout: **Settings -> eBay API credentials**, paste both, click
+5. In SLoP: **Settings -> eBay API credentials**, paste both, click
    **Test connection**. It should say "Connected successfully".
 
-No further setup is needed - GPUScout uses the OAuth *client credentials* grant
+No further setup is needed - SLoP uses the OAuth *client credentials* grant
 (public browsing data), so there is no user token or redirect URL to configure.
 
 ## Notes
 
 - Keep the Cert ID private. It is stored only in your own
-  `%APPDATA%\GPUScout\settings.json` on your PC.
+  `%APPDATA%\SLoP\settings.json` on your PC.
 - The **Dev ID** is not needed for the Browse API - you can ignore it.
 - If you ever see `401 Unauthorized` on test connection, double-check that you copied
   the **Production** keys (not Sandbox) and that no leading/trailing spaces snuck in.

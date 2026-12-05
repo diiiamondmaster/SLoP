@@ -1,4 +1,4 @@
-# How GPUScout filters eBay listings
+# How SLoP filters eBay listings
 
 The goal: for each GPU model, find the **lowest-priced, actually-working, actually-the-card**
 used Buy-It-Now listings - and never let junk distort the price data, while never hiding a

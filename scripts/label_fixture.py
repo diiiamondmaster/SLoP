@@ -8,8 +8,8 @@ Labels come from human review of every item (see conversation analysis):
 
 Sources:
   1. live eBay search corpus (960 items, 16 models)
-  2. the user's uploaded gpuscout.db (378 stored listings)
-Output: tests/GPUScout.Tests/Data/realworld_corpus.json
+  2. the user's uploaded slop.db (378 stored listings)
+Output: tests/SLoP.Tests/Data/realworld_corpus.json
 """
 import json, re, sqlite3, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -42,7 +42,7 @@ def catalog_matches(model_id, title):
                 return False
     return True
 
-OUT = "/home/z/my-project/gpuscout/tests/GPUScout.Tests/Data/realworld_corpus.json"
+OUT = "/home/z/my-project/slop/tests/SLoP.Tests/Data/realworld_corpus.json"
 
 # ---- category rules (certain junk) ----
 JUNK_CATEGORY = [
@@ -392,7 +392,7 @@ def main():
         })
 
     # --- user's DB (title + model only; no categories) ---
-    con = sqlite3.connect("/home/z/my-project/upload/gpuscout.db")
+    con = sqlite3.connect("/home/z/my-project/upload/slop.db")
     cur = con.cursor()
     for model_id, title, price, ship in cur.execute(
             "SELECT model_id, title, price, ship FROM listing_snapshots ORDER BY model_id, rank"):

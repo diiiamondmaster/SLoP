@@ -1,0 +1,276 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SLoP.Views.PartsListPage">
+  <Grid RowDefinitions="Auto,Auto,*,3,Auto">
+
+    <!-- ===== toolbar ===== -->
+    <Border Grid.Row="0" Classes="card tool" Margin="0,0,0,10">
+      <WrapPanel>
+        <Grid Width="260" Margin="0,0,12,6">
+          <TextBox x:Name="SearchBox" Watermark="Search series, brand, listing..." Padding="32,7,8,7"/>
+          <Path Classes="ticon" Data="{StaticResource Icon.Search}" Stroke="{StaticResource App.Faint}"
+                Width="15" Height="15" Margin="10,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                IsHitTestVisible="False"/>
+        </Grid>
+
+        <StackPanel x:Name="TypePanel" Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+          <TextBlock x:Name="TypeLabel" Text="RAM type" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+          <ComboBox x:Name="ComboType" MinWidth="140" SelectedIndex="0"/>
+        </StackPanel>
+        <!-- non-RAM kinds: the sub-combo narrows the series dimension (drive capacity,
+             PSU wattage, board form factor). RAM hides it - sticks/capacity/speed are
+             series dimensions now, covered by the range filters below (v2.2). -->
+        <StackPanel x:Name="SubPanel" Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+          <TextBlock x:Name="SubLabel" Text="Capacity" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+          <ComboBox x:Name="ComboSub" MinWidth="106" SelectedIndex="0">
+            <ComboBoxItem Content="All"/>
+          </ComboBox>
+        </StackPanel>
+
+        <!-- RAM filters (v3.0: max sticks + capacity range + speed BUCKET - the series
+             dimension is the bucket now; every listing shows its exact MT/s). -->
+        <StackPanel x:Name="SticksPanel" Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+          <TextBlock Text="Max sticks" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
+                     ToolTip.Tip="How many RAM slots you are filling - kits with more sticks than this are hidden"/>
+          <ComboBox x:Name="ComboMaxSticks" MinWidth="72" SelectedIndex="0">
+            <ComboBoxItem Content="any"/>
+            <ComboBoxItem Content="1"/>
+            <ComboBoxItem Content="2"/>
+            <ComboBoxItem Content="4"/>
+            <ComboBoxItem Content="8"/>
+          </ComboBox>
+        </StackPanel>
+        <StackPanel x:Name="CapacityPanel" Orientation="Horizontal" Spacing="5" Margin="0,0,12,6" VerticalAlignment="Center">
+          <TextBlock Text="Capacity" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
+                     ToolTip.Tip="Total kit capacity range in GB - what you end up with installed"/>
+          <TextBox x:Name="MinCap" Width="56" Watermark="min GB"/>
+          <TextBlock Text="-" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
+          <TextBox x:Name="MaxCap" Width="56" Watermark="max GB"/>
+        </StackPanel>
+        <StackPanel x:Name="GenPanel" Orientation="Horizontal" Spacing="5" Margin="0,0,12,6" VerticalAlignment="Center" IsVisible="False">
+          <TextBlock Text="PCIe gen" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
+                     ToolTip.Tip="NVMe only - filter the series ROWS by PCIe generation (every generation is its own entry; 'any' shows them all at once)"/>
+          <ComboBox x:Name="ComboGen" MinWidth="76" SelectedIndex="0">
+            <ComboBoxItem Content="any"/>
+            <ComboBoxItem Content="Gen3"/>
+            <ComboBoxItem Content="Gen4"/>
+            <ComboBoxItem Content="Gen5"/>
+          </ComboBox>
+        </StackPanel>
+        <StackPanel x:Name="ModularPanel" Orientation="Horizontal" Spacing="5" Margin="0,0,12,6" VerticalAlignment="Center" IsVisible="False">
+          <TextBlock Text="Modular" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
+                     ToolTip.Tip="PSU only - filter by cabling style parsed from the title"/>
+          <ComboBox x:Name="ComboModular" MinWidth="96" SelectedIndex="0">
+            <ComboBoxItem Content="any"/>
+            <ComboBoxItem Content="full"/>
+            <ComboBoxItem Content="semi"/>
+            <ComboBoxItem Content="non"/>
+          </ComboBox>
+        </StackPanel>
+        <StackPanel x:Name="PerTbPanel" Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
+          <TextBlock Text="Max $/TB" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+          <TextBox x:Name="MaxPerTb" Width="76" Watermark="any"/>
+        </StackPanel>
+        <CheckBox x:Name="ChkShowEmpty" Content="Show empty series" Margin="0,0,12,6" VerticalAlignment="Center"
+                  FontSize="12" Foreground="{StaticResource App.Dim}"
+                  ToolTip.Tip="Series with no live listing and no recorded price point are hidden by default"/>
+        <Button x:Name="FilterReset" Classes="ghost small" Content="Reset" Margin="0,0,0,6" VerticalAlignment="Center"/>
+      </WrapPanel>
+    </Border>
+
+    <!-- ===== summary strip ===== -->
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="2,0,0,10">
+      <Border Classes="stat">
+        <TextBlock x:Name="CountText" Text="" FontSize="12" Foreground="{StaticResource App.Dim}"/>
+      </Border>
+      <Border Classes="stat">
+        <TextBlock x:Name="BestValueText" Text="" FontSize="12" Foreground="{StaticResource App.Dim}"/>
+      </Border>
+      <TextBlock x:Name="SortHint" Text="Lowest price first - click a column header to re-sort"
+                 FontSize="11.5" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+    </StackPanel>
+
+    <!-- ===== mega list ===== -->
+    <Border Grid.Row="2" Classes="card" Padding="4,2" ClipToBounds="True">
+      <DataGrid x:Name="Grid" IsReadOnly="True" CanUserResizeColumns="True"
+                SelectionMode="Single" RowHeight="34"
+                GridLinesVisibility="None" AutoGenerateColumns="False"
+                DoubleTapped="OnGridDoubleTapped">
+        <DataGrid.Columns>
+          <DataGridTemplateColumn Header="Series" SortMemberPath="Name" Width="*" MinWidth="170">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <StackPanel Orientation="Vertical" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding TypeCaption}" FontSize="10.5" Foreground="{StaticResource App.Faint}"
+                             TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="SpecText" Width="190">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Spec" ToolTip.Tip="Sockets / ARGB for coolers, form factor / bays / glass / fans for cases, refresh / panel for monitors, GPU / CPU / state for laptops"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <StackPanel Orientation="Vertical" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding SpecText}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding SpecSubText}" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="Best price" SortMemberPath="BestTotal" Width="162">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Best price" ToolTip.Tip="Lowest clean live listing, total including shipping. The item/shipping breakdown is per listing in the details below."/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <StackPanel Orientation="Horizontal" Spacing="0" VerticalAlignment="Center" HorizontalAlignment="Right">
+                  <TextBlock Text="{Binding BestTotalText}" FontWeight="SemiBold" Classes="mono" VerticalAlignment="Center"/>
+                </StackPanel>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <!-- RAM wants: price, then total capacity, then sticks, then speed. -->
+          <DataGridTemplateColumn SortMemberPath="KitGb" Width="126">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Capacity" ToolTip.Tip="Total capacity of the best listing"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding CapText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTextColumn Header="Sticks" Binding="{Binding SticksText}" Width="64"/>
+          <DataGridTextColumn Header="Speed" Binding="{Binding SpeedText}" Width="94"/>
+          <DataGridTemplateColumn SortMemberPath="PerGbValue" Width="80">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="$/GB" ToolTip.Tip="Best listing's price per gigabyte using item + shipping - the RAM default sort. The Best price column shows the same total; the shipping breakdown is in the details below."/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding PerGbText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="Backups" Width="76">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Backups" ToolTip.Tip="Live clean listings from the last scan - your fallback options if the best deal sells out"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding BackupsText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="PerTb" Width="76">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="$/TB" ToolTip.Tip="Best listing's price per terabyte, item + shipping"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding PerTbText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="Change7d" Width="60">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="7d" ToolTip.Tip="Change of the trend average over the last 7 days"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Change7dText}" Foreground="{Binding ChangeBrush}" VerticalAlignment="Center"
+                           HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="Listings" Width="74">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Listings" ToolTip.Tip="Clean listings found in the last scan"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding ListingsText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="AgeHours" Width="80" Header="Last seen">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding LastText}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                           Foreground="{Binding AgeBrush}"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+
+    <GridSplitter Grid.Row="3" ResizeDirection="Auto" Background="Transparent"/>
+
+    <!-- ===== details drawer: the listings behind the best price ===== -->
+    <Border Grid.Row="4" x:Name="DetailsPane" Classes="card" Padding="16,12" MinHeight="120" MaxHeight="280">
+      <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="300,16,*">
+        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="6" VerticalAlignment="Top">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock x:Name="DetailsName" Text="Select a series" Classes="h2" TextTrimming="CharacterEllipsis"/>
+            <ToggleButton x:Name="BtnToggleDetails" Classes="seg" Content="Hide" FontSize="11" Padding="9,3"
+                          VerticalAlignment="Center" ToolTip.Tip="Collapse the listings panel for a taller list"/>
+          </StackPanel>
+          <TextBlock x:Name="DetailsSpecs" Text="Click a row to see its cheapest clean listings."
+                     TextWrapping="Wrap" Foreground="{StaticResource App.Dim}" FontSize="12"/>
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+            <Button x:Name="BtnOpenLowest" Content="Open best on eBay" Classes="accent small" IsEnabled="False"/>
+          </StackPanel>
+          <CheckBox x:Name="ChkShowFlagged" Content="Show flagged listings (needs review)" IsChecked="True"
+                    Margin="0,4,0,0" FontSize="12" Foreground="{StaticResource App.Warn}"/>
+          <TextBlock Text="Only live listings are shown - ended items are hidden until the next scan."
+                     FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap" MaxWidth="280"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="0" Grid.Column="2" x:Name="ListingsScroll" VerticalScrollBarVisibility="Auto" MaxHeight="220">
+          <StackPanel>
+            <Border x:Name="EmptyHint" Classes="empty" Margin="0,18,0,0" IsVisible="True">
+              <StackPanel Spacing="6" HorizontalAlignment="Center">
+                <Path Classes="ticon" Data="{StaticResource Icon.Search}" Stroke="{StaticResource App.Faint}"
+                      Width="26" Height="26" HorizontalAlignment="Center"/>
+                <TextBlock Classes="emptyTitle" Text="Nothing selected" HorizontalAlignment="Center"/>
+                <TextBlock Classes="emptyBody" Text="Click a row above to inspect its cheapest live listings."
+                           HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="360"/>
+              </StackPanel>
+            </Border>
+            <ItemsControl x:Name="ListingsList">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
+                        CornerRadius="8" Padding="12,7" Margin="0,0,0,6">
+                  <Grid ColumnDefinitions="34,*,210,118" MinHeight="34">
+                    <TextBlock Grid.Column="0" Text="{Binding RankText}" Foreground="{Binding RankBrush}" FontWeight="Bold"
+                               VerticalAlignment="Center" FontSize="12.5"/>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                      <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="12.5"/>
+                      <TextBlock Text="{Binding FlagText}" IsVisible="{Binding IsFlagged}" TextWrapping="Wrap"
+                                 FontSize="11" Foreground="{StaticResource App.Warn}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding PriceText}" FontSize="12.5" Classes="mono" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding ValueText}" FontSize="10.5" Foreground="{StaticResource App.Faint}"
+                                 TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="Open" Classes="small" Click="OnOpenListing"/>
+                        <Button Content="Kick" Classes="ghost small" Click="OnKickListing" ToolTip.Tip="Remove this listing from the list, all calculations and future scans - recorded in kicked.db for analysis"/>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

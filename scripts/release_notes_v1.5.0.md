@@ -1,4 +1,4 @@
-# GPUScout v1.5.0 - full UI redesign, searchable lists, $/TB
+# SLoP v1.5.0 - full UI redesign, searchable lists, $/TB
 
 ## The entire app got a redesign
 

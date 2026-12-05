@@ -21,7 +21,7 @@ attributes each listing to the exact series it sells. One search feeds ~40 serie
 
 ## Priority partial scans: leftover budget runs the highest-yield targets
 
-GPUScout now records, per scan target (GPU model, RAM search group, drive/PSU/
+SLoP now records, per scan target (GPU model, RAM search group, drive/PSU/
 board series, CPU), how many API calls it spent and how many **results changed**
 (new listings + price moves vs the previous scan). That ratio - changes per call -
 is each target's yield. When the leftover daily budget can no longer fit a full

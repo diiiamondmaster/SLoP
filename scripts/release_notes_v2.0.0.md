@@ -1,6 +1,6 @@
 # v2.0.0 - Motherboard tracker
 
-The fifth and final category of the v1.7-v2.0 roadmap. Every CPU socket GPUScout
+The fifth and final category of the v1.7-v2.0 roadmap. Every CPU socket SLoP
 tracks now has its own motherboard section.
 
 ## New: Board list + Board price history

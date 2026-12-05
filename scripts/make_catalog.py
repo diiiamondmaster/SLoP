@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates src/GPUScout/Core/Data/gpu_catalog.json - the baked-in GPU database.
+"""Generates src/SLoP/Core/Data/gpu_catalog.json - the baked-in GPU database.
 
 Fields per model:
   id, brand, name, series, vramGb, vramType, vramSpeedGbps (effective), bandwidthGBs,
@@ -612,7 +612,7 @@ def main():
     if failed:
         sys.exit(1)
 
-    out = os.path.join(os.path.dirname(__file__), "..", "src", "GPUScout", "Core", "Data", "gpu_catalog.json")
+    out = os.path.join(os.path.dirname(__file__), "..", "src", "SLoP", "Core", "Data", "gpu_catalog.json")
     out = os.path.abspath(out)
     for x in MODELS:
         x.setdefault("requirePatterns", [])

@@ -1,4 +1,4 @@
-# GPUScout v1.4.0 - RAM Tracker, Drives Tracker, Titan X fix, Score/$
+# SLoP v1.4.0 - RAM Tracker, Drives Tracker, Titan X fix, Score/$
 
 Two brand-new trackers join the GPU hunt, a long-standing Titan X mixup is fixed,
 and the value metric now reads the way every benchmark site reads it.
@@ -61,5 +61,5 @@ box follows ("Min score/$").
 - 1,463 test cases (up from ~1,300), including live-API probe tests for RAM and
   drive series that run when eBay credentials are set.
 
-**Upgrade path:** data in `%APPDATA%\GPUScout` survives; Check for Updates swaps
+**Upgrade path:** data in `%APPDATA%\SLoP` survives; Check for Updates swaps
 the app in place.

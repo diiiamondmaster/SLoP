@@ -25,8 +25,8 @@ TDP note: Intel 12th-14th gen and Arrow Lake use the maximum turbo power
 import json
 import collections
 
-GPU = "../src/GPUScout/Core/Data/gpu_catalog.json"
-CPU = "../src/GPUScout/Core/Data/cpu_catalog.json"
+GPU = "../src/SLoP/Core/Data/gpu_catalog.json"
+CPU = "../src/SLoP/Core/Data/cpu_catalog.json"
 
 # ---------------- Steel Nomad medians (UL Solutions, 2026-12-04) ----------------
 SN = {

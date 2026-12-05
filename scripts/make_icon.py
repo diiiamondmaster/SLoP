@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates Assets/app.png and Assets/app.ico - the GPUScout icon.
+"""Generates Assets/app.png and Assets/app.ico - the SLoP icon.
 
 v1.5.0: flat geometric mark (rounded tile + magnifier + rising price line)
 that stays readable at 16px in the nav rail, instead of the detailed
@@ -83,10 +83,10 @@ def make_icon_small(size: int) -> Image.Image:
 
 def main():
     icon = make_icon(256)
-    icon.save("src/GPUScout/Assets/app.png")
-    icon.save("src/GPUScout/Assets/app-embed.png")
+    icon.save("src/SLoP/Assets/app.png")
+    icon.save("src/SLoP/Assets/app-embed.png")
     icon.resize((48, 48), Image.LANCZOS).save(
-        "src/GPUScout/Assets/app.ico",
+        "src/SLoP/Assets/app.ico",
         format="ICO",
         sizes=[(48, 48)],
         append_images=[make_icon_small(32), make_icon_small(24), make_icon_small(16)])

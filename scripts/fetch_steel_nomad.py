@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fetch official median 3DMark Steel Nomad DX12 Graphics Scores from
-benchmarks.ul.com for every GPU in the GPUScout catalog.
+benchmarks.ul.com for every GPU in the SLoP catalog.
 
 The page's featured score lives in <span class='result-pimp-badge-score-item'>
 followed by <h3 class='result-pimp-badge-test-subtitle'> naming the test - we
@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 
-CATALOG = "../src/GPUScout/Core/Data/gpu_catalog.json"
+CATALOG = "../src/SLoP/Core/Data/gpu_catalog.json"
 OUT = "steel_nomad.json"
 
 def slug(name: str) -> str:

@@ -1,6 +1,6 @@
 # Performance scores - the linear mid-range-anchored scales (v3.3)
 
-This is the design home for how GPUScout scores hardware. Both scales are anchored
+This is the design home for how SLoP scores hardware. Both scales are anchored
 to a ubiquitous mid-range standard equal to **100.0** with **no upper ceiling**: 100 =
 mainstream baseline, 200 = twice it, 50 = half of it. New hardware simply climbs
 higher (300, 600, 1000+) without any historical score ever needing recalculation.
@@ -13,8 +13,8 @@ The scores measure pure hardware capability, independent of resolution, game set
 and price. Budget allocation, CPU/GPU pairing and bottleneck math live in the Build
 Wizard (never here), so the catalog never needs altering when those tools change.
 
-The code is `src/GPUScout/Core/PerfScores.cs`; the tests that pin the reference
-outputs are `tests/GPUScout.Tests/V33Tests.cs`.
+The code is `src/SLoP/Core/PerfScores.cs`; the tests that pin the reference
+outputs are `tests/SLoP.Tests/V33Tests.cs`.
 
 ## GPU score - the dynamic sigmoid blend
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs GPUScout in demo mode under Xvfb and captures a screenshot of each page with ffmpeg.
+"""Runs SLoP in demo mode under Xvfb and captures a screenshot of each page with ffmpeg.
 
 Usage: python3 scripts/ui_shots.py [output_dir] [app_dll_or_exe]
 """
@@ -7,7 +7,7 @@ import os, subprocess, sys, time, signal, glob
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/shots"
 APP = sys.argv[2] if len(sys.argv) > 2 else os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "src", "GPUScout", "bin", "Debug", "net8.0", "GPUScout.dll"))
+    os.path.join(os.path.dirname(__file__), "..", "src", "SLoP", "bin", "Debug", "net8.0", "SLoP.dll"))
 DOTNET = os.environ.get("DOTNET", "dotnet")   # or the full path to a local dotnet
 
 W, H = 1400, 900

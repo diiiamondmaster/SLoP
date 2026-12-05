@@ -1,13 +1,13 @@
 # The build wizard (v4.0)
 
-GPUScout's build wizard is a **real-time, market-adaptive PC hardware recommendation
+SLoP's build wizard is a **real-time, market-adaptive PC hardware recommendation
 engine** built directly on the live scraped listings: every part price in every
 build is the **cheapest clean live listing** (item price + shipping) from your own
 database at solve time. Nothing is estimated, no category ever gets a fixed dollar
 carve-out, and no missing part ever gets a fabricated price.
 
-Core engine: `src/GPUScout/Core/BuildWizard.cs` (the domain, the solver, the rules).
-UI: `src/GPUScout/Views/WizardPage.axaml(.cs)`.
+Core engine: `src/SLoP/Core/BuildWizard.cs` (the domain, the solver, the rules).
+UI: `src/SLoP/Views/WizardPage.axaml(.cs)`.
 
 ## The four core principles (the design contract)
 

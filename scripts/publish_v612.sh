@@ -7,26 +7,26 @@ export DOTNET_ROOT=/home/z/.dotnet
 export PATH="$DOTNET_ROOT:$PATH"
 
 echo "== build Release win-x64 =="
-dotnet publish src/GPUScout/GPUScout.csproj -c Release -r win-x64 \
+dotnet publish src/SLoP/SLoP.csproj -c Release -r win-x64 \
   --self-contained true -p:PublishSingleFile=true -p:PublishReadyToRun=true \
   -o publish/v612 2>&1 | tail -2
 
 echo "== zip =="
-rm -rf /tmp/gpuscout-v612-zip && mkdir -p /tmp/gpuscout-v612-zip
-cp publish/v612/GPUScout.exe /tmp/gpuscout-v612-zip/
-cat > /tmp/gpuscout-v612-zip/launcher.bat <<'EOF'
+rm -rf /tmp/slop-v612-zip && mkdir -p /tmp/slop-v612-zip
+cp publish/v612/SLoP.exe /tmp/slop-v612-zip/
+cat > /tmp/slop-v612-zip/launcher.bat <<'EOF'
 @echo off
 cd /d "%~dp0"
-start "" GPUScout.exe
+start "" SLoP.exe
 EOF
-unix2dos /tmp/gpuscout-v612-zip/launcher.bat 2>/dev/null || python3 -c "
+unix2dos /tmp/slop-v612-zip/launcher.bat 2>/dev/null || python3 -c "
 import io
-p='/tmp/gpuscout-v612-zip/launcher.bat'
+p='/tmp/slop-v612-zip/launcher.bat'
 d=io.open(p,'r',newline='').read().replace('\n','\r\n')
 io.open(p,'w',newline='').write(d)"
-cd /tmp/gpuscout-v612-zip && rm -f /home/z/my-project/download/GPUScout-v6.1.2-win-x64.zip
-zip -q -r /home/z/my-project/download/GPUScout-v6.1.2-win-x64.zip GPUScout.exe launcher.bat
-unzip -l /home/z/my-project/download/GPUScout-v6.1.2-win-x64.zip
+cd /tmp/slop-v612-zip && rm -f /home/z/my-project/download/SLoP-v6.1.2-win-x64.zip
+zip -q -r /home/z/my-project/download/SLoP-v6.1.2-win-x64.zip SLoP.exe launcher.bat
+unzip -l /home/z/my-project/download/SLoP-v6.1.2-win-x64.zip
 
 echo "== git commit + push =="
 git add -A
@@ -35,15 +35,15 @@ git -c user.name="diiiamondmaster" -c user.email="diiiamondmaster@users.noreply.
 git tag v6.1.2
 TOKEN=$(rg -o "ghp_[A-Za-z0-9]+" /home/z/my-project/upload/folder/cbf7dc46/GITHUB-REPO-INSTRUCTIONS.md | head -1)
 git -c "http.extraheader=AUTHORIZATION: basic $(printf "x-access-token:$TOKEN" | base64 -w0)" \
-  push https://github.com/diiiamondmaster/gpuscout.git main:main --tags
+  push https://github.com/diiiamondmaster/SLoP.git main:main --tags
 
 echo "== swap release =="
-OLD_ID=$(curl -s -H "Authorization: Bearer $TOKEN" https://api.github.com/repos/diiiamondmaster/gpuscout/releases | python3 -c "import json,sys; rs=json.load(sys.stdin); print(rs[0]['id'] if rs else '')")
-OLD_TAG=$(curl -s -H "Authorization: Bearer $TOKEN" https://api.github.com/repos/diiiamondmaster/gpuscout/releases | python3 -c "import json,sys; rs=json.load(sys.stdin); print(rs[0]['tag_name'] if rs else '')")
+OLD_ID=$(curl -s -H "Authorization: Bearer $TOKEN" https://api.github.com/repos/diiiamondmaster/SLoP/releases | python3 -c "import json,sys; rs=json.load(sys.stdin); print(rs[0]['id'] if rs else '')")
+OLD_TAG=$(curl -s -H "Authorization: Bearer $TOKEN" https://api.github.com/repos/diiiamondmaster/SLoP/releases | python3 -c "import json,sys; rs=json.load(sys.stdin); print(rs[0]['tag_name'] if rs else '')")
 if [ -n "$OLD_ID" ]; then
   echo "deleting old release $OLD_TAG ($OLD_ID)"
-  curl -s -X DELETE -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/diiiamondmaster/gpuscout/releases/$OLD_ID"
-  curl -s -X DELETE -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/diiiamondmaster/gpuscout/git/refs/tags/$OLD_TAG"
+  curl -s -X DELETE -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/diiiamondmaster/SLoP/releases/$OLD_ID"
+  curl -s -X DELETE -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/diiiamondmaster/SLoP/git/refs/tags/$OLD_TAG"
 fi
 
 NOTES=$(python3 - <<'PYEOF'
@@ -67,7 +67,7 @@ data = json.dumps({
     "body": notes,
 }).encode()
 req = urllib.request.Request(
-    "https://api.github.com/repos/diiiamondmaster/gpuscout/releases",
+    "https://api.github.com/repos/diiiamondmaster/SLoP/releases",
     data=data, headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"}, method="POST")
 r = json.load(urllib.request.urlopen(req))
 print("release id:", r["id"])

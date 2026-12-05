@@ -1,0 +1,261 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SLoP.Views.SettingsPage">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Spacing="12" MaxWidth="1060">
+
+      <!-- ============ eBay connection ============ -->
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Path Classes="ticon" Data="{StaticResource Icon.Key}" Stroke="{StaticResource App.Dim}" Width="16" Height="16"/>
+            <TextBlock Text="eBay connection" Classes="h2" VerticalAlignment="Center"/>
+          </StackPanel>
+          <TextBlock Text="Create a free developer account at developer.ebay.com, make an application set, and paste the App ID (Client ID) and Cert ID (Client Secret). One-time setup - see docs/SETUP.md in the repository."
+                     Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>
+          <Grid ColumnDefinitions="190,*,Auto" RowDefinitions="Auto,Auto,Auto">
+            <StackPanel Grid.Row="0" Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="App ID (Client ID)" FontSize="12.5"/>
+              <TextBlock Text="from the application keys page" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <TextBox Grid.Row="0" Grid.Column="1" x:Name="EbayAppId" Margin="0,4" PasswordChar="*"/>
+            <Button Grid.Row="0" Grid.Column="2" x:Name="BtnTestEbay" Content="Test connection" Classes="small" Margin="10,4,0,4" VerticalAlignment="Center"/>
+            <StackPanel Grid.Row="1" Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Cert ID (Client Secret)" FontSize="12.5"/>
+            </StackPanel>
+            <TextBox Grid.Row="1" Grid.Column="1" x:Name="EbayCertId" Margin="0,4" PasswordChar="*"/>
+            <StackPanel Grid.Row="2" Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Shipping zip code" FontSize="12.5"/>
+              <TextBlock Text="shipping costs are computed to this ZIP" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <TextBox Grid.Row="2" Grid.Column="1" x:Name="ZipInput" Margin="0,4" MaxWidth="150" HorizontalAlignment="Left"/>
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button x:Name="BtnSaveKeys" Content="Save credentials" Classes="accent small"/>
+            <TextBlock x:Name="EbayTestResult" Text="" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- ============ Scanning ============ -->
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Path Classes="ticon" Data="{StaticResource Icon.Scan}" Stroke="{StaticResource App.Dim}" Width="16" Height="16"/>
+            <TextBlock Text="Scanning" Classes="h2" VerticalAlignment="Center"/>
+          </StackPanel>
+
+          <Grid ColumnDefinitions="*,Auto" >
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Scan on launch if data is older than" FontSize="12.5"/>
+              <TextBlock Text="skips the wait for the first schedule slot when data went stale" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+              <CheckBox x:Name="ChkScanOnStart"/>
+              <TextBox x:Name="StaleHours" Width="48"/>
+              <TextBlock Text="hours" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Grid>
+          <Border Classes="hsep"/>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Categories to scan" FontSize="12.5"/>
+            <TextBlock Text="turn a category off to save eBay API quota" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+            <WrapPanel Margin="0,4,0,0">
+              <CheckBox x:Name="ChkScanGpus" Content="GPUs" Margin="0,0,16,4"/>
+              <CheckBox x:Name="ChkScanRam" Content="RAM" Margin="0,0,16,4"/>
+              <CheckBox x:Name="ChkScanDrives" Content="Drives" Margin="0,0,16,4"/>
+              <CheckBox x:Name="ChkScanPsus" Content="PSUs" Margin="0,0,16,4"/>
+              <CheckBox x:Name="ChkScanCpus" Content="CPUs" Margin="0,0,16,4"/>
+              <CheckBox x:Name="ChkScanMobos" Content="Boards" Margin="0,0,0,4"/>
+            </WrapPanel>
+          </StackPanel>
+          <Border Classes="hsep"/>
+
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Include multi-card lots" FontSize="12.5"/>
+              <TextBlock Text="2x RTX 3080 counts at its per-card price" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <CheckBox Grid.Column="1" x:Name="ChkLots" VerticalAlignment="Center"/>
+          </Grid>
+          <Border Classes="hsep"/>
+
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Only items located in the US" FontSize="12.5"/>
+              <TextBlock Text="excludes international sellers" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <CheckBox Grid.Column="1" x:Name="ChkUsOnly" VerticalAlignment="Center"/>
+          </Grid>
+          <Border Classes="hsep"/>
+
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,24,0">
+              <TextBlock Text="Fraud guards" FontSize="12.5"/>
+              <TextBlock Text="listings under the absolute floor or under a fraction of MSRP are flagged for review instead of recorded - real low-ball deals stay visible without polluting the data" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <TextBlock Text="Absolute floor" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <TextBox x:Name="FloorInput" Width="64" Watermark="$"/>
+              <TextBlock Text="MSRP floor" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <TextBox x:Name="MsrpPctInput" Width="52" Watermark="%"/>
+            </StackPanel>
+          </Grid>
+
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button x:Name="BtnSaveScan" Content="Save scanning options" Classes="accent small"/>
+            <TextBlock x:Name="ScanSavedNote" Text="" FontSize="12" Foreground="{StaticResource App.Good}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- ============ Windows ============ -->
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Path Classes="ticon" Data="{StaticResource Icon.Psu}" Stroke="{StaticResource App.Dim}" Width="16" Height="16"/>
+            <TextBlock Text="Windows integration" Classes="h2" VerticalAlignment="Center"/>
+          </StackPanel>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Start SLoP automatically with Windows" FontSize="12.5"/>
+              <TextBlock Text="registered per-user, no admin rights needed" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <CheckBox Grid.Column="1" x:Name="ChkStartWithWindows" VerticalAlignment="Center"/>
+          </Grid>
+          <Border Classes="hsep"/>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="When it starts" FontSize="12.5"/>
+              <TextBlock Text="hidden in tray is best for scheduled background scans" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <ComboBox Grid.Column="1" x:Name="StartModeBox" MinWidth="190" SelectedIndex="1" VerticalAlignment="Center">
+              <ComboBoxItem Content="Show window"/>
+              <ComboBoxItem Content="Start minimized"/>
+              <ComboBoxItem Content="Start hidden in tray"/>
+            </ComboBox>
+          </Grid>
+          <Border Classes="hsep"/>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Keep running in the tray when closed" FontSize="12.5"/>
+              <TextBlock Text="needed for scheduled scans to keep working" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <CheckBox Grid.Column="1" x:Name="ChkKeepInTray" VerticalAlignment="Center"/>
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button x:Name="BtnSaveWindows" Content="Save Windows options" Classes="accent small"/>
+            <TextBlock x:Name="WindowsSavedNote" Text="" FontSize="12" Foreground="{StaticResource App.Good}" VerticalAlignment="Center"/>
+          </StackPanel>
+          <TextBlock x:Name="WindowsNote" Text="" Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+
+      <!-- ============ Title filters ============ -->
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Path Classes="ticon" Data="{StaticResource Icon.Filter}" Stroke="{StaticResource App.Dim}" Width="16" Height="16"/>
+            <TextBlock Text="Listing title filters (junk exclusion)" Classes="h2" VerticalAlignment="Center"/>
+          </StackPanel>
+          <TextBlock Text="One regex per line, case-insensitive. A listing whose title matches any pattern is rejected outright - broken/parts-only/box-only/accessory listings and so on. Suspicious-but-possibly-real listings (untested, as-is, scam-level prices, brand-new sellers) are handled separately by built-in rules and shown as flagged rows instead."
+                     Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>
+          <TextBox x:Name="ExclusionsBox" Classes="mono" MinHeight="180" MaxHeight="300" AcceptsReturn="True"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="BtnValidateFilters" Content="Validate" Classes="small"/>
+            <Button x:Name="BtnRestoreFilters" Content="Restore defaults" Classes="small"/>
+            <Button x:Name="BtnSaveFilters" Content="Save filters" Classes="accent small"/>
+            <TextBlock x:Name="FiltersValidation" Text="" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- ============ Tracked models ============ -->
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Path Classes="ticon" Data="{StaticResource Icon.Cpu}" Stroke="{StaticResource App.Dim}" Width="16" Height="16"/>
+            <TextBlock Text="Tracked GPU models" Classes="h2" VerticalAlignment="Center"/>
+          </StackPanel>
+          <TextBlock x:Name="ModelsIntro" Text="Disabled models are skipped during scans (saves API quota)."
+                     Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Grid Width="220">
+              <TextBox x:Name="ModelSearch" Watermark="Filter models..." Padding="30,7,8,7"/>
+              <Path Classes="ticon" Data="{StaticResource Icon.Search}" Stroke="{StaticResource App.Faint}"
+                    Width="14" Height="14" Margin="9,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                    IsHitTestVisible="False"/>
+            </Grid>
+            <Button x:Name="BtnEnableAll" Content="Enable all" Classes="small"/>
+            <Button x:Name="BtnDisableAll" Content="Disable all" Classes="small"/>
+            <Button x:Name="BtnSaveModels" Content="Save models" Classes="accent small"/>
+            <TextBlock x:Name="ModelsCount" Text="" VerticalAlignment="Center" Foreground="{StaticResource App.Dim}" FontSize="12"/>
+          </StackPanel>
+          <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
+            <ItemsControl x:Name="ModelsList">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel/>
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <CheckBox Content="{Binding Name}" IsChecked="{Binding Checked}" Margin="6,3" FontSize="12"/>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </StackPanel>
+      </Border>
+
+      <!-- ============ Data ============ -->
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Path Classes="ticon" Data="{StaticResource Icon.Db}" Stroke="{StaticResource App.Dim}" Width="16" Height="16"/>
+            <TextBlock Text="Data" Classes="h2" VerticalAlignment="Center"/>
+          </StackPanel>
+          <TextBlock x:Name="DataStats" Text="" Foreground="{StaticResource App.Dim}" FontSize="12.5" TextWrapping="Wrap"/>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="BtnOpenFolder" Content="Open data folder" Classes="small"/>
+            <Button x:Name="BtnBackup" Content="Back up database now" Classes="small"/>
+            <Button x:Name="BtnVacuum" Content="Compact database" Classes="small"/>
+          </StackPanel>
+          <!-- v2.3: kicked listings - their own SQLite file, packageable/uploadable
+               for offline filter analysis. -->
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Path Classes="ticon" Data="{StaticResource Icon.Db}" Stroke="{StaticResource App.Warn}" Width="13" Height="13" VerticalAlignment="Center"/>
+            <TextBlock x:Name="KickedText" Text="" Foreground="{StaticResource App.Dim}" FontSize="12.5" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <Button x:Name="BtnOpenKickedFolder" Content="Open kicked.db folder" Classes="small"/>
+            <Button x:Name="BtnClearKicked" Content="Clear kicked list" Classes="ghost small"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button x:Name="BtnResetHistory" Content="Reset price history" Classes="danger small"/>
+            <TextBlock x:Name="ResetHistoryNote" Text="Deletes all recorded prices and listings (settings are kept) - useful after a filter overhaul. A backup is written first."
+                       Foreground="{StaticResource App.Dim}" FontSize="11.5" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="640"/>
+          </StackPanel>
+          <TextBlock Text="All data lives in %APPDATA%\SLoP, so app updates never touch it. Backups go to %APPDATA%\SLoP\backups."
+                     Foreground="{StaticResource App.Faint}" FontSize="11.5" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
+
+      <!-- ============ About ============ -->
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Path Classes="ticon" Data="{StaticResource Icon.Check}" Stroke="{StaticResource App.Dim}" Width="16" Height="16"/>
+            <TextBlock Text="About &amp; updates" Classes="h2" VerticalAlignment="Center"/>
+          </StackPanel>
+          <TextBlock x:Name="AboutText" Text="" Foreground="{StaticResource App.Dim}" FontSize="12.5" TextWrapping="Wrap"/>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="BtnUpdateNow" Content="Check for updates" Classes="accent small"/>
+            <Button x:Name="BtnRepo" Content="GitHub repository" Classes="small"/>
+            <Button x:Name="BtnReleases" Content="Releases page" Classes="small"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

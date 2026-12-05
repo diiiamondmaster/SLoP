@@ -1,6 +1,6 @@
 # eBay API quota management (v3.2)
 
-GPUScout makes every eBay request against the Browse API, whose limits are published
+SLoP makes every eBay request against the Browse API, whose limits are published
 by eBay's "API Call Limits" documentation and verified against live behavior:
 
 | Limit | Value | Applies to |

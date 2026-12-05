@@ -1,6 +1,6 @@
-# GPUScout v1.7 - v2.0 roadmap (SHIPPED)
+# SLoP v1.7 - v2.0 roadmap (SHIPPED)
 
-This roadmap covered the four releases that took GPUScout from v1.6 (GPU + RAM + drives)
+This roadmap covered the four releases that took SLoP from v1.6 (GPU + RAM + drives)
 to a full five-category tracker. All four shipped: v1.7.0, v1.8.0, v1.9.0, v2.0.0. Every rule in it was validated against the **live eBay
 Browse API** (real searches, real listings, real seller accounts) before it was coded -
 probe scripts live in `scripts/probe_v17*.py`.

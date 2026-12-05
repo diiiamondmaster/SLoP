@@ -1,10 +1,12 @@
-# GPUScout - eBay GPU Deal Hunter
+# SLoP - Scraped List of Parts
 
-# [Download the latest release](https://github.com/diiiamondmaster/gpuscout/releases)
+*(renamed from GPUScout in v6.2.0 - your settings, scan history and kicked list move over automatically on first launch)*
 
-Grab **`GPUScout-vX.X.X-win-x64.zip`** from the Releases page - just the runnable files,
-no git needed. Extract it to any folder you can write to (e.g. `Documents\GPUScout`,
-**not** `Program Files`) and run **`GPUScout.exe`**. Everything is self-contained -
+# [Download the latest release](https://github.com/diiiamondmaster/SLoP/releases)
+
+Grab **`SLoP-vX.X.X-win-x64.zip`** from the Releases page - just the runnable files,
+no git needed. Extract it to any folder you can write to (e.g. `Documents\SLoP`,
+**not** `Program Files`) and run **`SLoP.exe`**. Everything is self-contained -
 no .NET install, no prerequisites.
 
 ![Deal List](docs/screenshots/deal-list.png)
@@ -25,7 +27,13 @@ no .NET install, no prerequisites.
 
 ![CPU Price History](docs/screenshots/cpu-history.png)
 
-GPUScout scans eBay for the lowest-priced **working used** GPUs, tracks market prices
+![Cooler List](docs/screenshots/cooler-list.png)
+
+![Monitor List](docs/screenshots/monitor-list.png)
+
+![Gaming Laptop List](docs/screenshots/laptop-list.png)
+
+SLoP scans eBay for the lowest-priced **working used** GPUs, tracks market prices
 over time, ranks every card by price-to-performance on **anchored performance
 scales**, and **builds complete PCs from your live scanned prices** with the
 build wizard (GPU: GTX 1080 Ti = 100, a sigmoid blend of 3DMark Time Spy + Steel
@@ -41,7 +49,7 @@ deals stay visible in the review queue.
 
 ## Quick start
 
-1. Download and extract the release zip, run `GPUScout.exe`.
+1. Download and extract the release zip, run `SLoP.exe`.
 2. Create free eBay API keys (5 minutes, no credit card): **[docs/SETUP.md](docs/SETUP.md)**.
 3. Paste your App ID + Cert ID into Settings and click **Test connection**.
 4. Set your zip code (used for accurate price + shipping sorting), click **Scan Now**.
@@ -51,9 +59,25 @@ deals stay visible in the review queue.
    history. It starts with Windows, minimized, by default; all of that is
    configurable in Settings.
 
-Want to kick the tires first? Run `GPUScout.exe --demo` for a fully populated demo
+Want to kick the tires first? Run `SLoP.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
+
+## New in v6.2.0 - the launch fix and the rename: SLoP
+
+v6.1.2 shipped a **broken package**: the publish switched to a single-file
+`GPUScout.exe`, but that style leaves four native DLLs (`libSkiaSharp.dll`,
+`libHarfBuzzSharp.dll`, `e_sqlite3.dll`, `av_libglesv2.dll`) outside the single
+file - and the zip only contained the exe, so the app could not start at all.
+v6.2.0 restores the proven multi-file package (exe + all DLLs, exactly the
+v6.1.1 layout) and the publish script now **verifies the native DLLs are inside
+the zip before it can ship**.
+
+The app is now called **SLoP - Scraped List of Parts** (repo, exe, window
+title, updater and releases all renamed; old `gpuscout` links redirect). On
+first launch SLoP moves your old data folder over automatically
+(`%APPDATA%\GPUScout` -> `%APPDATA%\SLoP`, `gpuscout.db` -> `slop.db`) - settings,
+price history, kicked listings and logs all survive the rename untouched.
 
 ## New in v6.1.2 - every page shows its data, the wizard stays compatible
 
@@ -478,7 +502,7 @@ never costs a result slot or an API call in the first place.
   **max sticks, total capacity range and speed range**, default sort **$/GB**. The scan
   still costs the same API budget: one search per stick size covers every kit built
   from it.
-- **Priority partial scans.** GPUScout now records, per scan target, how many results
+- **Priority partial scans.** SLoP now records, per scan target, how many results
   *changed* per API call spent. Once the daily budget can't fit another full scan, the
   leftover runs **partial scans of the highest-yield targets**, one at a time, until
   reset - the %-of-day usage target is untouched.
@@ -659,13 +683,13 @@ every score: **[docs/TIME_SPY.md](docs/TIME_SPY.md)**.
 
 ## Data, updates and privacy
 
-- All your data (settings, database, logs, backups) lives in `%APPDATA%\GPUScout` and is
+- All your data (settings, database, logs, backups) lives in `%APPDATA%\SLoP` and is
   **never touched by app updates**.
 - **Check for Updates** (top-right) queries this repository's Releases, downloads the
   new package, backs up your database, swaps the app folder and restarts - your data,
   schedule and keys survive intact. Since v1.6 the updater checks the app folder is
   writable *before* downloading, logs every step of the swap to
-  `%APPDATA%\GPUScout\logs\update.log`, force-kills a stuck process, retries the copy
+  `%APPDATA%\SLoP\logs\update.log`, force-kills a stuck process, retries the copy
   in backup mode and refreshes the Windows icon cache.
 - GPU specs, Time Spy scores and PassMark CPU scores are embedded in the app - no
   telemetry, no accounts.
@@ -683,13 +707,13 @@ every score: **[docs/TIME_SPY.md](docs/TIME_SPY.md)**.
 Requires the .NET 8 SDK.
 
 ```
-dotnet build src/GPUScout/GPUScout.csproj -c Release          # build
-dotnet test tests/GPUScout.Tests/GPUScout.Tests.csproj        # run the 1,571 test cases
-dotnet publish src/GPUScout/GPUScout.csproj -c Release -r win-x64 --self-contained -o publish/win-x64
+dotnet build src/SLoP/SLoP.csproj -c Release          # build
+dotnet test tests/SLoP.Tests/SLoP.Tests.csproj        # run the 1,843 test cases
+dotnet publish src/SLoP/SLoP.csproj -c Release -r win-x64 --self-contained -o publish/win-x64
 ```
 
 The GPU catalog is generated by `scripts/make_catalog.py` (with built-in self-tests)
-into `src/GPUScout/Core/Data/gpu_catalog.json`; the app icon by `scripts/make_icon.py`.
+into `src/SLoP/Core/Data/gpu_catalog.json`; the app icon by `scripts/make_icon.py`.
 `scripts/ui_shots.py` renders every page under Xvfb for visual verification.
 
 MIT licensed - see [LICENSE](LICENSE). eBay API usage is subject to eBay's Developer

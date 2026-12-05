@@ -6,7 +6,7 @@
 > **[docs/PERF_SCORES.md](PERF_SCORES.md)**; this file stays as the provenance
 > record for the Time Spy values themselves.
 
-GPUScout bakes in the **Time Spy Graphics** score (the GPU sub-score - NOT the combined
+SLoP bakes in the **Time Spy Graphics** score (the GPU sub-score - NOT the combined
 "total" score and NOT Time Spy Extreme) for each of the 78 models. The values feed
 the GPU score and the raw Time Spy column on the Deal List.
 

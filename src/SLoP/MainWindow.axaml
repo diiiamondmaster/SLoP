@@ -1,0 +1,235 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:SLoP.Views"
+        x:Class="SLoP.MainWindow"
+        Title="SLoP - Scraped List of Parts"
+        Width="1360" Height="880" MinWidth="1100" MinHeight="700"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="avares://Avalonia.Fonts.Inter/Assets#Inter"
+        Background="{StaticResource App.Bg}">
+
+  <Grid RowDefinitions="Auto,*,Auto">
+
+    <!-- ================= header ================= -->
+    <Border Grid.Row="0" Background="{StaticResource App.Panel}" BorderBrush="{StaticResource App.BorderSoft}"
+            BorderThickness="0,0,0,1" Padding="20,0,16,0" Height="60">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
+
+        <!-- page title + subtitle -->
+        <StackPanel Grid.Column="0" Orientation="Vertical" VerticalAlignment="Center" Spacing="1">
+          <TextBlock x:Name="PageTitle" Text="GPU deals" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource App.Text}"/>
+          <TextBlock x:Name="PageSubtitle" Text="" FontSize="11.5" Foreground="{StaticResource App.Faint}"
+                     TextTrimming="CharacterEllipsis" MaxWidth="560"/>
+        </StackPanel>
+
+        <!-- List / Chart view toggle: shown whenever the active category has both a
+             list page and a price-history page (one nav entry per category keeps the
+             rail short; the toggle replaces the old second nav button per category). -->
+        <Border x:Name="ViewToggle" Grid.Column="1" Classes="seggroup" VerticalAlignment="Center" Margin="0,0,10,0" IsVisible="False">
+          <StackPanel Orientation="Horizontal">
+            <ToggleButton x:Name="SegList" Classes="seg" Content="List" IsChecked="True" ToolTip.Tip="The searchable list of tracked items"/>
+            <ToggleButton x:Name="SegChart" Classes="seg" Content="Chart" ToolTip.Tip="The price history chart"/>
+          </StackPanel>
+        </Border>
+
+        <!-- scan status -->
+        <Border Grid.Column="2" Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
+                CornerRadius="8" Padding="10,5" Margin="0,0,10,0" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource App.Good}" VerticalAlignment="Center"/>
+            <TextBlock x:Name="StatusText" Text="Ready" FontSize="12" Foreground="{StaticResource App.Dim}"
+                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="300"/>
+            <ProgressBar x:Name="ScanProgressBar" Width="120" IsVisible="False" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Border>
+
+        <Button Grid.Column="3" x:Name="BtnCheckUpdate" Classes="ghost" ToolTip.Tip="Check for a newer version"
+                VerticalAlignment="Center" Margin="0,0,6,0" Padding="8">
+          <Path Classes="ticon" Data="{StaticResource Icon.Download}" Stroke="{StaticResource App.Dim}" Width="16" Height="16"/>
+        </Button>
+        <Button Grid.Column="4" x:Name="BtnScanNowTop" Classes="accent big" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Path Classes="ticon" Data="{StaticResource Icon.Scan}" Stroke="{StaticResource App.AccentText}" Width="15" Height="15"/>
+            <TextBlock Text="Scan now" FontWeight="SemiBold"/>
+          </StackPanel>
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- ================= body: nav rail + content ================= -->
+    <Grid Grid.Row="1" ColumnDefinitions="220,*">
+
+      <!-- nav rail -->
+      <Border Grid.Column="0" Background="{StaticResource App.Panel}" BorderBrush="{StaticResource App.BorderSoft}"
+              BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <StackPanel Grid.Row="0" Margin="14,14,14,4">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Image Width="26" Height="26" Source="avares://SLoP/Assets/nav-icon.png" VerticalAlignment="Center"/>
+              <StackPanel Orientation="Vertical" VerticalAlignment="Center">
+                <TextBlock Text="SLoP" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource App.Text}"/>
+                <TextBlock Text="Scraped List of Parts" FontSize="9.5" Foreground="{StaticResource App.Faint}" Margin="0,0.5,0,0"/>
+                <TextBlock x:Name="VersionText" Text="v1.0.0" FontSize="10.5" Foreground="{StaticResource App.Faint}" Margin="0,1,0,0"/>
+              </StackPanel>
+            </StackPanel>
+            <Border x:Name="DemoBadge" Background="{StaticResource App.WarnSoft}" CornerRadius="6" Padding="8,3" Margin="0,10,0,0"
+                    IsVisible="False" HorizontalAlignment="Left">
+              <TextBlock Text="DEMO DATA" FontSize="10" FontWeight="Bold" Foreground="{StaticResource App.Warn}"
+                         LetterSpacing="0.8"/>
+            </Border>
+          </StackPanel>
+
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="10,4,10,0">
+            <StackPanel>
+              <TextBlock Classes="navlabel" Text="PARTS"/>
+            <Button x:Name="NavGpu" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Deals}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="GPUs"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavMemory" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Ram}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Memory (RAM)"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavStorage" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Drive}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Storage"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavPower" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Psu}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Power"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavCpu" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Cpu}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="CPUs"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavBoards" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Mobo}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Motherboards"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavCoolers" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Psu}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Coolers"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavCases" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Box}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Cases"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavMonitors" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Zoom}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Monitors"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavLaptops" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Cpu}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Gaming laptops"/>
+              </StackPanel>
+            </Button>
+
+              <TextBlock Classes="navlabel" Text="SYSTEM"/>
+              <Button x:Name="NavScan" Classes="nav">
+                <StackPanel Orientation="Horizontal" Spacing="11">
+                  <Path Classes="ticon" Data="{StaticResource Icon.Scan}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                  <TextBlock Text="Scan &amp; activity"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="NavWizard" Classes="nav">
+                <StackPanel Orientation="Horizontal" Spacing="11">
+                  <Path Classes="ticon" Data="{StaticResource Icon.Deals}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                  <TextBlock Text="Build wizard"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="NavSettings" Classes="nav">
+                <StackPanel Orientation="Horizontal" Spacing="11">
+                  <Path Classes="ticon" Data="{StaticResource Icon.Settings}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                  <TextBlock Text="Settings"/>
+                </StackPanel>
+              </Button>
+
+              <!-- The direction SLoP is heading (kept visible on purpose):
+                   more part categories (coolers, cases, monitors, small parts)
+                   and a laptop mini-wizard on top of the price data. One compact
+                   caption - the categories each get their own rail section when
+                   they actually ship. -->
+              <Border Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="0,1,0,0"
+                      Padding="14,10,14,12" Margin="0,8,0,0">
+                <StackPanel Orientation="Vertical" Spacing="2">
+                  <TextBlock Text="ON THE ROADMAP" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource App.Faint}"
+                             LetterSpacing="0.8" ToolTip.Tip="Categories and tools planned next - not built yet"/>
+                  <TextBlock Text="Coolers &#183; cases &amp; monitors &#183; small parts" FontSize="10.5" Foreground="{StaticResource App.Disabled}" TextWrapping="Wrap"/>
+                  <TextBlock Text="Laptop mini-wizard on the build engine" FontSize="10.5" Foreground="{StaticResource App.Disabled}" TextWrapping="Wrap"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- rail footer: scan schedule summary -->
+          <Border Grid.Row="2" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="0,1,0,0" Padding="16,12" Background="{StaticResource App.Inset}">
+            <StackPanel Orientation="Vertical" Spacing="3">
+              <TextBlock x:Name="RailLastScan" Text="Last scan: never" FontSize="11" Foreground="{StaticResource App.Dim}"/>
+              <TextBlock x:Name="RailNextScan" Text="Next scan: not scheduled" FontSize="11" Foreground="{StaticResource App.Faint}"
+                         TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- content -->
+      <Grid Grid.Column="1" Margin="16,14,16,10">
+        <v:DealsPage x:Name="DealsPage"/>
+        <v:PriceHistoryPage x:Name="HistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="RamListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="RamHistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="DrivesListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="DrivesHistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="PsuListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="PsuHistoryPage" IsVisible="False"/>
+        <v:CpuListPage x:Name="CpuListPage" IsVisible="False"/>
+        <v:PriceHistoryPage x:Name="CpuHistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="MoboListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="MoboHistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="CoolerListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="CoolerHistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="CaseListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="CaseHistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="MonitorListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="MonitorHistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="LaptopListPage" IsVisible="False"/>
+        <v:PartsHistoryPage x:Name="LaptopHistoryPage" IsVisible="False"/>
+        <v:ScanPage x:Name="ScanPage" IsVisible="False"/>
+        <v:WizardPage x:Name="WizardPage" IsVisible="False"/>
+        <v:SettingsPage x:Name="SettingsPage" IsVisible="False"/>
+      </Grid>
+    </Grid>
+
+    <!-- ================= footer ================= -->
+    <Border Grid.Row="2" Background="{StaticResource App.Panel}" BorderBrush="{StaticResource App.BorderSoft}"
+            BorderThickness="0,1,0,0" Padding="20,5,20,5">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="FooterInfo" Grid.Column="0" Text="Loading..." FontSize="11"
+                   Foreground="{StaticResource App.Faint}" TextTrimming="CharacterEllipsis"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Path Classes="ticon" Data="{StaticResource Icon.Db}" Stroke="{StaticResource App.Faint}" Width="12" Height="12"/>
+          <TextBlock Text="All data stays local in %APPDATA%\SLoP" FontSize="11" Foreground="{StaticResource App.Faint}"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

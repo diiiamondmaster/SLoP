@@ -1,4 +1,4 @@
-# GPUScout v2.4.0
+# SLoP v2.4.0
 
 The multi-variation listing fix, the READ title rule, and RAM searches that cover
 every filterable option.

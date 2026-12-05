@@ -1,4 +1,4 @@
-# GPUScout v1.6.0
+# SLoP v1.6.0
 
 The "give each thing its own list AND its own graph" release.
 
@@ -49,9 +49,9 @@ seconds of "Not responding" after every scan and while typing. v1.6:
   a clear explanation instead of a silent half-copied swap (Program Files without
   admin, policy-locked or sync-locked folders are caught up front).
 - The downloaded package's exe version is verified before installing.
-- The apply script now **logs every step** to `%APPDATA%\GPUScout\logs\update.log`,
+- The apply script now **logs every step** to `%APPDATA%\SLoP\logs\update.log`,
   uses a delay primitive that works on every machine (`timeout` can fail when cmd is
-  started hidden), **force-kills a stuck GPUScout after 90 s**, retries the file copy
+  started hidden), **force-kills a stuck SLoP after 90 s**, retries the file copy
   once in Windows backup mode when robocopy reports a real failure, and
   **refreshes the shell icon cache** so the new exe icon actually replaces the old
   one (a stale cache is why an update can work while the icon still looks old).
@@ -63,4 +63,4 @@ seconds of "Not responding" after every scan and while typing. v1.6:
 - New screenshots for all ten pages; tests grew to 1,468.
 
 **Update path:** in-app Check for Updates, or grab the zip from the Releases page.
-All data in `%APPDATA%\GPUScout` is untouched.
+All data in `%APPDATA%\SLoP` is untouched.
