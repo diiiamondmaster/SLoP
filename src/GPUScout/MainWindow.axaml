@@ -12,12 +12,12 @@
 
     <!-- ================= header ================= -->
     <Border Grid.Row="0" Background="{StaticResource App.Panel}" BorderBrush="{StaticResource App.BorderSoft}"
-            BorderThickness="0,0,0,1" Padding="20,0,16,0" Height="56">
+            BorderThickness="0,0,0,1" Padding="20,0,16,0" Height="60">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
 
         <!-- page title + subtitle -->
         <StackPanel Grid.Column="0" Orientation="Vertical" VerticalAlignment="Center" Spacing="1">
-          <TextBlock x:Name="PageTitle" Text="GPU deals" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource App.Text}"/>
+          <TextBlock x:Name="PageTitle" Text="GPU deals" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource App.Text}"/>
           <TextBlock x:Name="PageSubtitle" Text="" FontSize="11.5" Foreground="{StaticResource App.Faint}"
                      TextTrimming="CharacterEllipsis" MaxWidth="560"/>
         </StackPanel>
@@ -33,7 +33,7 @@
         </Border>
 
         <!-- scan status -->
-        <Border Grid.Column="2" Background="#FF14161C" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
+        <Border Grid.Column="2" Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
                 CornerRadius="8" Padding="10,5" Margin="0,0,10,0" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource App.Good}" VerticalAlignment="Center"/>
@@ -57,7 +57,7 @@
     </Border>
 
     <!-- ================= body: nav rail + content ================= -->
-    <Grid Grid.Row="1" ColumnDefinitions="236,*">
+    <Grid Grid.Row="1" ColumnDefinitions="220,*">
 
       <!-- nav rail -->
       <Border Grid.Column="0" Background="{StaticResource App.Panel}" BorderBrush="{StaticResource App.BorderSoft}"
@@ -71,7 +71,7 @@
                 <TextBlock x:Name="VersionText" Text="v1.0.0" FontSize="10.5" Foreground="{StaticResource App.Faint}" Margin="0,1,0,0"/>
               </StackPanel>
             </StackPanel>
-            <Border x:Name="DemoBadge" Background="#3B2F10" CornerRadius="6" Padding="8,3" Margin="0,10,0,0"
+            <Border x:Name="DemoBadge" Background="{StaticResource App.WarnSoft}" CornerRadius="6" Padding="8,3" Margin="0,10,0,0"
                     IsVisible="False" HorizontalAlignment="Left">
               <TextBlock Text="DEMO DATA" FontSize="10" FontWeight="Bold" Foreground="{StaticResource App.Warn}"
                          LetterSpacing="0.8"/>
@@ -121,7 +121,7 @@
               <TextBlock Classes="navlabel" Text="SYSTEM"/>
               <Button x:Name="NavScan" Classes="nav">
                 <StackPanel Orientation="Horizontal" Spacing="11">
-                  <Path Classes="ticon" Data="{StaticResource Icon.Clock}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                  <Path Classes="ticon" Data="{StaticResource Icon.Scan}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
                   <TextBlock Text="Scan &amp; activity"/>
                 </StackPanel>
               </Button>
@@ -143,20 +143,20 @@
                    and a laptop mini-wizard on top of the price data. One compact
                    caption - the categories each get their own rail section when
                    they actually ship. -->
-              <Border Background="#FF101116" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="0,1,0,0"
+              <Border Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="0,1,0,0"
                       Padding="14,10,14,12" Margin="0,8,0,0">
                 <StackPanel Orientation="Vertical" Spacing="2">
                   <TextBlock Text="ON THE ROADMAP" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource App.Faint}"
                              LetterSpacing="0.8" ToolTip.Tip="Categories and tools planned next - not built yet"/>
-                  <TextBlock Text="Coolers &#183; cases &amp; monitors &#183; small parts" FontSize="10.5" Foreground="#FF555963" TextWrapping="Wrap"/>
-                  <TextBlock Text="Laptop mini-wizard on the build engine" FontSize="10.5" Foreground="#FF555963" TextWrapping="Wrap"/>
+                  <TextBlock Text="Coolers &#183; cases &amp; monitors &#183; small parts" FontSize="10.5" Foreground="{StaticResource App.Disabled}" TextWrapping="Wrap"/>
+                  <TextBlock Text="Laptop mini-wizard on the build engine" FontSize="10.5" Foreground="{StaticResource App.Disabled}" TextWrapping="Wrap"/>
                 </StackPanel>
               </Border>
             </StackPanel>
           </ScrollViewer>
 
           <!-- rail footer: scan schedule summary -->
-          <Border Grid.Row="2" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="0,1,0,0" Padding="16,12" Background="#FF101116">
+          <Border Grid.Row="2" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="0,1,0,0" Padding="16,12" Background="{StaticResource App.Inset}">
             <StackPanel Orientation="Vertical" Spacing="3">
               <TextBlock x:Name="RailLastScan" Text="Last scan: never" FontSize="11" Foreground="{StaticResource App.Dim}"/>
               <TextBlock x:Name="RailNextScan" Text="Next scan: not scheduled" FontSize="11" Foreground="{StaticResource App.Faint}"
@@ -193,8 +193,8 @@
         <TextBlock x:Name="FooterInfo" Grid.Column="0" Text="Loading..." FontSize="11"
                    Foreground="{StaticResource App.Faint}" TextTrimming="CharacterEllipsis"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Path Classes="ticon" Data="{StaticResource Icon.Db}" Stroke="#FF555963" Width="12" Height="12"/>
-          <TextBlock Text="All data stays local in %APPDATA%\GPUScout" FontSize="11" Foreground="#FF555963"/>
+          <Path Classes="ticon" Data="{StaticResource Icon.Db}" Stroke="{StaticResource App.Faint}" Width="12" Height="12"/>
+          <TextBlock Text="All data stays local in %APPDATA%\GPUScout" FontSize="11" Foreground="{StaticResource App.Faint}"/>
         </StackPanel>
       </Grid>
     </Border>

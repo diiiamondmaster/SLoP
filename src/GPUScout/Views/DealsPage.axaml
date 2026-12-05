@@ -37,30 +37,27 @@
               <ComboBoxItem Content="24 GB+"/>
             </ComboBox>
           </StackPanel>
-          <!-- Performance score minimum (v3.3: the GPU score - 1080 Ti = 100). The
-               raw Time Spy min/max filters live in the More panel. -->
-          <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
-            <TextBlock Text="Score min" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
-            <TextBox x:Name="FilterScoreMin" Width="64" Watermark="pts"/>
-          </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
-            <TextBlock Text="Max $" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
-            <TextBox x:Name="FilterPriceMax" Width="72" Watermark="any"/>
-          </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center">
-            <TextBlock Text="Pts/$100" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
-            <TextBox x:Name="FilterPerfMin" Width="80" Watermark="pts/$100"/>
-          </StackPanel>
-
           <ToggleButton x:Name="FilterInStock" Classes="seg" Content="Has live listing" Margin="0,0,8,6" VerticalAlignment="Center"/>
           <Button x:Name="FilterMore" Classes="pill" Content="More filters" Margin="0,0,8,6" VerticalAlignment="Center"/>
           <Button x:Name="FilterReset" Classes="ghost small" Content="Reset" Margin="0,0,0,6" VerticalAlignment="Center"/>
         </WrapPanel>
 
         <!-- more filters (collapsed until asked) -->
-        <Border x:Name="MorePanel" IsVisible="False" Background="#FF12141A" BorderBrush="{StaticResource App.BorderSoft}"
+        <Border x:Name="MorePanel" IsVisible="False" Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}"
                 BorderThickness="1" CornerRadius="8" Padding="12,9">
           <WrapPanel>
+            <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,16,6" VerticalAlignment="Center">
+              <TextBlock Text="Score min" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <TextBox x:Name="FilterScoreMin" Width="64" Watermark="pts"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,16,6" VerticalAlignment="Center">
+              <TextBlock Text="Max $" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <TextBox x:Name="FilterPriceMax" Width="72" Watermark="any"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,16,6" VerticalAlignment="Center">
+              <TextBlock Text="Pts/$100" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
+              <TextBox x:Name="FilterPerfMin" Width="80" Watermark="pts/$100"/>
+            </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,16,6" VerticalAlignment="Center">
               <TextBlock Text="VRAM range" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
               <TextBox x:Name="FilterVramMin" Width="46" Watermark="min"/>
@@ -271,19 +268,28 @@
             <Button x:Name="BtnRefreshModel" Content="Rescan model" Classes="small" IsEnabled="False"
                     ToolTip.Tip="Re-scan just this model right now"/>
           </StackPanel>
-          <ToggleButton x:Name="ChkShowFlagged" Content="Show flagged listings (needs review)" IsChecked="True"
-                        Margin="0,4,0,0" FontSize="12" Foreground="{StaticResource App.Warn}"/>
+          <CheckBox x:Name="ChkShowFlagged" Content="Show flagged listings (needs review)" IsChecked="True"
+                    Margin="0,4,0,0" FontSize="12" Foreground="{StaticResource App.Warn}"/>
         </StackPanel>
 
         <!-- listings -->
-        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Height="250">
+        <ScrollViewer Grid.Column="2" x:Name="ListingsScroll" VerticalScrollBarVisibility="Auto" MaxHeight="250">
           <StackPanel>
             <TextBlock Text="Only live listings are shown - ended items are hidden until the next scan."
                        FontSize="10.5" Foreground="{StaticResource App.Faint}" Margin="0,0,0,6"/>
+                        <Border x:Name="EmptyHint" Classes="empty" Margin="0,18,0,0" IsVisible="True">
+              <StackPanel Spacing="6" HorizontalAlignment="Center">
+                <Path Classes="ticon" Data="{StaticResource Icon.Search}" Stroke="{StaticResource App.Faint}"
+                      Width="26" Height="26" HorizontalAlignment="Center"/>
+                <TextBlock Classes="emptyTitle" Text="Nothing selected" HorizontalAlignment="Center"/>
+                <TextBlock Classes="emptyBody" Text="Click a row above to inspect its cheapest live listings."
+                           HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="360"/>
+              </StackPanel>
+            </Border>
             <ItemsControl x:Name="ListingsList">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Border Background="#FF12141A" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
+                <Border Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
                         CornerRadius="8" Padding="12,7" Margin="0,0,0,6">
                   <Grid ColumnDefinitions="34,*,190,118" MinHeight="34">
                     <TextBlock Grid.Column="0" Text="{Binding RankText}" Foreground="{Binding RankBrush}" FontWeight="Bold"

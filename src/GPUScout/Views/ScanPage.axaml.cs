@@ -1,3 +1,4 @@
+using Avalonia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,6 +19,7 @@ public partial class ScanPage : UserControl
     public ScanPage()
     {
         InitializeComponent();
+        BuildCoverageChips();
         BtnRun.Click += (_, _) => RunScan();
         BtnCancel.Click += (_, _) => AppServices.Scanner.Cancel();
         BtnSaveTimes.Click += (_, _) => SaveTimes();
@@ -213,5 +215,38 @@ public partial class ScanPage : UserControl
     {
         LogBox.Text = LogBox.Text + line + Environment.NewLine;
         LogBox.CaretIndex = int.MaxValue;
+    }
+
+    private static Avalonia.Media.IBrush ResBrush(string key) =>
+        Application.Current?.Resources.TryGetValue(key, out var v) == true && v is Avalonia.Media.IBrush b
+            ? b : Avalonia.Media.Brushes.White;
+
+    /// <summary>One full scan's coverage, from the live catalogs (v5.0).</summary>
+    private void BuildCoverageChips()
+    {
+        CoverageChips.Children.Clear();
+        void Chip(string value, string label)
+        {
+            var border = new Border { Classes = { "stat" }, Margin = new Avalonia.Thickness(0, 0, 6, 4) };
+            var panel = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 5 };
+            panel.Children.Add(new TextBlock
+            {
+                Text = value, FontSize = 12, FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                Foreground = ResBrush("App.Text"),
+            });
+            panel.Children.Add(new TextBlock
+            {
+                Text = label, FontSize = 11, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                Foreground = ResBrush("App.Dim"),
+            });
+            border.Child = panel;
+            CoverageChips.Children.Add(border);
+        }
+        Chip(GpuCatalog.LoadDefault().Models.Count.ToString(), "GPU models");
+        Chip(PartsCatalog.RamGroups.Count.ToString(), "RAM groups");
+        Chip(PartsCatalog.DriveGroups.Count.ToString(), "drive buckets");
+        Chip(PartsCatalog.PsuSeries.Count().ToString(), "PSU wattages");
+        Chip(PartsCatalog.MotherboardSeries.Count().ToString(), "board sockets");
+        Chip(CpuCatalog.LoadDefault().Models.Count.ToString(), "CPUs");
     }
 }

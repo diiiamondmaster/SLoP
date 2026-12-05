@@ -130,6 +130,7 @@ public partial class PartsListPage : UserControl
     public PartsListPage()
     {
         InitializeComponent();
+        ShowDetails(false);
         ComboType.SelectionChanged += (_, _) => { RebuildSubFilter(); Rebuild(); };
         ComboSub.SelectionChanged += (_, _) => Rebuild();
         ComboMaxSticks.SelectionChanged += (_, _) => Rebuild();
@@ -211,10 +212,21 @@ public partial class PartsListPage : UserControl
         }
         else
         {
-            foreach (var t in ram ? Core.PartsCatalog.RamTypes.Cast<object>() : Core.PartsCatalog.DriveTypes.Cast<object>())
-                ComboType.Items.Add(new ComboBoxItem { Content = ram ? ((RamTypeDef)t).Name : ((DriveTypeDef)t).Name, Tag = ram ? ((RamTypeDef)t).Id : ((DriveTypeDef)t).Id });
-            ComboType.SelectedIndex = ram ? Array.FindIndex(Core.PartsCatalog.RamTypes, t => t.Id == "ddr4")
-                                          : Array.FindIndex(Core.PartsCatalog.DriveTypes, t => t.Id == "nvme");
+            if (ram)
+            {
+                // v5.0: an "All types" entry shows every family at once (the table has
+                // room for all 41 capacities and it is the fastest way to compare).
+                ComboType.Items.Add(new ComboBoxItem { Content = "All types", Tag = "" });
+                foreach (var t in Core.PartsCatalog.RamTypes)
+                    ComboType.Items.Add(new ComboBoxItem { Content = t.Name, Tag = t.Id });
+                ComboType.SelectedIndex = 0;
+            }
+            else
+            {
+                foreach (var t in Core.PartsCatalog.DriveTypes)
+                    ComboType.Items.Add(new ComboBoxItem { Content = t.Name, Tag = t.Id });
+                ComboType.SelectedIndex = Array.FindIndex(Core.PartsCatalog.DriveTypes, t => t.Id == "nvme");
+            }
         }
         SortHint.Text = ram ? "Sorted by $/GB (best value first) - click a column header to re-sort"
             : "Lowest price first - click a column header to re-sort";
@@ -353,7 +365,7 @@ public partial class PartsListPage : UserControl
     {
         var s = r.Series;
         var typeId = SelectedTypeId;
-        if (typeId == null || s.TypeId != typeId) return false;
+        if (!string.IsNullOrEmpty(typeId) && s.TypeId != typeId) return false;
         // v3.2: NVMe generation ROW filter - the series dimension (all rows are
         // visible at "any", a Gen4 selection keeps exactly the Gen4 entries).
         if (_kind == PartKind.Drive && SelectedGen > 0 && s.Gen != SelectedGen) return false;
@@ -434,7 +446,11 @@ public partial class PartsListPage : UserControl
 
     private void UpdateSummary()
     {
-        CountText.Text = $"{_visible.Count} of {_all.Count} series";
+        var hiddenEmpty = _all.Count(r => SeriesMatches(r) && r.Point == null && r.Snapshots.Count == 0);
+        CountText.Text = $"{_visible.Count} of {_all.Count} series" +
+                         (hiddenEmpty > 0 && ChkShowEmpty.IsChecked != true
+                             ? $" - {hiddenEmpty} empty hidden (tick 'Show empty series')"
+                             : "");
         var best = _visible.Where(r => r.Best != null);
         BestValueText.Text = _kind == PartKind.Ram
             ? best.OrderBy(r => r.PerGbValue).FirstOrDefault() is { } bv
@@ -454,8 +470,20 @@ public partial class PartsListPage : UserControl
         }
     }
 
-    private void LoadDetails(PartsRow row)
+        /// <summary>v5.0: the drawer collapses to a single guidance line until a row is
+    /// selected - two empty panels used to eat ~170 px of the table.</summary>
+    private void ShowDetails(bool selected)
     {
+        EmptyHint.IsVisible = !selected;
+        ListingsScroll.IsVisible = selected;
+        BtnOpenLowest.IsVisible = selected;
+        ChkShowFlagged.IsVisible = selected;
+        DetailsPane.MinHeight = selected ? 120 : 58;
+    }
+
+private void LoadDetails(PartsRow row)
+    {
+        ShowDetails(true);
         var s = row.Series;
         _selected = row;
         DetailsName.Text = s.Name;

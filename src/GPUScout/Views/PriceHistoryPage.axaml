@@ -23,7 +23,7 @@
           <Button x:Name="PresetRx6000" Content="RX 6000" Classes="pill" Margin="0,0,6,4"/>
           <Button x:Name="PresetRx7000" Content="RX 7000" Classes="pill" Margin="0,0,0,4"/>
         </WrapPanel>
-        <Border Grid.Row="4" Background="#FF12141A" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
+        <Border Grid.Row="4" Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
                 CornerRadius="7" Padding="10,6" Margin="0,0,0,10">
           <StackPanel Orientation="Vertical" Spacing="5">
             <TextBlock x:Name="SelectedCount" Text="0 selected" FontSize="11.5"

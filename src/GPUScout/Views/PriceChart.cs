@@ -45,6 +45,19 @@ public sealed class PriceChart : Control
 
     private const double ML = 68, MR = 18, MT = 24, MB = 36;
 
+    /// <summary>Reads a theme brush token, falling back to the hex literal when the
+    /// resource is unavailable (the chart is also used by the demo/test harness).</summary>
+    private IBrush BrushToken(string key, string fallback)
+    {
+        try
+        {
+            if (Application.Current?.Resources is { } res && res.TryGetValue(key, out var value) && value is IBrush brush)
+                return brush;
+        }
+        catch (Exception) { /* resource host not attached yet */ }
+        return new SolidColorBrush(Color.Parse(fallback));
+    }
+
     public PriceChart()
     {
         ClipToBounds = true;
@@ -164,13 +177,13 @@ public sealed class PriceChart : Control
         var w = Bounds.Width;
         var h = Bounds.Height;
         if (double.IsNaN(w) || w < 40 || h < 40) return;
-        ctx.DrawRectangle(new SolidColorBrush(Color.Parse("#FF14161C")), null, new Rect(0, 0, w, h));
+        ctx.DrawRectangle(BrushToken("App.Inset", "#FF11141A"), null, new Rect(0, 0, w, h));
 
         var plot = Plot;
         var visible = _series.Where(s => s.Visible && s.Points.Count > 0).ToList();
         if (visible.Count == 0)
         {
-            DrawCentered(ctx, w, h, "No data yet - select series and run a scan.", "#FF6C6C78");
+            DrawCentered(ctx, w, h, "No data yet - select series and run a scan.", "#FF7D8494");
             return;
         }
 
@@ -195,8 +208,8 @@ public sealed class PriceChart : Control
         double Y(double v) => plot.Bottom - (v - yMin) / (yMax - yMin) * plot.Height;
 
         // horizontal grid + Y labels
-        var gridPen = new Pen(new SolidColorBrush(Color.Parse("#FF262A34")), 1);
-        var axisBrush = new SolidColorBrush(Color.Parse("#FF8B8F9C"));
+        var gridPen = new Pen(BrushToken("App.Border", "#FF262B36"), 1);
+        var axisBrush = BrushToken("App.Faint", "#FF7D8494");
         var yFmt = yStep < 0.99 ? "0.00" : "N0";   // cents only for sub-$1 series
         for (var v = yMin; v <= yMax + yStep * 0.01; v += yStep)
         {
@@ -216,14 +229,13 @@ public sealed class PriceChart : Control
             var x = DateToX(t);
             if (x >= plot.X && x <= plot.Right)
             {
-                ctx.DrawLine(gridPen, new Point(x, plot.Top), new Point(x, plot.Bottom));
-                DrawText(ctx, t.ToString(labelFmt, CultureInfo.InvariantCulture), new Point(x, plot.Bottom + 18), 11, axisBrush, alignCenter: true);
+                DrawText(ctx, t.ToString(labelFmt, CultureInfo.InvariantCulture), new Point(x, plot.Bottom + 18), 10.5, axisBrush, alignCenter: true);
             }
             t += tick;
         }
 
         // axes
-        var axisPen = new Pen(new SolidColorBrush(Color.Parse("#FF333743")), 1);
+        var axisPen = new Pen(BrushToken("App.Border", "#FF262B36"), 1);
         ctx.DrawLine(axisPen, new Point(plot.X, plot.Top), new Point(plot.X, plot.Bottom));
         ctx.DrawLine(axisPen, new Point(plot.X, plot.Bottom), new Point(plot.Right, plot.Bottom));
 
@@ -244,7 +256,7 @@ public sealed class PriceChart : Control
                     }
                     g.EndFigure(false);
                 }
-                ctx.DrawGeometry(null, new Pen(s.Brush, 2, null, PenLineCap.Round, PenLineJoin.Round), geo);
+                ctx.DrawGeometry(null, new Pen(s.Brush, 2.2, null, PenLineCap.Round, PenLineJoin.Round), geo);
             }
 
             // end dots + decluttered value tags: every series gets a dot, but a tag

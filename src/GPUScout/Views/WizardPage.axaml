@@ -4,7 +4,7 @@
   <Grid RowDefinitions="*,Auto">
 
     <!-- ================= wizard shell ================= -->
-    <Grid x:Name="WizardShell" RowDefinitions="Auto,*">
+    <Grid x:Name="WizardShell" RowDefinitions="Auto,*,Auto">
 
       <!-- step header -->
       <Border Grid.Row="0" Background="{StaticResource App.Panel}" BorderBrush="{StaticResource App.BorderSoft}"
@@ -52,15 +52,49 @@
                   <TextBlock Text="Overrides the preset's default slot states." FontSize="11"
                              Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
                 </StackPanel>
-                <Border x:Name="SlotGrid" IsVisible="False" Background="#FF101116" CornerRadius="8" Padding="10,8"
+                <Border x:Name="SlotGrid" IsVisible="False" Background="{StaticResource App.Inset}" CornerRadius="8" Padding="10,8"
                         BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1" Margin="0,2,0,0">
                   <StackPanel x:Name="SlotRows" Spacing="3"/>
                 </Border>
                 <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,2,0,0">
-                  <Button x:Name="BtnNext1" Classes="accent big" Content="Next"/>
+                  <Button x:Name="BtnNext1" Classes="accent big" Content="Next" MinWidth="120"/>
                   <TextBlock Text="You can come back and change anything before solving." FontSize="11"
                              Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
                 </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <!-- v5.0: the first screen used to be one card on a blank page. A short
+                 three-step explainer tells a first-time user what happens next. -->
+            <Border Classes="card" Padding="14,12">
+              <StackPanel Spacing="10">
+                <TextBlock Text="How it works" FontSize="13" FontWeight="SemiBold"/>
+                <Grid ColumnDefinitions="*,12,*,12,*">
+                  <Border Grid.Column="0" Classes="inset">
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="overline" Text="STEP 1"/>
+                      <TextBlock Text="Pick a goal" FontSize="12.5" FontWeight="SemiBold"/>
+                      <TextBlock Text="A preset sets the slot states. Flip any slot to OWNED or IGNORE if you already have it or do not need it."
+                                 FontSize="11" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Column="2" Classes="inset">
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="overline" Text="STEP 2"/>
+                      <TextBlock Text="Set the budget" FontSize="12.5" FontWeight="SemiBold"/>
+                      <TextBlock Text="Budget is a ceiling, not a target. The wizard searches up to 8% over it for a great listing, then returns the best value under it."
+                                 FontSize="11" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Column="4" Classes="inset">
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="overline" Text="STEP 3"/>
+                      <TextBlock Text="Get priced builds" FontSize="12.5" FontWeight="SemiBold"/>
+                      <TextBlock Text="Four archetypes - balanced, max FPS, platform longevity, smart stretch - every part priced from live listings, with backups one click away."
+                                 FontSize="11" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Border>
+                </Grid>
               </StackPanel>
             </Border>
           </StackPanel>
@@ -135,7 +169,7 @@
                 </StackPanel>
 
                 <!-- target display: required whenever a GPU or CPU is in the build -->
-                <Border x:Name="TargetPanel" Background="#FF101116" CornerRadius="8" Padding="10,8"
+                <Border x:Name="TargetPanel" Background="{StaticResource App.Inset}" CornerRadius="8" Padding="10,8"
                         BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1">
                   <StackPanel Spacing="8">
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -166,7 +200,7 @@
                 </Border>
 
                 <!-- monitor purchase: only when the monitor is in the build -->
-                <Border x:Name="MonitorPanel" Background="#FF101116" CornerRadius="8" Padding="10,8"
+                <Border x:Name="MonitorPanel" Background="{StaticResource App.Inset}" CornerRadius="8" Padding="10,8"
                         BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1" IsVisible="False">
                   <StackPanel Spacing="8">
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -283,11 +317,6 @@
                   </Border>
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
-                  <Button x:Name="BtnBack3" Classes="ghost" Content="&#x2190; Back"/>
-                  <Button x:Name="BtnSolve" Classes="accent big" Content="Solve my build"/>
-                  <TextBlock x:Name="SolveStatus" Text="" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"/>
-                </StackPanel>
               </StackPanel>
             </Border>
           </StackPanel>
@@ -308,7 +337,7 @@
                 </Grid>
                 <TextBlock Text="Click a build to see every part, its backups and the live listings." FontSize="11"
                            Foreground="{StaticResource App.Faint}"/>
-                <WrapPanel x:Name="BuildCards"/>
+                <UniformGrid x:Name="BuildCards" Columns="3"/>
                 <Expander x:Name="WhatIfDrawer" Header="What if - more ideas" IsExpanded="False" IsVisible="False">
                   <StackPanel x:Name="WhatIfList" Spacing="6" Margin="0,6,0,0"/>
                 </Expander>
@@ -318,6 +347,22 @@
 
         </StackPanel>
       </ScrollViewer>
+
+      <!-- sticky action bar: the primary action stays visible while the
+           requirements page scrolls (v5.0 - the CTA used to sit below the fold). -->
+      <Border x:Name="StepFooter" Grid.Row="2" Background="{StaticResource App.Panel}"
+              BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="0,1,0,0"
+              Padding="18,10,18,10" IsVisible="False">
+        <Grid ColumnDefinitions="*,Auto,Auto">
+          <TextBlock x:Name="SolveStatus" Grid.Column="0" Text="" FontSize="12"
+                     Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis"/>
+          <Button x:Name="BtnBack3" Grid.Column="1" Classes="ghost" Content="&#x2190; Back"
+                  VerticalAlignment="Center" Margin="0,0,10,0"/>
+          <Button x:Name="BtnSolve" Grid.Column="2" Classes="accent big" Content="Solve my build"
+                  VerticalAlignment="Center"/>
+        </Grid>
+      </Border>
     </Grid>
 
     <!-- ================= build detail / peek overlay ================= -->

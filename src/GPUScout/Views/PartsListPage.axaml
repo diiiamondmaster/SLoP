@@ -203,16 +203,26 @@
           <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
             <Button x:Name="BtnOpenLowest" Content="Open best on eBay" Classes="accent small" IsEnabled="False"/>
           </StackPanel>
-          <ToggleButton x:Name="ChkShowFlagged" Content="Show flagged listings (needs review)" IsChecked="True"
-                        Margin="0,4,0,0" FontSize="12" Foreground="{StaticResource App.Warn}"/>
+          <CheckBox x:Name="ChkShowFlagged" Content="Show flagged listings (needs review)" IsChecked="True"
+                    Margin="0,4,0,0" FontSize="12" Foreground="{StaticResource App.Warn}"/>
           <TextBlock Text="Only live listings are shown - ended items are hidden until the next scan."
                      FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap" MaxWidth="280"/>
         </StackPanel>
-        <ScrollViewer Grid.Row="0" Grid.Column="2" x:Name="ListingsScroll" VerticalScrollBarVisibility="Auto" Height="220">
-          <ItemsControl x:Name="ListingsList">
+        <ScrollViewer Grid.Row="0" Grid.Column="2" x:Name="ListingsScroll" VerticalScrollBarVisibility="Auto" MaxHeight="220">
+          <StackPanel>
+            <Border x:Name="EmptyHint" Classes="empty" Margin="0,18,0,0" IsVisible="True">
+              <StackPanel Spacing="6" HorizontalAlignment="Center">
+                <Path Classes="ticon" Data="{StaticResource Icon.Search}" Stroke="{StaticResource App.Faint}"
+                      Width="26" Height="26" HorizontalAlignment="Center"/>
+                <TextBlock Classes="emptyTitle" Text="Nothing selected" HorizontalAlignment="Center"/>
+                <TextBlock Classes="emptyBody" Text="Click a row above to inspect its cheapest live listings."
+                           HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="360"/>
+              </StackPanel>
+            </Border>
+            <ItemsControl x:Name="ListingsList">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Border Background="#FF12141A" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
+                <Border Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
                         CornerRadius="8" Padding="12,7" Margin="0,0,0,6">
                   <Grid ColumnDefinitions="34,*,210,118" MinHeight="34">
                     <TextBlock Grid.Column="0" Text="{Binding RankText}" Foreground="{Binding RankBrush}" FontWeight="Bold"
@@ -236,6 +246,7 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          </StackPanel>
         </ScrollViewer>
       </Grid>
     </Border>

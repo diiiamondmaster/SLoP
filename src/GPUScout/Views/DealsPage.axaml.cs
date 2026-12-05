@@ -113,6 +113,7 @@ public partial class DealsPage : UserControl
     public DealsPage()
     {
         InitializeComponent();
+        ShowDetails(false);
         Grid.SelectionChanged += OnSelectionChanged;
         _searchDebounce.Tick += (_, _) => { _searchDebounce.Stop(); Rebuild(); };
 
@@ -351,8 +352,22 @@ public partial class DealsPage : UserControl
         }
     }
 
-    private void LoadDetails(DealsRow row)
+        /// <summary>v5.0: the drawer collapses to a single guidance line until a row is
+    /// selected - two empty panels used to eat ~170 px of the table.</summary>
+    private void ShowDetails(bool selected)
     {
+        EmptyHint.IsVisible = !selected;
+        ListingsScroll.IsVisible = selected;
+        BtnOpenLowest.IsVisible = selected;
+        BtnCopyLink.IsVisible = selected;
+        BtnRefreshModel.IsVisible = selected;
+        ChkShowFlagged.IsVisible = selected;
+        DetailsPane.MinHeight = selected ? 120 : 58;
+    }
+
+private void LoadDetails(DealsRow row)
+    {
+        ShowDetails(true);
         var m = row.Model;
         _selected = row;
         DetailsName.Text = m.Name;

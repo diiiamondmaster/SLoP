@@ -17,6 +17,13 @@
           </StackPanel>
           <TextBlock Text="Scans every enabled GPU model, RAM group, drive bucket, PSU wattage, board socket and CPU on eBay, filters out junk and miss-listings, and records the lowest clean prices. When the daily API budget can no longer fit a full scan, the leftover runs priority partial scans of the highest-yield targets. The header button does the same thing."
                      Foreground="{StaticResource App.Dim}" FontSize="12" TextWrapping="Wrap"/>
+          <!-- v5.0: what one full scan covers - replaces a blank card bottom. -->
+          <Border Classes="inset" Padding="10,8">
+            <StackPanel Spacing="6">
+              <TextBlock Classes="overline" Text="ONE FULL SCAN COVERS"/>
+              <WrapPanel x:Name="CoverageChips"/>
+            </StackPanel>
+          </Border>
           <StackPanel Orientation="Horizontal" Spacing="10">
             <Button x:Name="BtnRun" Classes="accent big">
               <StackPanel Orientation="Horizontal" Spacing="8">

@@ -232,6 +232,7 @@ public partial class WizardPage : UserControl
         Step2Panel.IsVisible = step == 2;
         Step3Panel.IsVisible = step == 3;
         ResultsPanel.IsVisible = step == 4;
+        StepFooter.IsVisible = step == 3;
         UpdateHeader();
         BodyScroll.Offset = new Vector(0, 0);
     }
@@ -456,7 +457,7 @@ public partial class WizardPage : UserControl
     {
         var card = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#FF14161C")),
+            Background = ResourceBrush("App.Inset"),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(10, 8),
             BorderBrush = ResourceBrush("App.BorderSoft"),
@@ -977,7 +978,11 @@ public partial class WizardPage : UserControl
     {
         var over = b.TotalUsd > (_lastRequest?.BudgetUsd ?? 0);
         var grid = new Grid();
-        var main = new Button { Classes = { "buildcard" }, Width = 330, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var main = new Button
+        {
+            Classes = { "buildcard" }, MinWidth = 300, MaxWidth = 420, MinHeight = 210,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
 
         var stack = new StackPanel { Spacing = 3 };
         var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
@@ -1001,14 +1006,30 @@ public partial class WizardPage : UserControl
             Text = $"system {b.SystemScore:0}  -  {b.ValueScore:0.0} pts/$100",
             FontSize = 11, Classes = { "mono" }, Foreground = ResourceBrush("App.Dim"),
         });
+        // v5.0: a short priced parts list makes the card self-explanatory without
+        // opening the detail overlay.
+        foreach (var slot in new[] { WizardSlot.Gpu, WizardSlot.Cpu, WizardSlot.Motherboard, WizardSlot.Ram, WizardSlot.Storage, WizardSlot.GameStorage, WizardSlot.Psu })
+        {
+            if (!b.Parts.TryGetValue(slot, out var part)) continue;
+            if (part.State == SlotState.Need && part.PriceUsd == null) continue;
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            row.Children.Add(new TextBlock
+            {
+                Text = SlotLabel(slot) + ": " + part.Name, FontSize = 10.5,
+                Foreground = ResourceBrush("App.Faint"), TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            var priceText = new TextBlock
+            {
+                Text = part.State == SlotState.Owned ? "owned" : $"${part.EffectivePrice:0}",
+                FontSize = 10.5, Classes = { "mono" }, Foreground = ResourceBrush("App.Dim"),
+            };
+            Grid.SetColumn(priceText, 1);
+            row.Children.Add(priceText);
+            stack.Children.Add(row);
+        }
         stack.Children.Add(new TextBlock
         {
-            Text = PartsSummary(b), FontSize = 10.5, Foreground = ResourceBrush("App.Faint"),
-            TextWrapping = TextWrapping.Wrap, MaxHeight = 32, TextTrimming = TextTrimming.CharacterEllipsis,
-        });
-        stack.Children.Add(new TextBlock
-        {
-            Text = BudgetLine(b), FontSize = 10,
+            Text = BudgetLine(b), FontSize = 10.5,
             Foreground = over ? ResourceBrush("App.Warn") : ResourceBrush("App.Good"),
         });
         main.Content = stack;
@@ -1126,7 +1147,8 @@ public partial class WizardPage : UserControl
             });
         }
 
-        stack.Children.Add(new TextBlock
+        var partsStack = new StackPanel { Spacing = 4 };
+        partsStack.Children.Add(new TextBlock
         {
             Text = "PARTS", FontSize = 9.5, FontWeight = FontWeight.SemiBold,
             Foreground = ResourceBrush("App.Faint"), LetterSpacing = 0.7, Margin = new Thickness(0, 4, 0, 0),
@@ -1134,10 +1156,13 @@ public partial class WizardPage : UserControl
         foreach (var (slot, _) in SlotOrder)
         {
             if (b.Parts.TryGetValue(slot, out var pick))
-                stack.Children.Add(PartRow(slot, pick));
+                partsStack.Children.Add(PartRow(slot, pick));
         }
         if (b.Parts.TryGetValue(WizardSlot.GameStorage, out var gameStorage))
-            stack.Children.Add(PartRow(WizardSlot.GameStorage, gameStorage));
+            partsStack.Children.Add(PartRow(WizardSlot.GameStorage, gameStorage));
+        // v5.0: long builds used to push the footer off the overlay; the parts list
+        // scrolls inside a bounded viewport and the footer stays visible.
+        stack.Children.Add(new ScrollViewer { MaxHeight = 520, Content = partsStack });
 
         var footer = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };
         var back2 = new Button { Classes = { "ghost" }, Content = "< Back to results" };
@@ -1153,11 +1178,11 @@ public partial class WizardPage : UserControl
     {
         var row = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#FF14161C")),
+            Background = ResourceBrush("App.Inset"),
             CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 7),
             BorderBrush = ResourceBrush("App.BorderSoft"), BorderThickness = new Thickness(1),
         };
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto,Auto") };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,112,96,Auto,Auto") };
 
         var left = new StackPanel { Spacing = 1 };
         left.Children.Add(new TextBlock
@@ -1184,6 +1209,7 @@ public partial class WizardPage : UserControl
                 : $"${pick.EffectivePrice:0}" + (pick.CombinedListings > 1 ? " (2 listings)" : ""),
             FontSize = 12.5, FontWeight = FontWeight.SemiBold, Classes = { "mono" },
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
             Foreground = pick.PriceUsd == null && pick.State == SlotState.Need
                 ? ResourceBrush("App.Warn") : ResourceBrush("App.Text"),
         };
@@ -1365,7 +1391,7 @@ public partial class WizardPage : UserControl
         {
             var summaryCard = new Border
             {
-                Background = new SolidColorBrush(Color.Parse("#FF14161C")),
+                Background = ResourceBrush("App.Inset"),
                 BorderBrush = ResourceBrush("App.BorderSoft"), BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 7),
             };

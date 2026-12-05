@@ -289,7 +289,7 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(_activePage, RamListPage))
             PageSubtitle.Text = RamListPage.SummaryText();
         else if (ReferenceEquals(_activePage, RamHistoryPage))
-            PageSubtitle.Text = "One series per exact kit config (2x8GB 3200 is its own line) - average price of its 3 best clean listings, shipping included";
+            PageSubtitle.Text = "One series per total capacity (DDR4 32GB is one line whether the kit is 2x16GB or 4x8GB) - average of its 3 best clean listings, shipping included";
         else if (ReferenceEquals(_activePage, DrivesListPage))
             PageSubtitle.Text = DrivesListPage.SummaryText();
         else if (ReferenceEquals(_activePage, DrivesHistoryPage))
@@ -336,7 +336,7 @@ public partial class MainWindow : Window
         {
             var stats = AppServices.Database.Stats();
             FooterInfo.Text =
-                $"{stats.points:N0} price points | {stats.runs:N0} {(stats.runs == 1 ? "scan" : "scans")} | {stats.sizeBytes / 1024.0 / 1024.0:F1} MB database | {AppServices.Catalog.Models.Count} GPU models | {Core.PartsCatalog.RamSeries.Count()} RAM kit configs | {Core.PartsCatalog.DriveSeries.Count()} drive buckets";
+                $"{stats.points:N0} price points | {stats.runs:N0} {(stats.runs == 1 ? "scan" : "scans")} | {stats.sizeBytes / 1024.0 / 1024.0:F1} MB database | {AppServices.Catalog.Models.Count} GPU models | {Core.PartsCatalog.RamSeries.Count()} RAM capacities | {Core.PartsCatalog.DriveSeries.Count()} drive buckets";
         }
         catch { }
     }

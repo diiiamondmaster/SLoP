@@ -245,7 +245,10 @@ public static class DemoDataSeeder
             var baseVal = isRam ? RamBasePerGb(s) : s.Kind == PartKind.Psu ? PsuBasePrice(s)
                 : isMobo ? MoboBasePrice(s) : DriveBasePrice(s);
             var trend = (Rnd.NextDouble() - 0.45) * 0.002;
-            var (capGb, sticks, ramSpeed) = isRam ? ((double)s.CapacityGb, s.Sticks, RepSpeed(s)) : ((double)s.CapacityGb, 1, 0);
+            // v5.0: kit composition is a listing attribute - give the demo listings a
+            // plausible 2-stick shape for the common capacities.
+            var demoSticks = s.CapacityGb is 16 or 32 or 64 ? 2 : 1;
+            var (capGb, sticks, ramSpeed) = isRam ? ((double)s.CapacityGb, demoSticks, RepSpeed(s)) : ((double)s.CapacityGb, 1, 0);
             var ff = isMobo ? (Rnd.NextDouble() < 0.65 ? "ATX" : "mATX") : "";
 
             // Snapshots first, so the newest price point can be derived from the
@@ -470,7 +473,10 @@ public static class DemoDataSeeder
             var isMobo = s.Kind == PartKind.Motherboard;
             var baseVal = isRam ? RamBasePerGb(s) : s.Kind == PartKind.Psu ? PsuBasePrice(s)
                 : isMobo ? MoboBasePrice(s) : DriveBasePrice(s);
-            var (capGb, sticks, ramSpeed) = isRam ? ((double)s.CapacityGb, s.Sticks, RepSpeed(s)) : ((double)s.CapacityGb, 1, 0);
+            // v5.0: kit composition is a listing attribute - give the demo listings a
+            // plausible 2-stick shape for the common capacities.
+            var demoSticks = s.CapacityGb is 16 or 32 or 64 ? 2 : 1;
+            var (capGb, sticks, ramSpeed) = isRam ? ((double)s.CapacityGb, demoSticks, RepSpeed(s)) : ((double)s.CapacityGb, 1, 0);
             var count = 2 + Rnd.Next(4);
             var totals = Enumerable.Range(0, count)
                 .Select(i => (isRam ? baseVal * capGb : baseVal) * (1 + i * 0.05 + Rnd.NextDouble() * 0.03))

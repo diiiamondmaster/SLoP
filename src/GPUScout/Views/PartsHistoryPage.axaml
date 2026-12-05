@@ -19,7 +19,7 @@
              AND the plotted set - populated per kind in code. -->
         <WrapPanel Grid.Row="2" x:Name="FilterPanel" Margin="0,0,0,8"/>
         <WrapPanel Grid.Row="3" x:Name="PresetPanel" Margin="0,0,0,10"/>
-        <Border Grid.Row="4" Background="#FF12141A" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
+        <Border Grid.Row="4" Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
                 CornerRadius="7" Padding="10,6" Margin="0,0,0,10">
           <StackPanel Orientation="Vertical" Spacing="5">
             <TextBlock x:Name="SelectedCount" Text="0 selected" FontSize="11.5"
