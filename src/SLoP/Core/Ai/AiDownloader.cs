@@ -61,7 +61,7 @@ public static class AiDownloader
             existing = 0;
         }
 
-        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+        using var http = new HttpClient { Timeout = TimeSpan.FromHours(2) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("SLoP/7.0 (+https://github.com/diiiamondmaster/SLoP)");
 
         using var request = new HttpRequestMessage(HttpMethod.Get, asset.Url);

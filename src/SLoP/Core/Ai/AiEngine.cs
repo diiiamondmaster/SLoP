@@ -84,8 +84,8 @@ public sealed class AiEngine : IDisposable
         get
         {
             var s = _settings();
-            if (!s.AiReviewEnabled) return "AI review is switched off.";
             if (_state == AiEngineState.Downloading) return "Downloading AI models...";
+            if (!s.AiReviewEnabled) return "AI review is switched off.";
             if (_state == AiEngineState.Error) return "AI error: " + _error;
             if (!ModelsDownloaded)
                 return $"Models not downloaded. Text {Mb(AiModelManifest.TextBytes)} MB, " +

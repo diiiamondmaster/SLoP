@@ -34,7 +34,7 @@ echo "all six required files present: SLoP.exe + 4 native DLLs + System.Formats.
 echo "== git commit + push =="
 git add -A
 git -c user.name="diiiamondmaster" -c user.email="diiiamondmaster@users.noreply.github.com" \
-  commit -m "v7.0.0: resolve Linux runtime symlinks by copying (tar extraction), verify Windows zip extraction, add downloader tests" || true
+  commit -m "v7.0.0: robust model downloads (2h timeout, Linux tar symlink extraction) and status fixes" || true
 git tag -f "$TAG"
 TOKEN=$(rg -o "ghp_[A-Za-z0-9]+" /home/z/my-project/upload/folder/cbf7dc46/GITHUB-REPO-INSTRUCTIONS.md | head -1 || true)
 git -c "http.extraheader=AUTHORIZATION: basic $(printf "x-access-token:$TOKEN" | base64 -w0)" \
