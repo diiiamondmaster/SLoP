@@ -21,6 +21,10 @@ public sealed class MoboParse
     public bool ComboBundle;
     /// <summary>Accessory products (shield only, brackets, cables, CMOS battery).</summary>
     public bool AccessoryProduct;
+    /// <summary>v6.3: number of DIMM slots when the title states it ("4x DDR4",
+    /// "4 DIMM", "dual channel"). 0 = unstated. The wizard uses it to keep a
+    /// 4-stick kit off a 2-slot board.</summary>
+    public int RamSlots;
 }
 
 public static partial class MoboParser
@@ -82,6 +86,16 @@ public static partial class MoboParser
         @"|\bbundle\b|\bcombo\b|\btested bundle\b|complete\s+build|ready\s+to\s+go\s+build", O);
     private static readonly Regex AccessoryRx = new(
         @"\bio\s+shield\s+only\b|shield\s+only|replacement\s+(?:io\s+)?shield|back\s?plate\s+only|\bcables?\b|standoffs?|mounting\s+kit|screw\s+kit|heat ?sink\s+kit|\bbattery\b|cmos\s+battery|brace|front\s+panel|q-?connector|replacement\s+(?:bracket|plate)", O);
+    /// <summary>v6.3: DIMM-slot counts - "4x DDR4", "4 DIMM", "4 memory slots",
+    /// "dual channel" (2), "quad channel" (4). The digit is anchored to a
+    /// memory word so "4x SATA" or "4 USB" can never read as RAM slots.</summary>
+    private static readonly Regex[] RamSlotsRx =
+    {
+        new(@"(?<!\d)([2468])\s*(?:x\s*)?(?:dimm|ddr[2345]\b|memory\s+slots?|ram\s+slots?)", O),
+        new(@"(?<!\d)([2468])\s*(?:memory|ram)\s+slots?", O),
+        new(@"\bdual\s+channel\b", O),
+        new(@"\b(?:triple|quad)\s+channel\b", O),
+    };
 
     public static MoboParse Parse(string title)
     {
@@ -108,6 +122,14 @@ public static partial class MoboParser
         p.OemOrLaptop = OemRx.IsMatch(t);
         p.ComboBundle = ComboRx.IsMatch(t);
         p.AccessoryProduct = AccessoryRx.IsMatch(t);
+        // v6.3: DIMM slot count. Explicit count first; channel wording is the
+        // fallback (dual = 2, triple/quad = 3/4). Never guess from "4x PCIe".
+        var slotMatch = RamSlotsRx[0].Match(t);
+        if (!slotMatch.Success) slotMatch = RamSlotsRx[1].Match(t);
+        if (slotMatch.Success && int.TryParse(slotMatch.Groups[1].Value, out var slots) && slots is >= 2 and <= 8)
+            p.RamSlots = slots;
+        else if (RamSlotsRx[2].IsMatch(t)) p.RamSlots = 2;
+        else if (RamSlotsRx[3].IsMatch(t)) p.RamSlots = t.Contains("triple", StringComparison.OrdinalIgnoreCase) ? 3 : 4;
         return p;
     }
 }

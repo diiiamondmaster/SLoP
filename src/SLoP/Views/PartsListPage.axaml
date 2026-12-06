@@ -74,6 +74,18 @@
         <CheckBox x:Name="ChkShowEmpty" Content="Show empty series" Margin="0,0,12,6" VerticalAlignment="Center"
                   FontSize="12" Foreground="{StaticResource App.Dim}"
                   ToolTip.Tip="Series with no live listing and no recorded price point are hidden by default"/>
+        <CheckBox x:Name="ChkShowDefect" Content="Show minor-defect panels" Margin="0,0,12,6" VerticalAlignment="Center"
+                  FontSize="12" Foreground="{StaticResource App.Dim}" IsVisible="False"
+                  ToolTip.Tip="Monitors only - dead pixels / scratches / backlight bleed live in their own series; tick to add them to the list"/>
+        <StackPanel x:Name="CompletenessPanel" Orientation="Horizontal" Spacing="7" Margin="0,0,12,6" VerticalAlignment="Center" IsVisible="False">
+          <TextBlock Text="Completeness" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center"
+                     ToolTip.Tip="Laptops only - working machines missing RAM/SSD/battery/charger are flagged and hidden by default; switch to Incomplete to shop the project machines"/>
+          <ComboBox x:Name="ComboCompleteness" MinWidth="120" SelectedIndex="0">
+            <ComboBoxItem Content="Complete"/>
+            <ComboBoxItem Content="Incomplete"/>
+            <ComboBoxItem Content="All"/>
+          </ComboBox>
+        </StackPanel>
         <Button x:Name="FilterReset" Classes="ghost small" Content="Reset" Margin="0,0,0,6" VerticalAlignment="Center"/>
       </WrapPanel>
     </Border>
@@ -118,6 +130,31 @@
                   <TextBlock Text="{Binding SpecText}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
                   <TextBlock Text="{Binding SpecSubText}" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <!-- v6.3 laptop columns: the owner asked for the GPU score, CPU score,
+               price-to-performance and charger-included facts as their own columns
+               instead of a combined spec line. -->
+          <DataGridTextColumn Header="GPU" Binding="{Binding GpuScoreText}" SortMemberPath="LaptopGpuScore" Width="62" IsVisible="False"/>
+          <DataGridTextColumn Header="CPU" Binding="{Binding CpuScoreText}" SortMemberPath="LaptopCpuScore" Width="62" IsVisible="False"/>
+          <DataGridTemplateColumn SortMemberPath="LaptopPtsPer100" Width="86" IsVisible="False">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Pts/$100" ToolTip.Tip="Anchored GPU score per $100 of the best live listing's total - the price-to-performance sort for gaming laptops"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding PtsPer100Text}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn SortMemberPath="ChargerText" Width="92" IsVisible="False">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="Charger" ToolTip.Tip="Does the laptop ship with its charger/AC adapter? 'Needs' also states the wattage/connector the machine requires"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding ChargerText}" VerticalAlignment="Center" FontSize="11.5"/>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>

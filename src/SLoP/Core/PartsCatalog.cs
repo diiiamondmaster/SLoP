@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace SLoP.Core;
 
-public enum PartKind { Ram, Drive, Psu, Motherboard, Cooler, Case, Monitor, Laptop }
+public enum PartKind { Ram, Drive, Psu, Motherboard, Cooler, Case, Monitor, Laptop, Charger }
 
 /// <summary>
 /// v3.0: the eBay-side search layer for every scan target (docs/SEARCH_METHODOLOGY.md
@@ -28,6 +28,9 @@ public static class EbayCategory
     // v6.0 (live-verified 2026-12-05, scripts/probe_categories.py):
     public const int ComputerCase = 42014;   // Computer Cases
     public const int Laptop = 177;            // PC Laptops & Netbooks
+    /// <summary>v6.3: laptop power adapters/chargers - the separate charger market
+    /// the laptop list links to when a machine ships without one.</summary>
+    public const int LaptopCharger = 31510;
 
     /// <summary>Used + used grades (7000 "for parts" never returns).</summary>
     public const string UsedConditionIds = "{1500|3000|4000|5000|6000}";
@@ -96,8 +99,12 @@ public static class EbayCategory
     /// hardware included") - which emptied the search. The rest is judged locally.</summary>
     public static readonly string[] CoolerTitleExclusions =
     {
-        "laptop", "notebook", "macbook", "bracket", "backplate", "mounting",
-        "standoff", "standoffs", "screws", "raspberry", "thermal", "paste",
+        // v6.3: "bracket", "backplate", "mounting" and "screws" were dropped -
+        // legitimate coolers say "mounting hardware included" and "bracket for
+        // AM4", and negating them was hiding the cheapest real towers. The
+        // local accessory filter (bracket-only, screw-kit, laptop heatsink) is
+        // the gate now.
+        "laptop", "notebook", "macbook", "raspberry", "thermal", "paste",
         "adhesive", "keychain", "lot",
     };
 
@@ -107,8 +114,9 @@ public static class EbayCategory
     /// category search returned nothing. Accessories are rejected locally instead.</summary>
     public static readonly string[] CaseTitleExclusions =
     {
-        "lot", "thumbscrew", "thumbscrews", "screw", "screws", "raspberry",
-        "docking", "keychain",
+        // v6.3: screw/thumbscrew negations dropped - "thumbscrews included" is
+        // a selling point on real cases, not an accessory marker.
+        "lot", "raspberry", "docking", "keychain",
     };
 
     /// <summary>v6.1 monitor: lots, novelty keys and dead-screen units. v6.0
@@ -130,8 +138,18 @@ public static class EbayCategory
     /// gaming-laptop titles; keyboard-replacement listings are rejected locally.</summary>
     public static readonly string[] LaptopTitleExclusions =
     {
-        "cooling", "cooler", "sleeve", "bag", "dock", "skin", "shell", "hinge",
-        "motherboard", "stand", "desktop", "lot", "keychain",
+        "sleeve", "bag", "dock", "skin", "shell", "hinge",
+        "motherboard", "desktop", "lot", "keychain",
+    };
+
+    /// <summary>v6.3 laptop charger: the market is full of bricks for laptops,
+    /// phones, cameras and power tools, plus dead pulls. Single-token negations
+    /// only; "laptop" is deliberately NOT negated (every charger title says
+    /// "laptop charger"), the local filter requires the charger noun instead.</summary>
+    public static readonly string[] ChargerTitleExclusions =
+    {
+        "phone", "tablet", "camera", "drone", "tool", "lot",
+        "broken", "dead", "keychain",
     };
 
     /// <summary>CPU: dead wording, lots, keychain novelties, the READ marker.</summary>
@@ -429,6 +447,10 @@ public sealed class CaseTypeDef
     /// <summary>The boards this case fits: an ATX case fits ATX and smaller; an
     /// mATX case fits mATX and ITX but not a full ATX board.</summary>
     public string[] FitsBoards { get; init; } = Array.Empty<string>();
+    /// <summary>v6.3: side-panel class. "glass" is the base series (the
+    /// decorative tempered-glass cases), "solid" the sheet-metal cases the
+    /// owner asked to keep separate. "" on the shared type definition.</summary>
+    public string SidePanel { get; init; } = "";
 }
 
 /// <summary>v6.0: monitors. One series per (size band x resolution x panel family);
@@ -453,11 +475,35 @@ public sealed class MonitorTypeDef
             "1440p" => "(1440p,QHD,WQHD)",
             _ => "(4K,UHD,2160p)",
         };
+        // v6.3: the category id already means "monitor" - requiring the word in
+        // the query was hiding every "24\" FHD 75Hz" title that never says it.
         return inches == 24
-            ? $"(24,24.5,25) inch {res} monitor"
-            : $"{inches} inch {res} monitor";
+            ? $"(24,24.5,25) inch {res}"
+            : $"{inches} inch {res}";
     }
+
+    /// <summary>v6.3: the minor-defect panel search (scratches, dead pixels,
+    /// backlight bleed) - its own series, so defect prices never contaminate the
+    /// clean-panel market and clean buyers never see them by default. Live
+    /// probes: "24\" monitor scratch" returns the real defect pool; adding the
+    /// resolution OR group to the same query collapsed it to zero results, so
+    /// the resolution is routed locally from each title instead.</summary>
+    public static string DefectQueryFor(int inches, string resolution) =>
+        inches == 24 ? "24\" monitor scratch" : $"{inches}\" monitor scratch";
     public const int Category = 80053;            // Monitors
+}
+
+/// <summary>v6.3 laptop chargers. One series per wattage - the market is
+/// organized by watts, and the connector/brand is a listing attribute. The
+/// laptop rows say which wattage/connector a machine needs, and this page is
+/// where the missing-charger buyer lands.</summary>
+public sealed class ChargerTypeDef
+{
+    public string Id { get; init; } = "";
+    public string Name { get; init; } = "";
+    public int[] Wattages { get; init; } = Array.Empty<int>();
+    public int[] SearchFloorsUsd { get; init; } = Array.Empty<int>();
+    public string QueryFor(int watts) => $"{watts}W laptop charger";
 }
 
 /// <summary>Baked-in catalog of tracked RAM, drive and PSU series.</summary>
@@ -541,23 +587,39 @@ public static class PartsCatalog
 
     public static readonly CoolerTypeDef[] CoolerTypes =
     {
-        new() { Id = "air", Name = "Air cooler", SearchFloorUsd = 10,
-                Variants = new[] { ("", "CPU air cooler", 131486, 220) } },
-        new() { Id = "aio", Name = "AIO liquid cooler", SearchFloorUsd = 20,
+        new() { Id = "air", Name = "Air cooler", SearchFloorUsd = 8,
+                Variants = new[] { ("", "CPU (cooler,heatsink)", 131486, 220) } },
+        new() { Id = "aio", Name = "AIO liquid cooler", SearchFloorUsd = 18,
                 Variants = new[]
                 {
-                    ("240", "240mm AIO liquid cooler", 131503, 250),
-                    ("280", "280mm AIO liquid cooler", 131503, 280),
-                    ("360", "360mm AIO liquid cooler", 131503, 320),
+                    ("240", "240mm (AIO,liquid,water)", 131503, 250),
+                    ("280", "280mm (AIO,liquid,water)", 131503, 280),
+                    ("360", "360mm (AIO,liquid,water)", 131503, 320),
                 } },
     };
 
     public static readonly CaseTypeDef[] CaseTypes =
     {
-        new() { Id = "atx", Name = "ATX case", SearchQuery = "ATX mid tower case",
-                SearchFloorUsd = 20, FitsBoards = new[] { "ATX", "mATX", "ITX" } },
-        new() { Id = "matx", Name = "mATX case", SearchQuery = "micro ATX case",
-                SearchFloorUsd = 18, FitsBoards = new[] { "mATX", "ITX" } },
+        new() { Id = "atx", Name = "ATX case", SearchQuery = "ATX mid tower",
+                SearchFloorUsd = 15, FitsBoards = new[] { "ATX", "mATX", "ITX" }, SidePanel = "glass" },
+        new() { Id = "matx", Name = "mATX case", SearchQuery = "micro ATX",
+                SearchFloorUsd = 12, FitsBoards = new[] { "mATX", "ITX" }, SidePanel = "glass" },
+        // v6.3: the sheet-metal cases the owner asked to keep separate from the
+        // decorative tempered-glass ones. The negated search drops every title
+        // that mentions a window, so the solid series starts clean.
+        new() { Id = "atx-solid", Name = "ATX case (solid side panel)",
+                SearchQuery = "ATX mid tower -glass -tempered -window",
+                SearchFloorUsd = 12, FitsBoards = new[] { "ATX", "mATX", "ITX" }, SidePanel = "solid" },
+        new() { Id = "matx-solid", Name = "mATX case (solid side panel)",
+                SearchQuery = "micro ATX -glass -tempered -window",
+                SearchFloorUsd = 10, FitsBoards = new[] { "mATX", "ITX" }, SidePanel = "solid" },
+    };
+
+    public static readonly ChargerTypeDef[] ChargerTypes =
+    {
+        new() { Id = "laptop-charger", Name = "Laptop charger",
+                Wattages = new[] { 65, 90, 120, 150, 170, 180, 230, 280, 330 },
+                SearchFloorsUsd = new[] { 6, 8, 10, 12, 14, 15, 20, 25, 30 } },
     };
 
     public static readonly PsuTypeDef[] PsuTypes =
@@ -675,6 +737,7 @@ public static class PartsCatalog
             PartKind.Case => EbayCategory.CaseTitleExclusions,
             PartKind.Monitor => EbayCategory.MonitorTitleExclusions,
             PartKind.Laptop => EbayCategory.LaptopTitleExclusions,
+            PartKind.Charger => EbayCategory.ChargerTitleExclusions,
             _ => Array.Empty<string>(),
         };
         var category = s.Kind switch
@@ -686,14 +749,16 @@ public static class PartsCatalog
             PartKind.Case => EbayCategory.ComputerCase,
             PartKind.Monitor => MonitorTypeDef.Category,
             PartKind.Laptop => EbayCategory.Laptop,
+            PartKind.Charger => EbayCategory.LaptopCharger,
             _ => 0,
         };
         var conditionIds = s.Kind switch
         {
             PartKind.Motherboard when IncludesNewCondition(s.TypeId, s.CapacityLabel) => EbayCategory.UsedAndNewConditionIds,
             // v6.0: the cooler market is overwhelmingly NEW listings; cases and monitors
-            // have a real used market too.
-            PartKind.Cooler or PartKind.Case => EbayCategory.UsedAndNewConditionIds,
+            // have a real used market too. v6.3: chargers are mostly new-old-stock /
+            // new compatibles - include NEW or the charger scan is mostly empty.
+            PartKind.Cooler or PartKind.Case or PartKind.Charger => EbayCategory.UsedAndNewConditionIds,
             _ => null,
         };
         return queries.Select(q => new EbayClient.SearchSpec
@@ -743,12 +808,14 @@ public static class PartsCatalog
     public static IEnumerable<PartSeries> CaseSeries => All.Where(s => s.Kind == PartKind.Case);
     public static IEnumerable<PartSeries> MonitorSeries => All.Where(s => s.Kind == PartKind.Monitor);
     public static IEnumerable<PartSeries> LaptopSeries => All.Where(s => s.Kind == PartKind.Laptop);
+    public static IEnumerable<PartSeries> ChargerSeries => All.Where(s => s.Kind == PartKind.Charger);
 
     public static PartSeries? Find(string id) => All.FirstOrDefault(s => s.Id == id);
 
     public static RamTypeDef? RamType(string typeId) => RamTypes.FirstOrDefault(t => t.Id == typeId);
     public static CoolerTypeDef? CoolerType(string typeId) => CoolerTypes.FirstOrDefault(t => t.Id == typeId);
     public static CaseTypeDef? CaseType(string typeId) => CaseTypes.FirstOrDefault(t => t.Id == typeId);
+    public static ChargerTypeDef? ChargerType(string typeId) => ChargerTypes.FirstOrDefault(t => t.Id == typeId);
     public static DriveTypeDef? DriveType(string typeId) => DriveTypes.FirstOrDefault(t => t.Id == typeId);
     public static PsuTypeDef? PsuType(string typeId) => PsuTypes.FirstOrDefault(t => t.Id == typeId);
     public static MoboTypeDef? MoboType(string typeId) => MoboTypes.FirstOrDefault(t => t.Id == typeId);
@@ -860,18 +927,23 @@ public static class PartsCatalog
             list.Add(new PartSeries
             {
                 Id = $"case-{t.Id}", Kind = PartKind.Case, TypeId = t.Id, TypeName = t.Name,
-                CapacityLabel = t.Id.ToUpperInvariant(), Name = t.Name,
+                CapacityLabel = t.SidePanel == "solid"
+                    ? $"{t.Id.Replace("-solid", "").ToUpperInvariant()} solid"
+                    : t.Id.ToUpperInvariant(),
+                Name = t.Name,
                 SearchQuery = t.SearchQuery, SearchFloorUsd = t.SearchFloorUsd,
             });
 
         // v6.1: monitors - one series per (size band x resolution x panel family);
         // the refresh rate, panel type, stand state and dead-pixel note are listing
         // attributes. v6.0's flat $40 floor let $30 speaker/stand/board listings
-        // through; the floor now scales with the panel class.
+        // through; the floor scales with the panel class. v6.3 lowers the floors:
+        // the accessory junk is rejected locally now, and the old $35 floor was
+        // hiding the cheapest working 24" panels.
         foreach (var (inches, sizeLabel) in MonitorTypeDef.Sizes)
             foreach (var res in MonitorTypeDef.Resolutions)
             {
-                var floor = res == "1080p" ? 35 : res == "1440p" ? 45 : 55;
+                var floor = res == "1080p" ? 22 : res == "1440p" ? 32 : 45;
                 list.Add(new PartSeries
                 {
                     Id = $"mon-{inches}-{res.ToLowerInvariant()}",
@@ -880,6 +952,17 @@ public static class PartsCatalog
                     Name = $"{inches}\" {res} monitor",
                     SearchQuery = MonitorTypeDef.QueryFor(inches, res), SearchFloorUsd = floor,
                 });
+                // v6.3: minor-defect panels are their own series - the owner's
+                // "partial defect ones are mixed in with the regular ones" report.
+                list.Add(new PartSeries
+                {
+                    Id = $"mon-{inches}-{res.ToLowerInvariant()}-defect",
+                    Kind = PartKind.Monitor, TypeId = "monitor", TypeName = "Monitor (minor defect)",
+                    CapacityLabel = $"{sizeLabel} {res} defect",
+                    Name = $"{inches}\" {res} monitor (minor defect)",
+                    SearchQuery = MonitorTypeDef.DefectQueryFor(inches, res),
+                    SearchFloorUsd = Math.Max(12, floor - 10),
+                });
                 if (res is "1440p" or "4K")
                     list.Add(new PartSeries
                     {
@@ -887,9 +970,24 @@ public static class PartsCatalog
                         Kind = PartKind.Monitor, TypeId = "monitor", TypeName = "OLED monitor",
                         CapacityLabel = $"{sizeLabel} {res} OLED",
                         Name = $"{inches}\" {res} OLED",
-                        SearchQuery = $"{inches} inch {res} OLED monitor", SearchFloorUsd = 120,
+                        SearchQuery = $"{inches} inch {res} OLED", SearchFloorUsd = 100,
                     });
             }
+
+        // v6.3: laptop chargers - one series per wattage; connector and brand
+        // are listing attributes. This is the separate market the laptop rows
+        // point at when a machine ships without its brick.
+        foreach (var t in ChargerTypes)
+            for (int i = 0; i < t.Wattages.Length; i++)
+                list.Add(new PartSeries
+                {
+                    Id = $"charger-{t.Wattages[i]}w",
+                    Kind = PartKind.Charger, TypeId = t.Id, TypeName = t.Name,
+                    CapacityLabel = $"{t.Wattages[i]}W", WattageW = t.Wattages[i],
+                    Name = $"Laptop charger {t.Wattages[i]}W",
+                    SearchQuery = t.QueryFor(t.Wattages[i]),
+                    SearchFloorUsd = t.SearchFloorsUsd.Length == t.Wattages.Length ? t.SearchFloorsUsd[i] : 8,
+                });
         return list;
     }
 
@@ -944,8 +1042,14 @@ public static class PartsCatalog
             Id = $"laptopgrp-{gpu.ToLowerInvariant().Replace(" ", "-").Replace(".", "")}",
             Gpu = gpu,
             Name = $"Gaming laptop {gpu}",
-            SearchQuery = $"{gpu} gaming laptop",
-            SearchFloorUsd = 150,
+            // v6.3 (owner report: "our lowest laptop is 25% over a quick search"):
+            // the category id 177 already means PC laptops, and requiring the
+            // words "gaming laptop" threw away every Dell G15 / Omen / Ideapad
+            // title that names the GPU but never says "gaming". The GPU token
+            // alone (plus the category) is the honest search; accessories and
+            // parts machines are rejected by the local filter.
+            SearchQuery = gpu,
+            SearchFloorUsd = 100,
             Series = LaptopCatalog.AllSeries,
         }).ToList();
 

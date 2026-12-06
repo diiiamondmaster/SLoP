@@ -94,9 +94,12 @@ public partial class PartsHistoryPage : UserControl
         var ram = kind == PartKind.Ram;
         var psu = kind == PartKind.Psu;
         var mobo = kind == PartKind.Motherboard;
-        PickerTitle.Text = ram ? "RAM series" : psu ? "PSU wattages" : mobo ? "Board sockets" : "Drive series";
-        GroupLabel.Text = ram ? "MEMORY TYPE" : psu ? "FORM" : mobo ? "SOCKET" : "CATEGORY";
-        ChartTitle.Text = ram ? "RAM trend price" : psu ? "PSU trend price" : mobo ? "Motherboard trend price" : "Drive trend price";
+        var charger = kind == PartKind.Charger;
+        PickerTitle.Text = ram ? "RAM series" : psu ? "PSU wattages" : mobo ? "Board sockets"
+            : charger ? "Charger wattages" : "Drive series";
+        GroupLabel.Text = ram ? "MEMORY TYPE" : psu ? "FORM" : mobo ? "SOCKET" : charger ? "WATTAGE" : "CATEGORY";
+        ChartTitle.Text = ram ? "RAM trend price" : psu ? "PSU trend price" : mobo ? "Motherboard trend price"
+            : charger ? "Laptop charger trend price" : "Drive trend price";
         ChartSubtitle.Text = ram
             ? "average price of the 3 best clean kits, item + shipping"
             : "average of the 3 lowest clean listings, item + shipping";
@@ -130,6 +133,16 @@ public partial class PartsHistoryPage : UserControl
                 var pill = new Button { Content = g.label, Classes = { "pill" }, Margin = new Avalonia.Thickness(0, 0, 6, 4) };
                 var sockets = g.sockets;
                 pill.Click += (_, _) => PresetSockets(sockets);
+                PresetPanel.Children.Add(pill);
+            }
+        }
+        else if (charger)
+        {
+            foreach (var w in Core.PartsCatalog.ChargerTypes.SelectMany(t => t.Wattages))
+            {
+                var pill = new Button { Content = $"{w}W", Classes = { "pill" }, Margin = new Avalonia.Thickness(0, 0, 6, 4) };
+                var id = $"charger-{w}w";
+                pill.Click += (_, _) => Preset(id);
                 PresetPanel.Children.Add(pill);
             }
         }
@@ -167,6 +180,7 @@ public partial class PartsHistoryPage : UserControl
         PartKind.Case => Core.PartsCatalog.CaseSeries,
         PartKind.Monitor => Core.PartsCatalog.MonitorSeries,
         PartKind.Laptop => Core.LaptopCatalog.AllSeries,
+        PartKind.Charger => Core.PartsCatalog.ChargerSeries,
         _ => Core.PartsCatalog.DriveSeries,
     };
 
@@ -192,6 +206,7 @@ public partial class PartsHistoryPage : UserControl
         PartKind.Case => new[] { "case-atx", "case-matx" },
         PartKind.Monitor => new[] { "mon-27-1440p", "mon-24-1080p", "mon-27-1440p-oled" },
         PartKind.Laptop => Core.LaptopCatalog.Models.Take(5).Select(m => m.Id).ToArray(),
+        PartKind.Charger => new[] { "charger-180w", "charger-230w", "charger-150w" },
         // v3.2: the NVMe series are gen-dimensioned - the default plots the three
         // 1TB generations next to the HDD/SATA anchors.
         _ => new[] { "drv-nvme3-1tb", "drv-nvme4-1tb", "drv-nvme5-1tb", "drv-hdd-2tb", "drv-sata-ssd-1tb" },

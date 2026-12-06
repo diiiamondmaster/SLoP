@@ -29,7 +29,7 @@ public class V61CategoryTests
         Assert.DoesNotContain("-pump", spec.Query, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("-block", spec.Query, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("-tube", spec.Query, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("CPU air cooler", spec.Query);
+        Assert.Contains("CPU (cooler,heatsink)", spec.Query);
         Assert.Equal(131486, spec.CategoryIds![0]);
     }
 
@@ -49,7 +49,7 @@ public class V61CategoryTests
         Assert.DoesNotContain("-panel", spec.Query, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("-psu", spec.Query, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("-hdd", spec.Query, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("ATX mid tower case", spec.Query);
+        Assert.Contains("ATX mid tower", spec.Query);
     }
 
     [Fact]
@@ -71,7 +71,8 @@ public class V61CategoryTests
         Assert.DoesNotContain("-ssd", spec.Query, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("-charger", spec.Query, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("-display", spec.Query, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("RTX 3060 gaming laptop", spec.Query);
+        Assert.Contains("RTX 3060", spec.Query);
+        Assert.DoesNotContain("gaming laptop", spec.Query);
         Assert.Equal(177, spec.CategoryIds![0]);
     }
 

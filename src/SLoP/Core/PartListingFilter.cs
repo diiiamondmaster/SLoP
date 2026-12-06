@@ -57,6 +57,14 @@ public sealed class PartListing
     public int Bays25 { get; set; } = -1;
     /// <summary>Cases: tempered-glass side panel.</summary>
     public bool Glass { get; set; }
+    /// <summary>v6.3: "glass" | "solid" | "" (unstated).</summary>
+    public string SidePanel { get; set; } = "";
+    /// <summary>v6.3: largest radiator the case mounts (0 = unstated).</summary>
+    public int RadiatorMm { get; set; }
+    /// <summary>v6.3: maximum GPU length clearance in mm (0 = unstated).</summary>
+    public int GpuLengthMm { get; set; }
+    /// <summary>v6.3: maximum CPU-cooler height clearance in mm (0 = unstated).</summary>
+    public int CpuCoolerHeightMm { get; set; }
     /// <summary>Cases: included fan count (-1 = unknown).</summary>
     public int Fans { get; set; } = -1;
     /// <summary>Cases: the included fans are (AR)RGB.</summary>
@@ -75,6 +83,9 @@ public sealed class PartListing
     public bool NoStand { get; set; }
     /// <summary>Monitors: stated scratch / backlight bleed (a defect, not a reject).</summary>
     public bool CosmeticDamage { get; set; }
+    /// <summary>v6.3: minor-defect panel (dead pixel / scratch / bleed) - routed
+    /// to the series' "-defect" twin so defect prices never mix with clean ones.</summary>
+    public bool Defect { get; set; }
 
     // ---- v6.1 laptop attributes ----
     /// <summary>Laptops: the line/series the title names ("Legion 5", "TUF").</summary>
@@ -95,6 +106,21 @@ public sealed class PartListing
     public string LaptopState { get; set; } = "";
     /// <summary>Laptops: the seller's READ marker.</summary>
     public bool ReadMarker { get; set; }
+    /// <summary>v6.3: "yes" / "no" / "" (unstated) - does the machine ship with
+    /// its charger/AC adapter?</summary>
+    public string ChargerState { get; set; } = "";
+
+    // ---- v6.3 laptop-charger attributes ----
+    /// <summary>Chargers: the laptop brand the brick is built for ("DELL").</summary>
+    public string ChargerBrand { get; set; } = "";
+    /// <summary>Chargers: connector family ("USB-C", "slim tip", "barrel 7.4mm").</summary>
+    public string ChargerConnector { get; set; } = "";
+    /// <summary>Chargers: a universal/multi-brand brick.</summary>
+    public bool ChargerUniversal { get; set; }
+
+    // ---- v6.3 motherboard attributes ----
+    /// <summary>Motherboards: DIMM slot count stated in the title (0 = unstated).</summary>
+    public int RamSlots { get; set; }
 
     /// <summary>All v6.0/v6.1 attributes as one compact "k=v;k=v" string for the
     /// snapshot row (only the known values are written).</summary>
@@ -110,6 +136,10 @@ public sealed class PartListing
             if (Bays35 >= 0) bits.Add($"bays35={Bays35}");
             if (Bays25 >= 0) bits.Add($"bays25={Bays25}");
             if (Glass) bits.Add("glass=1");
+            if (SidePanel.Length > 0) bits.Add($"side={SidePanel}");
+            if (RadiatorMm > 0) bits.Add($"rad={RadiatorMm}");
+            if (GpuLengthMm > 0) bits.Add($"gpulen={GpuLengthMm}");
+            if (CpuCoolerHeightMm > 0) bits.Add($"cpuheight={CpuCoolerHeightMm}");
             if (Fans >= 0) bits.Add($"fans={Fans}");
             if (FanArgb) bits.Add("fanargb=1");
             if (Inches > 0) bits.Add($"inches={Inches}");
@@ -119,6 +149,7 @@ public sealed class PartListing
             if (DeadPixel) bits.Add("dp=1");
             if (NoStand) bits.Add("nostand=1");
             if (CosmeticDamage) bits.Add("damage=1");
+            if (Defect) bits.Add("defect=1");
             if (Brand.Length > 0) bits.Add($"brand={Brand}");
             if (Line.Length > 0) bits.Add($"line={Line}");
             if (Cpu.Length > 0) bits.Add($"cpu={Cpu}");
@@ -127,7 +158,12 @@ public sealed class PartListing
             if (GpuScore > 0) bits.Add($"gpuscore={GpuScore:0}");
             if (CpuScore > 0) bits.Add($"cpuscore={CpuScore:0}");
             if (LaptopState.Length > 0) bits.Add($"state={LaptopState}");
+            if (ChargerState.Length > 0) bits.Add($"charger={ChargerState}");
             if (ReadMarker) bits.Add("read=1");
+            if (ChargerBrand.Length > 0) bits.Add($"cbrand={ChargerBrand}");
+            if (ChargerConnector.Length > 0) bits.Add($"cconn={ChargerConnector}");
+            if (ChargerUniversal) bits.Add("cuniversal=1");
+            if (RamSlots > 0) bits.Add($"ramslots={RamSlots}");
             return string.Join(";", bits);
         }
     }
@@ -357,7 +393,7 @@ public sealed partial class PartListingFilter
     private static bool AcceptsNewCondition(PartSeries series) =>
         series.Kind == PartKind.Motherboard
             ? PartsCatalog.MoboType(series.TypeId)?.Sockets.Any(t => t.socket == series.CapacityLabel && t.includeNew) == true
-            : series.Kind is PartKind.Cooler or PartKind.Case or PartKind.Monitor;
+            : series.Kind is PartKind.Cooler or PartKind.Case or PartKind.Monitor or PartKind.Charger;
 
     private readonly PartFilterOptions _options;
 
@@ -499,6 +535,8 @@ public sealed partial class PartListingFilter
             return EvaluateCase(series, l, title, condId, cond, marketMedianPerUnit);
         if (series.Kind == PartKind.Monitor)
             return EvaluateMonitor(series, l, title, condId, cond, marketMedianPerUnit);
+        if (series.Kind == PartKind.Charger)
+            return EvaluateCharger(series, l, title, condId, cond, marketMedianPerUnit);
 
         if (IsJunkCategory(l.PrimaryCategory)) return null;
 
@@ -552,10 +590,10 @@ public sealed partial class PartListingFilter
     private PartListing? EvaluateCase(PartSeries series, ListingCandidate l, string title, string condId, string cond, double? median)
     {
         var p = PartListingParser.ParseCase(title);
-        if (p.Accessory) return null;                       // panel / filter / fan pack / replacement
+        if (p.Accessory) return null;                       // panel / filter / fan pack / replacement / test bench / whole PC
         if (Regex.IsMatch(title, @"\bas[-\s]?is\b|\bfor\s+parts\b|\bnot\s+working\b", O)) return null;
 
-        var wantMatx = series.TypeId == "matx";
+        var wantMatx = series.TypeId.StartsWith("matx", StringComparison.Ordinal);
         var isMatx = p.FormFactor is "mATX" or "ITX";
         if (wantMatx)
         {
@@ -566,11 +604,24 @@ public sealed partial class PartListingFilter
             return null;                                    // wrong form factor for the ATX series
         }
 
+        // v6.3: glass and sheet-metal cases are separate series. The glass series
+        // takes explicit glass/window wording AND unstated panels (most value
+        // cases never say "tempered glass"); the "-solid" series takes only
+        // explicit solid/steel/no-window wording, so a glass tower can never land
+        // in the sheet-metal price history. Unknown panels stay in the base series
+        // without a review flag - they are normal cases, not suspects.
+        var wantSolid = series.TypeId.EndsWith("-solid", StringComparison.Ordinal);
+        if (wantSolid && p.SidePanel != "solid") return null;
+        if (!wantSolid && p.SidePanel == "solid") return null;
+
         var part = new PartListing
         {
             Candidate = l, Series = series,
             BoardForm = p.FormFactor, Bays35 = p.Bays35, Bays25 = p.Bays25,
-            Glass = p.Glass, Fans = p.Fans, FanArgb = p.FanArgb,
+            Glass = p.Glass, SidePanel = p.SidePanel,
+            RadiatorMm = p.RadiatorMm, GpuLengthMm = p.GpuLengthMm,
+            CpuCoolerHeightMm = p.CpuCoolerHeightMm,
+            Fans = p.Fans, FanArgb = p.FanArgb,
         };
         if (p.FormFactor.Length == 0)
             part.FlagReason = "form factor not stated - assumed ATX, verify before buying";
@@ -588,6 +639,10 @@ public sealed partial class PartListingFilter
         if (p.Accessory) return null;                       // stand only / speakers / board / panel
         if (p.AmbiguousSize) return null;                   // "22/23/24 inch" multi-size listing
         if (p.Inches is < 20 or > 45) return null;          // not a monitor size
+        // v6.3: a monitor sold for parts / not working is never a working panel,
+        // even when the seller left the condition id on a used grade.
+        if (Regex.IsMatch(title, @"\bfor\s+parts\b|\bparts\s+only\b|\bas[-\s]?is\b|\bnot\s+working\b|\bno\s+power\b|\bcracked\s+screen\b|\bbroken\s+screen\b", O))
+            return null;
         var sizeBand = MonitorBandOf(p.Inches);
         if (sizeBand == 0) return null;                     // 22" or 30": outside every tracked band
         var seriesInches = int.TryParse(
@@ -602,19 +657,73 @@ public sealed partial class PartListingFilter
         if (Regex.IsMatch(title, @"\bdead\s+screen\b|\bno\s+display\b|\bblack\s+screen\b|\blines\s+on\s+screen\b", O))
             return null;                                    // dead panel, not a working monitor
 
+        // v6.3: minor defects (dead pixel / scratch / bleed) have their own
+        // "-defect" series. A clean series never takes them; a defect series
+        // never takes a clean panel. That is the separation the owner asked for.
+        var defect = p.DeadPixel || p.CosmeticDamage;
+        var defectSeries = series.Id.EndsWith("-defect", StringComparison.Ordinal);
+        if (defect != defectSeries) return null;
+
         var part = new PartListing
         {
             Candidate = l, Series = series, Inches = p.Inches, Resolution = p.Resolution,
             RefreshHz = p.RefreshHz, Panel = p.Panel, DeadPixel = p.DeadPixel,
-            NoStand = p.NoStand, CosmeticDamage = p.CosmeticDamage,
+            NoStand = p.NoStand, CosmeticDamage = p.CosmeticDamage, Defect = defect,
         };
         var flags = new List<string>();
-        if (p.DeadPixel)
+        // On the defect series the defect is the point - not a review flag. On
+        // the clean series the defect gate above already returned null, so these
+        // flags only ever describe stand state and the like.
+        if (!defectSeries && p.DeadPixel)
             flags.Add("minor dead pixel(s) stated in title - priced accordingly, shown for review");
         if (p.NoStand)
             flags.Add("no stand included - VESA arm or a separate stand needed");
-        if (p.CosmeticDamage)
+        if (!defectSeries && p.CosmeticDamage)
             flags.Add("cosmetic damage stated (scratch / backlight bleed) - priced accordingly");
+        if (flags.Count > 0) part.FlagReason = string.Join("; ", flags);
+        return FinishEvaluation(part, title, condId, cond, median);
+    }
+
+    /// <summary>v6.3 laptop-charger evaluation: the title must be the AC brick
+    /// (charger/adapter/power supply), state the wattage this series tracks, and
+    /// not be a cable/tip/car/power-bank accessory. Brand and connector are
+    /// listing attributes so the laptop list can point at the right brick.</summary>
+    private PartListing? EvaluateCharger(PartSeries series, ListingCandidate l, string title, string condId, string cond, double? median)
+    {
+        var cat = (l.PrimaryCategory ?? "").ToLowerInvariant();
+        // The laptop itself lives in "PC Laptops & Netbooks"; a charger title can
+        // legitimately sit in "Laptop Power Adapters/Chargers" or the generic
+        // "Laptop & Desktop Accessories" leaf.
+        if (cat.Contains("laptops & netbooks") || cat.Contains("pc laptops"))
+            return null;
+        if (Regex.IsMatch(title, @"\bfor\s+parts\b|\bparts\s+only\b|\bas[-\s]?is\b|\bnot\s+working\b|\bno\s+power\b|\bdead\b|\bbroken\b|\buntested\b", O))
+            return null;
+        if (!PartListingParser.IsChargerTitle(title)) return null;      // not the brick
+
+        var p = PartListingParser.ParseCharger(title);
+        if (p.Accessory) return null;                                  // cable / tip / car charger / power bank
+        if (p.WattageAmbiguous)
+        {
+            return new PartListing
+            {
+                Candidate = l, Series = series, CapacityGb = 0,
+                RejectReason = "multi-wattage pick-list (price is only the cheapest option)",
+            };
+        }
+        if (p.WattageW == 0) return null;
+        if (Math.Abs(p.WattageW - series.WattageW) > Math.Max(5, series.WattageW * 0.03)) return null;
+
+        var part = new PartListing
+        {
+            Candidate = l, Series = series,
+            ChargerBrand = p.Brand, ChargerConnector = p.Connector,
+            ChargerUniversal = p.Universal,
+        };
+        var flags = new List<string>();
+        if (p.Universal)
+            flags.Add("universal/multi-brand charger - verify the tip fits your model");
+        if (p.Brand.Length == 0)
+            flags.Add("brand not stated - verify connector compatibility");
         if (flags.Count > 0) part.FlagReason = string.Join("; ", flags);
         return FinishEvaluation(part, title, condId, cond, median);
     }
@@ -753,9 +862,10 @@ public sealed partial class PartListingFilter
     public static (double min, double max) AbsoluteBounds(PartKind kind) => kind switch
     {
         PartKind.Cooler => (8.0, 600.0),
-        PartKind.Case => (12.0, 900.0),
-        PartKind.Monitor => (25.0, 3500.0),
-        PartKind.Laptop => (120.0, 6000.0),
+        PartKind.Case => (10.0, 900.0),
+        PartKind.Monitor => (18.0, 3500.0),
+        PartKind.Laptop => (100.0, 6000.0),
+        PartKind.Charger => (5.0, 400.0),
         PartKind.Psu or PartKind.Motherboard => (4.0, 2000.0),
         _ => (0.0, double.MaxValue),
     };
@@ -901,6 +1011,7 @@ public sealed partial class PartListingFilter
         {
             Candidate = l, Series = series, CapacityGb = 0,
             FormFactor = p.FormFactor,
+            RamSlots = p.RamSlots,
         };
 
         // Sanity: a working ATX consumer board costs ~$30+; under $0.5/W-equivalent
@@ -1183,6 +1294,7 @@ public partial class PartListingFilter
             RamGb = p.RamGb, StorageGb = p.StorageGb,
             GpuScore = gpuScore, CpuScore = cpuScore,
             LaptopState = string.Join(",", p.States),
+            ChargerState = p.ChargerState,
             ReadMarker = p.ReadMarker,
         };
         var flags = new List<string>();

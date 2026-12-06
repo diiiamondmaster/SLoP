@@ -83,13 +83,14 @@ public sealed class Scheduler : IDisposable
         if (s.ScanGpus) targets += GpuCatalog.LoadDefault().Models.Count(m => !s.DisabledModels.Contains(m.Id));
         // RAM sweeps by scan GROUP (26 searches), not by the ~420 fine series (v2.2).
         if (s.ScanRam) targets += PartsCatalog.RamGroups.Count;
-        if (s.ScanDrives || s.ScanPsus || s.ScanMotherboards)
+        if (s.ScanDrives || s.ScanPsus || s.ScanMotherboards || s.ScanChargers)
             targets += PartsCatalog.All.Count(x => x.Kind switch
             {
                 PartKind.Ram => false,
                 PartKind.Drive => s.ScanDrives,
                 PartKind.Psu => s.ScanPsus,
                 PartKind.Motherboard => s.ScanMotherboards,
+                PartKind.Charger => s.ScanChargers,
                 _ => false,
             });
         if (s.ScanCpus) targets += CpuCatalog.LoadDefault().Models.Count(m => !s.DisabledModels.Contains(m.Id));

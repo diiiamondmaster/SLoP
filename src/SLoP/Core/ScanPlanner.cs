@@ -140,6 +140,7 @@ public sealed class ScanPlanner
         {
             PartKind.Psu => settings.ScanPsus,
             PartKind.Motherboard => settings.ScanMotherboards,
+            PartKind.Charger => settings.ScanChargers,
             _ => false,
         }))
             Add(s.Id, "part", s.Name);

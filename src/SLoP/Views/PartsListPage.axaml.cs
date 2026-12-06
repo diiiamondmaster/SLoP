@@ -46,9 +46,12 @@ public sealed class PartsRow
                       $"{(A("tdp").Length > 0 ? $" - {A("tdp")}W" : "")}",
                 PartKind.Case => Best == null ? "-"
                     : $"{(A("form").Length > 0 ? A("form") : Series.CapacityLabel)}" +
+                      $"{(A("side").Length > 0 ? $" - {A("side")}" : A("glass").Length > 0 ? " - glass" : "")}" +
                       $"{(A("bays35").Length > 0 ? $" - {A("bays35")}x 3.5\"" : "")}" +
                       $"{(A("bays25").Length > 0 ? $", {A("bays25")}x 2.5\"" : "")}" +
-                      $"{(A("glass").Length > 0 ? " - glass" : "")}",
+                      $"{(A("rad").Length > 0 ? $" - {A("rad")}mm rad" : "")}" +
+                      $"{(A("gpulen").Length > 0 ? $" - GPU {A("gpulen")}mm" : "")}" +
+                      $"{(A("cpuheight").Length > 0 ? $" - CPU {A("cpuheight")}mm" : "")}",
                 PartKind.Monitor => Best == null ? "-"
                     : $"{(A("inches").Length > 0 ? $"{A("inches")}\" " : "")}" +
                       $"{(A("hz").Length > 0 ? $"{A("hz")}Hz" : "refresh n/a")}" +
@@ -57,6 +60,13 @@ public sealed class PartsRow
                       $"{(A("dp").Length > 0 ? " - dead px" : "")}" +
                       $"{(A("nostand").Length > 0 ? " - no stand" : "")}" +
                       $"{(A("damage").Length > 0 ? " - cosmetic wear" : "")}",
+                PartKind.Motherboard => Best == null ? "-"
+                    : $"{(A("ramslots").Length > 0 ? $"{A("ramslots")} RAM slots" : "RAM slots n/a")}" +
+                      $"{(A("form").Length > 0 ? $" - {A("form")}" : "")}",
+                PartKind.Charger => Best == null ? "-"
+                    : $"{(A("cbrand").Length > 0 ? A("cbrand") : "brand n/a")}" +
+                      $"{(A("cconn").Length > 0 ? $" - {A("cconn")}" : "")}" +
+                      $"{(A("cuniversal").Length > 0 ? " - universal" : "")}",
                 PartKind.Laptop => Point is { AvgLow3: > 0 }
                     ? $"{LaptopGpuScore:0} GPU - {LaptopPtsPer100:0.0} pts/$100"
                     : $"{LaptopGpuScore:0} GPU",
@@ -72,9 +82,25 @@ public sealed class PartsRow
             ? $"{(PartListing.AttrOf(a2, "fans") is { Length: > 0 } f ? $"{f} fans" : "fans n/a")}" +
               $"{(PartListing.AttrOf(a2, "fanargb") is { Length: > 0 } ? " ARGB" : "")}"
             : "",
-        PartKind.Laptop => LaptopCpu + StateText,
+        PartKind.Laptop => LaptopCpu + StateText + ChargerNeedText,
         _ => "",
     };
+
+    /// <summary>v6.3: the charger the machine needs when it ships without one -
+    /// "needs 180W barrel" - so the separate charger page has a target.</summary>
+    public string ChargerNeedText
+    {
+        get
+        {
+            if (Series.Kind != PartKind.Laptop) return "";
+            var a = Best?.Attrs ?? "";
+            var have = PartListing.AttrOf(a, "charger") ?? "";
+            if (have == "yes") return "";
+            var brand = PartListing.AttrOf(a, "brand") ?? "";
+            var need = LaptopChargerCatalog.Required(brand, Series.CapacityLabel);
+            return string.IsNullOrEmpty(need) ? "" : $" - needs {need}";
+        }
+    }
 
     private Core.LaptopModel? LaptopModel => Series.Kind == PartKind.Laptop ? Core.LaptopCatalog.Find(Series.Id) : null;
     /// <summary>v6.1: catalog models carry their own anchored GPU score; the
@@ -82,7 +108,33 @@ public sealed class PartsRow
     /// lives in LaptopCatalog.GpuScores).</summary>
     public double LaptopGpuScore => LaptopModel?.GpuScore
         ?? (double.TryParse(PartListing.AttrOf(Best?.Attrs, "gpuscore"), out var s) ? s : 0);
-    public double LaptopPtsPer100 => Point is { AvgLow3: > 0 } ? LaptopGpuScore / Point.AvgLow3 * 100.0 : 0;
+    public double LaptopCpuScore => LaptopModel?.Cgs
+        ?? (double.TryParse(PartListing.AttrOf(Best?.Attrs, "cpuscore"), out var c) ? c : 0);
+    /// <summary>v6.3: the price-to-performance figure the owner asked for - the
+    /// anchored GPU score per $100 of the best live listing's landed total (the
+    /// old version divided by the best-of-3 average, which is not the price you
+    /// would pay for the row's machine).</summary>
+    public double LaptopPtsPer100 => BestTotal is { } t && t > 0 && t < double.MaxValue
+        ? LaptopGpuScore / t * 100.0 : 0;
+    public string GpuScoreText => Series.Kind == PartKind.Laptop && LaptopGpuScore > 0 ? $"{LaptopGpuScore:0}" : "-";
+    public string CpuScoreText => Series.Kind == PartKind.Laptop && LaptopCpuScore > 0 ? $"{LaptopCpuScore:0}" : "-";
+    public string PtsPer100Text => Series.Kind == PartKind.Laptop && LaptopPtsPer100 > 0 ? $"{LaptopPtsPer100:0.0}" : "-";
+    /// <summary>"Included" / "No - needs 180W barrel" / "?" - the charger question
+    /// the owner wants answered in the list, not buried in the drawer.</summary>
+    public string ChargerText
+    {
+        get
+        {
+            if (Series.Kind != PartKind.Laptop) return "";
+            var a = Best?.Attrs ?? "";
+            var have = PartListing.AttrOf(a, "charger") ?? "";
+            var brand = PartListing.AttrOf(a, "brand") ?? "";
+            var need = LaptopChargerCatalog.Required(brand, Series.CapacityLabel);
+            if (have == "yes") return "Included";
+            if (have == "no") return string.IsNullOrEmpty(need) ? "No" : $"No - needs {need}";
+            return string.IsNullOrEmpty(need) ? "?" : $"? - needs {need}";
+        }
+    }
     public string LaptopCpu => LaptopModel?.Cpu ?? (PartListing.AttrOf(Best?.Attrs, "cpu") ?? "");
     public string StateText => Series.Kind == PartKind.Laptop
         ? (Best is { } b && b.Flag.StartsWith("state:", StringComparison.Ordinal)
@@ -195,6 +247,8 @@ public partial class PartsListPage : UserControl
         ComboMaxSticks.SelectionChanged += (_, _) => Rebuild();
         ComboGen.SelectionChanged += (_, _) => Rebuild();
         ComboModular.SelectionChanged += (_, _) => Rebuild();
+        ComboCompleteness.SelectionChanged += (_, _) => Rebuild();
+        ChkShowDefect.IsCheckedChanged += (_, _) => Rebuild();
         MaxPerTb.TextChanged += (_, _) => { _searchDebounce.Start(); };
         MinCap.TextChanged += (_, _) => { _searchDebounce.Start(); };
         MaxCap.TextChanged += (_, _) => { _searchDebounce.Start(); };
@@ -207,6 +261,8 @@ public partial class PartsListPage : UserControl
             MinCap.Text = ""; MaxCap.Text = "";
             ComboGen.SelectedIndex = 0;
             ComboModular.SelectedIndex = 0;
+            ComboCompleteness.SelectedIndex = 0;
+            ChkShowDefect.IsChecked = false;
             MaxPerTb.Text = "";
             RebuildSubFilter();
             Rebuild();
@@ -238,9 +294,10 @@ public partial class PartsListPage : UserControl
         var pcCase = kind == PartKind.Case;
         var monitor = kind == PartKind.Monitor;
         var laptop = kind == PartKind.Laptop;
+        var charger = kind == PartKind.Charger;
         TypeLabel.Text = ram ? "RAM type" : psu ? "Form" : mobo ? "Category" : "Category";
         SubLabel.Text = psu ? "Wattage" : mobo ? "Form factor" : "Capacity";
-        var other = cooler || pcCase || monitor || laptop;
+        var other = cooler || pcCase || monitor || laptop || charger;
         SticksPanel.IsVisible = ram;
         CapacityPanel.IsVisible = ram;
         GenPanel.IsVisible = false;
@@ -253,9 +310,18 @@ public partial class PartsListPage : UserControl
         Column("Sticks").IsVisible = ram;
         Column("Speed").IsVisible = ram;
         // v6.0 kinds: the spec column shows sockets/ARGB (coolers), form
-        // factor/bays/glass/fans (cases), refresh/panel (monitors) and
-        // GPU/pts per $100/state (laptops).
-        Column("Spec").IsVisible = other;
+        // factor/bays/glass/fans (cases), refresh/panel (monitors) and the
+        // laptop's GPU/pts/state. v6.3: motherboards use it for RAM slots too.
+        Column("Spec").IsVisible = other || mobo;
+        // v6.3: laptop-only score/value/charger columns.
+        Column("GPU").IsVisible = laptop;
+        Column("CPU").IsVisible = laptop;
+        Column("Pts/$100").IsVisible = laptop;
+        Column("Charger").IsVisible = laptop;
+        ChkShowDefect.IsVisible = monitor;
+        ChkShowDefect.IsChecked = false;
+        CompletenessPanel.IsVisible = laptop;
+        ComboCompleteness.SelectedIndex = 0;
         // v5.1: RAM leads with the backup pool; the old "Listings" count duplicated it.
         Column("Listings").IsVisible = !ram;
         Column("Backups").IsVisible = true;
@@ -266,10 +332,11 @@ public partial class PartsListPage : UserControl
             : pcCase ? "Search ATX, mesh, glass, 4 fans..."
             : monitor ? "Search 27, 1440p, 165Hz, OLED..."
             : laptop ? "Search Legion, Nitro, Katana, 3060..."
+            : charger ? "Search 180W, Dell, USB-C, slim tip..."
             : "Search NVMe, 1TB, Samsung...";
 
         ComboType.Items.Clear();
-        if (cooler || pcCase || monitor || laptop)
+        if (cooler || pcCase || monitor || laptop || charger)
             TypePanel.IsVisible = false;
         else if (kind == PartKind.Psu)
         {
@@ -321,6 +388,9 @@ public partial class PartsListPage : UserControl
     private int SelectedGen => ComboGen.SelectedIndex switch { 1 => 3, 2 => 4, 3 => 5, _ => 0 };
     /// <summary>PSU modular filter (v3.0): "" = any, else "full"/"semi"/"non".</summary>
     private string SelectedModular => ComboModular.SelectedIndex switch { 1 => "full", 2 => "semi", 3 => "non", _ => "" };
+    /// <summary>v6.3 laptop completeness filter: "complete" (default), "incomplete"
+    /// (working machines missing parts) or "all".</summary>
+    private string CompletenessFilter => ComboCompleteness.SelectedIndex switch { 1 => "incomplete", 2 => "all", _ => "complete" };
 
     private DataGridColumn Column(string header) =>
         Grid.Columns.First(c => (c.Header is TextBlock tb ? tb.Text : c.Header as string) == header);
@@ -364,6 +434,7 @@ public partial class PartsListPage : UserControl
         PartKind.Case => Core.PartsCatalog.CaseSeries,
         PartKind.Monitor => Core.PartsCatalog.MonitorSeries,
         PartKind.Laptop => Core.LaptopCatalog.AllSeries,
+        PartKind.Charger => Core.PartsCatalog.ChargerSeries,
         _ => Core.PartsCatalog.DriveSeries,
     };
 
@@ -412,6 +483,7 @@ public partial class PartsListPage : UserControl
             PartKind.Case => "case form factors",
             PartKind.Monitor => "monitor bands",
             PartKind.Laptop => "laptop GPU families",
+            PartKind.Charger => "charger wattages",
             _ => "drive buckets",
         };
         return $"{_all.Count} {kindName} tracked | {withData} with a live listing";
@@ -424,9 +496,23 @@ public partial class PartsListPage : UserControl
     /// v3.2: the NVMe PCIe-gen filter now hides whole ROWS too (the generation is a
     /// series dimension - "NVMe Gen4 1TB" - so a row's pool is already gen-pure);
     /// the modular/form-factor listing filters remain pool filters.</summary>
-    private static ListingSnapshotRow? PickBest(PartsRow r, string? formFactor, string modularFilter = "", int maxSticks = 0)
+    private static ListingSnapshotRow? PickBest(PartsRow r, string? formFactor, string modularFilter = "", int maxSticks = 0,
+        string completeness = "complete")
     {
-        IEnumerable<ListingSnapshotRow> pool = r.Snapshots.Where(s => !s.IsFlagged);
+        IEnumerable<ListingSnapshotRow> pool;
+        // v6.3 (owner ask: "working ones that are missing parts as well, I wanted
+        // to be able to look at those"): incomplete-but-working laptops are
+        // flagged with a "state: ..." reason. They are hidden from the regular
+        // best-price pool; the Completeness filter can shop them explicitly.
+        if (r.Series.Kind == PartKind.Laptop && completeness is "incomplete" or "all")
+        {
+            pool = r.Snapshots.Where(s => s.IsLive && (completeness == "all" || s.IsFlagged) &&
+                                          (!s.IsFlagged || s.Flag.StartsWith("state:", StringComparison.Ordinal)));
+        }
+        else
+        {
+            pool = r.Snapshots.Where(s => !s.IsFlagged);
+        }
         // v6.1.2: the browser and the wizard now agree on liveness - only listings
         // that have not ended can be the row's Best (the wizard pricing an ended
         // HDD the browser could not show was the owner's report).
@@ -456,6 +542,15 @@ public partial class PartsListPage : UserControl
         // visible at "any", a Gen4 selection keeps exactly the Gen4 entries).
         if (_kind == PartKind.Drive && SelectedGen > 0 && s.Gen != SelectedGen) return false;
         var sub = SelectedSub;
+        // v6.3: minor-defect monitor series are separate rows and hidden by
+        // default - tick "Show minor-defect panels" to add them.
+        if (_kind == PartKind.Monitor && s.Id.EndsWith("-defect", StringComparison.Ordinal) &&
+            ChkShowDefect.IsChecked != true) return false;
+        // v6.3: when shopping incomplete laptops, hide rows with no incomplete
+        // live machine (nothing to show for that model).
+        if (_kind == PartKind.Laptop && CompletenessFilter == "incomplete" &&
+            !r.Snapshots.Any(x => x.IsLive && x.IsFlagged && x.Flag.StartsWith("state:", StringComparison.Ordinal)))
+            return false;
         // Drives/PSUs: the sub combo narrows the capacity/wattage buckets (the series
         // dimension). RAM hides the sub combo entirely (v2.2 - the ranges below are it).
         if (!string.IsNullOrEmpty(sub) && sub != "All" && _kind is PartKind.Drive or PartKind.Psu)
@@ -506,8 +601,9 @@ public partial class PartsListPage : UserControl
         if (!_ready) return;
         string? form = _kind == PartKind.Motherboard && SelectedSub is "ATX" or "mATX" ? SelectedSub : null;
         var mod = _kind == PartKind.Psu ? SelectedModular : "";
+        var completeness = _kind == PartKind.Laptop ? CompletenessFilter : "complete";
         foreach (var r in _all)
-            r.Best = PickBest(r, form, mod, MaxSticks);
+            r.Best = PickBest(r, form, mod, MaxSticks, completeness);
 
         // v5.0: series with no live listing and no recorded price point are hidden by
         // default (the attachment's "hide 0-listing series from the default table") -
@@ -619,10 +715,29 @@ private void LoadDetails(PartsRow row)
                     : _kind == PartKind.Ram && s.PerGb is { } pg
                         ? $"${pg:F2}/GB"
                         : "";
+                // v6.3: laptop charger/state and charger brand/connector ride the
+                // drawer line so the buyer sees what the row's price includes.
+                var lapBits = new List<string>();
+                if (_kind == PartKind.Laptop)
+                {
+                    var ch = PartListing.AttrOf(s.Attrs, "charger");
+                    if (ch == "yes") lapBits.Add("with charger");
+                    else if (ch == "no") lapBits.Add("no charger");
+                    if (s.Flag.StartsWith("state:", StringComparison.Ordinal))
+                        lapBits.Add(s.Flag["state:".Length..].Split(';')[0].Trim());
+                }
+                if (_kind == PartKind.Charger)
+                {
+                    var cb = PartListing.AttrOf(s.Attrs, "cbrand");
+                    var cc = PartListing.AttrOf(s.Attrs, "cconn");
+                    if (cb is { Length: > 0 }) lapBits.Add(cb);
+                    if (cc is { Length: > 0 }) lapBits.Add(cc);
+                }
+                var lap = lapBits.Count > 0 ? $" [{string.Join(", ", lapBits)}]" : "";
                 return new PartListingDisplay
                 {
                     RankText = s.IsFlagged ? "\u26A0" : $"#{s.Rank}",
-                    Title = s.Title + (cap.Length > 0 ? $"  [{cap}{sticks}{speed}{form}{gen}]" : ""),
+                    Title = s.Title + (cap.Length > 0 ? $"  [{cap}{sticks}{speed}{form}{gen}]" : "") + lap,
                     PriceText = s.Ship < 0
                         ? $"${s.Price:F2} + ?ship"
                         : $"${s.Price:F2} + {(s.Ship <= 0 ? "free" : $"${s.Ship:F2}")} = ${s.Total:F2}",

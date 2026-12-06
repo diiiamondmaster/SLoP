@@ -151,6 +151,7 @@ public static class AppServices
             Core.PartKind.Drive => s.ScanDrives,
             Core.PartKind.Psu => s.ScanPsus,
             Core.PartKind.Motherboard => s.ScanMotherboards,
+            Core.PartKind.Charger => s.ScanChargers,
             _ => false,
         });
         if (s.ScanCpus) targets += Core.CpuCatalog.LoadDefault().Models.Count(m => !s.DisabledModels.Contains(m.Id));

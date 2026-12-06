@@ -137,6 +137,8 @@ public class V61LiveScanProbeTests
                 PartsCatalog.Find("mon-27-1440p")!,
                 PartsCatalog.Find("mon-27-1440p-oled")!,
                 PartsCatalog.Find("mon-32-4k")!,
+                PartsCatalog.Find("mon-24-1080p-defect")!,
+                PartsCatalog.Find("charger-180w")!,
             }.ToList(),
             LaptopGroups = new[]
             {
@@ -147,6 +149,7 @@ public class V61LiveScanProbeTests
         var summary = await svc.RunScanAsync(request, new CancellationTokenSource());
         _out.WriteLine($"scan: ok={summary.ModelsOk} empty={summary.ModelsEmpty} errors={summary.ModelsErr}");
         var ids = new[] { "cooler-air", "case-atx", "mon-27-1440p", "mon-27-1440p-oled", "mon-32-4k",
+                          "mon-24-1080p-defect", "charger-180w",
                           "laptop-generic-rtx-3060", "laptop-generic-rtx-4050" };
         foreach (var id in ids)
         {

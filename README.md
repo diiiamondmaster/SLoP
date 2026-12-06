@@ -63,6 +63,30 @@ Want to kick the tires first? Run `SLoP.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v6.3.0 - search quality, laptop value columns, chargers and panel/case splits
+
+The category searches were asking eBay for words real titles do not use, then
+the local filter was hiding the cheap survivors. v6.3.0 fixes the three biggest:
+the gaming-laptop query is now the GPU token alone (category 177 already means
+"laptop", so the $512 Dell G15 is finally found), the monitor query no longer
+requires the word "monitor" (the clean 24" 1080p floor drops to $25), and the
+cooler/case queries no longer negate "mounting", "bracket" or "screws" - words
+real coolers and cases use.
+
+Gaming laptops get dedicated **GPU score**, **CPU score**, **Pts/$100**
+(price-to-performance from the GPU score) and **Charger** columns, plus a
+**Completeness** filter for working machines missing RAM/SSD/battery/charger.
+Laptop chargers are a new tracked market (65-330W, brand + connector parsed) with
+its own page, so a machine that ships without its brick tells you exactly what
+to buy. Minor-defect monitors are separate series (hidden by default), glass and
+sheet-metal cases are separate series with radiator/GPU-length/CPU-cooler-height
+stats, test-bench and accessory cases are rejected, motherboards record their
+RAM slot count (and the wizard respects it), cooler socket detection reads real
+"1700/1200/115X" titles, and ECC is now restricted to Xeons on LGA 2011 /
+2011-3 only.
+
+[Full v6.3.0 release notes](docs/release_notes_v6.3.0.md)
+
 ## New in v6.2.0 - the launch fix and the rename: SLoP
 
 v6.1.2 shipped a **broken package**: the publish switched to a single-file

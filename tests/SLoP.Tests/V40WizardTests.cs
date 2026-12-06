@@ -158,8 +158,10 @@ public class V40WizardTests
         // (the owner caught a DDR4 Reg ECC pick beside an i7-5820K).
         Assert.True(WizardSolver.RdimmAllowed(C("cpu-e5-2670")));        // X79 Xeon
         Assert.True(WizardSolver.RdimmAllowed(C("cpu-e5-2680-v4")));     // X99 Xeon
-        Assert.True(WizardSolver.RdimmAllowed(C("cpu-gold-6142")));      // LGA 3647
-        Assert.True(WizardSolver.RdimmRequired("LGA 3647"));
+        // v6.3 owner spec: ECC is ONLY for LGA 2011 / 2011-3 Xeons - the LGA
+        // 3647 Scalables are out of the wizard's candidate pool entirely.
+        Assert.False(WizardSolver.RdimmAllowed(C("cpu-gold-6142")));     // LGA 3647
+        Assert.False(WizardSolver.RdimmRequired("LGA 3647"));
 
         Assert.False(WizardSolver.RdimmAllowed(C("cpu-i7-5820k")));       // X99 i7 Extreme
         Assert.False(WizardSolver.RdimmAllowed(C("cpu-i7-3930k")));       // X79 i7 Extreme
@@ -172,7 +174,7 @@ public class V40WizardTests
         // E5 v3/v4 (X99) officially take registered DDR4 - preferred, with a
         // warned consumer fallback; X79 (v1/v2) accepts both.
         Assert.True(WizardSolver.RdimmPreferred(C("cpu-e5-2680-v4")));
-        Assert.True(WizardSolver.RdimmPreferred(C("cpu-gold-6142")));
+        Assert.False(WizardSolver.RdimmPreferred(C("cpu-gold-6142")));
         Assert.False(WizardSolver.RdimmPreferred(C("cpu-e5-2670")));
         Assert.False(WizardSolver.RdimmPreferred(C("cpu-i7-5820k")));
     }

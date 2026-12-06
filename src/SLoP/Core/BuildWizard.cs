@@ -356,6 +356,9 @@ public sealed class PartPick
     /// listings (the price is already the combined sum - never multiplied
     /// again by EffectivePrice).</summary>
     public int CombinedListings = 1;
+    /// <summary>v6.3: motherboards - DIMM slot count parsed from the title/aspects
+    /// (0 = unstated). RAM picks with more sticks than this are never chosen.</summary>
+    public int RamSlots;
     /// <summary>Performance figure for the card (GPU score / CGS / watts...).</summary>
     public double Score;
     public string ScoreLabel = "";
@@ -809,7 +812,12 @@ public sealed class WizardSolver
         // ---- RAM (hard DDR-generation + RDIMM rules, step-down fallback) ----
         if (req.Slots[WizardSlot.Ram] == SlotState.Need)
         {
-            var ram = cpu != null ? ctx.RamPickForCpu(cpu) : null;
+            // v6.3: a 2-slot board must never receive a 4-stick kit. The board
+            // pick (when one exists) carries its DIMM slot count from the title
+            // or the item aspects; unknown boards keep the old behavior.
+            var moboSlots = b.Parts.TryGetValue(WizardSlot.Motherboard, out var moboForRam)
+                ? moboForRam.RamSlots : 0;
+            var ram = cpu != null ? ctx.RamPickForCpu(cpu, moboSlots) : null;
             if (ram == null)
                 b.Warnings.Add("RAM: no live listing can build the requested capacity (even after stepping down).");
             else b.Parts[WizardSlot.Ram] = ram;
@@ -947,19 +955,22 @@ public sealed class WizardSolver
         cpu.Id.StartsWith("cpu-platinum-", StringComparison.OrdinalIgnoreCase) ||
         cpu.Name.Contains("Xeon", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>v6.1.2: RDIMM is allowed ONLY on Xeon parts of the server
-    /// platforms (LGA 2011 / 2011-3 / 3647). The i7 Extremes that share those
-    /// sockets (x79/x99) are consumer parts - normal unbuffered DIMMs only.</summary>
+    /// <summary>v6.3 (owner spec: "ECC should only be for LGA 2011 and LGA
+    /// 2011 v3, and only the Xeons, and nothing else"): registered ECC is allowed
+    /// only on Xeon parts of those two sockets. LGA 3647 Scalables are excluded
+    /// from the wizard entirely below - they physically require registered
+    /// memory, which would violate the rule.</summary>
     public static bool RdimmAllowed(CpuModel cpu) =>
-        IsXeon(cpu) && SocketKey(cpu.Socket) is "LGA 2011" or "LGA 2011-3" or "LGA 3647";
+        IsXeon(cpu) && SocketKey(cpu.Socket) is "LGA 2011" or "LGA 2011-3";
 
-    /// <summary>E5 v3/v4 Xeons (X99) and the LGA 3647 Scalables officially take
-    /// registered DDR4 only - unbuffered kits are tried just as a flagged
-    /// fallback, never silently.</summary>
+    /// <summary>E5 v3/v4 Xeons (X99) officially take registered DDR4 only -
+    /// unbuffered kits are tried just as a flagged fallback, never silently.</summary>
     public static bool RdimmPreferred(CpuModel cpu) =>
-        IsXeon(cpu) && (SocketKey(cpu.Socket) == "LGA 2011-3" || RdimmRequired(cpu.Socket));
+        IsXeon(cpu) && SocketKey(cpu.Socket) == "LGA 2011-3";
 
-    public static bool RdimmRequired(string cpuSocket) => SocketKey(cpuSocket) == "LGA 3647";
+    /// <summary>No wizard platform requires RDIMM by socket any more (the LGA
+    /// 3647 Scalables are out of the candidate pool).</summary>
+    public static bool RdimmRequired(string cpuSocket) => false;
 
     /// <summary>The coolest CPU each cooler class is rated for (the catalog's
     /// max TDP per variant): air 220W, 240mm AIO 250W, 280mm 280W, 360mm 320W.</summary>
@@ -1185,7 +1196,8 @@ public sealed class WizardSolver
             var requireReg = RdimmRequired(cpu.Socket);
             var nextGb = Req.RamCapacityGb * 2;
             if (nextGb > 256) return null;
-            var pick = RamPickAtCapacity(families, allowReg, requireReg, nextGb);
+            var maxSticks = build.Parts.TryGetValue(WizardSlot.Motherboard, out var mobo) ? mobo.RamSlots : 0;
+            var pick = RamPickAtCapacity(families, allowReg, requireReg, nextGb, maxSticks);
             return pick != null ? (nextGb, pick.EffectivePrice) : null;
         }
 
@@ -1200,6 +1212,10 @@ public sealed class WizardSolver
             .ToList();
 
         public List<CpuCand> CpuCandidates() => _cpuPool ??= _cpus.Models
+            // v6.3: LGA 3647 Scalables physically require registered ECC memory,
+            // which the owner restricts to LGA 2011 / 2011-3 Xeons. Leave them out
+            // of the wizard rather than pair them with memory they cannot run.
+            .Where(m => SocketKey(m.Socket) != "LGA 3647")
             .Select(m => (m, price: LivePrice(m.Id)))
             .Where(t => t.price is > 0 && t.m.Cgs > 0)
             .Select(t => new CpuCand(t.m, t.price!.Value, t.m.Cgs))
@@ -1518,14 +1534,17 @@ public sealed class WizardSolver
             if (best == null) return null;
             var listings = ListingsFor(best.Id);
             // v6.0: the board's form factor rides the pick (the case must fit it).
-            var ff = PartListing.AttrOf(listings.FirstOrDefault()?.Attrs, "form")
-                      ?? listings.FirstOrDefault()?.FormFactor;
+            var chosen = listings.FirstOrDefault();
+            var ff = PartListing.AttrOf(chosen?.Attrs, "form") ?? chosen?.FormFactor;
+            var slots = PartListing.AttrOf(chosen?.Attrs, "ramslots");
             return new PartPick
             {
                 Slot = WizardSlot.Motherboard, State = SlotState.Need, Id = best.Id,
                 Name = best.Name,
-                Detail = $"Socket {best.CapacityLabel}" + (ff is { Length: > 0 } ? $" - {ff}" : ""),
+                Detail = $"Socket {best.CapacityLabel}" + (ff is { Length: > 0 } ? $" - {ff}" : "") +
+                         (int.TryParse(slots, out var slotN) ? $" - {slotN} RAM slots" : ""),
                 PriceUsd = bestPrice, Listings = listings,
+                RamSlots = int.TryParse(slots, out var slotCount) ? slotCount : 0,
             };
         }
 
@@ -1586,15 +1605,16 @@ public sealed class WizardSolver
 
         private readonly Dictionary<string, PartPick?> _ramPickCache = new();
 
-        public PartPick? RamPickForCpu(CpuModel cpu)
+        public PartPick? RamPickForCpu(CpuModel cpu, int maxSticks = 0)
         {
-            if (_ramPickCache.TryGetValue(cpu.Id, out var cachedRam)) return cachedRam;
-            var pick = RamPickForCpuUncached(cpu);
-            _ramPickCache[cpu.Id] = pick;
+            var cacheKey = cpu.Id + "|" + maxSticks;
+            if (_ramPickCache.TryGetValue(cacheKey, out var cachedRam)) return cachedRam;
+            var pick = RamPickForCpuUncached(cpu, maxSticks);
+            _ramPickCache[cacheKey] = pick;
             return pick;
         }
 
-        private PartPick? RamPickForCpuUncached(CpuModel cpu)
+        private PartPick? RamPickForCpuUncached(CpuModel cpu, int maxSticks = 0)
         {
             var families = RamFamiliesFor(cpu.MemType);
             // v6.1.2 (owner report: "ECC RAM with non-Xeon x79/x99 CPUs"): the
@@ -1616,7 +1636,7 @@ public sealed class WizardSolver
                 // is about); consumer DIMMs only as a warned fallback.
                 foreach (var capacity in ladder)
                 {
-                    var pick = RamPickAtCapacity(families, allowReg: true, requireReg: true, capacityGb: capacity);
+                    var pick = RamPickAtCapacity(families, allowReg: true, requireReg: true, capacityGb: capacity, maxSticks);
                     if (pick != null)
                     {
                         if (capacity != Req.RamCapacityGb)
@@ -1626,7 +1646,7 @@ public sealed class WizardSolver
                 }
                 foreach (var capacity in ladder)
                 {
-                    var pick = RamPickAtCapacity(families, allowReg: false, requireReg: false, capacityGb: capacity);
+                    var pick = RamPickAtCapacity(families, allowReg: false, requireReg: false, capacityGb: capacity, maxSticks);
                     if (pick != null)
                     {
                         if (capacity != Req.RamCapacityGb)
@@ -1640,7 +1660,7 @@ public sealed class WizardSolver
 
             foreach (var capacity in ladder)
             {
-                var pick = RamPickAtCapacity(families, allowReg, requireReg, capacity);
+                var pick = RamPickAtCapacity(families, allowReg, requireReg, capacity, maxSticks);
                 if (pick != null)
                 {
                     if (capacity != Req.RamCapacityGb)
@@ -1658,7 +1678,7 @@ public sealed class WizardSolver
         /// (sheet 4.2) is applied over the live listings - a 2-stick kit first, then
         /// a 4-stick kit, then (DDR3/DDR4 only) two separate 1x listings. Never two
         /// 1x DDR5 listings.</summary>
-        private PartPick? RamPickAtCapacity(string[] families, bool allowReg, bool requireReg, int capacityGb)
+        private PartPick? RamPickAtCapacity(string[] families, bool allowReg, bool requireReg, int capacityGb, int maxSticks = 0)
         {
             var twoStick = new List<(PartSeries s, ListingSnapshotRow l)>();
             var fourStick = new List<(PartSeries s, ListingSnapshotRow l)>();
@@ -1679,6 +1699,7 @@ public sealed class WizardSolver
                 foreach (var l in ListingsFor(s.Id))
                 {
                     var sticks = l.Sticks ?? 1;
+                    if (maxSticks > 0 && sticks > maxSticks) continue;   // v6.3: 2-slot board
                     if (sticks == 2) twoStick.Add((s, l));
                     else if (sticks >= 4) fourStick.Add((s, l));
                     else oneStick.Add((s, l));
@@ -1715,7 +1736,7 @@ public sealed class WizardSolver
             // Before giving up on the requested capacity, try TWO HALF-CAPACITY singles
             // (2x16GB for a 32GB target, same speed) - the intended dual-channel fill
             // even when no 2x kit exists at this capacity.
-            if (_ramByCapacity != null)
+            if (_ramByCapacity != null && maxSticks != 1)
             {
                 foreach (var family in new[] { "ddr3", "ddr4", "ddr5" })
                 {

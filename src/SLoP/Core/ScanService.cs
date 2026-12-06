@@ -519,6 +519,7 @@ public sealed class ScanService
             PartKind.Cooler => settings.ScanCoolers,
             PartKind.Case => settings.ScanCases,
             PartKind.Monitor => settings.ScanMonitors,
+            PartKind.Charger => settings.ScanChargers,
             PartKind.Psu => settings.ScanPsus,
             PartKind.Motherboard => settings.ScanMotherboards,
             _ => false,
@@ -999,8 +1000,18 @@ public sealed class ScanService
         // is exactly how a series ended up with listings in the table and no price
         // point on its chart. The global cap keeps a cold-cache scan bounded.
         var budget = Math.Max(0, MaxPartVerificationsPerScan - _partVerifyCalls);
+        // v6.3: two clean slots per series instead of three identical ones - the
+        // cheapest KNOWN-shipping listing and the cheapest UNKNOWN-shipping one.
+        // The old rule took the three cheapest by item price, which meant three
+        // calculated-shipping listings ate the whole budget and the free-shipping
+        // deal behind them never learned its shipping cost (the "our lowest price
+        // is 25% over a quick search" report).
         var targets = clean.GroupBy(p => p.Series.Id)
-            .SelectMany(g => g.OrderBy(p => p.Total).Take(3))
+            .SelectMany(g => new[]
+            {
+                g.Where(p => p.Candidate.Shipping != null).OrderBy(p => p.Total).FirstOrDefault(),
+                g.Where(p => p.Candidate.Shipping == null).OrderBy(p => p.Total).FirstOrDefault(),
+            }.Where(p => p != null).Select(p => p!))
             .Concat(flagged.GroupBy(p => p.Series.Id).SelectMany(g => g.OrderBy(p => p.Total).Take(1)))
             .Distinct()
             .OrderBy(p => p.Total)
@@ -1232,7 +1243,37 @@ public sealed class ScanService
             if (p.Fans < 0 && Get("Cooling Fans") is { Length: > 0 } fansText &&
                 int.TryParse(new string(fansText.TakeWhile(char.IsDigit).ToArray()), out var fans))
                 p.Fans = fans;
+            // v6.3: the case stats the owner asked for - side-panel class, the
+            // radiator it mounts, GPU length and CPU-cooler clearance.
+            if (p.SidePanel.Length == 0)
+            {
+                var sp = Get("Side Panel") ?? Get("Side Panel Type") ?? Get("Window");
+                if (!string.IsNullOrWhiteSpace(sp))
+                {
+                    var s = sp.ToLowerInvariant();
+                    p.SidePanel = s.Contains("solid") || s.Contains("steel") || s.Contains("none")
+                        ? "solid" : s.Contains("glass") || s.Contains("acrylic") || s.Contains("window") ? "glass" : "";
+                }
+            }
+            if (p.RadiatorMm == 0 && Get("Radiator Support") is { Length: > 0 } rad)
+                p.RadiatorMm = FirstMm(rad);
+            if (p.GpuLengthMm == 0 && Get("Max GPU Length") is { Length: > 0 } gpu)
+                p.GpuLengthMm = FirstMm(gpu);
+            if (p.CpuCoolerHeightMm == 0 && Get("CPU Cooler Height") is { Length: > 0 } cpu)
+                p.CpuCoolerHeightMm = FirstMm(cpu);
         }
+        if (p.Series.Kind == PartKind.Motherboard && p.RamSlots == 0)
+        {
+            var slots = Get("Number of Memory Slots") ?? Get("Memory Slots") ?? Get("RAM Slots");
+            if (!string.IsNullOrWhiteSpace(slots) && int.TryParse(new string(slots.TakeWhile(char.IsDigit).ToArray()), out var n))
+                p.RamSlots = n;
+        }
+    }
+
+    private static int FirstMm(string text)
+    {
+        var digits = new string(text.TakeWhile(char.IsDigit).ToArray());
+        return int.TryParse(digits, out var mm) ? mm : 0;
     }
 
     private static string BestText(PartListing p) => p.Series.Kind switch

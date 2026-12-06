@@ -575,6 +575,15 @@ public sealed class CaseParse
     public int Bays35 = -1;             // 3.5" bay count (-1 = unknown)
     public int Bays25 = -1;             // 2.5" bay count (-1 = unknown)
     public bool Glass;                  // tempered-glass side panel
+    /// <summary>v6.3: "glass" | "solid" | "" (unstated). The owner wants the
+    /// decorative glass cases and the sheet-metal cases kept apart.</summary>
+    public string SidePanel = "";
+    /// <summary>Largest radiator the case advertises (120/240/280/360/420, 0 = unstated).</summary>
+    public int RadiatorMm;
+    /// <summary>Maximum GPU length in mm when the title states it (0 = unstated).</summary>
+    public int GpuLengthMm;
+    /// <summary>Maximum CPU-cooler height in mm when stated (0 = unstated).</summary>
+    public int CpuCoolerHeightMm;
     public int Fans = -1;               // included fan count (-1 = unknown)
     public bool FanArgb;               // included fans are (AR)RGB
     /// <summary>True for accessories: a front/side panel, a slot cover, a dust
@@ -623,30 +632,103 @@ public sealed class LaptopParse
     public bool PartsOnly;
     /// <summary>The seller's READ marker (disclosure in the description).</summary>
     public bool ReadMarker;
+    /// <summary>v6.3: "yes" when the title says the charger/AC adapter is
+    /// included, "no" when it says it is not, "" when unstated. The owner wants
+    /// to know which machines need a separate charger purchase.</summary>
+    public string ChargerState = "";
+}
+
+/// <summary>v6.3 laptop-charger attributes parsed from a listing title.</summary>
+public sealed class ChargerParse
+{
+    public int WattageW;                 // stated wattage (65, 90, 180...), 0 = unstated
+    public bool WattageAmbiguous;        // several wattages (drop-down listing)
+    public string Brand = "";            // laptop brand the brick is built for
+    public string Connector = "";        // USB-C / slim tip / barrel 7.4mm / ...
+    public bool Universal;               // "universal" charger
+    /// <summary>True for the accessory trade: a cable, a tip, a car charger,
+    /// a power bank, a dock - not the AC brick itself.</summary>
+    public bool Accessory;
 }
 
 public static partial class PartListingParser
 {
+    // ---- laptop charger (v6.3) ----
+    private static readonly Regex ChargerWattRx = new(@"(?<![\d.])(\d{2,3})\s*w(?:atts?)?\b", O);
+    private static readonly Regex ChargerNounRx = new(
+        @"\bcharger\b|\b(?:ac|power)\s+adapter\b|\bpower\s+(?:supply|brick|cord)\b|\bpsu\b", O);
+    private static readonly Regex ChargerBrandRx = new(
+        @"\b(dell|hp|hewlett[-\s]?packard|lenovo|asus|acer|msi|alienware|razer|gigabyte|aorus" +
+        @"|apple|macbook|microsoft|surface|samsung|toshiba|huawei|xiaomi|lg|sony|fujitsu|compal|clevo)\b", O);
+    private static readonly Regex ChargerConnectorRx = new(
+        @"\busb[-\s]?c\b|\btype[-\s]?c\b" +
+        @"|\bslim\s?tip\b|\brectangular\b" +
+        @"|\b7\.4\s*(?:mm)?\s*[x×*]\s*5\.0\s*(?:mm)?\b" +
+        @"|\b5\.5\s*(?:mm)?\s*[x×*]\s*2\.5\s*(?:mm)?\b" +
+        @"|\b6\.0\s*(?:mm)?\s*[x×*]\s*3\.7\s*(?:mm)?\b" +
+        @"|\b7\.4\s*mm\b|\b5\.5\s*mm\b|\b6\.0\s*mm\b" +
+        @"|\bmagnetic\b|\bproprietary\b", O);
+    private static readonly Regex ChargerAccessoryRx = new(
+        @"^\s*cable\b|\bcable\s+only\b|\busb-?c?\s*cable\b|\bcharging\s+cable\b|\b(?:tip|plug)\s+only\b|\bcar\s+charger\b|\bpower\s+bank\b|\bdock\b" +
+        @"|\bbattery\b|\busb\s+hub\b|\bconnector\s+only\b", O);
+    private static readonly Regex ChargerUniversalRx = new(@"\buniversal\b|\bmulti[-\s]?brand\b|\bfor\s+all\s+laptops\b", O);
+
+    public static ChargerParse ParseCharger(string title)
+    {
+        var r = new ChargerParse();
+        var watts = new HashSet<int>();
+        foreach (Match m in ChargerWattRx.Matches(title))
+            if (int.TryParse(m.Groups[1].Value, out var w) && w is >= 30 and <= 400)
+                watts.Add(w);
+        if (watts.Count > 1) r.WattageAmbiguous = true;
+        else r.WattageW = watts.Count == 1 ? watts.First() : 0;
+        var brand = ChargerBrandRx.Match(title);
+        if (brand.Success) r.Brand = brand.Groups[1].Value.ToUpperInvariant();
+        var conn = ChargerConnectorRx.Match(title);
+        if (conn.Success)
+        {
+            var c = conn.Value.ToLowerInvariant();
+            r.Connector = c.Contains("usb") || c.Contains("type") ? "USB-C"
+                : c.Contains("slim") ? "slim tip"
+                : c.Contains("7.4") ? "barrel 7.4mm"
+                : c.Contains("5.5") ? "barrel 5.5mm"
+                : c.Contains("6.0") ? "barrel 6.0mm"
+                : c.Contains("magnetic") ? "magnetic"
+                : "proprietary";
+        }
+        r.Universal = ChargerUniversalRx.IsMatch(title);
+        r.Accessory = ChargerAccessoryRx.IsMatch(title);
+        return r;
+    }
+
+    public static bool IsChargerTitle(string title) => ChargerNounRx.IsMatch(title);
+
     // v6.1: a bare number is NOT a socket - "1200RPM" and "24 inch" used to be
-    // parsed as LGA1200. A socket needs LGA/socket in front of it, or an AMD/TR
-    // token; 115x is the family that covers 1150/1151/1155/1156.
     private static readonly Regex CoolerSocketRx = new(
-        @"(?:\bLGA\s?|\bsocket\s*)(115[0156]|115x|1200|1700|1851|2011(?:-3)?|2066|3647)\b|\b(115x)\b|\b(AM[345]|AM3\+|TR4|sTRX4)\b", O);
+        @"(?:\bLGA\s?|\bsocket\s*)(115[0156]|115x|1200|1700|1851|2011(?:-3)?|2066|3647)\b" +
+        @"|\b(115x)\b|\b(AM[2345]|AM3\+|TR4|TR5|sTR4|sTR5|sTRX4|sTRX5)\b" +
+        @"|(?<!\d)(115[0156]|1200|1700|1851|2011(?:-3)?|2066|3647)\b(?!\s*(?:rpm|mm\b|w\b))", O);
     private static readonly Regex WattRx = new(@"(?<![\d.])(\d{2,3})\s*w(?:atts?)?\b", O);
     private static readonly Regex ArgbRx = new(@"\ba?rgb\b", O);
     private static readonly Regex CoolerAccessoryRx = new(
         @"\b(?:bracket|backplate|mounting|standoffs?|screws?|thermal|paste|adhesive|raspberry|keychain)\b" +
         @"|\bbox\s+only\b|\bheatsink\s+only\b|\bno\s+fan\b|\bfor\s+(?:dell|hp|lenovo|apple|macbook|asus|acer|msi)\b" +
-        @"|\blaptop\b|\bnotebook\b|\bmacbook\b|\bcase\s+fan\b|\bchassis\s+fan\b", O);
+        @"|\blaptop\b|\bnotebook\b|\bmacbook\b|\bcase\s+fan\b|\bchassis\s+fan\b" +
+        // v6.3: OEM laptop/server heatsinks are the $8 junk that was reaching the
+        // air-cooler clean list ("Dell OptiPlex CPU Cooler Heatsink & Fan").
+        @"|\b(?:optiplex|latitude|poweredge|elitebook|probook|thinkpad|thinkcentre|inspiron|vostro|pavilion|server|workstation)\b" +
+        @"|\bxps\b|\bbuckle\b|\bretention\s+(?:clip|module)\b", O);
 
     public static CoolerParse ParseCooler(string title)
     {
         var r = new CoolerParse();
         foreach (Match m in CoolerSocketRx.Matches(title))
         {
-            var tok = (m.Groups[1].Success ? m.Groups[1].Value :
-                       m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value)
-                      .ToUpperInvariant().Replace(" ", "");
+            var tok = "";
+            for (var g = 1; g < m.Groups.Count; g++)
+                if (m.Groups[g].Success) { tok = m.Groups[g].Value; break; }
+            if (tok.Length == 0) continue;
+            tok = tok.ToUpperInvariant().Replace(" ", "");
             if (tok.StartsWith("AM") || tok.StartsWith("TR") || tok.StartsWith("STR"))
                 tok = tok.Replace("STRX", "sTRX");
             else if (!tok.StartsWith("LGA"))
@@ -669,7 +751,32 @@ public static partial class PartListingParser
     private static readonly Regex CaseItxRx = new(@"\b(?:mini[-\s]?itx|itx)\b", O);
     private static readonly Regex CaseEatxRx = new(@"\b(?:e[-\s]?atx|eatx)\b", O);
     private static readonly Regex CaseAtxRx = new(@"\b(?:atx|mid[-\s]?tower|full[-\s]?tower)\b", O);
-    private static readonly Regex GlassRx = new(@"tempered\s+glass|glass\s+(?:side|panel)|side\s+glass|\bglass\b", O);
+    private static readonly Regex GlassRx = new(@"tempered\s+glass|glass\s+(?:side|panel)|side\s+glass|\bwindow\b|acrylic\s+panel", O);
+    /// <summary>v6.3: explicit sheet-metal wording. Checked BEFORE the glass
+    /// regex so "no glass / solid side panel" can never be read as a window.</summary>
+    private static readonly Regex SolidPanelRx = new(
+        @"\bsolid\s+(?:side\s+)?panel\b|\bsteel\s+(?:side\s+)?panel\b|\bno\s+(?:side\s+)?window\b" +
+        @"|\bno\s+glass\b|\bwithout\s+glass\b|\bno\s+tempered\s+glass\b", O);
+    /// <summary>v6.3: the case stats the owner asked to record - the largest
+    /// radiator it mounts, the GPU length clearance and the CPU-cooler height
+    /// clearance. Titles state these as "360mm radiator support", "GPU up to
+    /// 400mm", "CPU cooler up to 170mm".</summary>
+    private static readonly Regex[] RadiatorRx =
+    {
+        new(@"(\d{3})\s*mm\s*(?:radiator|aio|liquid|water)", O),
+        new(@"(?:radiator|aio|liquid|water)\s*(?:support|compatib(?:le|ility))?\s*(?:up\s+to\s*)?(\d{3})\s*mm", O),
+    };
+    private static readonly Regex[] GpuLengthRx =
+    {
+        new(@"\bgpu\b[^.;]{0,24}?(\d{3})\s*mm", O),
+        new(@"\bvga\b[^.;]{0,24}?(\d{3})\s*mm", O),
+        new(@"graphics\s+card[^.;]{0,24}?(\d{3})\s*mm", O),
+    };
+    private static readonly Regex[] CpuHeightRx =
+    {
+        new(@"cpu\s+cooler[^.;]{0,24}?(\d{3})\s*mm", O),
+        new(@"air\s+cooler[^.;]{0,24}?(\d{3})\s*mm", O),
+    };
     private static readonly Regex Bay35Rx = new(@"(\d+)\s*[xX]\s*3\.5", O);
     private static readonly Regex Bay35WordsRx = new(@"3\.5\s*(?:in(?:ch)?\s*)?(?:bay|bays|slot|slots)?\s*[:xX]\s*(\d+)", O);
     private static readonly Regex Bay25Rx = new(@"(\d+)\s*[xX]\s*2\.5", O);
@@ -678,10 +785,16 @@ public static partial class PartListingParser
         @"(\d+)\s*(?:x\s*)?(?:(?:pre-?installed|included|rgb|argb|pwm|silent)\s+)*fans?\b|\bfans?\s*[:xX]\s*(\d+)", O);
     private static readonly Regex FanRgbRx = new(@"\ba?rgb\b", O);
     private static readonly Regex CaseAccessoryRx = new(
-        @"\b(?:panel|slot|filter|grille|door)\s+(?:only|cover|replacement)\b|\b(?:front|side|rear)\s+panel\b" +
+        @"\b(?:panel|slot|filter|grille|door)\s+(?:only|cover|replacement)\b" +
+        @"|\b(?:front|side|rear)\s+panel\s+(?:only|replacement|for)\b|\breplacement\s+(?:front|side|rear)\s+panel\b" +
         @"|\bslot\s+cover\b|\bdust\s+filter\b|\bfans?\s+for\b|\baccessor(?:y|ies)\s+for\b" +
-        @"|\breplacement\b|\bfor\s+[^,]{0,40}\bcase\b[^,]{0,30}\b(?:fan|panel|filter)\b" +
-        @"|\bopen\s+frame\b|\btest\s+bench\b|\bopen\s+air\s+(?:case|frame)\b", O);
+        // v6.3: the test-bench / open-frame / whole-PC shapes that kept leaking
+        // into the case list (owner report).
+        @"|\btest\s?bench(?:\s+case)?\b|\bbench\s+table\b|\bopen\s+frame\b|\bopen[-\s]air\s+(?:case|frame|bench|pc)\b" +
+        @"|\bpc\s+bench\b|\baccessories\s+only\b|\baccessory\s+only\b" +
+        @"|\breplacement\s+part\b|\bcase\s+lid\b|\bfront\s+bezel\b|\btop\s+cover\b|\bpower\s+button\b" +
+        @"|\bpizza\s+box\b|\bprebuilt\b|\bgaming\s+pc\b|\bdesktop\s+pc\b|\bcomplete\s+(?:pc|system|build)\b" +
+        @"|\bbarebones?\b|\bwhole\s+(?:pc|system)\b", O);
 
     public static CaseParse ParseCase(string title)
     {
@@ -705,7 +818,21 @@ public static partial class PartListingParser
             b2 = Bay25WordsRx.Match(title);
             if (b2.Success && int.TryParse(b2.Groups[1].Value, out var n25w)) r.Bays25 = n25w;
         }
-        r.Glass = GlassRx.IsMatch(title);
+        var solid = SolidPanelRx.IsMatch(title);
+        r.Glass = !solid && GlassRx.IsMatch(title);
+        r.SidePanel = solid ? "solid" : r.Glass ? "glass" : "";
+        foreach (var rx in RadiatorRx)
+            foreach (Match m in rx.Matches(title))
+                if (int.TryParse(m.Groups[1].Value, out var mm) && mm is >= 120 and <= 480 && mm > r.RadiatorMm)
+                    r.RadiatorMm = mm;
+        foreach (var rx in GpuLengthRx)
+            foreach (Match m in rx.Matches(title))
+                if (int.TryParse(m.Groups[1].Value, out var mm) && mm is >= 150 and <= 600 && mm > r.GpuLengthMm)
+                    r.GpuLengthMm = mm;
+        foreach (var rx in CpuHeightRx)
+            foreach (Match m in rx.Matches(title))
+                if (int.TryParse(m.Groups[1].Value, out var mm) && mm is >= 80 and <= 250 && mm > r.CpuCoolerHeightMm)
+                    r.CpuCoolerHeightMm = mm;
         var f = FansRx.Match(title);
         var fanToken = f.Groups[1].Success ? f.Groups[1].Value : f.Groups[2].Success ? f.Groups[2].Value : "";
         if (int.TryParse(fanToken, out var fans) && fans is >= 0 and <= 16) r.Fans = fans;
@@ -723,7 +850,7 @@ public static partial class PartListingParser
     private static readonly Regex PanelRx = new(
         @"\b(fast\s+ips|nano\s+ips|super\s+ips|ips|va|tn|pls|oled|qdoled|woled|quad\s+dot\s+oled)\b", O);
     private static readonly Regex ResRx = new(
-        @"\b(3840\s*x\s*2160|2560\s*x\s*1440|1920\s*x\s*1080|4k|uhd|2160p|1440p|qhd|wqhd|2k|1080p|fhd)\b", O);
+        @"\b(3840\s*x\s*2160|2560\s*x\s*1440|1920\s*x\s*1080|4k|uhd|2160p|1440p|qhd|wqhd|2k|1080p|fhd|2160|1440|1080)\b", O);
     private static readonly Regex DeadPixelRx = new(
         @"dead\s*pixel|stuck\s*pixel|hot\s*pixel|minor\s+(?:screen\s+)?defect|minor\s+(?:dead|damage|blemish)", O);
     private static readonly Regex NoStandRx = new(
@@ -808,11 +935,20 @@ public static partial class PartListingParser
         @"|^\s*(?:fan|cooler|keyboard|screen|lcd|hinge|shell|case|bezel|touchpad|motherboard|battery|charger|adapter)\b" +
         @"|\bcooling\s+pad\b|\blaptop\s+stand\b|\bsleeve\b|\bbag\b|\bdock\b|\bskin\b", O);
     private static readonly Regex LaptopPartsRx = new(
-        @"\bfor\s+parts\b|\bparts\s+only\b|\bas[-\s]?is\b|\bnot\s+working\b|\bno\s+power\b|\bdead\b|\bcracked\s+screen\b|\bbroken\s+screen\b", O);
+        @"\bfor\s+parts\b|\bparts\s+only\b|\bparts\s*/\s*repair\b|\brepair\s*/\s*parts\b|\bfor\s+repair\b|\bas[-\s]?is\b|\bnot\s+working\b|\bno\s+power\b|\bdead\s+(?:screen|display|battery|hinge)\b|\bcracked\s+screen\b|\bbroken\s+screen\b", O);
     private static readonly Regex LaptopReadRx = new(@"\bread\b", O);
     private static readonly Regex LaptopNoRamRx = new(@"no\s+ram|ram\s+not\s+included|without\s+ram", O);
     private static readonly Regex LaptopNoDriveRx = new(@"no\s+(?:ssd|drive|hard\s?drive|hdd|nvme)|storage\s+not\s+included", O);
     private static readonly Regex LaptopNoChargerRx = new(@"no\s+charger|charger\s+not\s+included|no\s+power\s+(?:adapter|cord)|without\s+charger", O);
+    private static readonly Regex LaptopChargerYesRx = new(
+        @"with\s+(?:oem\s+|original\s+)?(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)" +
+        @"|(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)\s+(?:is\s+)?included" +
+        @"|includes?\s+(?:the\s+)?(?:charger|ac\s+adapter|power\s+adapter)" +
+        @"|(?:charger|adapter)\s*(?:&|and|\+)\s*cable", O);
+    private static readonly Regex LaptopChargerNoRx = new(
+        @"no\s+(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)" +
+        @"|(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)\s+(?:not\s+included|missing|excluded)" +
+        @"|without\s+(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)", O);
     private static readonly Regex LaptopNoOsRx = new(@"no\s+os\b|no\s+operating\s+system", O);
     private static readonly Regex LaptopNoBatteryRx = new(@"no\s+battery|battery\s+not\s+included|without\s+battery", O);
     private static readonly Regex LaptopBadBatteryRx = new(@"bad\s+battery|battery\s+(?:issue|problem|dead)", O);
@@ -858,6 +994,8 @@ public static partial class PartListingParser
         if (LaptopNoRamRx.IsMatch(title)) AddState("noram");
         if (LaptopNoDriveRx.IsMatch(title)) AddState("nodrive");
         if (LaptopNoChargerRx.IsMatch(title)) AddState("nocharger");
+        if (LaptopChargerYesRx.IsMatch(title)) r.ChargerState = "yes";
+        else if (LaptopChargerNoRx.IsMatch(title)) r.ChargerState = "no";
         if (LaptopNoOsRx.IsMatch(title)) AddState("noos");
         if (LaptopNoBatteryRx.IsMatch(title)) AddState("nobattery");
         if (LaptopBadBatteryRx.IsMatch(title)) AddState("badbattery");

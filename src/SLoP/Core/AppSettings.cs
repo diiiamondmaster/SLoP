@@ -70,6 +70,8 @@ public sealed class AppSettings
     public bool ScanCases { get; set; } = true;
     public bool ScanMonitors { get; set; } = true;
     public bool ScanLaptops { get; set; } = true;
+    /// <summary>v6.3: the separate laptop-charger market (one search per wattage).</summary>
+    public bool ScanChargers { get; set; } = true;
     public bool ScanCpus { get; set; } = true;
     public bool ScanMotherboards { get; set; } = true;
     // (v1.7: RamInclude4StickKits was removed - max-sticks is now a per-view filter

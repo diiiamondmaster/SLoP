@@ -68,6 +68,8 @@ public partial class MainWindow : Window
         MonitorHistoryPage.Init(Core.PartKind.Monitor);
         LaptopListPage.Init(Core.PartKind.Laptop);
         LaptopHistoryPage.Init(Core.PartKind.Laptop);
+        ChargerListPage.Init(Core.PartKind.Charger);
+        ChargerHistoryPage.Init(Core.PartKind.Charger);
 
         _navPages = new (Control page, Button nav, string title)[]
         {
@@ -91,6 +93,8 @@ public partial class MainWindow : Window
             (MonitorHistoryPage, NavMonitors, "Monitor price history"),
             (LaptopListPage, NavLaptops, "Gaming laptops"),
             (LaptopHistoryPage, NavLaptops, "Laptop price history"),
+            (ChargerListPage, NavChargers, "Laptop chargers"),
+            (ChargerHistoryPage, NavChargers, "Charger price history"),
             (ScanPage, NavScan, "Scan & activity"),
             (WizardPage, NavWizard, "Build wizard"),
             (SettingsPage, NavSettings, "Settings"),
@@ -110,6 +114,7 @@ public partial class MainWindow : Window
             (NavCases, CaseListPage, CaseHistoryPage),
             (NavMonitors, MonitorListPage, MonitorHistoryPage),
             (NavLaptops, LaptopListPage, LaptopHistoryPage),
+            (NavChargers, ChargerListPage, ChargerHistoryPage),
         };
         NavGpu.Click += (_, _) => ShowCategory(NavGpu);
         NavMemory.Click += (_, _) => ShowCategory(NavMemory);
@@ -121,6 +126,7 @@ public partial class MainWindow : Window
         NavCases.Click += (_, _) => ShowCategory(NavCases);
         NavMonitors.Click += (_, _) => ShowCategory(NavMonitors);
         NavLaptops.Click += (_, _) => ShowCategory(NavLaptops);
+        NavChargers.Click += (_, _) => ShowCategory(NavChargers);
         NavScan.Click += (_, _) => ShowPage(ScanPage, NavScan);
         NavWizard.Click += (_, _) => { WizardPage.StartFresh(); ShowPage(WizardPage, NavWizard); };
         NavSettings.Click += (_, _) => ShowPage(SettingsPage, NavSettings);
@@ -137,6 +143,7 @@ public partial class MainWindow : Window
         CaseListPage.DataLoaded += UpdatePageSubtitle;
         MonitorListPage.DataLoaded += UpdatePageSubtitle;
         LaptopListPage.DataLoaded += UpdatePageSubtitle;
+        ChargerListPage.DataLoaded += UpdatePageSubtitle;
 
         void Segment(ToggleButton b, ToggleButton other, Action<bool> apply)
         {
@@ -217,7 +224,8 @@ public partial class MainWindow : Window
     { DealsPage, HistoryPage, RamListPage, RamHistoryPage, DrivesListPage, DrivesHistoryPage,
       PsuListPage, PsuHistoryPage, CpuListPage, CpuHistoryPage, MoboListPage, MoboHistoryPage,
       CoolerListPage, CoolerHistoryPage, CaseListPage, CaseHistoryPage,
-      MonitorListPage, MonitorHistoryPage, LaptopListPage, LaptopHistoryPage, WizardPage };
+      MonitorListPage, MonitorHistoryPage, LaptopListPage, LaptopHistoryPage,
+      ChargerListPage, ChargerHistoryPage, WizardPage };
 
     /// <summary>Refreshes every page's data (used after destructive actions like a history reset).</summary>
     public void RefreshPages()
@@ -264,6 +272,8 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(page, MonitorHistoryPage)) MonitorHistoryPage.RefreshData();
         else if (ReferenceEquals(page, LaptopListPage)) LaptopListPage.RefreshData();
         else if (ReferenceEquals(page, LaptopHistoryPage)) LaptopHistoryPage.RefreshData();
+        else if (ReferenceEquals(page, ChargerListPage)) ChargerListPage.RefreshData();
+        else if (ReferenceEquals(page, ChargerHistoryPage)) ChargerHistoryPage.RefreshData();
         else if (ReferenceEquals(page, WizardPage)) WizardPage.RefreshData();
     }
 
@@ -565,6 +575,14 @@ public partial class MainWindow : Window
             await Dwell("31-laptop-history");
             ShowView(list: true);
 
+            ShowCategory(NavChargers);
+            shown["charger-list"] = ChargerListPage.IsVisible;
+            await Dwell("32-charger-list");
+
+            ShowView(list: false);
+            await Dwell("33-charger-history");
+            ShowView(list: true);
+
             ShowPage(ScanPage, NavScan);
             await Dwell("15-scan");
 
@@ -610,6 +628,7 @@ public partial class MainWindow : Window
                 ("case-list", CaseListPage.RowCounts),
                 ("monitor-list", MonitorListPage.RowCounts),
                 ("laptop-list", LaptopListPage.RowCounts),
+                ("charger-list", ChargerListPage.RowCounts),
             }.Select(x => $"{x.page}: shown={shown.GetValueOrDefault(x.page)} " +
                           $"rows={x.c.visible} of {x.c.all}, priced={x.c.priced}"));
             await System.IO.File.WriteAllTextAsync(System.IO.Path.Combine(dir, "report.txt"),

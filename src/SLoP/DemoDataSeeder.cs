@@ -282,9 +282,23 @@ public static class DemoDataSeeder
         var panel = oled ? "OLED" : i % 2 == 0 ? "IPS" : "VA";
         var brand = Rnd.Next(3) == 0 ? "LG" : Rnd.Next(3) == 0 ? "ASUS" : "Dell";
         var price = (inches switch { 24 => 78, 27 => 148, _ => 218 }) + (oled ? 190 : 0) + i * 14;
+        var defect = id.EndsWith("-defect");
         return (price,
-            $"[demo] {brand} {inches}\" {res} {hz}Hz {panel} gaming monitor - tested, no dead pixels",
-            $"inches={inches};res={res};hz={hz};panel={panel}");
+            defect
+                ? $"[demo] {brand} {inches}\" {res} {hz}Hz {panel} monitor - one dead pixel, otherwise working"
+                : $"[demo] {brand} {inches}\" {res} {hz}Hz {panel} gaming monitor - tested, no dead pixels",
+            $"inches={inches};res={res};hz={hz};panel={panel}" + (defect ? ";defect=1;dp=1" : ""));
+    }
+
+    private static (double price, string title, string attrs) DemoCharger(PartSeries s, int i)
+    {
+        var watts = int.Parse(s.CapacityLabel.TrimEnd('W'));
+        var brand = i % 2 == 0 ? "Dell" : "Lenovo";
+        var conn = brand == "Dell" ? "barrel 7.4mm" : "slim tip";
+        var price = Math.Round(8 + watts * 0.12 + i * 3, 2);
+        return (price,
+            $"[demo] {brand} {watts}W laptop charger AC adapter - tested",
+            $"cbrand={brand.ToUpperInvariant()};cconn={conn}");
     }
 
     private static (double price, string title, string attrs) DemoLaptop(Core.LaptopModel m, int i)
@@ -309,17 +323,21 @@ public static class DemoDataSeeder
             var isCooler = s.Kind == PartKind.Cooler;
             var isCase = s.Kind == PartKind.Case;
             var isMonitor = s.Kind == PartKind.Monitor;
+            var isCharger = s.Kind == PartKind.Charger;
             var demoCooler = new (double, string, string)[3];
             var demoCase = new (double, string, string)[3];
             var demoMon = new (double, string, string)[3];
+            var demoCharger = new (double, string, string)[3];
             if (isCooler) for (int i = 0; i < 3; i++) demoCooler[i] = DemoCooler(s, i);
             if (isCase) for (int i = 0; i < 3; i++) demoCase[i] = DemoCase(s, i);
             if (isMonitor) for (int i = 0; i < 3; i++) demoMon[i] = DemoMonitor(s, i);
+            if (isCharger) for (int i = 0; i < 3; i++) demoCharger[i] = DemoCharger(s, i);
             var baseVal = isRam ? RamBasePerGb(s) : s.Kind == PartKind.Psu ? PsuBasePrice(s)
                 : isMobo ? MoboBasePrice(s)
                 : isCooler ? demoCooler[0].Item1
                 : isCase ? demoCase[0].Item1
                 : isMonitor ? demoMon[0].Item1
+                : isCharger ? demoCharger[0].Item1
                 : DriveBasePrice(s);
             var trend = (Rnd.NextDouble() - 0.45) * 0.002;
             // v5.0: kit composition is a listing attribute - give the demo listings a
@@ -335,11 +353,12 @@ public static class DemoDataSeeder
             {
                 var total = isRam
                     ? Math.Round((baseVal * capGb) * (1 + i * 0.06), 2)
-                    : isCooler || isCase || isMonitor
+                    : isCooler || isCase || isMonitor || isCharger
                         ? Math.Round((i == 0 ? baseVal : rows[^1].Total * 1.07), 2)
                         : Math.Round(baseVal * (1 + i * 0.07), 2);
                 var price = Math.Round(total * 0.92, 2);
-                var attrs = isCooler ? demoCooler[i].Item3 : isCase ? demoCase[i].Item3 : isMonitor ? demoMon[i].Item3 : null;
+                var attrs = isCooler ? demoCooler[i].Item3 : isCase ? demoCase[i].Item3
+                    : isMonitor ? demoMon[i].Item3 : isCharger ? demoCharger[i].Item3 : null;
                 rows.Add(new Core.ListingSnapshotRow
                 {
                     ModelId = s.Id, Ts = DateTime.UtcNow, Rank = i + 1,
@@ -350,6 +369,7 @@ public static class DemoDataSeeder
                         : isCooler ? demoCooler[i].Item2
                         : isCase ? demoCase[i].Item2
                         : isMonitor ? demoMon[i].Item2
+                        : isCharger ? demoCharger[i].Item2
                         : DemoDriveTitle(s),
                     Price = price, Ship = Math.Round(total - price, 2), Total = total,
                     Seller = DemoSeller(), Url = "https://www.ebay.com/", Condition = "Used",
@@ -370,6 +390,7 @@ public static class DemoDataSeeder
                     : isCooler ? demoCooler[2].Item2 + " - UNTESTED pull, sold as-is"
                     : isCase ? demoCase[2].Item2 + " - UNTESTED pull, sold as-is"
                     : isMonitor ? demoMon[2].Item2 + " - UNTESTED pull, sold as-is"
+                    : isCharger ? demoCharger[2].Item2 + " - UNTESTED pull, sold as-is"
                     : DemoDriveTitle(s) + " - UNTESTED pull, sold as-is",
                 Price = Math.Round((isRam ? baseVal * capGb : baseVal) * 0.3, 2), Ship = 0,
                 Total = Math.Round((isRam ? baseVal * capGb : baseVal) * 0.3, 2),
