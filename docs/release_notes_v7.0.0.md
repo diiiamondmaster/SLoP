@@ -72,4 +72,5 @@ ai/
   logs/            llama-text.log, llama-vision.log
 ```
 
-Full details, offline installation and troubleshooting: **[docs/AI.md](AI.md)**.
+Full details, offline installation and troubleshooting:
+**[docs/AI.md](https://github.com/diiiamondmaster/SLoP/blob/main/docs/AI.md)**.
