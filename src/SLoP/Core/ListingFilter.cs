@@ -23,12 +23,10 @@ public sealed class FilterOptions
     /// market median is flagged "too good to be true" for review - never silently dropped.
     /// </summary>
     public double SuspiciousMarketFraction { get; set; } = 0.40;
-    /// <summary>Sellers with fewer feedback points than this are flagged (new seller).</summary>
-    public int MinSellerFeedback { get; set; } = 10;
-    /// <summary>Sellers with feedback percentage below this are flagged.
-    /// v1.7: 50 (was 90) - eBay buyer protection makes 1-2-sale personal sellers
-    /// perfectly fine; only genuinely bad-rep sellers stay out of the stats.</summary>
-    public double MinSellerFeedbackPct { get; set; } = 50.0;
+    /// <summary>v6.4 (owner spec): an unrated or new seller is usually a gamer selling
+    /// old gear - never flagged. Only a genuinely bad positive-feedback PERCENTAGE
+    /// flags the listing (into the review queue, never hidden). 90% is the norm.</summary>
+    public double MinSellerPositivePct { get; set; } = 90.0;
 }
 
 /// <summary>
@@ -652,8 +650,9 @@ public sealed class ListingFilter
         //     The feedback SCORE is not a quality signal - a personal seller with 1-2
         //     sales is perfectly fine (eBay buyer protection refunds misrepresented
         //     items), and new-seller flags were hiding real deals.
-        if (l.SellerFeedbackScore > 0 &&
-            l.SellerFeedbackPct is double pct && pct > 0 && pct < Options.MinSellerFeedbackPct)
+        // v6.4: the feedback SCORE is never a signal (unrated = clean); only a
+        // bad positive-feedback percentage flags.
+        if (l.SellerFeedbackPct is double pct and > 0 && pct < Options.MinSellerPositivePct)
             flags.Add($"seller feedback {pct:0.#}% positive");
 
         // 14. Price sanity - flagged for review, never hidden (deals must stay visible).

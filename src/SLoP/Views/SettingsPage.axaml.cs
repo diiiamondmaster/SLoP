@@ -52,6 +52,14 @@ public partial class SettingsPage : UserControl
         BtnRepo.Click += (_, _) => MainWindow.OpenUrl($"https://github.com/{UpdaterService.RepoOwner}/{UpdaterService.RepoName}");
         BtnReleases.Click += (_, _) => MainWindow.OpenUrl(UpdaterService.ReleasesUrl);
         BtnUpdateNow.Click += (_, _) => new UpdateDialog().ShowDialog(App.MainWindowInstance!);
+        // v6.4: AI review + the kicked-listing digest.
+        BtnAiSave.Click += (_, _) => SaveAi();
+        BtnAiTest.Click += async (_, _) => await TestAi();
+        BtnExportKicks.Click += (_, _) =>
+        {
+            var path = ListingKick.ExportDigest();
+            KickedText.Text = $"Digest written to {path} - drop it into a prompt to turn your rejections into filter fixes.";
+        };
     }
 
     public void LoadValues()
@@ -81,6 +89,13 @@ public partial class SettingsPage : UserControl
         ChkStartWithWindows.IsChecked = s.StartWithWindows;
         StartModeBox.SelectedIndex = (int)s.StartMode;
         ChkKeepInTray.IsChecked = s.KeepRunningInTray;
+        // v6.4: AI review settings.
+        ChkAiEnabled.IsChecked = s.AiReviewEnabled;
+        AiEndpointBox.Text = s.AiEndpoint;
+        AiModelBox.Text = s.AiModel;
+        AiVisionBox.Text = s.AiVisionModel;
+        ChkAiImage.IsChecked = s.AiImageCheckEnabled;
+        AiBudgetBox.Value = s.AiBudgetPerScan;
         WindowsNote.Text = AutoStart.IsSupported
             ? "Startup is registered per-user (no admin rights needed)."
             : "Startup with Windows is only available on Windows (this is a Linux/macOS test run).";
@@ -115,6 +130,32 @@ public partial class SettingsPage : UserControl
         KickedText.Text = AppServices.Kicked.Count == 0
             ? "No listings kicked yet - use the Kick button next to any listing to remove it everywhere and record it in kicked.db."
             : $"{AppServices.Kicked.Count:N0} kicked listings recorded in kicked.db (never scanned, listed or counted again).";
+    }
+
+    /// <summary>v6.4: AI review settings - endpoint, model, budget, image toggle.</summary>
+    private void SaveAi()
+    {
+        var s = AppServices.Settings;
+        s.AiReviewEnabled = ChkAiEnabled.IsChecked == true;
+        s.AiEndpoint = (AiEndpointBox.Text ?? "").Trim();
+        if (s.AiEndpoint.Length == 0) s.AiEndpoint = "http://127.0.0.1:11434/v1";
+        s.AiModel = (AiModelBox.Text ?? "").Trim();
+        if (s.AiModel.Length == 0) s.AiModel = "qwen2.5:0.5b-instruct";
+        s.AiVisionModel = (AiVisionBox.Text ?? "").Trim();
+        s.AiImageCheckEnabled = ChkAiImage.IsChecked == true && s.AiVisionModel.Length > 0;
+        s.AiBudgetPerScan = (int)Math.Clamp(AiBudgetBox.Value ?? 40, 0, 400);
+        s.Save();
+        AiTestNote.Text = "Saved. The next scan will use the AI where the rules are unsure.";
+        Log.Info($"AI review {(s.AiReviewEnabled ? $"enabled ({s.AiModel} @ {s.AiEndpoint}, budget {s.AiBudgetPerScan}/scan, images {(s.AiImageCheckEnabled ? "on: " + s.AiVisionModel : "off")})" : "disabled")}.");
+    }
+
+    private async Task TestAi()
+    {
+        SaveAi();
+        AiTestNote.Text = "Testing connection...";
+        var (ok, message) = await AppServices.Ai.TestConnectionAsync();
+        AiTestNote.Text = message;
+        Log.Info($"AI connection test: {(ok ? "ok" : "failed")} - {message}");
     }
 
     private void SaveKeys()

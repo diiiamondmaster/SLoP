@@ -77,6 +77,11 @@ public sealed class ListingCandidate
     public string Currency { get; set; } = "USD";
     public string PostalCode { get; set; } = "";
     public string Country { get; set; } = "";
+    /// <summary>v6.4: the search response's primary thumbnail URL (eBay's own
+    /// CDN image, ~225px). Stored on snapshots so the lists can show what the
+    /// listing actually looks like; a missing/placeholder image is NEVER a
+    /// filter signal (big sellers leave placeholder art up for days).</summary>
+    public string ImageUrl { get; set; } = "";
     public int CardCount { get; set; } = 1;          // detected multi-card lot size
     /// <summary>v3.2 (live-verified 2026-12-04): true when the SEARCH response's
     /// <c>pickupOptions</c> array is present - eBay populates it exactly for listings
@@ -172,6 +177,9 @@ public sealed class ListingSnapshotRow
     /// another schema break.</summary>
     public string? FormFactor { get; set; }
 
+    /// <summary>v6.4: the listing's thumbnail URL ("" = none stored). Shown in
+    /// the details drawer; never used to reject anything.</summary>
+    public string ThumbUrl { get; set; } = "";
     /// <summary>v6.1.2: TRUE when the listing has not ended. Buy-It-Now listings
     /// roll their end date forward, so a past date means it is really gone; a
     /// missing/unparseable end date counts as live. The single shared definition

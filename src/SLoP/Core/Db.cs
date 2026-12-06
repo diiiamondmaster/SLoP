@@ -178,6 +178,56 @@ public sealed class Db : IDisposable
         }
         catch (SqliteException) { /* column already exists */ }
 
+        // v6.4: snapshots also carry the listing's eBay thumbnail URL (display-only)
+        // and the AI-review / deal-watcher infrastructure tables.
+        try
+        {
+            using var m64a = c.CreateCommand();
+            m64a.CommandText = "ALTER TABLE listing_snapshots ADD COLUMN thumb_url TEXT";
+            m64a.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
+        try
+        {
+            using var m64b = c.CreateCommand();
+            m64b.CommandText = """
+                CREATE TABLE IF NOT EXISTS ai_verdicts(
+                  item_id TEXT PRIMARY KEY,
+                  title_hash TEXT NOT NULL,
+                  verdict TEXT NOT NULL,
+                  model TEXT NOT NULL DEFAULT '',
+                  created_at TEXT NOT NULL);
+                """;
+            m64b.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* table exists */ }
+        try
+        {
+            using var m64c = c.CreateCommand();
+            m64c.CommandText = """
+                CREATE TABLE IF NOT EXISTS watch_state(
+                  model_id TEXT PRIMARY KEY,
+                  last_best REAL NOT NULL,
+                  last_item TEXT NOT NULL DEFAULT '',
+                  updated_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS deal_alerts(
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  model_id TEXT NOT NULL,
+                  series_name TEXT NOT NULL DEFAULT '',
+                  title TEXT NOT NULL DEFAULT '',
+                  url TEXT NOT NULL DEFAULT '',
+                  thumb_url TEXT NOT NULL DEFAULT '',
+                  item_id TEXT NOT NULL DEFAULT '',
+                  total REAL NOT NULL DEFAULT 0,
+                  baseline REAL NOT NULL DEFAULT 0,
+                  pct_below REAL NOT NULL DEFAULT 0,
+                  ts_utc TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS ix_da_ts ON deal_alerts(ts_utc);
+                """;
+            m64c.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* table exists */ }
+
 
         // Migration for databases created before v1.7.0: the parts verification cache
         // also remembers which items are multi-variation ("drop-down") roots, so a
@@ -1037,6 +1087,333 @@ public sealed class Db : IDisposable
         return removed;
     }
 
+    /// <summary>v6.4: captures every snapshot + price-point row a kick is about to
+    /// delete, as one JSON payload, so a misclick can be undone exactly. The payload
+    /// is stored in kicked.db itself (survives restarts) and re-inserted by
+    /// <see cref="RestoreListingRows"/>.</summary>
+    public string CaptureListingRows(string itemId)
+    {
+        if (string.IsNullOrEmpty(itemId)) return "";
+        lock (_lock)
+        using (var c = Open())
+        {
+            var snaps = new List<object>();
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = "SELECT * FROM listing_snapshots WHERE item_id = $id ORDER BY id";
+                cmd.Parameters.AddWithValue("$id", itemId);
+                using var r = cmd.ExecuteReader();
+                while (r.Read())
+                {
+                    snaps.Add(new
+                    {
+                        run_id = r.GetInt64(r.GetOrdinal("run_id")),
+                        model_id = r.GetString(r.GetOrdinal("model_id")),
+                        ts = r.GetString(r.GetOrdinal("ts")),
+                        rank = r.GetInt32(r.GetOrdinal("rank")),
+                        item_id = itemId,
+                        title = GetS(r, "title"),
+                        price = GetD(r, "price"),
+                        ship = GetD(r, "ship"),
+                        total = GetD(r, "total"),
+                        seller = GetS(r, "seller"),
+                        url = GetS(r, "url"),
+                        condition = GetS(r, "condition"),
+                        end_time = GetS(r, "end_time"),
+                        lot_count = r.GetInt32(r.GetOrdinal("lot_count")),
+                        flag = HasColumn(r, "flag") ? GetS(r, "flag") : "",
+                        capacity_gb = HasColumn(r, "capacity_gb") ? GetNullableDouble(r, "capacity_gb") : null,
+                        sticks = HasColumn(r, "sticks") ? GetNullableInt(r, "sticks") : null,
+                        speed_mt = HasColumn(r, "speed_mt") ? GetNullableInt(r, "speed_mt") : null,
+                        per_gb = HasColumn(r, "per_gb") ? GetNullableDouble(r, "per_gb") : null,
+                        form_factor = HasColumn(r, "form_factor") ? GetS(r, "form_factor") : null,
+                        attrs = HasColumn(r, "attrs") ? GetS(r, "attrs") : null,
+                        thumb_url = HasColumn(r, "thumb_url") ? GetS(r, "thumb_url") : "",
+                    });
+                }
+            }
+            var points = new List<object>();
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = "SELECT * FROM price_points WHERE low1_item_id = $id ORDER BY id";
+                cmd.Parameters.AddWithValue("$id", itemId);
+                using var r = cmd.ExecuteReader();
+                while (r.Read())
+                {
+                    points.Add(new
+                    {
+                        run_id = r.GetInt64(r.GetOrdinal("run_id")),
+                        model_id = r.GetString(r.GetOrdinal("model_id")),
+                        ts = r.GetString(r.GetOrdinal("ts")),
+                        avg_low3 = r.GetDouble(r.GetOrdinal("avg_low3")),
+                        low1_price = GetD(r, "low1_price"),
+                        low1_ship = GetD(r, "low1_ship"),
+                        low1_total = GetD(r, "low1_total"),
+                        low1_item_id = itemId,
+                        low1_title = GetS(r, "low1_title"),
+                        low1_url = GetS(r, "low1_url"),
+                        low1_seller = GetS(r, "low1_seller"),
+                        low1_condition = GetS(r, "low1_condition"),
+                        low1_end = GetS(r, "low1_end"),
+                        low1_lot = r.GetInt32(r.GetOrdinal("low1_lot")),
+                        listings_found = r.GetInt32(r.GetOrdinal("listings_found")),
+                        listings_valid = r.GetInt32(r.GetOrdinal("listings_valid")),
+                    });
+                }
+            }
+            return System.Text.Json.JsonSerializer.Serialize(new { snapshots = snaps, points = points });
+        }
+    }
+
+    /// <summary>v6.4: re-inserts the rows captured by <see cref="CaptureListingRows"/>
+    /// (undo a misclick). Duplicate-safe: rows whose (run, model, rank, item) already
+    /// exist are skipped, so a double-undo cannot duplicate anything.</summary>
+    public int RestoreListingRows(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return 0;
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        int restored = 0;
+        lock (_lock)
+        using (var c = Open())
+        using (var tx = c.BeginTransaction())
+        {
+            if (doc.RootElement.TryGetProperty("snapshots", out var snaps))
+                foreach (var s in snaps.EnumerateArray())
+                {
+                    var iid = GetStringProp(s, "item_id");
+                    var run = s.GetProperty("run_id").GetInt64();
+                    var mid = s.GetProperty("model_id").GetString();
+                    var rank = s.GetProperty("rank").GetInt32();
+                    using var exists = c.CreateCommand();
+                    exists.Transaction = tx;
+                    exists.CommandText = "SELECT COUNT(*) FROM listing_snapshots WHERE run_id=@run AND model_id=@mid AND rank=@rank AND item_id=@iid";
+                    exists.Parameters.AddWithValue("@run", run);
+                    exists.Parameters.AddWithValue("@mid", mid ?? "");
+                    exists.Parameters.AddWithValue("@rank", rank);
+                    exists.Parameters.AddWithValue("@iid", iid ?? "");
+                    if (Convert.ToInt32(exists.ExecuteScalar()) > 0) continue;
+
+                    using var cmd = c.CreateCommand();
+                    cmd.Transaction = tx;
+                    cmd.CommandText = """
+                        INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
+                          price, ship, total, seller, url, condition, end_time, lot_count, flag,
+                          capacity_gb, sticks, speed_mt, per_gb, adj_per_gb, form_factor,
+                          pcie_gen, modular_type, drive_era, attrs, thumb_url)
+                        VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag,
+                          @cap, @sticks, @spd, @pgb, NULL, @ff, NULL, NULL, NULL, @attrs, @thumb)
+                        """;
+                    cmd.Parameters.AddWithValue("@run", run);
+                    cmd.Parameters.AddWithValue("@mid", mid ?? "");
+                    cmd.Parameters.AddWithValue("@ts", GetStringProp(s, "ts"));
+                    cmd.Parameters.AddWithValue("@rank", rank);
+                    cmd.Parameters.AddWithValue("@iid", iid ?? "");
+                    cmd.Parameters.AddWithValue("@ti", GetStringProp(s, "title"));
+                    cmd.Parameters.AddWithValue("@p", GetDoubleProp(s, "price"));
+                    cmd.Parameters.AddWithValue("@s", GetDoubleProp(s, "ship"));
+                    cmd.Parameters.AddWithValue("@t", GetDoubleProp(s, "total"));
+                    cmd.Parameters.AddWithValue("@se", GetStringProp(s, "seller"));
+                    cmd.Parameters.AddWithValue("@u", GetStringProp(s, "url"));
+                    cmd.Parameters.AddWithValue("@co", GetStringProp(s, "condition"));
+                    cmd.Parameters.AddWithValue("@en", GetStringProp(s, "end_time"));
+                    cmd.Parameters.AddWithValue("@lot", (int)GetDoubleProp(s, "lot_count", 1));
+                    cmd.Parameters.AddWithValue("@flag", GetStringProp(s, "flag"));
+                    cmd.Parameters.AddWithValue("@cap", (object?)GetNullableDoubleProp(s, "capacity_gb") ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@sticks", (object?)GetNullableDoubleProp(s, "sticks") ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@spd", (object?)GetNullableDoubleProp(s, "speed_mt") ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@pgb", (object?)GetNullableDoubleProp(s, "per_gb") ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@ff", (object?)GetStringProp(s, "form_factor", null) ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@attrs", (object?)GetStringProp(s, "attrs", null) ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@thumb", (object?)GetStringProp(s, "thumb_url", null) ?? DBNull.Value);
+                    cmd.ExecuteNonQuery();
+                    restored++;
+                }
+            if (doc.RootElement.TryGetProperty("points", out var points))
+                foreach (var p in points.EnumerateArray())
+                {
+                    var run = p.GetProperty("run_id").GetInt64();
+                    var mid = p.GetProperty("model_id").GetString();
+                    using var exists = c.CreateCommand();
+                    exists.Transaction = tx;
+                    exists.CommandText = "SELECT COUNT(*) FROM price_points WHERE run_id=@run AND model_id=@mid";
+                    exists.Parameters.AddWithValue("@run", run);
+                    exists.Parameters.AddWithValue("@mid", mid ?? "");
+                    if (Convert.ToInt32(exists.ExecuteScalar()) > 0) continue;
+
+                    using var cmd = c.CreateCommand();
+                    cmd.Transaction = tx;
+                    cmd.CommandText = """
+                        INSERT INTO price_points(run_id, model_id, ts, avg_low3, low1_price, low1_ship,
+                          low1_total, low1_item_id, low1_title, low1_url, low1_seller, low1_condition,
+                          low1_end, low1_lot, listings_found, listings_valid)
+                        VALUES(@run, @mid, @ts, @avg, @p, @s, @t, @iid, @ti, @u, @se, @co, @en, @lot, @lf, @lv)
+                        """;
+                    cmd.Parameters.AddWithValue("@run", run);
+                    cmd.Parameters.AddWithValue("@mid", mid ?? "");
+                    cmd.Parameters.AddWithValue("@ts", GetStringProp(p, "ts"));
+                    cmd.Parameters.AddWithValue("@avg", GetDoubleProp(p, "avg_low3"));
+                    cmd.Parameters.AddWithValue("@p", GetDoubleProp(p, "low1_price"));
+                    cmd.Parameters.AddWithValue("@s", GetDoubleProp(p, "low1_ship"));
+                    cmd.Parameters.AddWithValue("@t", GetDoubleProp(p, "low1_total"));
+                    cmd.Parameters.AddWithValue("@iid", GetStringProp(p, "low1_item_id"));
+                    cmd.Parameters.AddWithValue("@ti", GetStringProp(p, "low1_title"));
+                    cmd.Parameters.AddWithValue("@u", GetStringProp(p, "low1_url"));
+                    cmd.Parameters.AddWithValue("@se", GetStringProp(p, "low1_seller"));
+                    cmd.Parameters.AddWithValue("@co", GetStringProp(p, "low1_condition"));
+                    cmd.Parameters.AddWithValue("@en", GetStringProp(p, "low1_end"));
+                    cmd.Parameters.AddWithValue("@lot", (int)GetDoubleProp(p, "low1_lot"));
+                    cmd.Parameters.AddWithValue("@lf", (int)GetDoubleProp(p, "listings_found"));
+                    cmd.Parameters.AddWithValue("@lv", (int)GetDoubleProp(p, "listings_valid"));
+                    cmd.ExecuteNonQuery();
+                    restored++;
+                }
+            tx.Commit();
+        }
+        return restored;
+    }
+
+    private static string GetStringProp(System.Text.Json.JsonElement e, string name, string? fallback = "")
+        => e.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() ?? (fallback ?? "") : (fallback ?? "");
+    private static double GetDoubleProp(System.Text.Json.JsonElement e, string name, double fallback = 0)
+        => e.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetDouble() : fallback;
+    private static double? GetNullableDoubleProp(System.Text.Json.JsonElement e, string name)
+        => e.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetDouble() : null;
+
+    // ---------------- v6.4: AI review cache ----------------
+
+    /// <summary>The cached AI verdict for an item ("" = none). Caches by item id +
+    /// title hash: a re-listed item with a new title gets a fresh review.</summary>
+    public string? GetAiVerdict(string itemId, string titleHash)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT title_hash, verdict FROM ai_verdicts WHERE item_id = @id";
+            cmd.Parameters.AddWithValue("@id", itemId);
+            using var r = cmd.ExecuteReader();
+            if (!r.Read()) return null;
+            if (r.GetString(0) != titleHash) return null;   // title changed - stale
+            return r.GetString(1);
+        }
+    }
+
+    public void SaveAiVerdict(string itemId, string titleHash, string verdict, string model)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = """
+                INSERT INTO ai_verdicts(item_id, title_hash, verdict, model, created_at)
+                VALUES(@id, @hash, @v, @model, @ts)
+                ON CONFLICT(item_id) DO UPDATE SET
+                  title_hash=@hash, verdict=@v, model=@model, created_at=@ts
+                """;
+            cmd.Parameters.AddWithValue("@id", itemId);
+            cmd.Parameters.AddWithValue("@hash", titleHash);
+            cmd.Parameters.AddWithValue("@v", verdict);
+            cmd.Parameters.AddWithValue("@model", model ?? "");
+            cmd.Parameters.AddWithValue("@ts", DateTime.UtcNow.ToString("o"));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    // ---------------- v6.4: deal watcher ----------------
+
+    /// <summary>The watcher's previous best for a series, plus the item that was
+    /// the best (null when the series has never been seen).</summary>
+    public (double best, string itemId)? GetWatchState(string modelId)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT last_best, last_item FROM watch_state WHERE model_id = @id";
+            cmd.Parameters.AddWithValue("@id", modelId);
+            using var r = cmd.ExecuteReader();
+            return r.Read() ? (r.GetDouble(0), r.GetString(1)) : null;
+        }
+    }
+
+    public void SetWatchState(string modelId, double best, string itemId)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = """
+                INSERT INTO watch_state(model_id, last_best, last_item, updated_at)
+                VALUES(@id, @best, @item, @ts)
+                ON CONFLICT(model_id) DO UPDATE SET
+                  last_best=@best, last_item=@item, updated_at=@ts
+                """;
+            cmd.Parameters.AddWithValue("@id", modelId);
+            cmd.Parameters.AddWithValue("@best", best);
+            cmd.Parameters.AddWithValue("@item", itemId ?? "");
+            cmd.Parameters.AddWithValue("@ts", DateTime.UtcNow.ToString("o"));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public void RecordDealAlert(string modelId, string seriesName, string title, string url, string thumbUrl,
+        string itemId, double total, double baseline, double pctBelow)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = """
+                INSERT INTO deal_alerts(model_id, series_name, title, url, thumb_url, item_id, total, baseline, pct_below, ts_utc)
+                VALUES(@mid, @name, @title, @url, @thumb, @item, @total, @base, @pct, @ts)
+                """;
+            cmd.Parameters.AddWithValue("@mid", modelId ?? "");
+            cmd.Parameters.AddWithValue("@name", seriesName ?? "");
+            cmd.Parameters.AddWithValue("@title", title ?? "");
+            cmd.Parameters.AddWithValue("@url", url ?? "");
+            cmd.Parameters.AddWithValue("@thumb", thumbUrl ?? "");
+            cmd.Parameters.AddWithValue("@item", itemId ?? "");
+            cmd.Parameters.AddWithValue("@total", total);
+            cmd.Parameters.AddWithValue("@base", baseline);
+            cmd.Parameters.AddWithValue("@pct", pctBelow);
+            cmd.Parameters.AddWithValue("@ts", DateTime.UtcNow.ToString("o"));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Recent deal alerts, newest first.</summary>
+    public List<(long id, string modelId, string seriesName, string title, string url, string thumbUrl,
+        string itemId, double total, double baseline, double pctBelow, DateTime ts)> RecentDealAlerts(int max)
+    {
+        var list = new List<(long, string, string, string, string, string, string, double, double, double, DateTime)>();
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT id, model_id, series_name, title, url, thumb_url, item_id, total, baseline, pct_below, ts_utc FROM deal_alerts ORDER BY id DESC LIMIT @max";
+            cmd.Parameters.AddWithValue("@max", max);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                DateTime.TryParse(r.GetString(9), null, System.Globalization.DateTimeStyles.RoundtripKind, out var ts);
+                list.Add((r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
+                    r.GetString(5), r.GetString(6), r.GetDouble(7), r.GetDouble(8), r.GetDouble(9), ts));
+            }
+        }
+        return list;
+    }
+
+    public void ClearDealAlerts()
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "DELETE FROM deal_alerts";
+            cmd.ExecuteNonQuery();
+        }
+    }
+
     /// <summary>v2.3 scrub: CPU lot pollution cleanup. Multi-CPU lot listings ("10x Ryzen",
     /// "lot of 12 Xeons") recorded before the lot detection learned 2-digit counts
     /// anchored per-CPU prices to whole-lot totals - the AM4 rows the user reported
@@ -1290,9 +1667,9 @@ public sealed class Db : IDisposable
                     INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
                       price, ship, total, seller, url, condition, end_time, lot_count, flag,
                       capacity_gb, sticks, speed_mt, per_gb, adj_per_gb, form_factor,
-                      pcie_gen, modular_type, drive_era, attrs)
+                      pcie_gen, modular_type, drive_era, attrs, thumb_url)
                     VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag,
-                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era, @attrs);
+                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era, @attrs, @thumb);
                     """;
                 cmd.Parameters.AddWithValue("@run", runId);
                 cmd.Parameters.AddWithValue("@mid", modelId);
@@ -1319,6 +1696,7 @@ public sealed class Db : IDisposable
                 cmd.Parameters.AddWithValue("@mod", (object?)r.ModularType ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@era", (object?)r.DriveEra ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@attrs", (object?)r.Attrs ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@thumb", (object?)r.ThumbUrl ?? DBNull.Value);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -1351,9 +1729,9 @@ public sealed class Db : IDisposable
                     INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
                       price, ship, total, seller, url, condition, end_time, lot_count, flag,
                       capacity_gb, sticks, speed_mt, per_gb, adj_per_gb, form_factor,
-                      pcie_gen, modular_type, drive_era, attrs)
+                      pcie_gen, modular_type, drive_era, attrs, thumb_url)
                     VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag,
-                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era, @attrs);
+                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era, @attrs, @thumb);
                     """;
                 cmd.Parameters.AddWithValue("@run", runId);
                 cmd.Parameters.AddWithValue("@mid", modelId);
@@ -1380,6 +1758,7 @@ public sealed class Db : IDisposable
                 cmd.Parameters.AddWithValue("@mod", (object?)r.ModularType ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@era", (object?)r.DriveEra ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@attrs", (object?)r.Attrs ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@thumb", (object?)r.ThumbUrl ?? DBNull.Value);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -1577,6 +1956,7 @@ public sealed class Db : IDisposable
             ModularType = HasColumn(r, "modular_type") ? (GetS(r, "modular_type") is { Length: > 0 } mt ? mt : null) : null,
             DriveEra = HasColumn(r, "drive_era") ? (GetS(r, "drive_era") is { Length: > 0 } era ? era : null) : null,
             Attrs = HasColumn(r, "attrs") ? (GetS(r, "attrs") is { Length: > 0 } at ? at : null) : null,
+            ThumbUrl = HasColumn(r, "thumb_url") ? (GetS(r, "thumb_url") is { Length: > 0 } tu ? tu : "") : "",
         };
     }
 

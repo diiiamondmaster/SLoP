@@ -1,0 +1,28 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SLoP.Views.KickDialog"
+        Title="Kick this listing"
+        Width="560" MinHeight="360" MaxHeight="520" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        FontFamily="avares://Avalonia.Fonts.Inter/Assets#Inter"
+        Background="{StaticResource App.Bg}" CanResize="False">
+  <StackPanel Margin="22" Spacing="12">
+    <TextBlock Text="Kick this listing" Classes="h1"/>
+    <TextBlock Text="The listing is removed from every list, calculation and future scan, and recorded in kicked.db with the reason you pick - that reason data is what feeds future filter fixes."
+               Foreground="{StaticResource App.Dim}" FontSize="12.5" TextWrapping="Wrap"/>
+    <Border Classes="card" Padding="10">
+      <StackPanel Spacing="6">
+        <TextBlock x:Name="TitleText" Text="" FontSize="12" TextWrapping="Wrap" Classes="mono"/>
+        <TextBlock x:Name="PriceText" Text="" FontSize="11" Foreground="{StaticResource App.Faint}" Classes="mono"/>
+      </StackPanel>
+    </Border>
+    <TextBlock Text="Why are you kicking it?" FontSize="12.5" Foreground="{StaticResource App.Text}"/>
+    <WrapPanel x:Name="ReasonPanel"/>
+    <TextBox x:Name="NoteBox" Watermark="Optional note (kept with the kick record)" MinHeight="56"
+             AcceptsReturn="True" TextWrapping="Wrap"/>
+    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,4,0,0">
+      <Button x:Name="BtnCancel" Content="Cancel" Classes="small" MinWidth="70"/>
+      <Button x:Name="BtnKick" Content="Kick listing" Classes="accent small" MinWidth="96"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

@@ -79,6 +79,8 @@ public partial class ScanPage : UserControl
             ScanProgressText.Text = p.Total > 0 ? $"{p.Done}/{p.Total} - {p.CurrentModel}" : "";
         });
         AppServices.Scanner.ScanFinished += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshState);
+        // v6.4: deal watcher alerts - refreshed with the page and after every scan.
+        BtnClearAlerts.Click += (_, _) => { AppServices.Database.ClearDealAlerts(); RebuildAlerts(); };
         AppServices.Schedule.NextRunChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             if (_uiReady) UpdateQuotaPanel();
@@ -100,6 +102,98 @@ public partial class ScanPage : UserControl
         RefreshState();
     }
 
+    // ---------------- v6.4: deal watcher alerts ----------------
+
+    public sealed class AlertDisplay : System.ComponentModel.INotifyPropertyChanged
+    {
+        public string Title { get; set; } = "";
+        public string Series { get; set; } = "";
+        public string Price { get; set; } = "";
+        public string Baseline { get; set; } = "";
+        public string Pct { get; set; } = "";
+        public string Url { get; set; } = "";
+        public string ThumbUrl { get; set; } = "";
+        public string ModelId { get; set; } = "";
+        public string ItemId { get; set; } = "";
+        public double Total { get; set; }
+        private Avalonia.Media.IImage? _thumb;
+        public Avalonia.Media.IImage? Thumb
+        {
+            get => _thumb;
+            set { _thumb = value; PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Thumb))); }
+        }
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    public void RebuildAlerts()
+    {
+        var alerts = AppServices.Database.RecentDealAlerts(30);
+        if (alerts.Count == 0)
+        {
+            AlertsPane.IsVisible = false;
+            return;
+        }
+        AlertsPane.IsVisible = true;
+        AlertsList.ItemsSource = alerts.Select(a => new AlertDisplay
+        {
+            Title = a.title,
+            Series = a.seriesName.Length > 0 ? a.seriesName : a.modelId,
+            Price = $"${a.total:F2}",
+            Baseline = $"was ${a.baseline:F2}",
+            Pct = $"-{a.pctBelow:0}%",
+            Url = a.url,
+            ThumbUrl = a.thumbUrl,
+            ModelId = a.modelId,
+            ItemId = a.itemId,
+            Total = a.total,
+        }).ToList();
+        _ = LoadAlertThumbsAsync(AlertsList.ItemsSource.OfType<AlertDisplay>());
+        (App.MainWindowInstance as MainWindow)?.RefreshDealAlertBadge();
+    }
+
+    private async System.Threading.Tasks.Task LoadAlertThumbsAsync(IEnumerable<AlertDisplay> displays)
+    {
+        foreach (var d in displays.Where(d => d.ThumbUrl.Length > 0 && d.Thumb == null).ToList())
+        {
+            var bytes = await AppServices.Thumbs.GetBytesAsync(d.ThumbUrl);
+            if (bytes == null) continue;
+            try
+            {
+                using var ms = new System.IO.MemoryStream(bytes);
+                d.Thumb = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(ms, 108);
+            }
+            catch { }
+        }
+    }
+
+    private void OnOpenAlert(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: AlertDisplay a } && a.Url.Length > 0)
+            MainWindow.OpenUrl(a.Url);
+    }
+
+    private async void OnKickAlert(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: AlertDisplay a })
+        {
+            // The alert row IS the snapshot we need (title, item id, url, total).
+            var snap = new ListingSnapshotRow
+            {
+                ItemId = a.ItemId, Title = a.Title, Url = a.Url, Total = a.Total,
+                Price = a.Total, Ship = 0, Condition = "Used", EndTime = "",
+            };
+            var dialog = new KickDialog();
+            dialog.Load(snap, a.Series);
+            var confirmed = await dialog.ShowDialog<bool>(App.MainWindowInstance!);
+            if (!confirmed) return;
+            // Alerts are one-per-listing: kicking it clears the alert list (they are
+            // snapshots, not live data - the next scan rebuilds what is still real).
+            ListingKick.Kick(snap, "Alert", a.ModelId, a.Series, dialog.Reason);
+            AppServices.Database.ClearDealAlerts();
+            RebuildAlerts();
+        }
+    }
+
     public void RefreshState()
     {
         var running = AppServices.Scanner.IsRunning;
@@ -112,6 +206,7 @@ public partial class ScanPage : UserControl
         ScanProgress.IsVisible = running;
         TimesInput.Text = string.Join(", ", AppServices.Settings.ScanTimes);
         HighlightActivePreset();
+        RebuildAlerts();   // v6.4: deal watcher alerts ride every state refresh
 
         // v2.1 quota panel state
         _syncingControls = true;

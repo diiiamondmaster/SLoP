@@ -495,12 +495,13 @@ public class PartFilterTests
     public void Ram_UnknownShipping_Is_Visible_And_LowPctSeller_Is_Flagged()
     {
         // v1.7: a 1-sale seller is fine (buyer protection) - only the PERCENTAGE
-        // matters, and it must be below 50% to even flag.
+        // matters. v6.4 owner spec: unrated/low-SCORE sellers stay CLEAN; the
+        // percentage bar is the used-parts norm (90) instead of the old 50.
         // v3.0: unknown shipping is NOT a flag anymore (the local-pickup report) -
         // the listing stays clean and visible; the price-point gate in ScanService
         // keeps it out of the stats instead.
         var p = _filter.Evaluate(S("ram-ddr4-16gb"),
-            L("SK hynix 16GB DDR4-3200 Desktop DIMM", 29.99m, null, feedback: 1, pct: 80), null);
+            L("SK hynix 16GB DDR4-3200 Desktop DIMM", 29.99m, null, feedback: 1, pct: 0), null);
         Assert.NotNull(p);
         Assert.Equal("", p!.RejectReason ?? "");
         Assert.Equal("", p.FlagReason);

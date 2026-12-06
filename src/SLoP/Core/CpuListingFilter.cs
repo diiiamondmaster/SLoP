@@ -9,7 +9,7 @@ public sealed class CpuFilterOptions
 {
     public double SuspiciousMarketFraction { get; set; } = 0.40;
     /// <summary>Sellers below this positive-feedback percentage stay out of the stats.</summary>
-    public double MinSellerFeedbackPct { get; set; } = 50.0;
+    public double MinSellerFeedbackPct { get; set; } = 90.0;   // v6.4: bad reviews flag, unrated never does
     public decimal MinTotalUsd { get; set; } = 4m;
 }
 
@@ -141,7 +141,7 @@ public sealed class CpuListingFilter
         foreach (var (rx, label) in FlagPatterns)
             if (rx.IsMatch(l.Title)) { flags.Add(label); break; }
         if (l.SellerFeedbackScore > 0 &&
-            l.SellerFeedbackPct is double pct && pct < _options.MinSellerFeedbackPct)
+            l.SellerFeedbackPct is double pct and > 0 && pct < _options.MinSellerFeedbackPct)
             flags.Add($"seller feedback {pct:0.#}% positive");
         // v3.0: unknown shipping is not a suspicion signal - see ListingFilter's note.
         if (marketMedianUsd is > 0 && l.Total < (decimal)(_options.SuspiciousMarketFraction * marketMedianUsd))

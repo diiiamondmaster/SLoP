@@ -152,6 +152,66 @@
         </StackPanel>
       </Border>
 
+      <!-- ============ AI review (v6.4) ============ -->
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Path Classes="ticon" Data="{StaticResource Icon.Cpu}" Stroke="{StaticResource App.Dim}" Width="16" Height="16"/>
+            <TextBlock Text="AI listing review (optional, local)" Classes="h2" VerticalAlignment="Center"/>
+          </StackPanel>
+          <TextBlock Text="A small local model double-checks the listings the rules are unsure about (review-queue titles and the cheapest clean listing). It can promote a flagged listing to clean or demote junk - never reject - and every verdict is cached. The app works identically without it."
+                     Foreground="{StaticResource App.Dim}" FontSize="12.5" TextWrapping="Wrap"/>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Enable AI review" FontSize="12.5"/>
+              <TextBlock Text="off by default; nothing leaves your network" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+            </StackPanel>
+            <CheckBox Grid.Column="1" x:Name="ChkAiEnabled" VerticalAlignment="Center"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Endpoint (OpenAI-compatible)" FontSize="12.5"/>
+              <TextBlock Text="Ollama default; LM Studio / llama.cpp server also work" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+            </StackPanel>
+            <TextBox Grid.Column="1" x:Name="AiEndpointBox" Width="260" VerticalAlignment="Center"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Text model" FontSize="12.5"/>
+              <TextBlock Text="0.5B-1B instruct models run fine on old CPUs (e.g. ollama pull qwen2.5:0.5b-instruct)" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+            </StackPanel>
+            <TextBox Grid.Column="1" x:Name="AiModelBox" Width="260" VerticalAlignment="Center"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="AI calls per scan (budget)" FontSize="12.5"/>
+              <TextBlock Text="bounds CPU time on a slow server; cached verdicts are free" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+            </StackPanel>
+            <NumericUpDown Grid.Column="1" x:Name="AiBudgetBox" Minimum="0" Maximum="400" Increment="5" Width="110" VerticalAlignment="Center"/>
+          </Grid>
+          <Border Classes="hsep"/>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Image check (needs a vision model)" FontSize="12.5"/>
+              <TextBlock Text="annotates only - a missing or stock image never rejects a listing" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+            </StackPanel>
+            <CheckBox Grid.Column="1" x:Name="ChkAiImage" VerticalAlignment="Center"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Vision model" FontSize="12.5"/>
+              <TextBlock Text="leave empty to skip images entirely (e.g. moondream)" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+            </StackPanel>
+            <TextBox Grid.Column="1" x:Name="AiVisionBox" Width="260" VerticalAlignment="Center"/>
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button x:Name="BtnAiSave" Content="Save AI settings" Classes="accent small"/>
+            <Button x:Name="BtnAiTest" Content="Test connection" Classes="small"/>
+            <TextBlock x:Name="AiTestNote" Text="" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="430"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
       <!-- ============ Title filters ============ -->
       <Border Classes="card">
         <StackPanel Spacing="12">
@@ -229,6 +289,8 @@
             <Path Classes="ticon" Data="{StaticResource Icon.Db}" Stroke="{StaticResource App.Warn}" Width="13" Height="13" VerticalAlignment="Center"/>
             <TextBlock x:Name="KickedText" Text="" Foreground="{StaticResource App.Dim}" FontSize="12.5" VerticalAlignment="Center" TextWrapping="Wrap"/>
             <Button x:Name="BtnOpenKickedFolder" Content="Open kicked.db folder" Classes="small"/>
+            <Button x:Name="BtnExportKicks" Content="Export kick digest" Classes="small"
+                    ToolTip.Tip="Writes kick-digest.md next to kicked.db - every kick grouped by reason with titles and flags, sized to drop straight into a maintainer prompt"/>
             <Button x:Name="BtnClearKicked" Content="Clear kicked list" Classes="ghost small"/>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="10">

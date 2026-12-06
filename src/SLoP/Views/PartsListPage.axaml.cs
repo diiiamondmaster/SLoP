@@ -170,6 +170,46 @@ public sealed class PartsRow
         ? Core.PartsCatalog.PerTb(v) : double.MaxValue;
     public string PerTbText => PerTb is double.MaxValue ? "-" : $"${PerTb:N0}";
 
+    // ---------------- v6.4: laptop true cost ----------------
+    private Dictionary<string, double> _chargerBests = new();
+
+    /// <summary>Feeds the per-wattage charger best totals (loaded once per refresh)
+    /// so laptop rows can compute true cost.</summary>
+    public void InitChargerPrices(Dictionary<string, double> chargerBests) => _chargerBests = chargerBests;
+
+    /// <summary>The live cheapest total of the charger series this machine needs
+    /// (0 when it ships with its brick or when no charger is live).</summary>
+    public double NeededChargerPrice
+    {
+        get
+        {
+            if (Series.Kind != PartKind.Laptop) return 0;
+            var a = Best?.Attrs ?? "";
+            var have = PartListing.AttrOf(a, "charger") ?? "";
+            if (have == "yes") return 0;
+            var brand = PartListing.AttrOf(a, "brand") ?? "";
+            var seriesId = LaptopChargerCatalog.SeriesIdFor(brand, Series.CapacityLabel);
+            return _chargerBests.TryGetValue(seriesId, out var price) ? price : 0;
+        }
+    }
+
+    /// <summary>Best live machine total + the charger it needs = what you actually
+    /// pay to start using it (the owner's "true cost" ask).</summary>
+    public double TrueCost => Series.Kind == PartKind.Laptop && BestTotal is { } t && t < double.MaxValue
+        ? t + NeededChargerPrice
+        : double.MaxValue;
+
+    public string TrueCostText
+    {
+        get
+        {
+            if (Series.Kind != PartKind.Laptop) return "-";
+            if (BestTotal is double.MaxValue or double.NaN) return "-";
+            var charger = NeededChargerPrice;
+            return charger > 0 ? $"${BestTotal + charger:F2} (+${charger:F0})" : $"${BestTotal:F2}";
+        }
+    }
+
     /// <summary>Trend change of the last 7 days, as a percentage of the best-of-3
     /// average (unit-agnostic: $/GB for RAM, $ for drives).</summary>
     public double Change7d => Point != null && WeekAgo != null && WeekAgo.AvgLow3 > 0
@@ -197,7 +237,7 @@ public sealed class PartsRow
     private static readonly IBrush WarnBrush = new SolidColorBrush(Color.Parse("#FFFBBF24"));
 }
 
-public sealed class PartListingDisplay
+public sealed class PartListingDisplay : System.ComponentModel.INotifyPropertyChanged
 {
     public string RankText { get; set; } = "";
     public string Title { get; set; } = "";
@@ -206,6 +246,16 @@ public sealed class PartListingDisplay
     public string Url { get; set; } = "";
     public bool IsFlagged { get; set; }
     public string FlagText { get; set; } = "";
+    /// <summary>v6.4: the listing's eBay thumbnail (loaded async, null = none).
+    /// Display-only evidence - a missing or stock image is never a rejection.</summary>
+    public string ThumbUrl { get; set; } = "";
+    private Avalonia.Media.IImage? _thumb;
+    public Avalonia.Media.IImage? Thumb
+    {
+        get => _thumb;
+        set { _thumb = value; PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Thumb))); }
+    }
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     /// <summary>The underlying snapshot (v2.3) - carries everything the Kick action
     /// needs to record the listing in kicked.db.</summary>
     public ListingSnapshotRow? Snapshot { get; set; }
@@ -273,6 +323,7 @@ public partial class PartsListPage : UserControl
         };
         ChkShowEmpty.IsCheckedChanged += (_, _) => Rebuild();
         BtnOpenLowest.Click += (_, _) => OpenSelected();
+        BtnUndoKick.Click += OnUndoKick;
         Grid.SelectionChanged += OnSelectionChanged;
         BtnToggleDetails.IsCheckedChanged += (_, _) =>
         {
@@ -309,6 +360,7 @@ public partial class PartsListPage : UserControl
         Column("Capacity").IsVisible = !psu && !mobo && !other;
         Column("Sticks").IsVisible = ram;
         Column("Speed").IsVisible = ram;
+        Column("True cost").IsVisible = laptop;
         // v6.0 kinds: the spec column shows sockets/ARGB (coolers), form
         // factor/bays/glass/fans (cases), refresh/panel (monitors) and the
         // laptop's GPU/pts/state. v6.3: motherboards use it for RAM slots too.
@@ -372,6 +424,7 @@ public partial class PartsListPage : UserControl
                 ComboType.SelectedIndex = Array.FindIndex(Core.PartsCatalog.DriveTypes, t => t.Id == "nvme");
             }
         }
+        UpdateUndoButton();
         SortHint.Text = ram ? "Sorted by $/GB (best value first) - click a column header to re-sort"
             : laptop ? "Sorted by GPU pts/$100 (best value first) - click a column header to re-sort"
             : "Lowest price first - click a column header to re-sort";
@@ -448,6 +501,7 @@ public partial class PartsListPage : UserControl
         _ = LoadAsync();
         async Task LoadAsync()
         {
+            var chargerBests = new Dictionary<string, double>();
             var rows = await Task.Run(() =>
             {
                 var byId = AppServices.Database.LatestPoints()
@@ -455,6 +509,18 @@ public partial class PartsListPage : UserControl
                     .ToDictionary(p => p.ModelId, p => p);
                 var weekAgo = AppServices.Database.PointsAtOrBefore(ids, DateTime.UtcNow.AddDays(-7));
                 var lowSnaps = AppServices.Database.LatestSnapshotsBatch(ids, 20);
+                // v6.4: the laptop page also loads the charger-series bests so each
+                // row can show TRUE cost (machine + the charger it needs at live prices).
+                if (_kind == PartKind.Laptop)
+                {
+                    var chargerSnaps = AppServices.Database.LatestSnapshotsBatch(
+                        Core.PartsCatalog.ChargerSeries.Select(x => x.Id).ToList(), 3);
+                    foreach (var (chargerId, list) in chargerSnaps)
+                    {
+                        var best = list.Where(x => !x.IsFlagged && x.IsLive).OrderBy(x => x.Total).FirstOrDefault();
+                        if (best != null) chargerBests[chargerId] = best.Total;
+                    }
+                }
                 return SeriesOfKind.Select(s => new PartsRow
                 {
                     Series = s,
@@ -465,6 +531,8 @@ public partial class PartsListPage : UserControl
             }).ConfigureAwait(true);
             if (gen != _refreshGen) return;
             _all = rows;
+            foreach (var r in _all.Where(r => r.Series.Kind == PartKind.Laptop))
+                r.InitChargerPrices(chargerBests);
             Rebuild();
             DataLoaded?.Invoke();
         }
@@ -686,7 +754,62 @@ private void LoadDetails(PartsRow row)
             ? "No live clean listing in the last scan - check flagged entries or rescan."
             : $"Best: {TruncTitle(row.Best.Title, 80)} | {point?.ListingsValid ?? 0} clean listings";
         BtnOpenLowest.IsEnabled = row.Best != null;
+        BuildCompletionEstimate(row);
         RebuildListings(s.Id);
+    }
+
+    /// <summary>v6.4: the laptop "finish this machine" panel - for each part the
+    /// seller says is missing, the live cheapest tracked part that fills the hole,
+    /// plus the true-cost total (the owner's "add parts we already scraped to the
+    /// laptops missing parts" direction, at live prices).</summary>
+    private void BuildCompletionEstimate(PartsRow row)
+    {
+        CompletionBox.IsVisible = false;
+        if (_kind != PartKind.Laptop || row.Best == null)
+            return;
+        var state = row.Best.Flag.StartsWith("state:", StringComparison.Ordinal)
+            ? row.Best.Flag["state:".Length..].Split(";")[0]
+            : "";
+        var lines = new List<(string Line, double Price)>();
+        double total = row.Best.Total;
+
+        void AddPart(string missing, string seriesId, string label)
+        {
+            var best = AppServices.Database.LatestSnapshots(seriesId, 5)
+                .Where(x => !x.IsFlagged && x.IsLive)
+                .OrderBy(x => x.Total)
+                .FirstOrDefault();
+            if (best == null)
+            {
+                lines.Add(($"{label}: no live listing tracked - check the {missing} page", 0));
+                return;
+            }
+            lines.Add(($"{label}: ${best.Total:F2} ({seriesId}, live cheapest)", best.Total));
+            total += best.Total;
+        }
+
+        var flags = (state + "," + (PartListing.AttrOf(row.Best.Attrs, "state") ?? ""))
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (flags.Contains("noram")) AddPart("RAM", "ram-ddr4-16gb", "Missing RAM (16GB DDR4)");
+        if (flags.Contains("nodrive")) AddPart("drive", "drv-nvme3-1tb", "Missing storage (1TB NVMe)");
+        if (flags.Contains("nocharger") ||
+            PartListing.AttrOf(row.Best.Attrs, "charger") == "no")
+            AddPart("charger", LaptopChargerCatalog.SeriesIdFor(
+                PartListing.AttrOf(row.Best.Attrs, "brand") ?? "", row.Series.CapacityLabel),
+                "Missing charger");
+        if (flags.Contains("nobattery") || flags.Contains("badbattery"))
+            lines.Add(("Battery missing/worn: no tracked market - budget separately", 0));
+        if (flags.Contains("noos"))
+            lines.Add(("No OS: budget an install/license yourself", 0));
+
+        if (lines.Count == 0)
+        {
+            CompletionBox.IsVisible = false;
+            return;
+        }
+        CompletionList.ItemsSource = lines;
+        CompletionTotal.Text = $"Machine ${row.Best.Total:F2} + parts ${total - row.Best.Total:F2} = ${total:F2} true cost";
+        CompletionBox.IsVisible = true;
     }
 
     private static string TruncTitle(string t, int max) => t.Length <= max ? t : t[..(max - 1)] + "...";
@@ -746,8 +869,29 @@ private void LoadDetails(PartsRow row)
                     IsFlagged = s.IsFlagged,
                     FlagText = s.IsFlagged ? "Review: " + s.Flag : "",
                     Snapshot = s,
+                    ThumbUrl = s.ThumbUrl,
                 };
             }).ToList();
+        // v6.4: load the drawer's thumbnails off the UI thread (disk cache first,
+        // eBay CDN second). A missing image is fine - nothing is ever rejected for it.
+        _ = LoadThumbsAsync(ListingsList.ItemsSource.OfType<PartListingDisplay>());
+    }
+
+    /// <summary>Downloads/caches the drawer thumbnails and pushes them onto the
+    /// display objects as they arrive (each row updates itself via INotifyPropertyChanged).</summary>
+    private async Task LoadThumbsAsync(IEnumerable<PartListingDisplay> displays)
+    {
+        foreach (var d in displays.Where(d => d.ThumbUrl.Length > 0 && d.Thumb == null).ToList())
+        {
+            var bytes = await AppServices.Thumbs.GetBytesAsync(d.ThumbUrl).ConfigureAwait(true);
+            if (bytes == null) continue;
+            try
+            {
+                using var ms = new System.IO.MemoryStream(bytes);
+                d.Thumb = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(ms, 108);
+            }
+            catch { /* not a decodable image - show nothing, reject nothing */ }
+        }
     }
 
     private void OpenSelected()
@@ -778,8 +922,9 @@ private void LoadDetails(PartsRow row)
     }
 
     /// <summary>v2.3: manually kick one listing - gone from the list, the calculations
-    /// and future scans, recorded in kicked.db for offline analysis.</summary>
-    private void OnKickListing(object? sender, RoutedEventArgs e)
+    /// and future scans, recorded in kicked.db (v6.4: with a REASON and an undo).
+    /// The reason is the data the filter fixes are mined from.</summary>
+    private async void OnKickListing(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: PartListingDisplay { Snapshot: { } snap } })
         {
@@ -789,12 +934,40 @@ private void LoadDetails(PartsRow row)
                 PartKind.Drive => "Drive",
                 PartKind.Psu => "PSU",
                 PartKind.Motherboard => "Board",
+                PartKind.Cooler => "Cooler",
+                PartKind.Case => "Case",
+                PartKind.Monitor => "Monitor",
+                PartKind.Laptop => "Laptop",
+                PartKind.Charger => "Charger",
                 _ => "Part",
             };
             var series = _selected?.Series;
-            ListingKick.Kick(snap, kindLabel, series?.Id ?? "", series?.Name ?? "");
+            var dialog = new KickDialog();
+            dialog.Load(snap, series?.Name ?? kindLabel);
+            var confirmed = await dialog.ShowDialog<bool>(App.MainWindowInstance!);
+            if (!confirmed) return;
+            ListingKick.Kick(snap, kindLabel, series?.Id ?? "", series?.Name ?? "", dialog.Reason);
+            UpdateUndoButton();
             RefreshData();
             if (series != null) RebuildListings(series.Id);
         }
+    }
+
+    /// <summary>v6.4: shows/hides the "Undo last kick" button (misclick safety).</summary>
+    private void UpdateUndoButton()
+    {
+        BtnUndoKick.IsVisible = ListingKick.CanUndo;
+        if (ListingKick.CanUndo)
+            BtnUndoKick.Content = "Undo: " + ListingKick.UndoPreview;
+    }
+
+    private void OnUndoKick(object? sender, RoutedEventArgs e)
+    {
+        var restored = ListingKick.UndoLast();
+        if (restored >= 0)
+            SortHint.Text = $"Undo restored {restored} row(s) - the listing is back exactly as it was.";
+        UpdateUndoButton();
+        RefreshData();
+        if (_selected != null) RebuildListings(_selected.Series.Id);
     }
 }

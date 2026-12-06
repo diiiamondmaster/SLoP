@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="SLoP.Views.ScanPage">
-  <Grid RowDefinitions="Auto,*" >
+  <Grid RowDefinitions="Auto,Auto,*,3" >
 
     <!-- ===== top: run + schedule side by side ===== -->
     <Grid Grid.Row="0" ColumnDefinitions="*,*" Margin="0,0,0,12">
@@ -93,8 +93,53 @@
       </Border>
     </Grid>
 
+    <!-- ===== v6.4: deal watcher alerts ===== -->
+    <Border Grid.Row="1" Classes="card" Padding="18,14" MinHeight="110" Margin="0,0,0,12" x:Name="AlertsPane">
+      <Grid RowDefinitions="Auto,*">
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,8">
+          <Path Classes="ticon" Data="{StaticResource Icon.Deals}" Stroke="{StaticResource App.Good}" Width="15" Height="15" VerticalAlignment="Center"/>
+          <TextBlock Text="Deal alerts" Classes="h2" VerticalAlignment="Center"/>
+          <TextBlock Text="new live listings 20%+ below the previous best" FontSize="11.5"
+                     Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
+          <Button x:Name="BtnClearAlerts" Content="Clear" Classes="ghost small" VerticalAlignment="Center"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="150">
+          <ItemsControl x:Name="AlertsList">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
+                        CornerRadius="8" Padding="10,6" Margin="0,0,0,6">
+                  <Grid ColumnDefinitions="58,*,150,90,96" MinHeight="36">
+                    <Border Grid.Column="0" Width="54" Height="38" CornerRadius="4" Background="{StaticResource App.Inset}"
+                            BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1" VerticalAlignment="Center">
+                      <Image Source="{Binding Thumb}" Width="54" Height="38" Stretch="Uniform"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                      <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="12"/>
+                      <TextBlock Text="{Binding Series}" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Price}" FontSize="12.5" Classes="mono"/>
+                      <TextBlock Text="{Binding Baseline}" FontSize="10.5" Foreground="{StaticResource App.Faint}" Classes="mono"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="3" Text="{Binding Pct}" FontSize="14" FontWeight="SemiBold" Classes="mono"
+                               Foreground="#FF4ADE80" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+                      <Button Content="Open" Classes="small" Click="OnOpenAlert"/>
+                      <Button Content="Kick" Classes="ghost small" Click="OnKickAlert"
+                              ToolTip.Tip="Remove this listing everywhere and record why in kicked.db"/>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
     <!-- ===== activity log ===== -->
-    <Border Grid.Row="1" Classes="card" Padding="18,14" MinHeight="160">
+    <Border Grid.Row="2" Classes="card" Padding="18,14" MinHeight="160">
       <Grid RowDefinitions="Auto,*">
         <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,10">
           <TextBlock Text="Activity log" Classes="h2" VerticalAlignment="Center"/>

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -71,7 +72,7 @@ public sealed class DealsRow
     private static readonly IBrush WarnBrushValue = new SolidColorBrush(Color.Parse("#FFFBBF24"));
 }
 
-public sealed class ListingDisplay
+public sealed class ListingDisplay : System.ComponentModel.INotifyPropertyChanged
 {
     public string RankText { get; set; } = "";
     public string Title { get; set; } = "";
@@ -81,6 +82,15 @@ public sealed class ListingDisplay
     public string FlagText => IsFlagged ? "Review: " + Flag : "";
     public string Flag { get; set; } = "";
     public string FeedbackText { get; set; } = "";
+    /// <summary>v6.4: the listing's eBay thumbnail (async, display-only).</summary>
+    public string ThumbUrl { get; set; } = "";
+    private Avalonia.Media.IImage? _thumb;
+    public Avalonia.Media.IImage? Thumb
+    {
+        get => _thumb;
+        set { _thumb = value; PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Thumb))); }
+    }
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     /// <summary>The underlying snapshot (v2.3) - carries everything the Kick action
     /// needs (item id, full listing fields) to record it in kicked.db.</summary>
     public ListingSnapshotRow? Snapshot { get; set; }
@@ -408,7 +418,25 @@ private void LoadDetails(DealsRow row)
                 Flag = s.Flag,
                 FeedbackText = string.IsNullOrEmpty(s.Seller) ? "" : $"{s.Seller}",
                 Snapshot = s,
+                ThumbUrl = s.ThumbUrl,
             }).ToList();
+        // v6.4: thumbnails, off the UI thread, cached - a missing image is fine.
+        _ = LoadThumbsAsync(ListingsList.ItemsSource.OfType<ListingDisplay>());
+    }
+
+    private async Task LoadThumbsAsync(IEnumerable<ListingDisplay> displays)
+    {
+        foreach (var d in displays.Where(d => d.ThumbUrl.Length > 0 && d.Thumb == null).ToList())
+        {
+            var bytes = await AppServices.Thumbs.GetBytesAsync(d.ThumbUrl).ConfigureAwait(true);
+            if (bytes == null) continue;
+            try
+            {
+                using var ms = new System.IO.MemoryStream(bytes);
+                d.Thumb = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(ms, 108);
+            }
+            catch { }
+        }
     }
 
     public void SelectFirstRow()
@@ -425,12 +453,17 @@ private void LoadDetails(DealsRow row)
     }
 
     /// <summary>v2.3: manually kick one listing - gone from the list, the calculations
-    /// and future scans, recorded in kicked.db for offline analysis.</summary>
-    private void OnKickListing(object? sender, RoutedEventArgs e)
+    /// and future scans, recorded in kicked.db (v6.4: with a REASON and an undo).
+    /// The reason is the data the filter fixes are mined from.</summary>
+    private async void OnKickListing(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: ListingDisplay { Snapshot: { } snap } })
         {
-            ListingKick.Kick(snap, "GPU", _selected?.Model.Id ?? "", _selected?.Model.Name ?? "");
+            var dialog = new KickDialog();
+            dialog.Load(snap, _selected?.Model.Name ?? "GPU");
+            var confirmed = await dialog.ShowDialog<bool>(App.MainWindowInstance!);
+            if (!confirmed) return;
+            ListingKick.Kick(snap, "GPU", _selected?.Model.Id ?? "", _selected?.Model.Name ?? "", dialog.Reason);
             RefreshData();
             if (_selected != null) RebuildListings(_selected.Model.Id);
         }

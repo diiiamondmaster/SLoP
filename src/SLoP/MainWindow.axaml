@@ -13,7 +13,7 @@
     <!-- ================= header ================= -->
     <Border Grid.Row="0" Background="{StaticResource App.Panel}" BorderBrush="{StaticResource App.BorderSoft}"
             BorderThickness="0,0,0,1" Padding="20,0,16,0" Height="60">
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
 
         <!-- page title + subtitle -->
         <StackPanel Grid.Column="0" Orientation="Vertical" VerticalAlignment="Center" Spacing="1">
@@ -32,8 +32,17 @@
           </StackPanel>
         </Border>
 
+        <!-- v6.4: deal-watcher badge - new listings 20%+ below the previous best -->
+        <Button Grid.Column="2" x:Name="BtnDealAlerts" Classes="ghost" VerticalAlignment="Center" Margin="0,0,6,0" Padding="8"
+                IsVisible="False" ToolTip.Tip="New live listings 20%+ below the previous best - click to see them">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Path Classes="ticon" Data="{StaticResource Icon.Deals}" Stroke="#FF4ADE80" Width="14" Height="14"/>
+            <TextBlock x:Name="DealAlertBadgeText" Text="deals" FontSize="12" FontWeight="SemiBold" Foreground="#FF4ADE80"/>
+          </StackPanel>
+        </Button>
+
         <!-- scan status -->
-        <Border Grid.Column="2" Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
+        <Border Grid.Column="3" Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
                 CornerRadius="8" Padding="10,5" Margin="0,0,10,0" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource App.Good}" VerticalAlignment="Center"/>
@@ -43,11 +52,11 @@
           </StackPanel>
         </Border>
 
-        <Button Grid.Column="3" x:Name="BtnCheckUpdate" Classes="ghost" ToolTip.Tip="Check for a newer version"
+        <Button Grid.Column="4" x:Name="BtnCheckUpdate" Classes="ghost" ToolTip.Tip="Check for a newer version"
                 VerticalAlignment="Center" Margin="0,0,6,0" Padding="8">
           <Path Classes="ticon" Data="{StaticResource Icon.Download}" Stroke="{StaticResource App.Dim}" Width="16" Height="16"/>
         </Button>
-        <Button Grid.Column="4" x:Name="BtnScanNowTop" Classes="accent big" VerticalAlignment="Center">
+        <Button Grid.Column="5" x:Name="BtnScanNowTop" Classes="accent big" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Path Classes="ticon" Data="{StaticResource Icon.Scan}" Stroke="{StaticResource App.AccentText}" Width="15" Height="15"/>
             <TextBlock Text="Scan now" FontWeight="SemiBold"/>

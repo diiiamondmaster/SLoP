@@ -170,6 +170,18 @@
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
+          <!-- v6.4: the owner's true-cost ask - the laptop plus the charger it needs
+               (live cheapest of the matching wattage series) when it ships without one. -->
+          <DataGridTemplateColumn SortMemberPath="TrueCost" Width="108" IsVisible="False">
+            <DataGridTemplateColumn.Header>
+              <TextBlock Text="True cost" ToolTip.Tip="Laptops only: the machine plus the charger it needs, at live cheapest prices - what you actually pay to start using it"/>
+            </DataGridTemplateColumn.Header>
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding TrueCostText}" VerticalAlignment="Center" HorizontalAlignment="Right" Classes="mono"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
           <!-- RAM wants: price, then total capacity, then sticks, then speed. -->
           <DataGridTemplateColumn SortMemberPath="KitGb" Width="126">
             <DataGridTemplateColumn.Header>
@@ -261,7 +273,23 @@
                      TextWrapping="Wrap" Foreground="{StaticResource App.Dim}" FontSize="12"/>
           <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
             <Button x:Name="BtnOpenLowest" Content="Open best on eBay" Classes="accent small" IsEnabled="False"/>
+            <Button x:Name="BtnUndoKick" Content="Undo last kick" Classes="ghost small" IsVisible="False"
+                    ToolTip.Tip="Undo the most recent kick - the listing returns exactly as it was, and future scans see it again"/>
           </StackPanel>
+          <Border x:Name="CompletionBox" Classes="card" Padding="10" Margin="0,6,0,0" IsVisible="False" MaxWidth="290">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Finish this machine (live cheapest)" FontSize="11.5" FontWeight="SemiBold"/>
+              <ItemsControl x:Name="CompletionList">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Line}" FontSize="11" Foreground="{StaticResource App.Dim}"
+                               TextWrapping="Wrap"/>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock x:Name="CompletionTotal" Text="" FontSize="12" Classes="mono" FontWeight="SemiBold"/>
+            </StackPanel>
+          </Border>
           <CheckBox x:Name="ChkShowFlagged" Content="Show flagged listings (needs review)" IsChecked="True"
                     Margin="0,4,0,0" FontSize="12" Foreground="{StaticResource App.Warn}"/>
           <TextBlock Text="Only live listings are shown - ended items are hidden until the next scan."
@@ -283,20 +311,25 @@
               <DataTemplate>
                 <Border Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
                         CornerRadius="8" Padding="12,7" Margin="0,0,0,6">
-                  <Grid ColumnDefinitions="34,*,210,118" MinHeight="34">
+                  <Grid ColumnDefinitions="34,58,*,210,118" MinHeight="34">
                     <TextBlock Grid.Column="0" Text="{Binding RankText}" Foreground="{Binding RankBrush}" FontWeight="Bold"
                                VerticalAlignment="Center" FontSize="12.5"/>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                    <Border Grid.Column="1" Width="54" Height="40" CornerRadius="4" Margin="0,0,10,0"
+                            Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}"
+                            BorderThickness="1" VerticalAlignment="Center">
+                      <Image Source="{Binding Thumb}" Width="54" Height="40" Stretch="Uniform"/>
+                    </Border>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,10,0">
                       <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="12.5"/>
                       <TextBlock Text="{Binding FlagText}" IsVisible="{Binding IsFlagged}" TextWrapping="Wrap"
                                  FontSize="11" Foreground="{StaticResource App.Warn}"/>
                     </StackPanel>
-                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="3" VerticalAlignment="Center">
                       <TextBlock Text="{Binding PriceText}" FontSize="12.5" Classes="mono" TextTrimming="CharacterEllipsis"/>
                       <TextBlock Text="{Binding ValueText}" FontSize="10.5" Foreground="{StaticResource App.Faint}"
                                  TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
-                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Content="Open" Classes="small" Click="OnOpenListing"/>
                         <Button Content="Kick" Classes="ghost small" Click="OnKickListing" ToolTip.Tip="Remove this listing from the list, all calculations and future scans - recorded in kicked.db for analysis"/>
                     </StackPanel>

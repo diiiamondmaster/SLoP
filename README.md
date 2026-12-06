@@ -63,6 +63,30 @@ Want to kick the tires first? Run `SLoP.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v6.4.0 - AI tie-breaker, thumbnails, kick reasons with undo, true cost, deal alerts
+
+v6.4.0 adds the feedback loop. An optional **local AI reviewer** (any
+OpenAI-compatible endpoint - Ollama, LM Studio, llama.cpp server; 0.5B-1B
+instruct models run on an old CPU) double-checks only the listings the rules
+are unsure about: it can promote a confident flagged listing to clean or demote
+confident junk into the review queue, never silently reject. Every verdict is
+cached and budgeted, an optional vision model annotates listing thumbnails
+without ever punishing a missing placeholder image, and the app works
+identically with the AI switched off.
+
+Listings now show their **real eBay thumbnails** in every details drawer.
+**Kicking asks why** (quick reasons + a note) and has a full **undo** - the
+deleted rows are captured and restored exactly. One click exports a **kick
+digest** markdown file you can drop into a prompt to turn rejections into
+filter fixes. Laptops get a **True cost** column (machine + the charger it
+needs at live prices) and a "finish this machine" panel with live cheapest
+missing parts. A **deal watcher** records every new listing 20%+ below the
+previous best, with thumbnails and links on the Scan page plus a header badge.
+Unrated sellers stay clean; only genuinely bad review percentages flag
+(90% norm). Auctions stay out - Buy-It-Now prices only.
+
+[Full v6.4.0 release notes](docs/release_notes_v6.4.0.md)
+
 ## New in v6.3.0 - search quality, laptop value columns, chargers and panel/case splits
 
 The category searches were asking eBay for words real titles do not use, then

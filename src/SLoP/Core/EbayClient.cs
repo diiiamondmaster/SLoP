@@ -756,6 +756,12 @@ public sealed class EbayClient : IDisposable
                     postal = GetStr(loc, "postalCode");
                     country = GetStr(loc, "country");
                 }
+                // v6.4: eBay's own thumbnail (the search response's "image.imageUrl").
+                // Deliberately display-only - a missing or placeholder image (big
+                // sellers leave stock art up for days) is never a filter signal.
+                var image = "";
+                if (s.TryGetProperty("image", out var img) && img.ValueKind == JsonValueKind.Object)
+                    image = GetStr(img, "imageUrl") ?? "";
 
                 list.Add(new ListingCandidate
                 {
@@ -775,6 +781,7 @@ public sealed class EbayClient : IDisposable
                     ItemEndDate = end ?? "",
                     PostalCode = postal ?? "",
                     Country = country ?? "",
+                    ImageUrl = image,
                 });
             }
             catch { /* skip a malformed item, keep the rest of the batch */ }

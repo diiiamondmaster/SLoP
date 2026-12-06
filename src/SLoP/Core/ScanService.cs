@@ -221,6 +221,8 @@ public sealed class ScanService
         _localCheckerTally.Clear();
         _partRun.Clear();   // v5.0: per-run part accumulator
         _partVerifyCalls = 0;
+        _aiCallsThisRun = 0;   // v6.4: AI tie-breaker budget (cached verdicts are free)
+        _aiBudget = settings.AiBudgetPerScan;
         _consecutive429 = 0;
         int done = 0;
         string? note = null;
@@ -235,6 +237,7 @@ public sealed class ScanService
             try
             {
             var (clean, flagged, rawCount) = await FetchAndFilterAsync(client, filter, model, settings, ct);
+                await ApplyAiGpuAsync(clean, flagged, model.Name, ct);
                 Record(runId, model, clean, flagged, rawCount);
                 _db.UpdateTargetStats(model.Id, "gpu", (int)(client.ApiCallCount - callsBefore),
                     CountChanged(clean.Select(c => (c.ItemId, (double)c.Total)), prev));
@@ -276,6 +279,7 @@ public sealed class ScanService
             try
             {
                 var (clean, flagged, rawCount) = await FetchAndFilterRamAsync(client, partFilter, g, settings, ct);
+                await ApplyAiPartsAsync(clean, flagged, ct);
                 RecordPartList(runId, clean, flagged, rawCount);
                 _db.UpdateTargetStats(g.Id, "ram-group", (int)(client.ApiCallCount - callsBefore),
                     CountChanged(clean.Select(p => (p.Candidate.ItemId, (double)p.Total)), prev));
@@ -311,6 +315,7 @@ public sealed class ScanService
             try
             {
                 var (clean, flagged, rawCount) = await FetchAndFilterDriveGroupAsync(client, partFilter, g, settings, ct);
+                await ApplyAiPartsAsync(clean, flagged, ct);
                 RecordPartList(runId, clean, flagged, rawCount);
                 _db.UpdateTargetStats(g.Id, "drive-group", (int)(client.ApiCallCount - callsBefore),
                     CountChanged(clean.Select(p => (p.Candidate.ItemId, (double)p.Total)), prev));
@@ -346,6 +351,7 @@ public sealed class ScanService
             try
             {
                 var (clean, flagged, rawCount) = await FetchAndFilterLaptopGroupAsync(client, partFilter, g, settings, ct);
+                await ApplyAiPartsAsync(clean, flagged, ct);
                 RecordPartList(runId, clean, flagged, rawCount);
                 _db.UpdateTargetStats(g.Id, "laptop-group", (int)(client.ApiCallCount - callsBefore),
                     CountChanged(clean.Select(p => (p.Candidate.ItemId, (double)p.Total)), prev));
@@ -377,6 +383,7 @@ public sealed class ScanService
             try
             {
                 var (clean, flagged, rawCount) = await FetchAndFilterPartAsync(client, partFilter, s, settings, ct);
+                await ApplyAiPartsAsync(clean, flagged, ct);
                 RecordPartList(runId, clean, flagged, rawCount);
                 _db.UpdateTargetStats(s.Id, "part", (int)(client.ApiCallCount - callsBefore),
                     CountChanged(clean.Select(p => (p.Candidate.ItemId, (double)p.Total)), prev));
@@ -450,6 +457,16 @@ public sealed class ScanService
             Log.Info($"API usage today: {Quota.UsedToday}/{Quota.DailyLimit} calls ({100.0 * Quota.UsedToday / Quota.DailyLimit:0.#}% of the daily limit; " +
                      $"{kinds.GetValueOrDefault("search")} searches, {kinds.GetValueOrDefault("item")} item lookups, {kinds.GetValueOrDefault("group")} group calls, {kinds.GetValueOrDefault("token")} token).");
         }
+        // v6.4: deal watcher pass - compare every series' new best against the
+        // previous scan's and record the 20%-below alerts for the Scan page.
+        try
+        {
+            var alerts = DealWatcher.Evaluate(_db);
+            if (alerts > 0)
+                Log.Info($"Deal watcher: {alerts} new deal alert(s) recorded (Scan page shows them).");
+        }
+        catch (Exception wex) { Log.Error("Deal watcher failed", wex); }
+
         Report(total, total, "", "finished", isFinished: true);
         return summary;
     }
@@ -527,13 +544,15 @@ public sealed class ScanService
 
     public static PartFilterOptions BuildPartFilterOptions(AppSettings settings) => new()
     {
-        MinSellerFeedbackPct = 50.0,
+        // v6.4 owner spec: unrated sellers stay clean; only bad review percentages flag.
+        MinSellerFeedbackPct = settings.MinSellerPositivePct,
     };
 
     /// <summary>The filter options implied by the user's settings (shared by scans and the
     /// startup history scrub, so stored rows are judged by exactly the rules live rows are).</summary>
     public static FilterOptions BuildFilterOptions(AppSettings settings) => new()
     {
+        MinSellerPositivePct = settings.MinSellerPositivePct,
         IncludeMultiCardLots = settings.IncludeMultiCardLots,
         MinTotalFloorUsd = settings.MinTotalFloorUsd,
         MsrpFloorFraction = settings.MsrpFloorFraction,
@@ -975,6 +994,148 @@ public sealed class ScanService
     /// <summary>Single-item part verifications spent in the current run.</summary>
     private int _partVerifyCalls;
 
+    // ---------------- v6.4: local-AI tie-breaker (owner spec) ----------------
+    //
+    // The AI NEVER replaces the rule engine - it only adjudicates the listings the
+    // rules were unsure about, and only when the owner has switched it on:
+    //   - flagged titles can be PROMOTED to clean when the model is confident the
+    //     listing is the real working part (unrated-seller "gamers selling old
+    //     gear" listings are exactly the deals worth rescuing);
+    //   - the cheapest clean listing can be DEMOTED to the review queue when the
+    //     model is confident it is junk (accessory, parts machine, bundle);
+    //   - everything else is left alone, every failure is silent, and cached
+    //     verdicts cost nothing - the budget only counts network calls.
+    // Per-run budget keeps an old CPU server responsive: default 40 calls/scan.
+
+    /// <summary>The AI reviewer (set by AppServices; null = AI off / not built).</summary>
+    public AiReviewer? Ai;
+    /// <summary>The shared thumbnail cache (set by AppServices; used for image checks).</summary>
+    public ThumbnailCache? Thumbs;
+    private int _aiCallsThisRun;
+    private int _aiBudget;
+
+    /// <summary>Flags that are facts, not judgments - the AI has no business
+    /// overriding them (a listing with unknown shipping stays flagged; a working
+    /// laptop that is missing its charger stays out of the clean stats).</summary>
+    private static readonly string[] AiNonJudgmentFlags =
+    {
+        "shipping cost unknown",
+        "local pickup",
+        "state:",
+        "form factor not stated",
+        "side panel not stated",
+        "no stand included",
+    };
+
+    private bool AiJudgmentFlag(string flag) =>
+        flag.Length > 0 && !AiNonJudgmentFlags.Any(f => flag.Contains(f, StringComparison.OrdinalIgnoreCase));
+
+    private async Task ApplyAiPartsAsync(List<PartListing> clean, List<PartListing> flagged, CancellationToken ct)
+    {
+        if (Ai == null || !Ai.IsEnabled) return;
+        var toReview = flagged
+            .Where(p => p.RejectReason == null && AiJudgmentFlag(p.FlagReason))
+            .OrderBy(p => p.Total)
+            .Take(2)
+            .ToList();
+        // Guard the price leaders too: the cheapest clean listing is the one that
+        // anchors the whole series, so a confident junk call demotes just that one.
+        var guard = clean.OrderBy(p => p.Total).Take(1).ToList();
+
+        foreach (var p in toReview)
+        {
+            if (_aiCallsThisRun >= _aiBudget || ct.IsCancellationRequested) return;
+            var v = await ReviewWithThumbAsync(Ai, Thumbs, p.Candidate, p.Series.Name, ct);
+            if (v == null) continue;
+            if (v.IsThePart && v.Confidence >= 0.75)
+            {
+                p.FlagReason = "";
+                flagged.Remove(p);
+                clean.Add(p);
+                SortPartList(clean);
+                Tally("AI promoted a flagged listing to clean");
+                Log.Info($"  AI promote: {TruncTitle(p.Candidate.Title)} ({v.Reason})");
+            }
+            else if (v.PlaceholderImage && p.FlagReason.Length > 0)
+            {
+                p.FlagReason = TruncFlags(p.FlagReason + "; stock image");
+            }
+        }
+        foreach (var p in guard)
+        {
+            if (_aiCallsThisRun >= _aiBudget || ct.IsCancellationRequested) return;
+            var v = await ReviewWithThumbAsync(Ai, Thumbs, p.Candidate, p.Series.Name, ct);
+            if (v == null) continue;
+            if (!v.IsThePart && v.Confidence >= 0.80)
+            {
+                p.FlagReason = TruncFlags($"AI review: {v.Reason}");
+                clean.Remove(p);
+                flagged.Add(p);
+                SortPartList(flagged);
+                Tally("AI demoted a clean listing to review");
+                Log.Info($"  AI demote: {TruncTitle(p.Candidate.Title)} ({v.Reason})");
+            }
+        }
+    }
+
+    private async Task ApplyAiGpuAsync(List<ListingCandidate> clean, List<ListingCandidate> flagged, string modelName, CancellationToken ct)
+    {
+        if (Ai == null || !Ai.IsEnabled) return;
+        var toReview = flagged
+            .Where(l => AiJudgmentFlag(l.FlagReason))
+            .OrderBy(l => l.Total)
+            .Take(2)
+            .ToList();
+        var guard = clean.OrderBy(l => l.Total).Take(1).ToList();
+
+        foreach (var l in toReview)
+        {
+            if (_aiCallsThisRun >= _aiBudget || ct.IsCancellationRequested) return;
+            var v = await ReviewWithThumbAsync(Ai, Thumbs, l, modelName, ct);
+            if (v == null) continue;
+            if (v.IsThePart && v.Confidence >= 0.75)
+            {
+                l.FlagReason = "";
+                flagged.Remove(l);
+                clean.Add(l);
+                clean.Sort((a, b) => a.Total.CompareTo(b.Total));
+                Log.Info($"  AI promote: {TruncTitle(l.Title)} ({v.Reason})");
+            }
+            else if (v.PlaceholderImage && l.FlagReason.Length > 0)
+            {
+                l.FlagReason = TruncFlags(l.FlagReason + "; stock image");
+            }
+        }
+        foreach (var l in guard)
+        {
+            if (_aiCallsThisRun >= _aiBudget || ct.IsCancellationRequested) return;
+            var v = await ReviewWithThumbAsync(Ai, Thumbs, l, modelName, ct);
+            if (v == null) continue;
+            if (!v.IsThePart && v.Confidence >= 0.80)
+            {
+                l.FlagReason = TruncFlags($"AI review: {v.Reason}");
+                clean.Remove(l);
+                flagged.Add(l);
+                flagged.Sort((a, b) => a.Total.CompareTo(b.Total));
+                Log.Info($"  AI demote: {TruncTitle(l.Title)} ({v.Reason})");
+            }
+        }
+    }
+
+    /// <summary>One AI review with the thumbnail attached when the vision model is
+    /// configured. Counts a budget call whether or not an image was available.</summary>
+    private async Task<AiVerdict?> ReviewWithThumbAsync(AiReviewer ai, ThumbnailCache? thumbs,
+        ListingCandidate l, string seriesName, CancellationToken ct)
+    {
+        byte[]? thumb = null;
+        if (thumbs != null && _settingsProvider().AiImageCheckEnabled &&
+            !string.IsNullOrWhiteSpace(_settingsProvider().AiVisionModel) &&
+            !string.IsNullOrWhiteSpace(l.ImageUrl))
+            thumb = await thumbs.GetBytesAsync(l.ImageUrl, ct);
+        _aiCallsThisRun++;
+        return await ai.ReviewAsync(l.ItemId, l.Title, seriesName, l.ImageUrl, thumb, ct);
+    }
+
     /// <summary>Same deep verification as GPUs, with a separate verdict cache (a RAM
     /// stick listed under "Memory (RAM)" is junk for a GPU search but exactly right
     /// for a RAM search). Also patches the authoritative shipping cost onto the
@@ -1377,7 +1538,7 @@ public sealed class ScanService
 
     public static CpuFilterOptions BuildCpuFilterOptions(AppSettings settings) => new()
     {
-        MinSellerFeedbackPct = 50.0,
+        MinSellerFeedbackPct = 90.0,
     };
 
     /// <summary>How many catalog models a title refers to - more than one means a

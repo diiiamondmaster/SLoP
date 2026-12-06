@@ -77,6 +77,35 @@ public sealed class AppSettings
     // (v1.7: RamInclude4StickKits was removed - max-sticks is now a per-view filter
     // on the RAM list page, so every kit size stays in the scan and the database.)
 
+    // ---------------- v6.4: seller trust (owner spec) ----------------
+    // "Unrated sellers are usually just gamers selling old gear... I will take
+    // that bet when eBay has near-perfect buyer protections. But sellers with bad
+    // reviews are generally just bad." So: a low/zero feedback SCORE never flags
+    // anything; only a positive-feedback PERCENTAGE below this threshold does
+    // (flag, never reject - the listing stays visible in the review queue).
+    // 90 = the used-parts norm; anything below is a genuinely bad-review seller.
+    public double MinSellerPositivePct { get; set; } = 90.0;
+
+    // ---------------- v6.4: local AI listing review (owner spec) ----------------
+    /// <summary>Master switch. Off by default - the app is fully functional without
+    /// any AI; when on, ONLY borderline listings are sent to the local endpoint.</summary>
+    public bool AiReviewEnabled { get; set; } = false;
+    /// <summary>Any OpenAI-compatible chat endpoint. Default = Ollama on localhost.
+    /// LM Studio (http://127.0.0.1:1234/v1) and llama.cpp's server work the same way.</summary>
+    public string AiEndpoint { get; set; } = "http://127.0.0.1:11434/v1";
+    /// <summary>The small text model (0.5B-1B instruct runs fine on an old CPU).
+    /// Ollama example: `ollama pull qwen2.5:0.5b-instruct`.</summary>
+    public string AiModel { get; set; } = "qwen2.5:0.5b-instruct";
+    /// <summary>Optional vision model for the image check (e.g. moondream). Leave
+    /// empty to disable image calls even when the toggle is on.</summary>
+    public string AiVisionModel { get; set; } = "";
+    /// <summary>Send the listing thumbnail along (needs AiVisionModel). Images only
+    /// ANNOTATE - a placeholder/missing picture is never a rejection.</summary>
+    public bool AiImageCheckEnabled { get; set; } = false;
+    /// <summary>Hard cap on AI calls per scan - keeps an old CPU server responsive
+    /// and bounds latency; cached verdicts never count against it.</summary>
+    public int AiBudgetPerScan { get; set; } = 40;
+
     /// <summary>null = built-in defaults, otherwise the full replacement list.</summary>
     public List<string>? GenericExclusions { get; set; }
     public List<string> ExtraExclusions { get; set; } = new();

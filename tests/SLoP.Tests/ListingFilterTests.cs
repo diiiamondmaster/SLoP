@@ -305,13 +305,20 @@ public class ListingFilterTests
         Assert.Null(r1);
         Assert.Equal("", f1);
 
-        // Above the 50% positive bar: clean.
+        // v6.4 owner spec: the used-parts norm is 90%+ - 87.2% is a bad-review
+        // seller now and gets flagged (visible in the review queue, never hidden).
         var (r2, f2) = Eval(M("rtx-3080-10gb"), L(M("rtx-3080-10gb"),
             "MSI RTX 3080 Ventus 3X 10G OC", 410, 0, fbScore: 3, fbPct: 87.2));
         Assert.Null(r2);
-        Assert.Equal("", f2);
+        Assert.Contains("seller feedback 87.2% positive", f2);
 
-        // Below 50% positive: flagged out of the stats (buyers get burned there).
+        // Above the 90% norm: clean.
+        var (r2b, f2b) = Eval(M("rtx-3080-10gb"), L(M("rtx-3080-10gb"),
+            "MSI RTX 3080 Ventus 3X 10G OC", 410, 0, fbScore: 3, fbPct: 98.7));
+        Assert.Null(r2b);
+        Assert.Equal("", f2b);
+
+        // Below the bar: flagged out of the stats (buyers get burned there).
         var (r3, f3) = Eval(M("rtx-3080-10gb"), L(M("rtx-3080-10gb"),
             "MSI RTX 3080 Ventus 3X 10G OC", 410, 0, fbScore: 40, fbPct: 45.0));
         Assert.Null(r3);

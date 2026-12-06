@@ -290,20 +290,25 @@
               <DataTemplate>
                 <Border Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1"
                         CornerRadius="8" Padding="12,7" Margin="0,0,0,6">
-                  <Grid ColumnDefinitions="34,*,190,118" MinHeight="34">
+                  <Grid ColumnDefinitions="34,58,*,190,118" MinHeight="34">
                     <TextBlock Grid.Column="0" Text="{Binding RankText}" Foreground="{Binding RankBrush}" FontWeight="Bold"
                                VerticalAlignment="Center" FontSize="12.5"/>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                    <Border Grid.Column="1" Width="54" Height="40" CornerRadius="4" Margin="0,0,10,0"
+                            Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}"
+                            BorderThickness="1" VerticalAlignment="Center">
+                      <Image Source="{Binding Thumb}" Width="54" Height="40" Stretch="Uniform"/>
+                    </Border>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,10,0">
                       <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="12.5"/>
                       <TextBlock Text="{Binding FlagText}" IsVisible="{Binding IsFlagged}" TextWrapping="Wrap"
                                  FontSize="11" Foreground="{StaticResource App.Warn}"/>
                     </StackPanel>
-                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="3" VerticalAlignment="Center">
                       <TextBlock Text="{Binding PriceText}" FontSize="12.5" Classes="mono" TextTrimming="CharacterEllipsis"/>
                       <TextBlock Text="{Binding FeedbackText}" FontSize="10.5" Foreground="{StaticResource App.Faint}"
                                  TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
-                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button Content="Open" Classes="small" Click="OnOpenListing"/>
                         <Button Content="Kick" Classes="ghost small" Click="OnKickListing" ToolTip.Tip="Remove this listing from the list, all calculations and future scans - recorded in kicked.db for analysis"/>
                     </StackPanel>

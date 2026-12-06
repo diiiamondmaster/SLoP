@@ -190,6 +190,8 @@ public partial class MainWindow : Window
         });
 
         _statusTimer.Elapsed += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(UpdateRailStatus);
+        // v6.4: deal-watcher badge - click to jump to the alerts on the Scan page.
+        BtnDealAlerts.Click += (_, _) => ShowPage(ScanPage, NavScan);
         _statusTimer.Start();
         UpdateRailStatus();
         UpdateFooter();
@@ -275,6 +277,15 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(page, ChargerListPage)) ChargerListPage.RefreshData();
         else if (ReferenceEquals(page, ChargerHistoryPage)) ChargerHistoryPage.RefreshData();
         else if (ReferenceEquals(page, WizardPage)) WizardPage.RefreshData();
+    }
+
+    /// <summary>v6.4: refreshes the header's deal-alert badge from the database
+    /// (called by the Scan page whenever the alert list changes).</summary>
+    public void RefreshDealAlertBadge()
+    {
+        var count = AppServices.Database.RecentDealAlerts(30).Count;
+        BtnDealAlerts.IsVisible = count > 0;
+        DealAlertBadgeText.Text = count == 1 ? "1 deal" : $"{count} deals";
     }
 
     /// <summary>Navigates to a category: nav highlight, the category's page for the

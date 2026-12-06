@@ -16,6 +16,11 @@ public static class AppServices
     /// <summary>The user-kicked listings database (v2.3) - its own SQLite file next to
     /// the main database, packaged/uploadable on its own for offline filter analysis.</summary>
     public static Core.KickedListings Kicked { get; private set; } = null!;
+    /// <summary>v6.4: the optional local-AI listing reviewer (null-safe everywhere;
+    /// inert until the owner switches it on in Settings).</summary>
+    public static Core.AiReviewer Ai { get; private set; } = null!;
+    /// <summary>v6.4: the shared listing-thumbnail cache (lists + AI image checks).</summary>
+    public static Core.ThumbnailCache Thumbs { get; private set; } = null!;
     public static bool DemoMode { get; private set; }
 
     public static string DatabasePath => Path.Combine(Core.AppSettings.SettingsDir, DemoMode ? Path.Combine("demo", "slop.db") : "slop.db");
@@ -57,6 +62,13 @@ public static class AppServices
             // v2.3: kicked items never enter a scan again.
             IsKicked = Kicked.IsKicked,
         };
+        // v6.4: the local-AI tie-breaker and the shared thumbnail cache. Both are
+        // optional everywhere they are used; a missing endpoint or a failed download
+        // degrades to the plain rule engine / no image, never to an error.
+        Thumbs = new Core.ThumbnailCache(Core.ThumbnailCache.DefaultDir(Core.AppSettings.SettingsDir));
+        Ai = new Core.AiReviewer(() => Settings, Database);
+        Scanner.Ai = Ai;
+        Scanner.Thumbs = Thumbs;
         Planner = new Core.ScanPlanner(Database, () => Settings, Catalog);
         Schedule = new Core.Scheduler(() => Settings, req =>
         {
@@ -162,6 +174,8 @@ public static class AppServices
     {
         try { Schedule?.Dispose(); } catch { }
         try { Kicked?.Dispose(); } catch { }
+        try { Ai?.Dispose(); } catch { }
+        try { Thumbs?.Dispose(); } catch { }
         try { Database?.Dispose(); } catch { }
         try { Settings?.Save(); } catch { }
     }

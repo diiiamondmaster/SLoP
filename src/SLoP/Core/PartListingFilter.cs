@@ -10,9 +10,10 @@ public sealed class PartFilterOptions
 {
     public double SuspiciousMarketFraction { get; set; } = 0.40;
     /// <summary>Sellers below this positive-feedback percentage are flagged out of the
-    /// stats. v1.7: 50% (was 90%) - eBay buyer protection makes 1-2-sale personal
-    /// sellers perfectly fine, and the low-feedback-SCORE flag is gone entirely.</summary>
-    public double MinSellerFeedbackPct { get; set; } = 50.0;
+    /// stats (v6.4 owner spec: unrated/new sellers are usually gamers selling old
+    /// gear and stay CLEAN - only genuinely bad-review percentages flag). 90% is the
+    /// used-parts norm; anything under it is a bad-review seller.</summary>
+    public double MinSellerFeedbackPct { get; set; } = 90.0;
     /// <summary>Absolute minimum total price for any part listing (scam floor).</summary>
     public decimal MinTotalUsd { get; set; } = 4m;
 }
@@ -830,8 +831,11 @@ public sealed partial class PartListingFilter
             flags.Remove("'for <system>' upgrade phrasing");
         if (condId.Length == 0 && cond.Length > 0 && !cond.StartsWith("used") && !cond.Contains("occasion"))
             flags.Add($"condition: {part.Candidate.Condition}");
-        if (part.Candidate.SellerFeedbackScore > 0 &&
-            part.Candidate.SellerFeedbackPct is double pct && pct > 0 && pct < _options.MinSellerFeedbackPct)
+        // v6.4 (owner spec): the feedback SCORE is never a signal - an unrated
+        // seller is usually a gamer selling old gear, and eBay's buyer protection
+        // makes that a bet worth taking. Only a genuinely bad positive-feedback
+        // PERCENTAGE flags the listing (and only into the review queue).
+        if (part.Candidate.SellerFeedbackPct is double pct and > 0 && pct < _options.MinSellerFeedbackPct)
             flags.Add($"seller feedback {pct:0.#}% positive");
         // v3.0: unknown shipping is not a suspicion signal (see ListingFilter's note).
         if (marketMedianPerUnit is > 0 && MedianUnit(part.Series, part) is { } unit &&
