@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -151,6 +152,11 @@ public static class AiDownloader
 
         if (isTarGz)
         {
+            // The Linux archive carries versioned symlinks (libllama.so ->
+            // libllama.so.1 -> libllama.so.1.1.1). TarEntry.ExtractToFile cannot
+            // create symlinks, and the sandbox may forbid them outright, so the
+            // links are resolved to the real file and copied instead.
+            var links = new Dictionary<string, string>(StringComparer.Ordinal);
             await using var fs = File.OpenRead(archive);
             using var gz = new GZipStream(fs, CompressionMode.Decompress);
             using var tar = new System.Formats.Tar.TarReader(gz);
@@ -158,8 +164,33 @@ public static class AiDownloader
             {
                 ct.ThrowIfCancellationRequested();
                 var name = Path.GetFileName(entry.Name);
-                if (name.Length == 0 || !IsRuntimeFile(name)) continue;
+                if (name.Length == 0 || !IsRuntimeFile(name, isTarGz)) continue;
+                if (entry.EntryType is System.Formats.Tar.TarEntryType.SymbolicLink
+                                 or System.Formats.Tar.TarEntryType.HardLink)
+                {
+                    links[name] = entry.LinkName;
+                    continue;
+                }
                 entry.ExtractToFile(Path.Combine(destination, name), overwrite: true);
+            }
+
+            foreach (var link in links)
+            {
+                var target = link.Value;
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                while (links.TryGetValue(target, out var next) && seen.Add(target))
+                    target = next;
+                var source = Path.Combine(destination, Path.GetFileName(target));
+                var dest = Path.Combine(destination, link.Key);
+                if (File.Exists(source))
+                {
+                    File.Copy(source, dest, overwrite: true);
+                }
+                else
+                {
+                    try { File.CreateSymbolicLink(dest, link.Value); }
+                    catch { /* the real file may be missing; the server will report it */ }
+                }
             }
         }
         else
@@ -169,7 +200,7 @@ public static class AiDownloader
             {
                 ct.ThrowIfCancellationRequested();
                 var name = Path.GetFileName(entry.FullName);
-                if (name.Length == 0 || !IsRuntimeFile(name)) continue;
+                if (name.Length == 0 || !IsRuntimeFile(name, isTarGz)) continue;
                 entry.ExtractToFile(Path.Combine(destination, name), overwrite: true);
             }
         }
@@ -196,14 +227,11 @@ public static class AiDownloader
             ct);
     }
 
-    private static bool IsRuntimeFile(string name)
+    private static bool IsRuntimeFile(string name, bool isTarGz)
     {
-        if (OperatingSystem.IsWindows())
+        if (!isTarGz)
             return name.Equals("llama-server.exe", StringComparison.OrdinalIgnoreCase)
                 || name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
-        if (OperatingSystem.IsMacOS())
-            return name.Equals("llama-server", StringComparison.OrdinalIgnoreCase)
-                || name.EndsWith(".dylib", StringComparison.OrdinalIgnoreCase);
         return name.Equals("llama-server", StringComparison.OrdinalIgnoreCase)
             || (name.StartsWith("lib", StringComparison.OrdinalIgnoreCase)
                 && name.Contains(".so", StringComparison.OrdinalIgnoreCase));

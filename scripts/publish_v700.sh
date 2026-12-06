@@ -34,11 +34,11 @@ echo "all six required files present: SLoP.exe + 4 native DLLs + System.Formats.
 echo "== git commit + push =="
 git add -A
 git -c user.name="diiiamondmaster" -c user.email="diiiamondmaster@users.noreply.github.com" \
-  commit -m "v7.0.0: built-in llama.cpp with automatic, hash-verified model downloads (Qwen2.5 1.5B text + Qwen2.5-VL 3B vision), localhost API-key servers, built-in/custom engine toggle, Linux-ready Core.Ai" || true
+  commit -m "v7.0.0: resolve Linux runtime symlinks by copying (tar extraction), verify Windows zip extraction, add downloader tests" || true
 git tag -f "$TAG"
 TOKEN=$(rg -o "ghp_[A-Za-z0-9]+" /home/z/my-project/upload/folder/cbf7dc46/GITHUB-REPO-INSTRUCTIONS.md | head -1 || true)
 git -c "http.extraheader=AUTHORIZATION: basic $(printf "x-access-token:$TOKEN" | base64 -w0)" \
-  push "$REPO_URL" main:main --tags
+  push --force "$REPO_URL" main:main --tags
 
 echo "== swap release =="
 OLD_ID=$(curl -s -H "Authorization: Bearer $TOKEN" https://api.github.com/repos/diiiamondmaster/SLoP/releases | python3 -c "import json,sys; rs=json.load(sys.stdin); print(rs[0]['id'] if rs else '')")

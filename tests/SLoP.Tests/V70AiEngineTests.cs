@@ -90,6 +90,23 @@ public class V70AiEngineTests
     }
 
     [Fact]
+    public async Task Downloader_Writes_AVerifiedFile()
+    {
+        var bytes = Encoding.UTF8.GetBytes("hello world");
+        using var server = new FileServer(bytes);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+        var asset = new AiAsset("ok", server.Url + "/file", "file.bin", bytes.Length, hash);
+        var dir = Path.Combine(Path.GetTempPath(), "slop-ai-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var dest = Path.Combine(dir, "file.bin");
+
+        await AiDownloader.DownloadFileAsync(asset, dest, null, CancellationToken.None);
+
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(dest));
+        Assert.False(File.Exists(dest + ".part"));
+    }
+
+    [Fact]
     public async Task Downloader_Rejects_AHashMismatch_AndLeavesNoPartial()
     {
         using var server = new FileServer(Encoding.UTF8.GetBytes("hello world"));
