@@ -87,18 +87,24 @@ public sealed class AppSettings
     public double MinSellerPositivePct { get; set; } = 90.0;
 
     // ---------------- v6.4: local AI listing review (owner spec) ----------------
+    // v7.0 adds the built-in llama.cpp engine: the runtime and models are
+    // downloaded, hash-verified and run on 127.0.0.1, so the app ships no AI
+    // weight. The custom OpenAI-compatible endpoint stays for remote servers.
     /// <summary>Master switch. Off by default - the app is fully functional without
     /// any AI; when on, ONLY borderline listings are sent to the local endpoint.</summary>
     public bool AiReviewEnabled { get; set; } = false;
-    /// <summary>Any OpenAI-compatible chat endpoint. Default = Ollama on localhost.
-    /// LM Studio (http://127.0.0.1:1234/v1) and llama.cpp's server work the same way.</summary>
+    /// <summary>v7.0: use the bundled llama.cpp runtime and auto-downloaded
+    /// models. When false, the custom OpenAI-compatible endpoint below is used.</summary>
+    public bool AiUseBundled { get; set; } = true;
+    /// <summary>Any OpenAI-compatible chat endpoint (custom mode). Default =
+    /// Ollama on localhost; LM Studio and llama.cpp's server work the same way.</summary>
     public string AiEndpoint { get; set; } = "http://127.0.0.1:11434/v1";
-    /// <summary>The small text model (0.5B-1B instruct runs fine on an old CPU).
-    /// Ollama example: `ollama pull qwen2.5:0.5b-instruct`.</summary>
-    public string AiModel { get; set; } = "qwen2.5:0.5b-instruct";
-    /// <summary>Optional vision model for the image check (e.g. moondream). Leave
-    /// empty to disable image calls even when the toggle is on.</summary>
-    public string AiVisionModel { get; set; } = "";
+    /// <summary>The small text model (custom mode). 0.5B-1B instruct models run
+    /// fine on an old CPU; the built-in mode uses Qwen2.5 1.5B Instruct.</summary>
+    public string AiModel { get; set; } = "qwen2.5-1.5b-instruct";
+    /// <summary>Optional vision model for the image check (custom mode, e.g.
+    /// moondream). The built-in mode uses Qwen2.5-VL 3B Instruct.</summary>
+    public string AiVisionModel { get; set; } = "qwen2.5-vl-3b-instruct";
     /// <summary>Send the listing thumbnail along (needs AiVisionModel). Images only
     /// ANNOTATE - a placeholder/missing picture is never a rejection.</summary>
     public bool AiImageCheckEnabled { get; set; } = false;

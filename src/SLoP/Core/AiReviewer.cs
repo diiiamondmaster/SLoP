@@ -1,10 +1,12 @@
 using System;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using SLoP.Core.Ai;
 
 namespace SLoP.Core;
 
@@ -73,11 +75,14 @@ public sealed class AiVerdict
 }
 
 /// <summary>
-/// v6.4: the optional local-AI listing reviewer - the "small model on a CPU" the
-/// owner asked for. It talks to ANY OpenAI-compatible chat endpoint on the LAN or
-/// localhost (Ollama at http://127.0.0.1:11434/v1, LM Studio, llama.cpp's server),
-/// so the app itself ships zero AI weight, zero native dependencies and nothing
-/// that needs testing on Windows specifically.
+/// v6.4/v7.0: the optional local-AI listing reviewer. Two modes:
+///  - BUILT-IN (v7.0, default): the app downloads llama.cpp plus two pinned
+///    models and runs them on 127.0.0.1. The text model judges the title under a
+///    JSON-schema grammar; the vision model answers a forced A/B "photo or
+///    placeholder" question about the thumbnail.
+///  - CUSTOM (v6.4): any OpenAI-compatible endpoint on the LAN or localhost
+///    (Ollama, LM Studio, a remote llama.cpp server) - handy for a headless
+///    Linux box or a future website deployment.
 ///
 /// Design constraints (owner spec):
 ///  - runs fine on an old CPU server: only the ambiguous listings are sent (the
@@ -89,22 +94,24 @@ public sealed class AiVerdict
 ///    listing to clean when confident, and flag a clean listing it is confident is
 ///    junk - both are logged and reversible;
 ///  - the image side only ANNOTATES (a placeholder or missing image is never a
-///    rejection - the rhino-seller lesson), and only when the configured model is
-///    a vision model.
+///    rejection - the rhino-seller lesson), and only when a vision model is
+///    available.
 /// </summary>
 public sealed class AiReviewer : IDisposable
 {
     private readonly HttpClient _http;
     private readonly Func<AppSettings> _settings;
     private readonly Db _db;
+    private readonly AiEngine? _engine;
     private static readonly SemaphoreSlim _gate = new(1, 1);
 
     public int CallsThisSession { get; private set; }
 
-    public AiReviewer(Func<AppSettings> settings, Db db, int timeoutSeconds = 45)
+    public AiReviewer(Func<AppSettings> settings, Db db, AiEngine? engine = null, int timeoutSeconds = 90)
     {
         _settings = settings;
         _db = db;
+        _engine = engine;
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(timeoutSeconds) };
     }
 
@@ -116,6 +123,19 @@ public sealed class AiReviewer : IDisposable
 
     /// <summary>True when the reviewer is configured and enabled at all.</summary>
     public bool IsEnabled => _settings().AiReviewEnabled;
+
+    /// <summary>The effective text endpoint/model/key. Built-in mode uses the
+    /// engine's localhost server; custom mode uses the settings fields.</summary>
+    private (string endpoint, string model, string? apiKey) TextTarget()
+    {
+        var s = _settings();
+        if (s.AiUseBundled)
+        {
+            if (_engine == null || !_engine.IsReady) return ("", "", null);
+            return (_engine.TextEndpoint, "local", _engine.TextApiKey);
+        }
+        return (TrimEndpoint(s.AiEndpoint), s.AiModel, null);
+    }
 
     /// <summary>Asks the local endpoint to classify one listing title (and, when a
     /// thumbnail is available and a vision model is configured, the thumbnail).
@@ -136,33 +156,65 @@ public sealed class AiReviewer : IDisposable
         }
 
         var s = _settings();
+        var builtin = s.AiUseBundled;
+        if (builtin && (_engine == null || !_engine.IsReady))
+            return null;
+
         var useImage = s.AiImageCheckEnabled && thumbBytes is { Length: > 0 };
-        var model = useImage && !string.IsNullOrWhiteSpace(s.AiVisionModel) ? s.AiVisionModel : s.AiModel;
+        if (builtin && useImage && !_engine!.IsVisionReady)
+            useImage = false;
+        if (!builtin && string.IsNullOrWhiteSpace(s.AiVisionModel))
+            useImage = false;
 
-        var system =
-            "You are a strict eBay listing classifier for a used-PC-parts price tracker. " +
-            "Answer ONLY with a single JSON object, no markdown, no prose: " +
-            "{\"is_the_part\": true|false, \"confidence\": 0.0-1.0, \"placeholder_image\": true|false, \"reason\": \"<short reason>\"}. " +
-            "is_the_part=true ONLY when the listing is one working, complete-enough item of the requested series " +
-            "(accessories, brackets, cables, boxes, parts-only machines, bundles, wrong models and scams are false). " +
-            "placeholder_image=true when the image is a stock/brand/placeholder graphic instead of a photo of the item - " +
-            "that is NOT a rejection, just note it.";
+        var (endpoint, model, apiKey) = TextTarget();
+        if (!builtin && useImage && !string.IsNullOrWhiteSpace(s.AiVisionModel))
+            model = s.AiVisionModel;
+        if (endpoint.Length == 0) return null;
+
+        var system = SystemPrompt();
         var user = $"Series: {seriesName}\nTitle: {title}" +
-                   (useImage ? "\n(The second content part is the listing thumbnail.)" : "");
+                   (useImage && !builtin ? "\n(The second content part is the listing thumbnail.)" : "");
 
-        object[] content;
-        if (useImage)
+        CallsThisSession++;
+        var verdict = await PostVerdictAsync(endpoint, model, apiKey, system, user,
+            useImage && !builtin ? thumbBytes : null, ct);
+        if (verdict == null) return null;
+
+        if (builtin && useImage && _engine!.IsVisionReady)
         {
-            content = new object[]
+            var choice = await PostChoiceAsync(_engine.VisionEndpoint, _engine.VisionApiKey,
+                seriesName, title, thumbBytes!, ct);
+            var placeholder = AiEngine.ChoiceToPlaceholder(choice);
+            if (placeholder.HasValue) verdict.PlaceholderImage = placeholder.Value;
+        }
+
+        _db.SaveAiVerdict(itemId, hash, verdict.ToJson(),
+            builtin ? AiModelManifest.TextModelName : model);
+        return verdict;
+    }
+
+    private static string SystemPrompt() =>
+        "You are a strict eBay listing classifier for a used-PC-parts price tracker. " +
+        "Answer ONLY with a single JSON object, no markdown, no prose: " +
+        "{\"is_the_part\": true|false, \"confidence\": 0.0-1.0, \"placeholder_image\": true|false, \"reason\": \"<short reason>\"}. " +
+        "is_the_part=true ONLY when the listing is one working, complete-enough item of the requested series. " +
+        "The title must match the requested series exactly, including model number, generation and capacity/wattage; " +
+        "a different capacity or model is false. Accessories, brackets, cables, boxes, parts-only machines, bundles, " +
+        "wrong models and scams are false. 'For parts', 'not working', 'broken', 'as-is' or 'repair' is false. " +
+        "placeholder_image=true when the image is a stock/brand/placeholder graphic instead of a photo of the item - " +
+        "that is NOT a rejection, just note it.";
+
+    private async Task<AiVerdict?> PostVerdictAsync(
+        string endpoint, string model, string? apiKey, string system, string user,
+        byte[]? imageBytes, CancellationToken ct)
+    {
+        object content = imageBytes is null
+            ? user
+            : new object[]
             {
                 new { type = "text", text = user },
-                new { type = "image_url", image_url = new { url = "data:image/jpeg;base64," + Convert.ToBase64String(thumbBytes!) } },
+                new { type = "image_url", image_url = new { url = "data:image/jpeg;base64," + Convert.ToBase64String(imageBytes) } },
             };
-        }
-        else
-        {
-            content = new object[] { new { type = "text", text = user } };
-        }
 
         var payload = JsonSerializer.Serialize(new
         {
@@ -177,22 +229,78 @@ public sealed class AiReviewer : IDisposable
             },
         });
 
+        var body = await SendChatAsync(endpoint, apiKey, payload, ct);
+        if (body == null) return null;
+        var verdict = ParseContent(body);
+        return verdict;
+    }
+
+    /// <summary>Built-in vision call: the model sees the thumbnail and is forced
+    /// by the server's grammar to answer {"choice":"A"} (photo) or {"choice":"B"}
+    /// (graphic/placeholder). Small VLMs are unreliable at free-form booleans but
+    /// reliable at this forced two-way choice.</summary>
+    private async Task<string?> PostChoiceAsync(
+        string endpoint, string? apiKey, string seriesName, string title,
+        byte[] imageBytes, CancellationToken ct)
+    {
+        var system =
+            "You check the thumbnail of an eBay listing. Choose one answer:\n" +
+            "A) A photograph of a physical item (a real graphics card, RAM stick, motherboard, charger, etc.), " +
+            "possibly on a desk, in a PC, with cables or signs of use.\n" +
+            "B) A graphic, company logo, 'image not available' card, or a digital studio render with no real-world setting.\n" +
+            "Answer with the single letter A or B only.";
+        var user = "Listing: " + title + "\nIs this thumbnail a photo of the actual item (A) or a stock/placeholder graphic (B)?";
+        var payload = JsonSerializer.Serialize(new
+        {
+            model = "local",
+            temperature = 0,
+            max_tokens = 40,
+            stream = false,
+            messages = new object[]
+            {
+                new { role = "system", content = system },
+                new { role = "user", content = new object[]
+                {
+                    new { type = "text", text = user },
+                    new { type = "image_url", image_url = new { url = "data:image/jpeg;base64," + Convert.ToBase64String(imageBytes) } },
+                } },
+            },
+        });
+
+        var body = await SendChatAsync(endpoint, apiKey, payload, ct);
+        if (body == null) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0)
+                return null;
+            var text = choices[0].GetProperty("message").GetProperty("content").GetString() ?? "";
+            var start = text.IndexOf('{');
+            var end = text.LastIndexOf('}');
+            if (start < 0 || end <= start) return null;
+            using var choiceDoc = JsonDocument.Parse(text[start..(end + 1)]);
+            return choiceDoc.RootElement.TryGetProperty("choice", out var c) && c.ValueKind == JsonValueKind.String
+                ? c.GetString()
+                : null;
+        }
+        catch { return null; }
+    }
+
+    private async Task<string?> SendChatAsync(
+        string endpoint, string? apiKey, string payload, CancellationToken ct)
+    {
         await _gate.WaitAsync(ct);
         try
         {
-            CallsThisSession++;
-            var url = TrimEndpoint(s.AiEndpoint) + "/chat/completions";
-            using var req = new HttpRequestMessage(HttpMethod.Post, url)
+            using var req = new HttpRequestMessage(HttpMethod.Post, endpoint + "/chat/completions")
             {
                 Content = new StringContent(payload, Encoding.UTF8, "application/json"),
             };
+            if (!string.IsNullOrEmpty(apiKey))
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
             using var resp = await _http.SendAsync(req, ct);
             if (!resp.IsSuccessStatusCode) return null;
-            var json = await resp.Content.ReadAsStringAsync(ct);
-            var verdict = ParseContent(json);
-            if (verdict != null)
-                _db.SaveAiVerdict(itemId, hash, verdict.ToJson(), model);
-            return verdict;
+            return await resp.Content.ReadAsStringAsync(ct);
         }
         catch { return null; }
         finally { _gate.Release(); }
@@ -204,6 +312,39 @@ public sealed class AiReviewer : IDisposable
     {
         var s = _settings();
         if (!s.AiReviewEnabled) return (false, "AI review is switched off.");
+
+        if (s.AiUseBundled)
+        {
+            if (_engine == null) return (false, "The built-in AI engine is not available.");
+            if (!_engine.ModelsDownloaded)
+                return (false, "AI models are not downloaded yet - click Download AI models first.");
+            if (!_engine.IsReady)
+            {
+                try
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+                    await _engine.StartTextAsync(cts.Token);
+                }
+                catch (Exception ex)
+                {
+                    return (false, "Could not start the local AI server: " + ex.Message);
+                }
+            }
+
+            var payload = JsonSerializer.Serialize(new
+            {
+                model = "local",
+                temperature = 0,
+                max_tokens = 140,
+                stream = false,
+                messages = new object[] { new { role = "user", content = "Reply with: ok" } },
+            });
+            var body = await SendChatAsync(_engine.TextEndpoint, _engine.TextApiKey, payload, CancellationToken.None);
+            return body == null
+                ? (false, "The local llama.cpp server did not answer.")
+                : (true, $"Connected - {AiModelManifest.TextModelName} is running locally through llama.cpp.");
+        }
+
         try
         {
             var payload = JsonSerializer.Serialize(new
@@ -226,7 +367,7 @@ public sealed class AiReviewer : IDisposable
             var v = ParseContent(body);
             return v == null
                 ? (false, "Endpoint reached, but the response was not a chat completion - is it an OpenAI-compatible server?")
-                : (true, $"Connected - model \"{s.AiModel}\" answered. Start small: 0.5B-1B instruct models run fine on old CPUs.");
+                : (true, $"Connected - model \"{s.AiModel}\" answered.");
         }
         catch (Exception ex)
         {

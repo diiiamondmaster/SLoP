@@ -152,7 +152,7 @@
         </StackPanel>
       </Border>
 
-      <!-- ============ AI review (v6.4) ============ -->
+      <!-- ============ AI review (v6.4 / v7.0) ============ -->
       <Border Classes="card">
         <StackPanel Spacing="12">
           <StackPanel Orientation="Horizontal" Spacing="10">
@@ -170,18 +170,40 @@
           </Grid>
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
-              <TextBlock Text="Endpoint (OpenAI-compatible)" FontSize="12.5"/>
-              <TextBlock Text="Ollama default; LM Studio / llama.cpp server also work" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+              <TextBlock Text="Built-in llama.cpp" FontSize="12.5"/>
+              <TextBlock Text="downloads the runtime + models once, then runs everything on 127.0.0.1" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
             </StackPanel>
-            <TextBox Grid.Column="1" x:Name="AiEndpointBox" Width="260" VerticalAlignment="Center"/>
+            <CheckBox Grid.Column="1" x:Name="ChkAiBundled" VerticalAlignment="Center"/>
           </Grid>
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-              <TextBlock Text="Text model" FontSize="12.5"/>
-              <TextBlock Text="0.5B-1B instruct models run fine on old CPUs (e.g. ollama pull qwen2.5:0.5b-instruct)" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+
+          <StackPanel x:Name="AiBuiltinPanel" Spacing="8">
+            <TextBlock x:Name="AiEngineStatus" Text="" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource App.Dim}"/>
+            <ProgressBar x:Name="AiDownloadProgress" IsVisible="False" Height="14" Minimum="0" Maximum="1"/>
+            <TextBlock x:Name="AiDownloadLabel" Text="" FontSize="11" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button x:Name="BtnAiDownload" Content="Download AI models" Classes="accent small"/>
+              <TextBlock Text="text 1.1 GB + vision 2.7 GB (vision only when the image check is on)" FontSize="10.5" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="420"/>
             </StackPanel>
-            <TextBox Grid.Column="1" x:Name="AiModelBox" Width="260" VerticalAlignment="Center"/>
-          </Grid>
+            <TextBlock Text="Text: Qwen2.5 1.5B Instruct (strict JSON). Vision: Qwen2.5-VL 3B (photo vs placeholder)." FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+          </StackPanel>
+
+          <StackPanel x:Name="AiCustomPanel" Spacing="12">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                <TextBlock Text="Endpoint (OpenAI-compatible)" FontSize="12.5"/>
+                <TextBlock Text="Ollama default; LM Studio / llama.cpp server also work" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+              </StackPanel>
+              <TextBox Grid.Column="1" x:Name="AiEndpointBox" Width="260" VerticalAlignment="Center"/>
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                <TextBlock Text="Text model" FontSize="12.5"/>
+                <TextBlock Text="0.5B-1.5B instruct models run fine on old CPUs (e.g. qwen2.5:1.5b-instruct)" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+              </StackPanel>
+              <TextBox Grid.Column="1" x:Name="AiModelBox" Width="260" VerticalAlignment="Center"/>
+            </Grid>
+          </StackPanel>
+
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
               <TextBlock Text="AI calls per scan (budget)" FontSize="12.5"/>
@@ -197,13 +219,14 @@
             </StackPanel>
             <CheckBox Grid.Column="1" x:Name="ChkAiImage" VerticalAlignment="Center"/>
           </Grid>
-          <Grid ColumnDefinitions="*,Auto">
+          <Grid x:Name="AiVisionRow" ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
               <TextBlock Text="Vision model" FontSize="12.5"/>
-              <TextBlock Text="leave empty to skip images entirely (e.g. moondream)" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+              <TextBlock Text="custom endpoints only - the built-in engine uses Qwen2.5-VL 3B" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
             </StackPanel>
             <TextBox Grid.Column="1" x:Name="AiVisionBox" Width="260" VerticalAlignment="Center"/>
           </Grid>
+          <TextBlock x:Name="AiBuiltinVisionNote" Text="Built-in vision: Qwen2.5-VL 3B, downloaded with the models (2.7 GB)." FontSize="10.5" Foreground="{StaticResource App.Faint}" IsVisible="False" TextWrapping="Wrap"/>
           <StackPanel Orientation="Horizontal" Spacing="10">
             <Button x:Name="BtnAiSave" Content="Save AI settings" Classes="accent small"/>
             <Button x:Name="BtnAiTest" Content="Test connection" Classes="small"/>

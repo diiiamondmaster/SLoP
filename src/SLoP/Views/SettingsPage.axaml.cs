@@ -9,6 +9,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using SLoP.Core;
+using SLoP.Core.Ai;
 
 namespace SLoP.Views;
 
@@ -52,9 +53,11 @@ public partial class SettingsPage : UserControl
         BtnRepo.Click += (_, _) => MainWindow.OpenUrl($"https://github.com/{UpdaterService.RepoOwner}/{UpdaterService.RepoName}");
         BtnReleases.Click += (_, _) => MainWindow.OpenUrl(UpdaterService.ReleasesUrl);
         BtnUpdateNow.Click += (_, _) => new UpdateDialog().ShowDialog(App.MainWindowInstance!);
-        // v6.4: AI review + the kicked-listing digest.
-        BtnAiSave.Click += (_, _) => SaveAi();
+        // v6.4/v7.0: AI review + the kicked-listing digest.
+        ChkAiBundled.IsCheckedChanged += (_, _) => UpdateAiModePanels();
+        BtnAiSave.Click += async (_, _) => await SaveAiAsync();
         BtnAiTest.Click += async (_, _) => await TestAi();
+        BtnAiDownload.Click += async (_, _) => await DownloadAiAsync();
         BtnExportKicks.Click += (_, _) =>
         {
             var path = ListingKick.ExportDigest();
@@ -89,13 +92,16 @@ public partial class SettingsPage : UserControl
         ChkStartWithWindows.IsChecked = s.StartWithWindows;
         StartModeBox.SelectedIndex = (int)s.StartMode;
         ChkKeepInTray.IsChecked = s.KeepRunningInTray;
-        // v6.4: AI review settings.
+        // v6.4/v7.0: AI review settings.
         ChkAiEnabled.IsChecked = s.AiReviewEnabled;
+        ChkAiBundled.IsChecked = s.AiUseBundled;
         AiEndpointBox.Text = s.AiEndpoint;
         AiModelBox.Text = s.AiModel;
         AiVisionBox.Text = s.AiVisionModel;
         ChkAiImage.IsChecked = s.AiImageCheckEnabled;
         AiBudgetBox.Value = s.AiBudgetPerScan;
+        UpdateAiModePanels();
+        UpdateAiStatus();
         WindowsNote.Text = AutoStart.IsSupported
             ? "Startup is registered per-user (no admin rights needed)."
             : "Startup with Windows is only available on Windows (this is a Linux/macOS test run).";
@@ -132,30 +138,117 @@ public partial class SettingsPage : UserControl
             : $"{AppServices.Kicked.Count:N0} kicked listings recorded in kicked.db (never scanned, listed or counted again).";
     }
 
-    /// <summary>v6.4: AI review settings - endpoint, model, budget, image toggle.</summary>
-    private void SaveAi()
+    /// <summary>v6.4/v7.0: AI review settings - engine mode, endpoint, model,
+    /// budget and image toggle. In built-in mode the model fields are ignored.</summary>
+    private void SaveAiCore()
     {
         var s = AppServices.Settings;
         s.AiReviewEnabled = ChkAiEnabled.IsChecked == true;
+        s.AiUseBundled = ChkAiBundled.IsChecked == true;
         s.AiEndpoint = (AiEndpointBox.Text ?? "").Trim();
         if (s.AiEndpoint.Length == 0) s.AiEndpoint = "http://127.0.0.1:11434/v1";
         s.AiModel = (AiModelBox.Text ?? "").Trim();
-        if (s.AiModel.Length == 0) s.AiModel = "qwen2.5:0.5b-instruct";
+        if (s.AiModel.Length == 0) s.AiModel = "qwen2.5:1.5b-instruct";
         s.AiVisionModel = (AiVisionBox.Text ?? "").Trim();
-        s.AiImageCheckEnabled = ChkAiImage.IsChecked == true && s.AiVisionModel.Length > 0;
+        s.AiImageCheckEnabled = ChkAiImage.IsChecked == true &&
+                                (s.AiUseBundled || s.AiVisionModel.Length > 0);
         s.AiBudgetPerScan = (int)Math.Clamp(AiBudgetBox.Value ?? 40, 0, 400);
         s.Save();
-        AiTestNote.Text = "Saved. The next scan will use the AI where the rules are unsure.";
-        Log.Info($"AI review {(s.AiReviewEnabled ? $"enabled ({s.AiModel} @ {s.AiEndpoint}, budget {s.AiBudgetPerScan}/scan, images {(s.AiImageCheckEnabled ? "on: " + s.AiVisionModel : "off")})" : "disabled")}.");
+        Log.Info($"AI review {(s.AiReviewEnabled
+            ? $"enabled ({(s.AiUseBundled ? "built-in llama.cpp" : s.AiModel + " @ " + s.AiEndpoint)}, budget {s.AiBudgetPerScan}/scan, images {(s.AiImageCheckEnabled ? "on" : "off")})"
+            : "disabled")}.");
+    }
+
+    private async Task SaveAiAsync()
+    {
+        SaveAiCore();
+        var s = AppServices.Settings;
+        var engine = AppServices.AiEngine;
+        if (s.AiReviewEnabled && s.AiUseBundled && engine != null &&
+            (!engine.ModelsDownloaded || (s.AiImageCheckEnabled && !engine.VisionDownloaded)))
+        {
+            AiTestNote.Text = "Downloading the built-in AI models...";
+            await DownloadAiAsync();
+            return;
+        }
+        if (s.AiReviewEnabled && s.AiUseBundled && engine != null && engine.ModelsDownloaded)
+        {
+            try
+            {
+                await engine.StartConfiguredAsync(CancellationToken.None);
+                AiTestNote.Text = "Saved. The next scan will use the AI where the rules are unsure.";
+            }
+            catch (Exception ex) { AiTestNote.Text = "AI server: " + ex.Message; }
+        }
+        else
+        {
+            AiTestNote.Text = "Saved. The next scan will use the AI where the rules are unsure.";
+        }
+        UpdateAiStatus();
+    }
+
+    /// <summary>Downloads the pinned runtime + models with a progress bar, then
+    /// starts the servers the current settings ask for.</summary>
+    private async Task DownloadAiAsync()
+    {
+        var engine = AppServices.AiEngine;
+        if (engine == null) return;
+        var includeVision = ChkAiImage.IsChecked == true;
+        BtnAiDownload.IsEnabled = false;
+        AiDownloadProgress.IsVisible = true;
+        AiDownloadProgress.Value = 0;
+        AiDownloadLabel.Text = "Preparing...";
+        var progress = new Progress<AiDownloadProgress>(p =>
+        {
+            AiDownloadLabel.Text = $"{p.Label}: {p.Received / 1048576.0:F0} / {p.Total / 1048576.0:F0} MB";
+            if (p.Total > 0) AiDownloadProgress.Value = Math.Clamp(p.Fraction, 0, 1);
+        });
+        try
+        {
+            await engine.DownloadAsync(includeVision, progress, CancellationToken.None);
+            AiDownloadLabel.Text = "Downloaded - starting the local server...";
+            if (AppServices.Settings.AiReviewEnabled)
+                await engine.StartConfiguredAsync(CancellationToken.None);
+            AiTestNote.Text = includeVision
+                ? "AI models ready - text + vision are running locally."
+                : "AI text model ready. Tick the image check and download again for the vision model.";
+        }
+        catch (Exception ex)
+        {
+            AiTestNote.Text = "Download failed: " + ex.Message;
+            Log.Error("AI model download failed", ex);
+        }
+        finally
+        {
+            BtnAiDownload.IsEnabled = true;
+            AiDownloadProgress.IsVisible = false;
+            UpdateAiStatus();
+        }
+    }
+
+    private void UpdateAiModePanels()
+    {
+        var bundled = ChkAiBundled.IsChecked == true;
+        AiBuiltinPanel.IsVisible = bundled;
+        AiCustomPanel.IsVisible = !bundled;
+        AiVisionRow.IsVisible = !bundled;
+        AiBuiltinVisionNote.IsVisible = bundled;
+    }
+
+    private void UpdateAiStatus()
+    {
+        AiEngineStatus.Text = AppServices.AiEngine?.StatusText
+            ?? "The built-in AI engine is not initialized.";
     }
 
     private async Task TestAi()
     {
-        SaveAi();
+        SaveAiCore();
         AiTestNote.Text = "Testing connection...";
         var (ok, message) = await AppServices.Ai.TestConnectionAsync();
         AiTestNote.Text = message;
         Log.Info($"AI connection test: {(ok ? "ok" : "failed")} - {message}");
+        UpdateAiStatus();
     }
 
     private void SaveKeys()

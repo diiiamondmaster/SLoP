@@ -71,6 +71,7 @@ public class V64AiFeedbackTests
     private static AppSettings SettingsFor(MockAiServer server, bool enabled = true) => new()
     {
         AiReviewEnabled = enabled,
+        AiUseBundled = false,
         AiEndpoint = server.BaseUrl,
         AiModel = "test-model",
         AiBudgetPerScan = 40,

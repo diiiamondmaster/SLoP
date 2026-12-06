@@ -58,10 +58,33 @@ deals stay visible in the review queue.
    **[docs/API_QUOTA.md](docs/API_QUOTA.md)**), and builds your long-term price
    history. It starts with Windows, minimized, by default; all of that is
    configurable in Settings.
+6. Optional: **Settings -> AI listing review -> Enable AI review -> Save**. SLoP
+   downloads the local models (1.1 GB text, 2.7 GB optional vision) and runs
+   them on your CPU - no Ollama, no model hunting (see
+   **[docs/AI.md](docs/AI.md)**).
 
 Want to kick the tires first? Run `SLoP.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
+
+## New in v7.0.0 - built-in llama.cpp: the AI downloads itself
+
+The optional local-AI reviewer no longer needs Ollama, LM Studio or a model
+hunt. SLoP now downloads the **llama.cpp CPU runtime** and two pinned GGUF
+models (text: Qwen2.5 1.5B Instruct, 1.1 GB; optional vision: Qwen2.5-VL 3B,
+2.7 GB), verifies every file against SHA-256, and runs them on 127.0.0.1 with a
+random per-run API key. Nothing leaves your network and the app zip stays small.
+
+Enable it in **Settings -> AI listing review -> Save**; the first save downloads
+the models (or click **Download AI models**). The text model scored 8/8 on the
+title test and answers through a JSON-schema grammar, so even a 1.5B model
+always returns a valid verdict. The vision model answers a forced A/B "photo or
+placeholder" question and only annotates - a stock image never rejects a
+listing. Custom OpenAI-compatible endpoints still work for a remote server, and
+the same engine is ready for the Linux/web build.
+
+[Full v7.0.0 release notes](docs/release_notes_v7.0.0.md) |
+[Built-in AI guide](docs/AI.md)
 
 ## New in v6.4.0 - AI tie-breaker, thumbnails, kick reasons with undo, true cost, deal alerts
 

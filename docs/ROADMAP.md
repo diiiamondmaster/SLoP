@@ -253,6 +253,10 @@ work stays pointed the same way):
 4. **The build wizard (the magnum opus)**: select budget + priorities on sliders,
    get the mathematically best builds from the local price data, presented cleanly.
 5. **Eventually: Linux build and a hosted web version** to share with others.
+   v7.0 already made the local-AI core UI-agnostic (`SLoP.Core.Ai` uses only
+   cross-platform APIs, takes `SLOP_AI_DIR`, and talks plain HTTP to
+   llama-server), so the web build can reuse the engine or call the same
+   `/v1/chat/completions` endpoint. See **[docs/AI.md](AI.md)**.
 
 The nav rail carries a compact "ON THE ROADMAP" caption for exactly this list, so
 the app itself shows where it is going; each item gets its own rail section when it

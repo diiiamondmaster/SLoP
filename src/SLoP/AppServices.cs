@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace SLoP;
 
@@ -19,6 +20,10 @@ public static class AppServices
     /// <summary>v6.4: the optional local-AI listing reviewer (null-safe everywhere;
     /// inert until the owner switches it on in Settings).</summary>
     public static Core.AiReviewer Ai { get; private set; } = null!;
+    /// <summary>v7.0: the built-in llama.cpp engine - downloads the runtime and
+    /// models, then runs the text/vision servers on 127.0.0.1. Null-safe: the app
+    /// is fully usable without it.</summary>
+    public static Core.Ai.AiEngine AiEngine { get; private set; } = null!;
     /// <summary>v6.4: the shared listing-thumbnail cache (lists + AI image checks).</summary>
     public static Core.ThumbnailCache Thumbs { get; private set; } = null!;
     public static bool DemoMode { get; private set; }
@@ -62,13 +67,27 @@ public static class AppServices
             // v2.3: kicked items never enter a scan again.
             IsKicked = Kicked.IsKicked,
         };
-        // v6.4: the local-AI tie-breaker and the shared thumbnail cache. Both are
-        // optional everywhere they are used; a missing endpoint or a failed download
-        // degrades to the plain rule engine / no image, never to an error.
+        // v6.4/v7.0: the local-AI tie-breaker and the shared thumbnail cache. Both
+        // are optional everywhere they are used; a missing endpoint or a failed
+        // download degrades to the plain rule engine / no image, never to an error.
         Thumbs = new Core.ThumbnailCache(Core.ThumbnailCache.DefaultDir(Core.AppSettings.SettingsDir));
-        Ai = new Core.AiReviewer(() => Settings, Database);
+        AiEngine = new Core.Ai.AiEngine(() => Settings);
+        Ai = new Core.AiReviewer(() => Settings, Database, AiEngine);
         Scanner.Ai = Ai;
         Scanner.Thumbs = Thumbs;
+
+        // v7.0: if the built-in models are already on disk, bring the text server
+        // up in the background so the first scan of the session can use it. A
+        // missing model is NOT downloaded here - that is a Settings action (or an
+        // automatic download when the owner first switches the AI on).
+        if (Settings.AiReviewEnabled && Settings.AiUseBundled && AiEngine.ModelsDownloaded)
+        {
+            _ = System.Threading.Tasks.Task.Run(async () =>
+            {
+                try { await AiEngine.StartConfiguredAsync(CancellationToken.None); }
+                catch (Exception ex) { Core.Log.Info("Built-in AI server did not start: " + ex.Message); }
+            });
+        }
         Planner = new Core.ScanPlanner(Database, () => Settings, Catalog);
         Schedule = new Core.Scheduler(() => Settings, req =>
         {
@@ -175,6 +194,7 @@ public static class AppServices
         try { Schedule?.Dispose(); } catch { }
         try { Kicked?.Dispose(); } catch { }
         try { Ai?.Dispose(); } catch { }
+        try { AiEngine?.Dispose(); } catch { }
         try { Thumbs?.Dispose(); } catch { }
         try { Database?.Dispose(); } catch { }
         try { Settings?.Save(); } catch { }
