@@ -588,7 +588,7 @@ public static class PartsCatalog
     public static readonly CoolerTypeDef[] CoolerTypes =
     {
         new() { Id = "air", Name = "Air cooler", SearchFloorUsd = 8,
-                Variants = new[] { ("", "CPU (cooler,heatsink)", 131486, 220) } },
+                Variants = new[] { ("", "CPU cooler", 131486, 220) } },
         new() { Id = "aio", Name = "AIO liquid cooler", SearchFloorUsd = 18,
                 Variants = new[]
                 {
@@ -604,14 +604,19 @@ public static class PartsCatalog
                 SearchFloorUsd = 15, FitsBoards = new[] { "ATX", "mATX", "ITX" }, SidePanel = "glass" },
         new() { Id = "matx", Name = "mATX case", SearchQuery = "micro ATX",
                 SearchFloorUsd = 12, FitsBoards = new[] { "mATX", "ITX" }, SidePanel = "glass" },
-        // v6.3: the sheet-metal cases the owner asked to keep separate from the
-        // decorative tempered-glass ones. The negated search drops every title
-        // that mentions a window, so the solid series starts clean.
+        // v7.2: the sheet-metal cases the owner asked to keep separate from the
+        // decorative tempered-glass ones. The old negated query ("ATX mid tower
+        // -glass -tempered -window") returned ZERO results on live eBay scans
+        // (target_stats: 10 scans, 0 changes) - negating three words that appear
+        // in most case titles emptied the search. Both series now run the SAME
+        // query and the local parser routes each listing: explicit solid/steel/
+        // no-window wording -> the -solid series, glass or unstated -> the base
+        // series. One extra search per form factor buys a section that fills.
         new() { Id = "atx-solid", Name = "ATX case (solid side panel)",
-                SearchQuery = "ATX mid tower -glass -tempered -window",
+                SearchQuery = "ATX mid tower",
                 SearchFloorUsd = 12, FitsBoards = new[] { "ATX", "mATX", "ITX" }, SidePanel = "solid" },
         new() { Id = "matx-solid", Name = "mATX case (solid side panel)",
-                SearchQuery = "micro ATX -glass -tempered -window",
+                SearchQuery = "micro ATX",
                 SearchFloorUsd = 10, FitsBoards = new[] { "mATX", "ITX" }, SidePanel = "solid" },
     };
 
@@ -711,6 +716,37 @@ public static class PartsCatalog
             CategoryIds = new[] { isHdd ? EbayCategory.Hdd : EbayCategory.Ssd },
             PriceMinUsd = g.SearchFloorUsd,
         };
+    }
+
+    /// <summary>v7.2: every eBay search for a drive scan group. The base query
+    /// ("1TB NVMe SSD") is sorted by price and its first 100 results are almost
+    /// all Gen3 OEM pulls, so Gen4/Gen5 listings never reached the local gen
+    /// router and the Gen5 series stayed empty (owner report). The gen-specific
+    /// queries run after the base one and are deduped by item id; their results
+    /// route to the generation series exactly like the base results. Only NVMe
+    /// groups pay the extra calls.</summary>
+    public static IReadOnlyList<EbayClient.SearchSpec> SpecsFor(DriveScanGroup g)
+    {
+        var specs = new List<EbayClient.SearchSpec> { SpecFor(g) };
+        if (g.TypeId != "nvme") return specs;
+        foreach (var (gen, word) in new[] { (4, "Gen4"), (5, "Gen5") })
+        {
+            specs.Add(new EbayClient.SearchSpec
+            {
+                Query = EbayCategory.Query($"{word} NVMe SSD {g.CapacityLabel}",
+                    EbayCategory.SsdTitleExclusions),
+                CategoryIds = new[] { EbayCategory.Ssd },
+                PriceMinUsd = g.SearchFloorUsd,
+            });
+            specs.Add(new EbayClient.SearchSpec
+            {
+                Query = EbayCategory.Query($"PCIe {gen}.0 NVMe SSD {g.CapacityLabel}",
+                    EbayCategory.SsdTitleExclusions),
+                CategoryIds = new[] { EbayCategory.Ssd },
+                PriceMinUsd = g.SearchFloorUsd,
+            });
+        }
+        return specs;
     }
 
     /// <summary>The eBay-side search for a non-RAM part series (drive/PSU/board):
@@ -1122,8 +1158,11 @@ public static class DriveGenModels
         (Rx(@"\bsn8100\b"), 5),
         (Rx(@"legend\s*970"), 5),
         (Rx(@"rocket\s*5\b"), 5),
+        (Rx(@"firecuda\s*540"), 5),
+        (Rx(@"gen5\s*(?:12000|14000)"), 5),
+        (Rx(@"crucial\s*t705"), 5),
         // ---- PCIe 4.0 ----
-        (Rx(@"sn850x?|sn770|sn580|sn810|sn5000"), 4),
+        (Rx(@"sn850x?\b|sn770\b|sn580\b|sn810\b|sn5000\b"), 4),
         (Rx(@"980\s*pro|990\s*(pro|evo)"), 4),
         (Rx(@"pm9a1|pm9b1"), 4),
         (Rx(@"p5\s*plus|t500|p310"), 4),
@@ -1134,6 +1173,8 @@ public static class DriveGenModels
         (Rx(@"rocket\s*4\b"), 4),
         (Rx(@"nm790"), 4),
         (Rx(@"gammix\s*s70|s70\s*pro"), 4),
+        (Rx(@"platinum\s*p41|\bp41\b"), 4),
+        (Rx(@"990\s*evo\s*plus"), 4),
         // ---- PCIe 3.0 ----
         (Rx(@"950\s*pro|96[05]\b|97[05]\b"), 3),
         (Rx(@"980\b(?! pro)"), 3),

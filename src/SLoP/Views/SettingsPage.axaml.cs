@@ -69,6 +69,7 @@ public partial class SettingsPage : UserControl
         // v6.4/v7.0/v7.1: AI review + the kicked-listing digest.
         ChkAiBundled.IsCheckedChanged += (_, _) => UpdateAiModePanels();
         ChkAiImage.IsCheckedChanged += (_, _) => UpdateAiModelNotes();
+        ChkAiBackground.IsCheckedChanged += (_, _) => UpdateAiBackgroundPanels();
         AiTextModelBox.SelectionChanged += (_, _) => UpdateAiModelNotes();
         AiVisionModelBox.SelectionChanged += (_, _) => UpdateAiModelNotes();
         BtnAiSave.Click += async (_, _) => await SaveAiAsync();
@@ -136,8 +137,12 @@ public partial class SettingsPage : UserControl
         AiVisionBox.Text = s.AiVisionModel;
         ChkAiImage.IsChecked = s.AiImageCheckEnabled;
         AiBudgetBox.Value = s.AiBudgetPerScan;
+        ChkAiBackground.IsChecked = s.AiBackgroundRecheckEnabled;
+        AiBackgroundBudgetBox.Value = s.AiBackgroundRecheckBudget;
+        AiBackgroundMinutesBox.Value = s.AiBackgroundRecheckMinutes;
         UpdateAiModelNotes();
         UpdateAiModePanels();
+        UpdateAiBackgroundPanels();
         UpdateAiStatus();
         WindowsNote.Text = AutoStart.IsSupported
             ? "Startup is registered per-user (no admin rights needed)."
@@ -145,7 +150,7 @@ public partial class SettingsPage : UserControl
         var exclusions = s.GenericExclusions ?? ListingFilter.DefaultExclusions.ToList();
         ExclusionsBox.Text = string.Join(Environment.NewLine, exclusions);
         _models = AppServices.Catalog.Models.Select(m => new ModelToggle { Id = m.Id, Name = m.Name, Checked = !s.DisabledModels.Contains(m.Id) }).ToList();
-        ModelsIntro.Text = $"Disabled models are skipped during scans (saves API quota). {AppServices.Catalog.Models.Count} models ship with the app: NVIDIA GT 1000 to RTX 4090, AMD RX 570 to RX 7900 XTX.";
+        ModelsIntro.Text = $"Disabled models are skipped during scans (saves API quota). {AppServices.Catalog.Models.Count} models ship with the app: NVIDIA GT 1000 to RTX 5090, AMD RX 570 to RX 9070 XT, Intel Arc A380 to B580.";
         RebuildModelList();
         UpdateModelsCount();
         var v = UpdaterService.CurrentVersion;
@@ -192,7 +197,18 @@ public partial class SettingsPage : UserControl
         s.AiImageCheckEnabled = ChkAiImage.IsChecked == true &&
                                 (s.AiUseBundled || s.AiVisionModel.Length > 0);
         s.AiBudgetPerScan = (int)Math.Clamp(AiBudgetBox.Value ?? 40, 0, 400);
+        // v7.2: background re-check toggle + budget.
+        s.AiBackgroundRecheckEnabled = ChkAiBackground.IsChecked == true;
+        s.AiBackgroundRecheckBudget = (int)Math.Clamp(AiBackgroundBudgetBox.Value ?? 25, 1, 200);
+        s.AiBackgroundRecheckMinutes = (int)Math.Clamp(AiBackgroundMinutesBox.Value ?? 20, 5, 240);
         s.Save();
+        // Re-arm the background timer for the new toggle/interval. Stopping is
+        // safe when it was never started; starting is a no-op when disabled.
+        try { AppServices.AiBackground?.Stop(); } catch { }
+        if (s.AiReviewEnabled && s.AiBackgroundRecheckEnabled)
+        {
+            try { AppServices.AiBackground?.Start(); } catch { }
+        }
         Log.Info($"AI review {(s.AiReviewEnabled
             ? $"enabled ({(s.AiUseBundled ? "built-in llama.cpp" : s.AiModel + " @ " + s.AiEndpoint)}, budget {s.AiBudgetPerScan}/scan, images {(s.AiImageCheckEnabled ? "on" : "off")})"
             : "disabled")}.");
@@ -272,6 +288,15 @@ public partial class SettingsPage : UserControl
         AiCustomPanel.IsVisible = !bundled;
         AiVisionRow.IsVisible = !bundled;
         AiBuiltinVisionRow.IsVisible = bundled;
+    }
+
+    /// <summary>v7.2: the background re-check budget/interval rows only matter
+    /// when the toggle is on.</summary>
+    private void UpdateAiBackgroundPanels()
+    {
+        var on = ChkAiBackground.IsChecked == true;
+        AiBackgroundBudgetRow.IsVisible = on;
+        AiBackgroundMinutesRow.IsVisible = on;
     }
 
     /// <summary>v7.1: refreshes the model-picker notes and the total download

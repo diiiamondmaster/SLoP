@@ -51,7 +51,7 @@ public static partial class MoboParser
         ("LGA 1150",  @"h81(?!\d)|b85(?!\d)|h87|z87|h97|z97|\b1150\b"),
         ("LGA 1151 v1", @"h110|b150|h170|z170|q170|q150|b250|h270|z270|q270|q250|c232|c236"),
         ("LGA 1151 v2", @"h310c?|b360|b365|h370|z370|z390|q370|c242|c246"),
-        ("LGA 1200",  @"h410|b460|h470|z490|b560|h510|z590|w480|\b1200\b"),
+        ("LGA 1200",  @"h410|b460|h470|z490|b560|h510|z590|w480|(?<![Ee]3-)\b1200\b"),
         ("LGA 1700",  @"h610|b660|h670|z690|b760|h770|z790|w680|w790|\b1700\b"),
         ("LGA 1851",  @"z890|b860|h810|w880|q870|\b1851\b"),
         ("LGA 2011",  @"x79(?!-?3)|\b2011\b(?!-?\s?3)"),
@@ -79,7 +79,7 @@ public static partial class MoboParser
     /// "supports/compatible ..." phrasing after the CPU name is compatibility talk,
     /// not a bundle, and stays allowed.</summary>
     private static readonly Regex ComboRx = new(
-        @"motherboard\s*(?:\+|and|with|w/)\s*(?:cpu|ram|memory|gpu|psu|cooler|intel|amd|xeon|ryzen|celeron|pentium|i[3579][- ]?\d)" +
+        @"motherboard\s*(?:\+|and|with|w/|&)\s*(?:cpu|ram|memory|gpu|psu|cooler|intel|amd|xeon|ryzen|celeron|pentium|i[3579][- ]?\d)" +
         @"|(?:cpu|ram|memory|gpu|psu)\s*(?:\+|and|with)\s*(?:motherboard|board)" +
         @"|\b(?:with|w/|\+)\s+(?:intel\s+|amd\s+)?(?:xeon|ryzen|celeron|pentium|epyc)\b(?!\s+(?:support|compatib|readiness))" +
         @"|\b(?:with|w/|\+)\s+(?:intel\s+|amd\s+)?i[3579][- ]\d{3,4}[a-z]?\b" +
@@ -93,6 +93,13 @@ public static partial class MoboParser
     {
         new(@"(?<!\d)([2468])\s*(?:x\s*)?(?:dimm|ddr[2345]\b|memory\s+slots?|ram\s+slots?)", O),
         new(@"(?<!\d)([2468])\s*(?:memory|ram)\s+slots?", O),
+        // v7.2: the reverse order ("DDR4 4 x DIMM", "DDR4 4x", "memory slots: 4")
+        // and the hyphenated "4-DIMM" form the owner's board titles used. The
+        // digit stays anchored to a memory word, so "4x PCIe" can never read as RAM.
+        new(@"ddr[2345]\s*[x×*]?\s*([2468])\s*(?:dimm|slot|x\b)", O),
+        new(@"ddr[2345]\s+(?:dimm\s*)?[x×*]\s*([2468])\b", O),
+        new(@"memory\s+slots?\s*[:x×]?\s*([2468])\b", O),
+        new(@"(?<!\d)([2468])\s*[-\s]?dimm\b", O),
         new(@"\bdual\s+channel\b", O),
         new(@"\b(?:triple|quad)\s+channel\b", O),
     };
@@ -124,12 +131,19 @@ public static partial class MoboParser
         p.AccessoryProduct = AccessoryRx.IsMatch(t);
         // v6.3: DIMM slot count. Explicit count first; channel wording is the
         // fallback (dual = 2, triple/quad = 3/4). Never guess from "4x PCIe".
-        var slotMatch = RamSlotsRx[0].Match(t);
-        if (!slotMatch.Success) slotMatch = RamSlotsRx[1].Match(t);
-        if (slotMatch.Success && int.TryParse(slotMatch.Groups[1].Value, out var slots) && slots is >= 2 and <= 8)
+        // v7.2: every digit form is tried before the channel fallback, so a
+        // "4-DIMM" or "DDR4 4x" board is not misread as "dual channel" just
+        // because the older patterns missed it.
+        Match? slotMatch = null;
+        for (var i = 0; i < RamSlotsRx.Length - 2 && slotMatch == null; i++)
+        {
+            var m = RamSlotsRx[i].Match(t);
+            if (m.Success) slotMatch = m;
+        }
+        if (slotMatch != null && int.TryParse(slotMatch.Groups[1].Value, out var slots) && slots is >= 2 and <= 8)
             p.RamSlots = slots;
-        else if (RamSlotsRx[2].IsMatch(t)) p.RamSlots = 2;
-        else if (RamSlotsRx[3].IsMatch(t)) p.RamSlots = t.Contains("triple", StringComparison.OrdinalIgnoreCase) ? 3 : 4;
+        else if (RamSlotsRx[6].IsMatch(t)) p.RamSlots = 2;
+        else if (RamSlotsRx[7].IsMatch(t)) p.RamSlots = t.Contains("triple", StringComparison.OrdinalIgnoreCase) ? 3 : 4;
         return p;
     }
 }

@@ -49,6 +49,40 @@ Downloads are resumable: an interrupted file continues from the `.part` file on
 the next attempt. A file that fails its size or SHA-256 check is deleted and
 fetched again, never used.
 
+## Background re-check of scanned listings (v7.2)
+
+The scan-time AI only sees a handful of listings per run (two flagged and the
+cheapest clean one per series). The background re-check walks the **rest of the
+database**:
+
+1. Tick **Enable AI review** and **Re-check scanned listings in the background**
+   in Settings -> AI listing review.
+2. Set **Listings per background pass** (default 25; each listing costs two
+   model calls) and **Minutes between passes** (default 20).
+3. Click **Save AI settings**.
+
+A pass reads the most recent row of every listing seen in the last 30 days,
+cheapest clean rows first, and skips anything that already has an AI verdict.
+Each listing is reviewed **twice**: once by the normal strict classifier and
+once by an adversarial reviewer that is told to hunt for the subtle catch (an
+empty box, a laptop pull, a custom-loop part, a wrong capacity, a bundle). The
+two must agree before anything moves:
+
+- both say "not the part" with confidence >= 0.80 -> the row gets an
+  `AI recheck: <reason>` flag and appears in the review queue;
+- both say "is the part" with confidence >= 0.85 and the existing flag is a
+  judgment call (not a fact such as unknown shipping) -> the flag is cleared;
+- a split verdict returns confidence 0.49, below every action threshold, and
+  the listing is left alone.
+
+Nothing is deleted. Every action is appended to the `ai_recheck_log` table with
+the item id, title hash, action and reason, so a wrong call can be found and
+reversed. The original flag is preserved when a listing is demoted.
+
+The timer is re-armed whenever the AI settings are saved. It does nothing while
+the toggle is off, and it does not start the engine when the models are not
+downloaded - that stays a Settings action.
+
 ## Why these models
 
 Every model in the picker was benchmarked on the same 227-case set of real eBay

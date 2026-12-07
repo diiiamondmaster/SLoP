@@ -20,6 +20,9 @@ public static class AppServices
     /// <summary>v6.4: the optional local-AI listing reviewer (null-safe everywhere;
     /// inert until the owner switches it on in Settings).</summary>
     public static Core.AiReviewer Ai { get; private set; } = null!;
+    /// <summary>v7.2: the optional background re-check of previously scanned
+    /// listings. Inert unless both AI switches are on; null-safe everywhere.</summary>
+    public static Core.AiBackgroundReviewer AiBackground { get; private set; } = null!;
     /// <summary>v7.0: the built-in llama.cpp engine - downloads the runtime and
     /// models, then runs the text/vision servers on 127.0.0.1. Null-safe: the app
     /// is fully usable without it.</summary>
@@ -75,6 +78,24 @@ public static class AppServices
         Ai = new Core.AiReviewer(() => Settings, Database, AiEngine);
         Scanner.Ai = Ai;
         Scanner.Thumbs = Thumbs;
+
+        // v7.2: the background re-check. It only runs when the owner turns BOTH
+        // the AI master switch and the background toggle on; the timer is
+        // re-armed from Settings when that changes.
+        var cpuCatalogForNames = Core.CpuCatalog.LoadDefault();
+        AiBackground = new Core.AiBackgroundReviewer(() => Settings, Database, Ai, id =>
+        {
+            var gpu = Catalog.Models.FirstOrDefault(m => m.Id == id);
+            if (gpu != null) return gpu.Name;
+            var part = Core.PartsCatalog.Find(id);
+            if (part != null) return part.Name;
+            var cpu = cpuCatalogForNames.Find(id);
+            return cpu?.Name ?? id;
+        }, msg => Core.Log.Info(msg),
+           new Core.AiBackgroundReviewer.AiEngineAdapter(
+               () => AiEngine.IsReady, ct => AiEngine.StartConfiguredAsync(ct)));
+        if (Settings.AiReviewEnabled && Settings.AiBackgroundRecheckEnabled)
+            AiBackground.Start();
 
         // v7.0: if the built-in models are already on disk, bring the text server
         // up in the background so the first scan of the session can use it. A
@@ -194,6 +215,7 @@ public static class AppServices
         try { Schedule?.Dispose(); } catch { }
         try { Kicked?.Dispose(); } catch { }
         try { Ai?.Dispose(); } catch { }
+        try { AiBackground?.Dispose(); } catch { }
         try { AiEngine?.Dispose(); } catch { }
         try { Thumbs?.Dispose(); } catch { }
         try { Database?.Dispose(); } catch { }

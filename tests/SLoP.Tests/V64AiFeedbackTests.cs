@@ -32,6 +32,8 @@ public class V64AiFeedbackTests
         public int Hits { get; private set; }
         public string ResponseBody { get; set; } =
             """{"choices":[{"message":{"content":"{\"is_the_part\": true, \"confidence\": 0.9, \"placeholder_image\": false, \"reason\": \"a working card\"}"}}]}""";
+        /// <summary>v7.2: queued responses for two-pass tests; empty = ResponseBody.</summary>
+        public Queue<string> Responses { get; } = new();
         public string? LastRequestJson { get; private set; }
 
         public MockAiServer()
@@ -50,7 +52,7 @@ public class V64AiFeedbackTests
                         Hits++;
                         using var reader = new StreamReader(ctx.Request.InputStream);
                         LastRequestJson = await reader.ReadToEndAsync();
-                        var body = Encoding.UTF8.GetBytes(ResponseBody);
+                        var body = Encoding.UTF8.GetBytes(Responses.Count > 0 ? Responses.Dequeue() : ResponseBody);
                         ctx.Response.ContentType = "application/json";
                         ctx.Response.ContentLength64 = body.Length;
                         await ctx.Response.OutputStream.WriteAsync(body);
@@ -351,5 +353,39 @@ public class V64AiFeedbackTests
             if (File.Exists(candidate)) return File.ReadAllText(candidate);
         }
         return "";
+    }
+
+    // ---------------- v7.2: two-pass review ----------------
+
+    [Fact]
+    public async Task Two_Pass_Review_Merges_Agreeing_Verdicts()
+    {
+        using var server = new MockAiServer();
+        server.Responses.Enqueue("""{"choices":[{"message":{"content":"{\"is_the_part\": false, \"confidence\": 0.92, \"placeholder_image\": false, \"reason\": \"empty box\"}"}}]}""");
+        server.Responses.Enqueue("""{"choices":[{"message":{"content":"{\"is_the_part\": false, \"confidence\": 0.88, \"placeholder_image\": false, \"reason\": \"box only\"}"}}]}""");
+        var settings = SettingsFor(server);
+        using var db = new Db(TempDbPath());
+        using var ai = new AiReviewer(() => settings, db);
+        var v = await ai.ReviewTwiceAsync("v72|1|0", "AMD Ryzen 5 3600 empty box", "Ryzen 5 3600", "", null);
+        Assert.NotNull(v);
+        Assert.False(v!.IsThePart);
+        Assert.Equal(0.88, v.Confidence, 2);
+        Assert.Contains("empty box", v.Reason);
+        Assert.Equal(2, server.Hits);
+    }
+
+    [Fact]
+    public async Task Two_Pass_Review_Returns_A_Split_Verdict_Below_Thresholds()
+    {
+        using var server = new MockAiServer();
+        server.Responses.Enqueue("""{"choices":[{"message":{"content":"{\"is_the_part\": false, \"confidence\": 0.95, \"placeholder_image\": false, \"reason\": \"junk\"}"}}]}""");
+        server.Responses.Enqueue("""{"choices":[{"message":{"content":"{\"is_the_part\": true, \"confidence\": 0.9, \"placeholder_image\": false, \"reason\": \"looks fine\"}"}}]}""");
+        var settings = SettingsFor(server);
+        using var db = new Db(TempDbPath());
+        using var ai = new AiReviewer(() => settings, db);
+        var v = await ai.ReviewTwiceAsync("v72|2|0", "AMD Ryzen 5 3600", "Ryzen 5 3600", "", null);
+        Assert.NotNull(v);
+        Assert.Equal(0.49, v!.Confidence, 2);
+        Assert.Contains("split", v.Reason);
     }
 }

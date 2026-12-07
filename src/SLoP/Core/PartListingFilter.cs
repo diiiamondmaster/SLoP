@@ -569,6 +569,35 @@ public sealed partial class PartListingFilter
 
         var p = PartListingParser.ParseCooler(title);
         if (p.Accessory) return null;                       // bracket / laptop heatsink / box only
+        // v7.2: laptop/OEM heatsink pulls are not CPU coolers. They say "heatsink /
+        // CPU cooling fan", "genuine HP ...", or name a Satellite/ENVY/ThinkPad
+        // model - none of which a desktop cooler title does. A desktop cooler that
+        // says only "cooling fan" still needs a desktop marker (socket, 120/140mm,
+        // heatpipes, TDP, a known cooler family) to pass.
+        if (!saysAio)
+        {
+            if (p.Laptop) return null;
+            if (!Regex.IsMatch(title, @"\bcpu\s+cooler\b|\bair\s+cooler\b|\btower\s+cooler\b|\bheat\s?pipes?\b|\bheat\s?sink\b|\bcooling\s+fan\b|\bcooler\b", O))
+                return null;                                // not a cooler at all
+            if (Regex.IsMatch(title, @"\bcooling\s+fan\b|\bheatsink\s*/\s*cpu\b|\bgenuine\b|\boem\b", O) &&
+                !p.Desktop)
+                return null;                                // laptop pull with no desktop marker
+        }
+        // v7.2: custom-loop components and fan packs are not AIOs. A reservoir,
+        // G1/4 fitting, tube, coolant or bare heat exchanger belongs to a custom
+        // loop; a "fan for AIO radiators" is an accessory; a radiator with no
+        // AIO/liquid-cooler noun is a parts listing.
+        if (Regex.IsMatch(title,
+                @"\bg1\s*/\s*4\b|\breservoir\b|\bwater\s+tank\b|\bfitting\b|\btub(?:e|ing)\b|\bcoolant\b" +
+                @"|\bwater\s?block\b|\bcpu\s+block\b|\bheat\s+exchanger\b|\bpump\s+cover\b", O))
+            return null;
+        if (Regex.IsMatch(title, @"\bradiator\b", O) &&
+            !Regex.IsMatch(title, @"\baio\b|all[-\s]in[-\s]one|liquid\s+(?:cpu\s+)?cooler|cpu\s+cooler|closed\s+loop|water\s+cooler", O))
+            return null;
+        if (Regex.IsMatch(title, @"\bfans?\s+for\b|\bfor\s+(?:aio\s+)?radiators?\b|\bradiator\s+fans?\b|\bfan\s+(?:pack|kit)\b", O))
+            return null;
+        if (Regex.IsMatch(title, @"\buntested\b|\bas[-\s]?is\b|\bfor\s+parts\b|\bnot\s+working\b", O))
+            return null;                                    // no untested/parts-only coolers
         // An AIO title often says only "AIO 360mm" / "Liquid Freezer II 360" -
         // the AIO/liquid token is the noun. An air cooler must name cooler/heatsink.
         if (!saysAio && !Regex.IsMatch(title, @"\bcooler\b|\bheatsink\b|heat\s+sink|cooling", O))
@@ -829,6 +858,10 @@ public sealed partial class PartListingFilter
         if (part.Series.Kind == PartKind.Ram && flags.Contains("'for <system>' upgrade phrasing") &&
             OemPullMarkerRx.IsMatch(title))
             flags.Remove("'for <system>' upgrade phrasing");
+        // v7.2: "for Intel X399 socket TR4" is how board sellers phrase compatibility;
+        // the 'for <system>' accessory flag is for RAM/PSU listings, not boards.
+        if (part.Series.Kind == PartKind.Motherboard)
+            flags.Remove("'for <system>' upgrade phrasing");
         if (condId.Length == 0 && cond.Length > 0 && !cond.StartsWith("used") && !cond.Contains("occasion"))
             flags.Add($"condition: {part.Candidate.Condition}");
         // v6.4 (owner spec): the feedback SCORE is never a signal - an unrated
@@ -956,6 +989,9 @@ public sealed partial class PartListingFilter
         Rx(@"fan (not working|dead|broken)|north ?bridge|south ?bridge|missing (cap|capacitor|mosfet|trace|pad)"),
         Rx(@"missing (pins?|pin socket|cpu pin|socket pins?)|\bno pins?\b|cpu socket (damaged|bent|broken)"),
         Rx(@"\bcases?\b|case\s+only|\bpsu\b|power supply(?! controller)|\bgpu\s+only\b|\bcpu\s+only\b"),
+        // v7.2: "*BOARD ONLY*" and "*REPAIRED*" are not a working board - the
+        // owner's live LGA1700 list had a repaired board-only listing at $49.
+        Rx(@"\bboard\s+only\b|\bmotherboard\s+only\b|\brepaired\b|\brepair\s+required\b"),
         Rx(@"refurbished|renewed"),
         // Combo bundles by component NAME, not just the literal word: "+ Celeron G1820",
         // "with Intel Xeon E5-2687V2", "w/ CPU", "DDR3*4 32GB" (RAM included).
@@ -1008,6 +1044,9 @@ public sealed partial class PartListingFilter
         if (p.ShieldMissing) return null;                   // user spec: boards WITH a shield
         if (p.SocketAmbiguous || p.Socket.Length == 0) return null;
         if (p.Socket != series.CapacityLabel) return null;  // socket must be confirmed
+        // v7.2: X99 is DDR4-only. A "X99 motherboard DDR3" title is either a mislabeled
+        // LGA2011 board or a bundle - either way it cannot anchor an X99 price.
+        if (p.Socket == "LGA 2011-3" && Regex.IsMatch(title, @"\bddr3\b", O)) return null;
         // Form factor: ATX/mATX tracked today; ITX/EATX rejected but parsed for later.
         if (p.FormFactor is "MiniITX" or "EATX") return null;
 

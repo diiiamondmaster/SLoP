@@ -565,6 +565,13 @@ public sealed class CoolerParse
     /// <summary>True for the accessory trade: a bracket, a mounting kit, a
     /// standalone fan, thermal paste, a laptop heatsink, a "box only".</summary>
     public bool Accessory;
+    /// <summary>v7.2: laptop/OEM heatsink markers - the $8 "Toshiba Satellite
+    /// heatsink / CPU cooling fan" pool that had taken over the air-cooler list.</summary>
+    public bool Laptop;
+    /// <summary>v7.2: desktop-cooler markers (socket, 120/140mm fan, heatpipes,
+    /// TDP, a known cooler product family). Used only to tell a real tower cooler
+    /// from a laptop pull when the title says just "cooling fan".</summary>
+    public bool Desktop;
 }
 
 /// <summary>Case attributes parsed from a listing title.</summary>
@@ -719,6 +726,35 @@ public static partial class PartListingParser
         @"|\b(?:optiplex|latitude|poweredge|elitebook|probook|thinkpad|thinkcentre|inspiron|vostro|pavilion|server|workstation)\b" +
         @"|\bxps\b|\bbuckle\b|\bretention\s+(?:clip|module)\b", O);
 
+    /// <summary>v7.2: laptop/OEM heatsink markers. A laptop pull can say "heatsink /
+    /// CPU cooling fan" with no laptop word at all, so the laptop model names and
+    /// the "genuine/OEM" phrasing are the signal. A desktop cooler never names a
+    /// Satellite/ENVY/ThinkPad model, never cools the graphics chip and never ships
+    /// as an "integrated heatsink".</summary>
+    private static readonly Regex CoolerLaptopRx = new(
+        @"\blaptop\b|\bnotebook\b|\bmacbook\b|\bchromebook\b|\bgenuine\b|\boem\s+(?:heatsink|cooling\s+fan|cpu\s+cooler)\b" +
+        @"|\bintegrated\s+heatsink\b|\bgraphics\s+cooling\b|\b(?:gpu|vga|video)\s+(?:cooling|heatsink|cooler)\b" +
+        @"|\bnorthbridge\b|\bsouthbridge\b|\bchipset\s+(?:heatsink|cooler|cooling)\b|\bmosfet\b|\bvr\s+heatsink\b" +
+        @"|\bdell\b|\bhp\b|\bhpe\b|\blenovo\b|\bacer\b|\basus\b|\btoshiba\b|\bsamsung\b|\bintegrated\b" +
+        @"|\bsatellite\b|\bvivobook\b|\benvy\s*x360\b|\bportege\b|\belitebook\b|\bprobook\b|\bthinkpad\b|\bthinkbook\b" +
+        @"|\binspiron\b|\bvostro\b|\bpavilion\b|\blatitude\b|\bprecision\b|\bzenbook\b|\bideapad\b|\bomen\b|\bvictus\b" +
+        @"|\blegion\b|\bpredator\b|\balienware\b|\brazer\s+blade\b|\bsurface\b|\bxps\b" +
+        // part-number shaped tokens: "V000270070", "13NB00Z1AM0601", "936169-001"
+        @"|\b[A-Z]{1,3}\d{5,}[A-Z0-9]*\b|\b\d{2}[A-Z]{2,}[A-Z0-9]{4,}\b", O);
+
+    /// <summary>v7.2: desktop-cooler markers. A tower cooler title usually carries
+    /// a socket, a 120/140mm fan, heatpipes, a TDP rating or one of the well-known
+    /// product families. Used as the positive half of the laptop/cooler decision.</summary>
+    private static readonly Regex CoolerDesktopRx = new(
+        @"\bcpu\s+cooler\b|\bair\s+cooler\b|\btower\s+cooler\b|\bheat\s?pipes?\b|\bheatpipe\b" +
+        @"|\b1[24]0\s*mm\b|\btdp\b|\bam[2345]\b|\blga\s?\d{3,4}\b|\bsocket\b|\baxp\b" +
+        @"|\bhyper\s+212\b|\bpeerless\b|\bassassin\b|\bfrost\b|\bfreeze\b|\bchimera\b|\bpanorama\b" +
+        @"|\bnoctua\b|\bnh[-\s]?d?\d|\bthermalright\b|\bcooler\s+master\b|\bbe\s+quiet!?\b|\bscythe\b" +
+        @"|\bdeepcool\b|\bid[-\s]?cooling\b|\bvetroo\b|\barctic\b|\bsilverstone\b|\bcorsair\b|\bnzxt\b" +
+        @"|\blian\s+li\b|\bphanteks\b|\bakasa\b|\bgelid\b|\braijintek\b|\bcryorig\b|\breeven\b|\benermax\b" +
+        @"|\bantec\b|\bthermaltake\b|\bxigmatek\b|\bwater\s+cooler\b|\baio\b|\ball[-\s]in[-\s]one\b" +
+        @"|\bclosed\s+loop\b|\bliquid\s+(?:cpu\s+)?cooler\b", O);
+
     public static CoolerParse ParseCooler(string title)
     {
         var r = new CoolerParse();
@@ -740,6 +776,8 @@ public static partial class PartListingParser
             r.TdpW = tdp;
         r.Argb = ArgbRx.IsMatch(title);
         r.Accessory = CoolerAccessoryRx.IsMatch(title);
+        r.Laptop = CoolerLaptopRx.IsMatch(title);
+        r.Desktop = CoolerDesktopRx.IsMatch(title);
         return r;
     }
 
@@ -791,6 +829,15 @@ public static partial class PartListingParser
         // v6.3: the test-bench / open-frame / whole-PC shapes that kept leaking
         // into the case list (owner report).
         @"|\btest\s?bench(?:\s+case)?\b|\bbench\s+table\b|\bopen\s+frame\b|\bopen[-\s]air\s+(?:case|frame|bench|pc)\b" +
+        // v7.2: the open-air shapes that still slipped through - a bare "open air",
+        // a mining/rack frame, an "exposed"/"open structure" build, a bench with
+        // no side panels, and the "for ATX/Micro/ITX motherboards" compatibility
+        // titles that describe an open test bench rather than a case model.
+        @"|\bopen[-\s]?air\b|\bopen\s+structure\b|\bexposed\s+(?:frame|build|components)\b" +
+        @"|\bmining\s+r(?:ig|ack)\b|\brackmount\b|\bwall[-\s]?mount\b|\bpc\s+bench\b|\bdining\s+bench\b" +
+        @"|\bno\s+side\s+panels?\b|\bside\s+panels?\s+(?:not\s+included|excluded|missing)\b" +
+        @"|\bframe\s+(?:case|only)\b|\bcase\s+frame\b|\balloy\s+steel\s+(?:gaming\s+)?case\s+for\b" +
+        @"|\bpc\s+test\s+bench\b|\bhardware\s+test\s+bench\b" +
         @"|\bpc\s+bench\b|\baccessories\s+only\b|\baccessory\s+only\b" +
         @"|\breplacement\s+part\b|\bcase\s+lid\b|\bfront\s+bezel\b|\btop\s+cover\b|\bpower\s+button\b" +
         @"|\bpizza\s+box\b|\bprebuilt\b|\bgaming\s+pc\b|\bdesktop\s+pc\b|\bcomplete\s+(?:pc|system|build)\b" +

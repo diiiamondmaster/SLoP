@@ -29,7 +29,7 @@ public class V61CategoryTests
         Assert.DoesNotContain("-pump", spec.Query, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("-block", spec.Query, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("-tube", spec.Query, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("CPU (cooler,heatsink)", spec.Query);
+        Assert.StartsWith("CPU cooler", spec.Query);
         Assert.Equal(131486, spec.CategoryIds![0]);
     }
 

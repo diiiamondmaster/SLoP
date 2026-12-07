@@ -47,6 +47,15 @@ public sealed class CpuListingFilter
         Rx(@"\bengineering sample\b|\bES\b|\bQS\b|qualification sample|\bOA3\b|oem tray es\b"),
         // laptop / mobile chips
         Rx(@"\blaptop\b|\bnotebook\b|\bmobile\b|chrome ?book|\bQM\b|\bHQ\b|\bMQ\b|\bU\b\s+processor|\bMX\b"),
+        // v7.2: box-only / empty-box listings. The owner's kick list had three of
+        // them: "AMD Ryzen 5 3600 empty box", "Lot of AMD Ryzen EMPTY Boxes w/
+        // Inserts" and "Intel Core i9-9900K Processor - Box Only". None said
+        // "no CPU", so every one reached the clean list and anchored a price to
+        // cardboard. "Boxed" and "original box" are legitimate (a retail chip in
+        // its box) and are deliberately NOT rejected.
+        Rx(@"\bempty\s+box(?:es)?\b|\bbox\s+only\b|\bpackaging\s+only\b|\bretail\s+box\s+only\b" +
+           @"|\bwithout\s+(?:the\s+)?(?:cpu|processor)\b|\bcpu\s+not\s+included\b|\bprocessor\s+not\s+included\b" +
+           @"|\bcooler\s+(?:and|&|with)\s+box\b|\bbox\s+(?:and|&|with)\s+cooler\b"),
         // lots (per-CPU price can't be attributed; same-model pairs are rejected like GPU lots)
         // v2.1: "Matching pair", "Lot 2 HP Intel ...", "Lot of (2)", "4x Lot" all
         // reached the clean list and dragged per-chip prices down by 2-4x.

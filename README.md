@@ -67,6 +67,63 @@ Want to kick the tires first? Run `SLoP.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v7.2.0 - RTX 50 / RX 9000 / Arc, cleaner cases, coolers, boards and drives
+
+**20 new GPU models.** The catalog grows from 78 to 98: NVIDIA's RTX 50 series
+(5050, 5060, 5060 Ti 8/16GB, 5070, 5070 Ti, 5080, 5090), AMD's RX 9000 series
+(9060 XT 8/16GB, 9070, 9070 XT, 9070 GRE) and Intel Arc (A380, A580, A750,
+A770 8/16GB, B570, B580). Each has its own include/exclude patterns (a 5070 Ti
+never feeds the 5070, an A770 needs a GPU context word), search query and
+performance data. The Deals page gets an **Intel** brand filter.
+
+**Cases.** Open-air cases, test benches, mining/rack frames and "no side
+panels" builds are rejected before they can reach the mATX/ATX lists - the
+owner's kicked "Versatile Black Alloy Steel Gaming Case for ATX/Micro/ITX" is
+one of the patterns. The solid-side-panel sections now actually fill: the old
+`-glass -tempered -window` negated search returned **zero** results on live
+scans, so both the glass and solid series run the same query and the local
+parser routes each listing by its side-panel wording.
+
+**CPU coolers.** The air-cooler list was 100% laptop heatsinks ("Toshiba
+Satellite heatsink / CPU cooling fan", "Genuine HP ENVY x360 ..."). Those are
+now rejected by laptop-model/OEM/part-number markers, and a desktop cooler that
+only says "cooling fan" still needs a desktop marker (socket, 120/140mm fan,
+heatpipes, TDP, a known cooler family). The air query changed from
+`CPU (cooler,heatsink)` to `CPU cooler` so desktop towers surface. AIO lists
+now reject custom-loop parts (reservoirs, G1/4 fittings, bare heat exchangers)
+and radiator fan packs.
+
+**Motherboards.** RAM-slot detection understands every title shape
+("4 x DIMM", "DDR4 4x", "4-DIMM", "memory slots: 4", "dual/quad channel") and
+the eBay item aspect names ("Number of Memory Slots", "DIMM Slots", ...).
+"X99 motherboard DDR3" is rejected (X99 is DDR4-only), "*BOARD ONLY*" and
+"repaired" boards are rejected, "Motherboard & CPU" bundles are caught, and
+"E3-1200 v5" no longer reads as the LGA 1200 socket.
+
+**NVMe.** Gen4/Gen5 coverage was thin because the base query ("1TB NVMe SSD")
+is sorted by price and its first 100 results are almost all Gen3. NVMe scan
+groups now run Gen4/Gen5 and PCIe 4.0/5.0 queries after the base one and route
+every result to its generation series. The known-model table gained the
+current Gen5 drives (T705, 9100 Pro, SN8100, MP700, Legend 970, Rocket 5,
+FireCuda 540), and a regex collision that made "SN8100" look like both Gen4
+and Gen5 is fixed.
+
+**CPUs.** "Empty box", "Box Only", "box and cooler only" and "without CPU"
+listings are rejected - the three box-only listings in the owner's kick list
+had all reached the clean list.
+
+**Background AI re-check (new toggle).** Settings -> AI listing review ->
+**Re-check scanned listings in the background**. Off by default. When on, a
+timer walks the listings already in the database (cheapest clean first), skips
+anything the AI has already judged, and asks for a **two-pass verdict**: the
+normal classifier plus an adversarial "find the catch" reviewer. A confident
+agreement moves a listing into the review queue; nothing is deleted and every
+action is logged in `ai_recheck_log`. Scan-time AI thresholds were raised too
+(promote 0.85, demote 0.90) so a single weak verdict cannot move a listing.
+
+[Full v7.2.0 release notes](docs/release_notes_v7.2.0.md) |
+[Built-in AI guide](docs/AI.md)
+
 ## New in v7.1.0 - model picker, benchmarked defaults, a faster vision model
 
 The built-in AI now has a **model picker**: Settings -> AI listing review lists
@@ -617,8 +674,8 @@ chart-only and never gets a column. Multi-variation ("drop-down") listings are
 expanded: every selection counts as its own item with its own price and a link that
 opens that exact selection on eBay.
 
-- **GPU Deal List** - one row per GPU model (78 models: NVIDIA GT 1030 through RTX 4090,
-  AMD RX 570 through RX 7900 XTX). Sorted by **Time Spy points per dollar** by
+- **GPU Deal List** - one row per GPU model (98 models: NVIDIA GT 1030 through RTX 5090,
+  AMD RX 570 through RX 9070 XT, Intel Arc A380 through B580). Sorted by **Time Spy points per dollar** by
   default so the best value floats to the top. Search by name, filter by brand, VRAM,
   a **numeric Time Spy minimum** (type any threshold), max price and minimum score/$
   (plus a "more filters" row for VRAM range / speed / bandwidth / TDP / Time Spy

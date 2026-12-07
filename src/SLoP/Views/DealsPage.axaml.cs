@@ -134,7 +134,7 @@ public partial class DealsPage : UserControl
             {
                 if (b.IsChecked == true)
                 {
-                    foreach (var other in new[] { SegBrandAll, SegBrandNvidia, SegBrandAmd })
+                    foreach (var other in new[] { SegBrandAll, SegBrandNvidia, SegBrandAmd, SegBrandIntel })
                         if (!ReferenceEquals(other, b)) other.IsChecked = false;
                     _brand = name;
                     Rebuild();
@@ -149,6 +149,7 @@ public partial class DealsPage : UserControl
         Brand(SegBrandAll, null);
         Brand(SegBrandNvidia, "NVIDIA");
         Brand(SegBrandAmd, "AMD");
+        Brand(SegBrandIntel, "Intel");
 
         FilterVram.SelectionChanged += (_, _) => Rebuild();
         FilterSearch.TextChanged += (_, _) => _searchDebounce.Start();
@@ -290,7 +291,7 @@ public partial class DealsPage : UserControl
         bool inStock = FilterInStock.IsChecked == true;
 
         IEnumerable<DealsRow> rows = _all;
-        if (_brand is "NVIDIA" or "AMD") rows = rows.Where(r => r.Model.Brand == _brand);
+        if (_brand is "NVIDIA" or "AMD" or "Intel") rows = rows.Where(r => r.Model.Brand == _brand);
         if (search.Length > 0) rows = rows.Where(r => r.ModelName.ToLowerInvariant().Contains(search));
         if (vramMinCombo > 0) rows = rows.Where(r => r.Model.VramGb >= vramMinCombo);
         if (tsMin is { } tsmin) rows = rows.Where(r => r.Model.TimeSpyGraphics >= tsmin);

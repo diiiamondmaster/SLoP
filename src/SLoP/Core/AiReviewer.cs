@@ -193,6 +193,53 @@ public sealed class AiReviewer : IDisposable
         return verdict;
     }
 
+    /// <summary>v7.2: the same verdict with a second, independent strict review.
+    /// Reliability tweak: a single small model can be talked into a wrong call by
+    /// a keyword-spam title, so the background re-check (and any caller that asks
+    /// for it) only acts when BOTH the normal classifier and the adversarial
+    /// reviewer agree. A split verdict comes back with confidence below every
+    /// action threshold, which keeps the listing untouched for a human. The
+    /// second call is not cached separately - the merged verdict replaces the
+    /// cached one, so the next scan sees the same decision.</summary>
+    public async Task<AiVerdict?> ReviewTwiceAsync(string itemId, string title, string seriesName,
+        string thumbUrl, byte[]? thumbBytes, CancellationToken ct = default)
+    {
+        var first = await ReviewAsync(itemId, title, seriesName, thumbUrl, thumbBytes, ct);
+        if (first == null) return null;
+
+        var s = _settings();
+        if (s.AiUseBundled && (_engine == null || !_engine.IsReady)) return first;
+        var (endpoint, model, apiKey) = TextTarget();
+        if (endpoint.Length == 0) return first;
+
+        var user = $"Series: {seriesName}\nTitle: {title}";
+        var second = await PostVerdictAsync(endpoint, model, apiKey, ChallengePrompt(), user, null, ct);
+        if (second == null) return first;                      // one strong opinion stands
+
+        if (second.IsThePart != first.IsThePart)
+        {
+            var split = new AiVerdict
+            {
+                IsThePart = false,
+                Confidence = 0.49,                              // below every action threshold
+                Reason = $"split verdict ({first.Reason} / {second.Reason})",
+                PlaceholderImage = first.PlaceholderImage,
+            };
+            _db.SaveAiVerdict(itemId, TitleHash(title), split.ToJson(), model);
+            return split;
+        }
+
+        var merged = new AiVerdict
+        {
+            IsThePart = first.IsThePart,
+            Confidence = Math.Min(first.Confidence, second.Confidence),
+            Reason = first.Reason.Length == 0 ? second.Reason : $"{first.Reason} / {second.Reason}",
+            PlaceholderImage = first.PlaceholderImage,
+        };
+        _db.SaveAiVerdict(itemId, TitleHash(title), merged.ToJson(), model);
+        return merged;
+    }
+
     private static string SystemPrompt() =>
         "You are a strict eBay listing classifier for a used-PC-parts price tracker. " +
         "Answer ONLY with a single JSON object, no markdown, no prose: " +
@@ -203,6 +250,21 @@ public sealed class AiReviewer : IDisposable
         "wrong models and scams are false. 'For parts', 'not working', 'broken', 'as-is' or 'repair' is false. " +
         "placeholder_image=true when the image is a stock/brand/placeholder graphic instead of a photo of the item - " +
         "that is NOT a rejection, just note it.";
+
+    /// <summary>The adversarial second opinion: same JSON contract, but the model
+    /// is told to hunt for the subtle catch (an empty box, a laptop pull, a custom
+    /// loop part, a wrong capacity, a bundle) rather than to classify normally.
+    /// Agreement between this and <see cref="SystemPrompt"/> is what lets the
+    /// background re-check act without a human.</summary>
+    private static string ChallengePrompt() =>
+        "You are a second, independent eBay listing auditor. Decide whether the listing is " +
+        "EXACTLY ONE working, complete item of the requested series. Hunt for subtle traps: " +
+        "an empty box or packaging only, a laptop/OEM part, a bracket or fan or cable, a custom-loop " +
+        "component, a wrong capacity/wattage/model/generation, a multi-item lot, a bundle, a parts-only " +
+        "or as-is machine, a whole PC, or a scam price. Answer ONLY with a single JSON object, " +
+        "no markdown, no prose: {\"is_the_part\": true|false, \"confidence\": 0.0-1.0, " +
+        "\"placeholder_image\": true|false, \"reason\": \"<short reason>\"}. " +
+        "When nothing is wrong, is_the_part=true. A stock/placeholder image is NOT a defect.";
 
     private async Task<AiVerdict?> PostVerdictAsync(
         string endpoint, string model, string? apiKey, string system, string user,

@@ -197,6 +197,14 @@ public sealed class Db : IDisposable
                   verdict TEXT NOT NULL,
                   model TEXT NOT NULL DEFAULT '',
                   created_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS ai_recheck_log(
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  item_id TEXT NOT NULL,
+                  title_hash TEXT NOT NULL,
+                  action TEXT NOT NULL,
+                  reason TEXT NOT NULL DEFAULT '',
+                  ts_utc TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS ix_arl_item ON ai_recheck_log(item_id);
                 """;
             m64b.ExecuteNonQuery();
         }
@@ -1316,6 +1324,90 @@ public sealed class Db : IDisposable
             cmd.Parameters.AddWithValue("@model", model ?? "");
             cmd.Parameters.AddWithValue("@ts", DateTime.UtcNow.ToString("o"));
             cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>v7.2: the most recent row of every listing seen in the last
+    /// <paramref name="days"/> days, cheapest clean rows first. The background AI
+    /// re-check walks this list: clean price leaders are what a wrong filter
+    /// damages most, and flagged rows are already waiting for a human.</summary>
+    public List<(string ItemId, string Title, string ModelId, string Flag)> RecentListingsForAiRecheck(
+        int limit, int days = 30)
+    {
+        var rows = new List<(string, string, string, string)>();
+        var before = DateTime.UtcNow.AddDays(-Math.Max(1, days)).ToString("o");
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT s.item_id, s.title, s.model_id, s.flag
+                FROM listing_snapshots s
+                JOIN (SELECT item_id, MAX(ts) AS mts FROM listing_snapshots
+                      WHERE item_id IS NOT NULL AND ts >= @before GROUP BY item_id) t
+                  ON s.item_id = t.item_id AND s.ts = t.mts
+                WHERE s.item_id IS NOT NULL AND s.title IS NOT NULL AND s.title <> ''
+                ORDER BY (CASE WHEN s.flag = '' THEN 0 ELSE 1 END), COALESCE(s.total, 999999)
+                LIMIT @limit
+                """;
+            cmd.Parameters.AddWithValue("@before", before);
+            cmd.Parameters.AddWithValue("@limit", Math.Max(1, limit));
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var id = r.GetString(0);
+                var title = r.GetString(1);
+                var mid = r.GetString(2);
+                var flag = r.IsDBNull(3) ? "" : r.GetString(3);
+                if (!rows.Any(x => x.Item1 == id))
+                    rows.Add((id, title, mid, flag));
+            }
+        }
+        return rows;
+    }
+
+    /// <summary>v7.2: apply a background-AI decision to every stored row of one
+    /// item and append it to the audit log. The original flag is kept when the
+    /// action is a demotion; a promotion only clears judgment flags (factual
+    /// flags like "shipping cost unknown" survive, as everywhere else).</summary>
+    public void ApplyAiRecheck(string itemId, string titleHash, string? newFlag, string action, string reason)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var tx = c.BeginTransaction())
+        {
+            using (var upd = c.CreateCommand())
+            {
+                upd.CommandText = "UPDATE listing_snapshots SET flag = @flag WHERE item_id = @id";
+                upd.Parameters.AddWithValue("@flag", newFlag ?? "");
+                upd.Parameters.AddWithValue("@id", itemId);
+                upd.ExecuteNonQuery();
+            }
+            using (var log = c.CreateCommand())
+            {
+                log.CommandText = """
+                    INSERT INTO ai_recheck_log(item_id, title_hash, action, reason, ts_utc)
+                    VALUES(@id, @hash, @action, @reason, @ts)
+                    """;
+                log.Parameters.AddWithValue("@id", itemId);
+                log.Parameters.AddWithValue("@hash", titleHash);
+                log.Parameters.AddWithValue("@action", action);
+                log.Parameters.AddWithValue("@reason", reason ?? "");
+                log.Parameters.AddWithValue("@ts", DateTime.UtcNow.ToString("o"));
+                log.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+    }
+
+    public int CountAiRechecks()
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT COUNT(*) FROM ai_recheck_log";
+            return Convert.ToInt32(cmd.ExecuteScalar());
         }
     }
 

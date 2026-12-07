@@ -913,24 +913,33 @@ public sealed class ScanService
             return m;
         }
 
+        // v7.2: NVMe groups run gen-specific queries after the base one (the base
+        // page is sorted by price and is nearly all Gen3). `seen` dedupes item ids
+        // across every query and page.
+        var specs = PartsCatalog.SpecsFor(group);
         for (int page = 0; page < 2; page++)
         {
-            var batch = await client.SearchAsync(PartsCatalog.SpecFor(group), settings.ZipCode,
-                settings.UsOnlyItems ? "US" : null, limit: 100, offset: page * 100, ct: ct);
-            rawCount += batch.Count;
-            foreach (var l in batch)
+            int pageRaw = 0;
+            foreach (var spec in specs)
             {
-                if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
-                if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
-                if (l.LocalPickup && l.Shipping is null) { Tally("local pickup only - no shipping"); continue; }
-                var part = filter.Evaluate(group, l, MedianOf);
-                if (part == null || part.RejectReason != null) { Tally("title junk"); continue; }   // other series / certain junk
-                if (part.FlagReason.Length == 0) clean.Add(part);
-                else { part.FlagReason = TruncFlags(part.FlagReason); flagged.Add(part); }
+                var batch = await client.SearchAsync(spec, settings.ZipCode,
+                    settings.UsOnlyItems ? "US" : null, limit: 100, offset: page * 100, ct: ct);
+                pageRaw += batch.Count;
+                foreach (var l in batch)
+                {
+                    if (string.IsNullOrEmpty(l.ItemId) || !seen.Add(l.ItemId)) continue;
+                    if (IsKicked != null && IsKicked(l.ItemId)) continue;   // v2.3: user-kicked listing
+                    if (l.LocalPickup && l.Shipping is null) { Tally("local pickup only - no shipping"); continue; }
+                    var part = filter.Evaluate(group, l, MedianOf);
+                    if (part == null || part.RejectReason != null) { Tally("title junk"); continue; }   // other series / certain junk
+                    if (part.FlagReason.Length == 0) clean.Add(part);
+                    else { part.FlagReason = TruncFlags(part.FlagReason); flagged.Add(part); }
+                }
             }
+            rawCount += pageRaw;
             // Same compression as the RAM groups: 8 clean listings feed every
             // generation series of the group; a third page is almost never worth it.
-            if (clean.Count >= 8 || batch.Count < 100) break;
+            if (clean.Count >= 8 || pageRaw < 100 * specs.Count) break;
             if (ct.IsCancellationRequested) break;
         }
         SortPartList(clean);
@@ -1047,7 +1056,7 @@ public sealed class ScanService
             if (_aiCallsThisRun >= _aiBudget || ct.IsCancellationRequested) return;
             var v = await ReviewWithThumbAsync(Ai, Thumbs, p.Candidate, p.Series.Name, ct);
             if (v == null) continue;
-            if (v.IsThePart && v.Confidence >= 0.75)
+            if (v.IsThePart && v.Confidence >= 0.85)
             {
                 p.FlagReason = "";
                 flagged.Remove(p);
@@ -1066,7 +1075,7 @@ public sealed class ScanService
             if (_aiCallsThisRun >= _aiBudget || ct.IsCancellationRequested) return;
             var v = await ReviewWithThumbAsync(Ai, Thumbs, p.Candidate, p.Series.Name, ct);
             if (v == null) continue;
-            if (!v.IsThePart && v.Confidence >= 0.80)
+            if (!v.IsThePart && v.Confidence >= 0.90)
             {
                 p.FlagReason = TruncFlags($"AI review: {v.Reason}");
                 clean.Remove(p);
@@ -1093,7 +1102,7 @@ public sealed class ScanService
             if (_aiCallsThisRun >= _aiBudget || ct.IsCancellationRequested) return;
             var v = await ReviewWithThumbAsync(Ai, Thumbs, l, modelName, ct);
             if (v == null) continue;
-            if (v.IsThePart && v.Confidence >= 0.75)
+            if (v.IsThePart && v.Confidence >= 0.85)
             {
                 l.FlagReason = "";
                 flagged.Remove(l);
@@ -1111,7 +1120,7 @@ public sealed class ScanService
             if (_aiCallsThisRun >= _aiBudget || ct.IsCancellationRequested) return;
             var v = await ReviewWithThumbAsync(Ai, Thumbs, l, modelName, ct);
             if (v == null) continue;
-            if (!v.IsThePart && v.Confidence >= 0.80)
+            if (!v.IsThePart && v.Confidence >= 0.90)
             {
                 l.FlagReason = TruncFlags($"AI review: {v.Reason}");
                 clean.Remove(l);
@@ -1425,9 +1434,22 @@ public sealed class ScanService
         }
         if (p.Series.Kind == PartKind.Motherboard && p.RamSlots == 0)
         {
-            var slots = Get("Number of Memory Slots") ?? Get("Memory Slots") ?? Get("RAM Slots");
-            if (!string.IsNullOrWhiteSpace(slots) && int.TryParse(new string(slots.TakeWhile(char.IsDigit).ToArray()), out var n))
-                p.RamSlots = n;
+            // v7.2: eBay's motherboard aspects name the slot count several ways
+            // ("Number of Memory Slots", "Memory Slots", "RAM Slots", "DIMM Slots",
+            // "Memory Slot(s)"). Try all of them before giving up.
+            var slots = Get("Number of Memory Slots") ?? Get("Memory Slots") ?? Get("RAM Slots")
+                        ?? Get("DIMM Slots") ?? Get("Memory Slot(s)") ?? Get("Number of RAM Slots");
+            if (!string.IsNullOrWhiteSpace(slots))
+            {
+                var digits = new string(slots.TakeWhile(char.IsDigit).ToArray());
+                if (digits.Length > 0 && int.TryParse(digits, out var n)) p.RamSlots = n;
+                else
+                {
+                    // "4 x DDR4" / "4x DIMM" - the first standalone memory count.
+                    var m = System.Text.RegularExpressions.Regex.Match(slots, @"(?<!\d)([2468])\s*(?:x\s*)?(?:dimm|ddr|slot)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    if (m.Success && int.TryParse(m.Groups[1].Value, out var n2)) p.RamSlots = n2;
+                }
+            }
         }
     }
 

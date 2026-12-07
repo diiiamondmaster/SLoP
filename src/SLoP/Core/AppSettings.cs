@@ -118,6 +118,21 @@ public sealed class AppSettings
     /// and bounds latency; cached verdicts never count against it.</summary>
     public int AiBudgetPerScan { get; set; } = 40;
 
+    // ---------------- v7.2: background re-check of scanned listings ----------------
+    /// <summary>Off by default. When on, the app walks previously scanned listings
+    /// in the background (cheapest clean rows first) and asks the local AI for a
+    /// second opinion. A confident two-pass junk verdict moves the row into the
+    /// review queue; nothing is ever deleted. Every action is logged in
+    /// ai_recheck_log and the listing can be restored from the review queue.</summary>
+    public bool AiBackgroundRecheckEnabled { get; set; } = false;
+    /// <summary>How many listings one background pass may inspect. Each listing
+    /// costs two model calls (normal + adversarial), so 25 listings is ~50 calls
+    /// and takes a few minutes on an old CPU. Cached verdicts cost nothing.</summary>
+    public int AiBackgroundRecheckBudget { get; set; } = 25;
+    /// <summary>Minutes between background passes. The pass only does work when
+    /// there are unreviewed listings left, so a short interval is cheap.</summary>
+    public int AiBackgroundRecheckMinutes { get; set; } = 20;
+
     /// <summary>null = built-in defaults, otherwise the full replacement list.</summary>
     public List<string>? GenericExclusions { get; set; }
     public List<string> ExtraExclusions { get; set; } = new();

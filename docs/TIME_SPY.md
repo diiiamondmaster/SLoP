@@ -141,3 +141,35 @@ The dataset is internally consistent with well-known relative performance:
 | Radeon RX 7900 GRE | 20,400 | reviews (between 7800 XT and 7900 XT) |
 | Radeon RX 7900 XT | 24,700 | owner stock reports + TSE ratio |
 | Radeon RX 7900 XTX | 28,300 | owner consensus "stock 28-29k" |
+
+## v7.2 additions (RTX 50, RX 9000, Intel Arc)
+
+The 20 models added in v7.2 use **review-derived Time Spy graphics estimates**,
+not UL medians: the cards are too new for a stable published median, and the
+app only needs a sane relative ordering for the build wizard's pairing and the
+Deals page's score-per-dollar sort. The values in `gpu_catalog.json` are:
+
+| Model | Time Spy graphics (est.) |
+| --- | --- |
+| RTX 5050 | 10,800 |
+| RTX 5060 | 14,800 |
+| RTX 5060 Ti 8GB / 16GB | 17,500 / 17,800 |
+| RTX 5070 | 21,500 |
+| RTX 5070 Ti | 25,500 |
+| RTX 5080 | 29,500 |
+| RTX 5090 | 39,000 |
+| RX 9060 XT 8GB / 16GB | 15,200 / 15,500 |
+| RX 9070 GRE | 21,000 |
+| RX 9070 | 23,500 |
+| RX 9070 XT | 26,000 |
+| Arc A380 | 4,600 |
+| Arc A580 | 9,200 |
+| Arc A750 | 10,800 |
+| Arc A770 8GB / 16GB | 11,800 / 12,000 |
+| Arc B570 | 10,800 |
+| Arc B580 | 12,200 |
+
+Steel Nomad is left at 0 for these models, which makes `PerfScores.GpuScore`
+fall back to Time Spy alone (the documented zero-trap guard). Replace the
+estimates with measured medians as they become available; the catalog is the
+only place that needs editing.

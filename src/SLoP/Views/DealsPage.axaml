@@ -23,6 +23,7 @@
               <ToggleButton x:Name="SegBrandAll" Classes="seg" Content="All brands" IsChecked="True"/>
               <ToggleButton x:Name="SegBrandNvidia" Classes="seg" Content="NVIDIA"/>
               <ToggleButton x:Name="SegBrandAmd" Classes="seg" Content="AMD"/>
+              <ToggleButton x:Name="SegBrandIntel" Classes="seg" Content="Intel"/>
             </StackPanel>
           </Border>
 

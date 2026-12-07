@@ -15,10 +15,10 @@ public class CatalogTests
     public static readonly GpuCatalog Catalog;
 
     [Fact]
-    public void Loads_78_Models_With_Complete_Data()
+    public void Loads_98_Models_With_Complete_Data()
     {
-        Assert.Equal(78, Catalog.Models.Count);
-        Assert.Equal(78, Catalog.Models.Select(m => m.Id).Distinct().Count());
+        Assert.Equal(98, Catalog.Models.Count);
+        Assert.Equal(98, Catalog.Models.Select(m => m.Id).Distinct().Count());
         foreach (var m in Catalog.Models)
         {
             Assert.True(m.TimeSpyGraphics > 0, $"{m.Id} missing Time Spy score");
@@ -32,8 +32,9 @@ public class CatalogTests
                 $"{m.Id} has neither strict nor loose include patterns");
             Assert.True(m.MentionPatterns.Length > 0, $"{m.Id} has no mention patterns");
         }
-        Assert.Equal(47, Catalog.Models.Count(m => m.Brand == "NVIDIA"));
-        Assert.Equal(31, Catalog.Models.Count(m => m.Brand == "AMD"));
+        Assert.Equal(55, Catalog.Models.Count(m => m.Brand == "NVIDIA"));
+        Assert.Equal(7, Catalog.Models.Count(m => m.Brand == "Intel"));
+        Assert.Equal(36, Catalog.Models.Count(m => m.Brand == "AMD"));
     }
 
     [Fact]

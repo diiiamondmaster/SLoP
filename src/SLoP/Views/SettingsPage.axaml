@@ -217,6 +217,28 @@
             </StackPanel>
             <NumericUpDown Grid.Column="1" x:Name="AiBudgetBox" Minimum="0" Maximum="400" Increment="5" Width="110" VerticalAlignment="Center"/>
           </Grid>
+          <!-- v7.2: background re-check of previously scanned listings -->
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" MaxWidth="430">
+              <TextBlock Text="Re-check scanned listings in the background" FontSize="12.5"/>
+              <TextBlock Text="off by default. Walks the listings already in the database (cheapest clean first), asks the AI twice, and moves confident junk into the review queue. Nothing is deleted; every action is logged." FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <CheckBox Grid.Column="1" x:Name="ChkAiBackground" VerticalAlignment="Center"/>
+          </Grid>
+          <Grid x:Name="AiBackgroundBudgetRow" ColumnDefinitions="*,Auto" IsVisible="False">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Listings per background pass" FontSize="12.5"/>
+              <TextBlock Text="each listing costs two model calls; cached verdicts are free" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+            </StackPanel>
+            <NumericUpDown Grid.Column="1" x:Name="AiBackgroundBudgetBox" Minimum="1" Maximum="200" Increment="5" Width="110" VerticalAlignment="Center"/>
+          </Grid>
+          <Grid x:Name="AiBackgroundMinutesRow" ColumnDefinitions="*,Auto" IsVisible="False">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Minutes between passes" FontSize="12.5"/>
+              <TextBlock Text="a pass only does work while unreviewed listings remain" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+            </StackPanel>
+            <NumericUpDown Grid.Column="1" x:Name="AiBackgroundMinutesBox" Minimum="5" Maximum="240" Increment="5" Width="110" VerticalAlignment="Center"/>
+          </Grid>
           <Border Classes="hsep"/>
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
