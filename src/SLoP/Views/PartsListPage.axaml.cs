@@ -70,11 +70,25 @@ public sealed class PartsRow
                 PartKind.Laptop => Point is { AvgLow3: > 0 }
                     ? $"{LaptopGpuScore:0} GPU - {LaptopPtsPer100:0.0} pts/$100"
                     : $"{LaptopGpuScore:0} GPU",
+                PartKind.Accessory => Series.TypeId switch
+                {
+                    "wifi-pcie" => "PCIe Wi-Fi adapter",
+                    "wifi-usb" => "USB Wi-Fi adapter",
+                    "fan-140" => "140mm case fan",
+                    "fan-120" => "120mm case fan",
+                    _ => "",
+                },
                 _ => "",
             };
         }
     }
-    public string SpecSubText => Series.Kind switch
+    /// <summary>v7.4: local-store badge ("NEWEGG", "ALIEXPRESS") - empty for the
+    /// eBay rows so the list stays unchanged for the existing data.</summary>
+    public string SourceBadge => Best is { Source: { Length: > 0 } src } && !src.Equals("ebay", StringComparison.OrdinalIgnoreCase)
+        ? src.ToUpperInvariant()
+        : "";
+
+    public string SpecSubText => (SourceBadge.Length > 0 ? SourceBadge + "  " : "") + (Series.Kind switch
     {
         PartKind.Cooler => Best?.Attrs is { Length: > 0 } a1 && (PartListing.AttrOf(a1, "argb")?.Length > 0)
             ? "ARGB lighting" : "",
@@ -84,7 +98,7 @@ public sealed class PartsRow
             : "",
         PartKind.Laptop => LaptopCpu + StateText + ChargerNeedText,
         _ => "",
-    };
+    });
 
     /// <summary>v6.3: the charger the machine needs when it ships without one -
     /// "needs 180W barrel" - so the separate charger page has a target.</summary>
@@ -346,9 +360,10 @@ public partial class PartsListPage : UserControl
         var monitor = kind == PartKind.Monitor;
         var laptop = kind == PartKind.Laptop;
         var charger = kind == PartKind.Charger;
+        var accessory = kind == PartKind.Accessory;
         TypeLabel.Text = ram ? "RAM type" : psu ? "Form" : mobo ? "Category" : "Category";
         SubLabel.Text = psu ? "Wattage" : mobo ? "Form factor" : "Capacity";
-        var other = cooler || pcCase || monitor || laptop || charger;
+        var other = cooler || pcCase || monitor || laptop || charger || accessory;
         SticksPanel.IsVisible = ram;
         CapacityPanel.IsVisible = ram;
         GenPanel.IsVisible = false;
@@ -385,11 +400,18 @@ public partial class PartsListPage : UserControl
             : monitor ? "Search 27, 1440p, 165Hz, OLED..."
             : laptop ? "Search Legion, Nitro, Katana, 3060..."
             : charger ? "Search 180W, Dell, USB-C, slim tip..."
+            : accessory ? "Search Wi-Fi 6, PCIe, 120mm, 140mm..."
             : "Search NVMe, 1TB, Samsung...";
 
         ComboType.Items.Clear();
         if (cooler || pcCase || monitor || laptop || charger)
             TypePanel.IsVisible = false;
+        else if (accessory)
+        {
+            foreach (var t in Core.PartsCatalog.AccessorySeries)
+                ComboType.Items.Add(new ComboBoxItem { Content = t.Name, Tag = t.Id });
+            ComboType.SelectedIndex = 0;
+        }
         else if (kind == PartKind.Psu)
         {
             foreach (var t in Core.PartsCatalog.PsuTypes)
@@ -488,6 +510,7 @@ public partial class PartsListPage : UserControl
         PartKind.Monitor => Core.PartsCatalog.MonitorSeries,
         PartKind.Laptop => Core.LaptopCatalog.AllSeries,
         PartKind.Charger => Core.PartsCatalog.ChargerSeries,
+        PartKind.Accessory => Core.PartsCatalog.AccessorySeries,
         _ => Core.PartsCatalog.DriveSeries,
     };
 

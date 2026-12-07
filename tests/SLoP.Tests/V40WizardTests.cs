@@ -196,6 +196,27 @@ public class V40WizardTests
         Assert.Equal(670, WizardSolver.PsuMinWatts(450, 70));     // 450+150+70
     }
 
+    [Fact]
+    public void X99_Xeon_Never_Gets_A_Ddr3_Kit_From_The_Half_Capacity_Fallback()
+    {
+        // v7.4 regression: the two-1x fallback used to try DDR3/DDR4/DDR5 in a
+        // fixed order, so an X99 Xeon (DDR4) could receive DDR3 Reg ECC.
+        var baseMarket = StandardMarket();
+        var dict = baseMarket.Listings.ToDictionary(k => k.Key, v => v.Value);
+        dict["ram-ddr3-reg-16gb"] = new List<ListingSnapshotRow>
+        {
+            Listing("ddr3-a", 8), Listing("ddr3-b", 9),
+        };
+        var market = new WizardMarket { Listings = dict, TrendUsd = baseMarket.TrendUsd };
+        var res = Solver(market).Solve(FullPc(1200));
+        Assert.NotEmpty(res.AllBuilds);
+        foreach (var b in res.AllBuilds)
+        {
+            if (!b.Parts.TryGetValue(WizardSlot.Ram, out var ram)) continue;
+            Assert.StartsWith("ram-ddr4", ram.Id);
+        }
+    }
+
     // ---------------- v7.3 Guided / Pro ----------------
 
     [Fact]

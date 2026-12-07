@@ -161,6 +161,9 @@ public sealed class ListingSnapshotRow
     public int LotCount { get; set; } = 1;
     /// <summary>Review-queue reason ("" = clean listing, counted toward the price point).</summary>
     public string Flag { get; set; } = "";
+    /// <summary>v7.4: where the listing came from - "ebay" (default), "newegg",
+    /// "aliexpress". Local scrapers write their source so the list can badge it.</summary>
+    public string Source { get; set; } = "ebay";
 
     // ---- part-series attributes (null for GPU rows) ----
     public double? CapacityGb { get; set; }

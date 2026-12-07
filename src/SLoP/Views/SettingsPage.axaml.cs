@@ -73,6 +73,8 @@ public partial class SettingsPage : UserControl
         AiTextModelBox.SelectionChanged += (_, _) => UpdateAiModelNotes();
         AiVisionModelBox.SelectionChanged += (_, _) => UpdateAiModelNotes();
         BtnAiSave.Click += async (_, _) => await SaveAiAsync();
+        BtnSaveScrape.Click += (_, _) => SaveScrapeSettings();
+        BtnScrapeNow.Click += async (_, _) => await ScrapeNowAsync();
         BtnAiTest.Click += async (_, _) => await TestAi();
         BtnAiDownload.Click += async (_, _) => { SaveAiCore(); await DownloadAiAsync(); };
         BtnExportKicks.Click += (_, _) =>
@@ -138,6 +140,12 @@ public partial class SettingsPage : UserControl
         ChkAiImage.IsChecked = s.AiImageCheckEnabled;
         AiBudgetBox.Value = s.AiBudgetPerScan;
         ChkAiBackground.IsChecked = s.AiBackgroundRecheckEnabled;
+        ChkScrapeNewegg.IsChecked = s.ScrapeNewegg;
+        ChkScrapeAliexpress.IsChecked = s.ScrapeAliexpress;
+        AliAppKeyBox.Text = s.AliExpressAppKey;
+        AliAppSecretBox.Text = s.AliExpressAppSecret;
+        AliTrackingBox.Text = s.AliExpressTrackingId;
+        BrowserPathBox.Text = s.BrowserExecutablePath;
         AiBackgroundBudgetBox.Value = s.AiBackgroundRecheckBudget;
         AiBackgroundMinutesBox.Value = s.AiBackgroundRecheckMinutes;
         UpdateAiModelNotes();
@@ -212,6 +220,48 @@ public partial class SettingsPage : UserControl
         Log.Info($"AI review {(s.AiReviewEnabled
             ? $"enabled ({(s.AiUseBundled ? "built-in llama.cpp" : s.AiModel + " @ " + s.AiEndpoint)}, budget {s.AiBudgetPerScan}/scan, images {(s.AiImageCheckEnabled ? "on" : "off")})"
             : "disabled")}.");
+    }
+
+    private void SaveScrapeSettings()
+    {
+        var s = AppServices.Settings;
+        s.ScrapeNewegg = ChkScrapeNewegg.IsChecked == true;
+        s.ScrapeAliexpress = ChkScrapeAliexpress.IsChecked == true;
+        s.AliExpressAppKey = (AliAppKeyBox.Text ?? "").Trim();
+        s.AliExpressAppSecret = (AliAppSecretBox.Text ?? "").Trim();
+        s.AliExpressTrackingId = (AliTrackingBox.Text ?? "").Trim();
+        s.BrowserExecutablePath = (BrowserPathBox.Text ?? "").Trim();
+        s.Save();
+        AppServices.RebuildLocalScraper();
+        ScrapeStatus.Text = "Saved.";
+    }
+
+    private async Task ScrapeNowAsync()
+    {
+        SaveScrapeSettings();
+        if (!AppServices.Settings.ScrapeNewegg && !AppServices.Settings.ScrapeAliexpress)
+        {
+            ScrapeStatus.Text = "Tick at least one source first.";
+            return;
+        }
+        BtnScrapeNow.IsEnabled = false;
+        ScrapeStatus.Text = "Scraping local stores...";
+        try
+        {
+            var summary = await AppServices.LocalScraper.RunAsync();
+            ScrapeStatus.Text = $"{summary.Mapped} listings mapped to {summary.SeriesTouched} series" +
+                                (summary.Blocked ? " - a source was blocked (see the log)" : "") +
+                                (summary.Errors.Count > 0 ? " - " + summary.Errors[0] : "");
+            Log.Info($"Local scrape: {summary.Mapped} mapped, {summary.Rejected} rejected, {summary.SeriesTouched} series" +
+                     (summary.Blocked ? " (blocked)" : "") +
+                     (summary.Errors.Count > 0 ? " - " + string.Join(" | ", summary.Errors) : ""));
+        }
+        catch (Exception ex)
+        {
+            ScrapeStatus.Text = "Scrape failed: " + ex.Message;
+            Log.Error("Local scrape failed", ex);
+        }
+        finally { BtnScrapeNow.IsEnabled = true; }
     }
 
     private async Task SaveAiAsync()

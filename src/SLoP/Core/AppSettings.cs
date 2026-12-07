@@ -74,6 +74,8 @@ public sealed class AppSettings
     public bool ScanChargers { get; set; } = true;
     public bool ScanCpus { get; set; } = true;
     public bool ScanMotherboards { get; set; } = true;
+    /// <summary>v7.4: local-store accessories (Wi-Fi adapters, case fans).</summary>
+    public bool ScanAccessories { get; set; } = true;
     // (v1.7: RamInclude4StickKits was removed - max-sticks is now a per-view filter
     // on the RAM list page, so every kit size stays in the scan and the database.)
 
@@ -132,6 +134,22 @@ public sealed class AppSettings
     /// <summary>Minutes between background passes. The pass only does work when
     /// there are unreviewed listings left, so a short interval is cheap.</summary>
     public int AiBackgroundRecheckMinutes { get; set; } = 20;
+
+    // ---------------- v7.4: local store scraping ----------------
+    /// <summary>Scrape Newegg category pages (cases, monitors, boards, coolers,
+    /// case fans, Wi-Fi adapters) with the local browser. Off by default - the
+    /// first run needs Edge/Chromium and may hit Cloudflare on a datacenter IP.</summary>
+    public bool ScrapeNewegg { get; set; } = false;
+    /// <summary>Query AliExpress through the free affiliate API. Needs the three
+    /// credentials below; the HTML site has a slider CAPTCHA wall.</summary>
+    public bool ScrapeAliexpress { get; set; } = false;
+    public string AliExpressAppKey { get; set; } = "";
+    public string AliExpressAppSecret { get; set; } = "";
+    public string AliExpressTrackingId { get; set; } = "";
+    /// <summary>Optional explicit Chromium/Edge executable for the Newegg
+    /// browser. Empty = use the installed Edge channel, then the Playwright
+    /// default.</summary>
+    public string BrowserExecutablePath { get; set; } = "";
 
     /// <summary>null = built-in defaults, otherwise the full replacement list.</summary>
     public List<string>? GenericExclusions { get; set; }

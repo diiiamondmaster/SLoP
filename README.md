@@ -67,6 +67,31 @@ Want to kick the tires first? Run `SLoP.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v7.4.0 - local store scraping and the RAM fix
+
+SLoP can now read **Newegg** and **AliExpress** locally, next to the eBay scan.
+New in Settings -> **Local store scraping**:
+
+- **Newegg**: cases, monitors, motherboards, CPU coolers, case fans and Wi-Fi
+  adapters. Category pages are read through the installed Edge/Chromium
+  (Cloudflare blocks plain HTTP), then parsed for title, item number, price,
+  shipping label, brand and the item-info specs (socket, chipset, M.2, form
+  factor). Blocked pages are reported, never parsed as results.
+- **AliExpress**: motherboards, CPU coolers, Wi-Fi adapters and fans through the
+  official free **Affiliate API** (`aliexpress.affiliate.product.query`). The
+  HTML site has a slider CAPTCHA; the affiliate API needs a free affiliate
+  account (app key, app secret, tracking id) and then runs unattended.
+- New rows carry a **NEWEGG** / **ALIEXPRESS** badge, and a new **Wi-Fi & fans**
+  page lists USB/PCIe adapters and 120mm/140mm fans.
+- A **Scrape now** button and a 12-hour timer keep the stores fresh.
+
+The build wizard's wrong-RAM bug is fixed: the half-capacity fallback used to
+try DDR3/DDR4/DDR5 in a fixed order, which could pair an X99 Xeon with DDR3. It
+now only tries the CPU's allowed memory families.
+
+[Full v7.4.0 release notes](docs/release_notes_v7.4.0.md) |
+[Local scraping guide](docs/SCRAPING.md)
+
 ## New in v7.3.0 - the build wizard: Guided and Pro
 
 The wizard has two new faces.

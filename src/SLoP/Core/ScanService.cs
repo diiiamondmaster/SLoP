@@ -539,6 +539,7 @@ public sealed class ScanService
             PartKind.Charger => settings.ScanChargers,
             PartKind.Psu => settings.ScanPsus,
             PartKind.Motherboard => settings.ScanMotherboards,
+            PartKind.Accessory => settings.ScanAccessories,
             _ => false,
         });
 

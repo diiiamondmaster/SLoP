@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Data\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Data\*.html" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

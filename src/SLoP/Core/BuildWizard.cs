@@ -1979,7 +1979,11 @@ public sealed class WizardSolver
             // even when no 2x kit exists at this capacity.
             if (_ramByCapacity != null && maxSticks != 1)
             {
-                foreach (var family in new[] { "ddr3", "ddr4", "ddr5" })
+                // v7.4: the half-capacity fallback used to try DDR3/DDR4/DDR5 in a
+                // fixed order regardless of the CPU. That is how an X99 Xeon (DDR4)
+                // ended up with a DDR3 Reg ECC kit in the build. Only the CPU's
+                // allowed families are eligible now.
+                foreach (var family in families)
                 {
                     var half = CombinedHalfCapacitySingles(family, capacityGb);
                     if (half != null) return half;

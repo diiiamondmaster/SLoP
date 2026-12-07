@@ -189,6 +189,13 @@ public sealed class Db : IDisposable
         catch (SqliteException) { /* column already exists */ }
         try
         {
+            using var m74 = c.CreateCommand();
+            m74.CommandText = "ALTER TABLE listing_snapshots ADD COLUMN source TEXT NOT NULL DEFAULT 'ebay'";
+            m74.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
+        try
+        {
             using var m64b = c.CreateCommand();
             m64b.CommandText = """
                 CREATE TABLE IF NOT EXISTS ai_verdicts(
@@ -1207,9 +1214,9 @@ public sealed class Db : IDisposable
                         INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
                           price, ship, total, seller, url, condition, end_time, lot_count, flag,
                           capacity_gb, sticks, speed_mt, per_gb, adj_per_gb, form_factor,
-                          pcie_gen, modular_type, drive_era, attrs, thumb_url)
+                          pcie_gen, modular_type, drive_era, attrs, thumb_url, source)
                         VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag,
-                          @cap, @sticks, @spd, @pgb, NULL, @ff, NULL, NULL, NULL, @attrs, @thumb)
+                          @cap, @sticks, @spd, @pgb, NULL, @ff, NULL, NULL, NULL, @attrs, @thumb, @source)
                         """;
                     cmd.Parameters.AddWithValue("@run", run);
                     cmd.Parameters.AddWithValue("@mid", mid ?? "");
@@ -1233,6 +1240,7 @@ public sealed class Db : IDisposable
                     cmd.Parameters.AddWithValue("@ff", (object?)GetStringProp(s, "form_factor", null) ?? DBNull.Value);
                     cmd.Parameters.AddWithValue("@attrs", (object?)GetStringProp(s, "attrs", null) ?? DBNull.Value);
                     cmd.Parameters.AddWithValue("@thumb", (object?)GetStringProp(s, "thumb_url", null) ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@source", GetStringProp(s, "source", "ebay"));
                     cmd.ExecuteNonQuery();
                     restored++;
                 }
@@ -1759,9 +1767,9 @@ public sealed class Db : IDisposable
                     INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
                       price, ship, total, seller, url, condition, end_time, lot_count, flag,
                       capacity_gb, sticks, speed_mt, per_gb, adj_per_gb, form_factor,
-                      pcie_gen, modular_type, drive_era, attrs, thumb_url)
+                      pcie_gen, modular_type, drive_era, attrs, thumb_url, source)
                     VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag,
-                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era, @attrs, @thumb);
+                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era, @attrs, @thumb, @source);
                     """;
                 cmd.Parameters.AddWithValue("@run", runId);
                 cmd.Parameters.AddWithValue("@mid", modelId);
@@ -1789,6 +1797,7 @@ public sealed class Db : IDisposable
                 cmd.Parameters.AddWithValue("@era", (object?)r.DriveEra ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@attrs", (object?)r.Attrs ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@thumb", (object?)r.ThumbUrl ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@source", string.IsNullOrWhiteSpace(r.Source) ? "ebay" : r.Source);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -1821,9 +1830,9 @@ public sealed class Db : IDisposable
                     INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
                       price, ship, total, seller, url, condition, end_time, lot_count, flag,
                       capacity_gb, sticks, speed_mt, per_gb, adj_per_gb, form_factor,
-                      pcie_gen, modular_type, drive_era, attrs, thumb_url)
+                      pcie_gen, modular_type, drive_era, attrs, thumb_url, source)
                     VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag,
-                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era, @attrs, @thumb);
+                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era, @attrs, @thumb, @source);
                     """;
                 cmd.Parameters.AddWithValue("@run", runId);
                 cmd.Parameters.AddWithValue("@mid", modelId);
@@ -1851,6 +1860,7 @@ public sealed class Db : IDisposable
                 cmd.Parameters.AddWithValue("@era", (object?)r.DriveEra ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@attrs", (object?)r.Attrs ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@thumb", (object?)r.ThumbUrl ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@source", string.IsNullOrWhiteSpace(r.Source) ? "ebay" : r.Source);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -2068,6 +2078,7 @@ public sealed class Db : IDisposable
             EndTime = GetS(r, "end_time"),
             LotCount = r.GetInt32(r.GetOrdinal("lot_count")),
             Flag = HasColumn(r, "flag") ? GetS(r, "flag") : "",
+            Source = HasColumn(r, "source") ? GetS(r, "source") : "ebay",
             CapacityGb = HasColumn(r, "capacity_gb") ? GetNullableDouble(r, "capacity_gb") : null,
             Sticks = HasColumn(r, "sticks") ? GetNullableInt(r, "sticks") : null,
             SpeedMt = HasColumn(r, "speed_mt") ? GetNullableInt(r, "speed_mt") : null,

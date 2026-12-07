@@ -157,6 +157,12 @@
                 <TextBlock Text="Laptop chargers"/>
               </StackPanel>
             </Button>
+            <Button x:Name="NavAccessories" Classes="nav">
+              <StackPanel Orientation="Horizontal" Spacing="11">
+                <Path Classes="ticon" Data="{StaticResource Icon.Box}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
+                <TextBlock Text="Wi-Fi &amp; fans"/>
+              </StackPanel>
+            </Button>
 
               <TextBlock Classes="navlabel" Text="SYSTEM"/>
               <Button x:Name="NavScan" Classes="nav">
@@ -230,6 +236,7 @@
         <v:PartsHistoryPage x:Name="LaptopHistoryPage" IsVisible="False"/>
         <v:PartsListPage x:Name="ChargerListPage" IsVisible="False"/>
         <v:PartsHistoryPage x:Name="ChargerHistoryPage" IsVisible="False"/>
+        <v:PartsListPage x:Name="AccessoryListPage" IsVisible="False"/>
         <v:ScanPage x:Name="ScanPage" IsVisible="False"/>
         <v:WizardPage x:Name="WizardPage" IsVisible="False"/>
         <v:SettingsPage x:Name="SettingsPage" IsVisible="False"/>

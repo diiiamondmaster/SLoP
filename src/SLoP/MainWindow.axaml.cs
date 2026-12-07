@@ -70,6 +70,7 @@ public partial class MainWindow : Window
         LaptopHistoryPage.Init(Core.PartKind.Laptop);
         ChargerListPage.Init(Core.PartKind.Charger);
         ChargerHistoryPage.Init(Core.PartKind.Charger);
+        AccessoryListPage.Init(Core.PartKind.Accessory);
 
         _navPages = new (Control page, Button nav, string title)[]
         {
@@ -95,6 +96,7 @@ public partial class MainWindow : Window
             (LaptopHistoryPage, NavLaptops, "Laptop price history"),
             (ChargerListPage, NavChargers, "Laptop chargers"),
             (ChargerHistoryPage, NavChargers, "Charger price history"),
+            (AccessoryListPage, NavAccessories, "Wi-Fi adapters & case fans"),
             (ScanPage, NavScan, "Scan & activity"),
             (WizardPage, NavWizard, "Build wizard"),
             (SettingsPage, NavSettings, "Settings"),
@@ -115,6 +117,7 @@ public partial class MainWindow : Window
             (NavMonitors, MonitorListPage, MonitorHistoryPage),
             (NavLaptops, LaptopListPage, LaptopHistoryPage),
             (NavChargers, ChargerListPage, ChargerHistoryPage),
+            (NavAccessories, AccessoryListPage, AccessoryListPage),
         };
         NavGpu.Click += (_, _) => ShowCategory(NavGpu);
         NavMemory.Click += (_, _) => ShowCategory(NavMemory);
@@ -127,6 +130,7 @@ public partial class MainWindow : Window
         NavMonitors.Click += (_, _) => ShowCategory(NavMonitors);
         NavLaptops.Click += (_, _) => ShowCategory(NavLaptops);
         NavChargers.Click += (_, _) => ShowCategory(NavChargers);
+        NavAccessories.Click += (_, _) => ShowCategory(NavAccessories);
         NavScan.Click += (_, _) => ShowPage(ScanPage, NavScan);
         NavWizard.Click += (_, _) => { WizardPage.StartFresh(); ShowPage(WizardPage, NavWizard); };
         NavSettings.Click += (_, _) => ShowPage(SettingsPage, NavSettings);
@@ -227,7 +231,7 @@ public partial class MainWindow : Window
       PsuListPage, PsuHistoryPage, CpuListPage, CpuHistoryPage, MoboListPage, MoboHistoryPage,
       CoolerListPage, CoolerHistoryPage, CaseListPage, CaseHistoryPage,
       MonitorListPage, MonitorHistoryPage, LaptopListPage, LaptopHistoryPage,
-      ChargerListPage, ChargerHistoryPage, WizardPage };
+      ChargerListPage, ChargerHistoryPage, AccessoryListPage, WizardPage };
 
     /// <summary>Refreshes every page's data (used after destructive actions like a history reset).</summary>
     public void RefreshPages()
@@ -276,6 +280,7 @@ public partial class MainWindow : Window
         else if (ReferenceEquals(page, LaptopHistoryPage)) LaptopHistoryPage.RefreshData();
         else if (ReferenceEquals(page, ChargerListPage)) ChargerListPage.RefreshData();
         else if (ReferenceEquals(page, ChargerHistoryPage)) ChargerHistoryPage.RefreshData();
+        else if (ReferenceEquals(page, AccessoryListPage)) AccessoryListPage.RefreshData();
         else if (ReferenceEquals(page, WizardPage)) WizardPage.RefreshData();
     }
 

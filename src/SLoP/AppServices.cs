@@ -23,6 +23,9 @@ public static class AppServices
     /// <summary>v7.2: the optional background re-check of previously scanned
     /// listings. Inert unless both AI switches are on; null-safe everywhere.</summary>
     public static Core.AiBackgroundReviewer AiBackground { get; private set; } = null!;
+    /// <summary>v7.4: the local Newegg/AliExpress scraper. Rebuilt when the
+    /// scraping settings change (browser path, affiliate credentials).</summary>
+    public static Core.Scraping.LocalScrapeService LocalScraper { get; private set; } = null!;
     /// <summary>v7.0: the built-in llama.cpp engine - downloads the runtime and
     /// models, then runs the text/vision servers on 127.0.0.1. Null-safe: the app
     /// is fully usable without it.</summary>
@@ -96,6 +99,9 @@ public static class AppServices
                () => AiEngine.IsReady, ct => AiEngine.StartConfiguredAsync(ct)));
         if (Settings.AiReviewEnabled && Settings.AiBackgroundRecheckEnabled)
             AiBackground.Start();
+
+        LocalScraper = new Core.Scraping.LocalScrapeService(Database, () => Settings);
+        ArmLocalScrapeTimer();
 
         // v7.0: if the built-in models are already on disk, bring the text server
         // up in the background so the first scan of the session can use it. A
@@ -210,12 +216,46 @@ public static class AppServices
         return (int)Math.Ceiling(Math.Max(50, targets) * 1.25);
     }
 
+    /// <summary>Rebuilds the local scraper after the settings page changes the
+    /// browser path or the AliExpress credentials.</summary>
+    public static void RebuildLocalScraper()
+    {
+        try
+        {
+            LocalScraper = new Core.Scraping.LocalScrapeService(Database, () => Settings);
+            ArmLocalScrapeTimer();
+        }
+        catch (Exception ex) { Core.Log.Error("Could not rebuild the local scraper", ex); }
+    }
+
+    private static System.Threading.Timer? _localScrapeTimer;
+
+    /// <summary>v7.4: run the local stores on a timer so the owner never has to
+    /// remember to click. Twelve hours is deliberately conservative: Newegg's
+    /// Cloudflare and AliExpress's affiliate quota both dislike frequent hits.</summary>
+    private static void ArmLocalScrapeTimer()
+    {
+        try { _localScrapeTimer?.Dispose(); } catch { }
+        _localScrapeTimer = null;
+        if (!Settings.ScrapeNewegg && !Settings.ScrapeAliexpress) return;
+        _localScrapeTimer = new System.Threading.Timer(_ =>
+        {
+            try
+            {
+                if (Settings.ScrapeNewegg || Settings.ScrapeAliexpress)
+                    _ = LocalScraper.RunAsync();
+            }
+            catch (Exception ex) { Core.Log.Error("Scheduled local scrape failed", ex); }
+        }, null, TimeSpan.FromMinutes(5), TimeSpan.FromHours(12));
+    }
+
     public static void Shutdown()
     {
         try { Schedule?.Dispose(); } catch { }
         try { Kicked?.Dispose(); } catch { }
         try { Ai?.Dispose(); } catch { }
         try { AiBackground?.Dispose(); } catch { }
+        try { _localScrapeTimer?.Dispose(); } catch { }
         try { AiEngine?.Dispose(); } catch { }
         try { Thumbs?.Dispose(); } catch { }
         try { Database?.Dispose(); } catch { }

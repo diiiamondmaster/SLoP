@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace SLoP.Core;
 
-public enum PartKind { Ram, Drive, Psu, Motherboard, Cooler, Case, Monitor, Laptop, Charger }
+public enum PartKind { Ram, Drive, Psu, Motherboard, Cooler, Case, Monitor, Laptop, Charger, Accessory }
 
 /// <summary>
 /// v3.0: the eBay-side search layer for every scan target (docs/SEARCH_METHODOLOGY.md
@@ -786,6 +786,7 @@ public static class PartsCatalog
             PartKind.Monitor => MonitorTypeDef.Category,
             PartKind.Laptop => EbayCategory.Laptop,
             PartKind.Charger => EbayCategory.LaptopCharger,
+            PartKind.Accessory => s.TypeId.StartsWith("fan", StringComparison.Ordinal) ? 573 : 31,
             _ => 0,
         };
         var conditionIds = s.Kind switch
@@ -794,7 +795,7 @@ public static class PartsCatalog
             // v6.0: the cooler market is overwhelmingly NEW listings; cases and monitors
             // have a real used market too. v6.3: chargers are mostly new-old-stock /
             // new compatibles - include NEW or the charger scan is mostly empty.
-            PartKind.Cooler or PartKind.Case or PartKind.Charger => EbayCategory.UsedAndNewConditionIds,
+            PartKind.Cooler or PartKind.Case or PartKind.Charger or PartKind.Accessory => EbayCategory.UsedAndNewConditionIds,
             _ => null,
         };
         return queries.Select(q => new EbayClient.SearchSpec
@@ -845,6 +846,10 @@ public static class PartsCatalog
     public static IEnumerable<PartSeries> MonitorSeries => All.Where(s => s.Kind == PartKind.Monitor);
     public static IEnumerable<PartSeries> LaptopSeries => All.Where(s => s.Kind == PartKind.Laptop);
     public static IEnumerable<PartSeries> ChargerSeries => All.Where(s => s.Kind == PartKind.Charger);
+    /// <summary>v7.4: Wi-Fi adapters and case fans - the local-store "bits and
+    /// bobs" the owner asked for. One series per shape so the list page can
+    /// filter them and the wizard can later add them as slots.</summary>
+    public static IEnumerable<PartSeries> AccessorySeries => All.Where(s => s.Kind == PartKind.Accessory);
 
     public static PartSeries? Find(string id) => All.FirstOrDefault(s => s.Id == id);
 
@@ -976,6 +981,32 @@ public static class PartsCatalog
         // through; the floor scales with the panel class. v6.3 lowers the floors:
         // the accessory junk is rejected locally now, and the old $35 floor was
         // hiding the cheapest working 24" panels.
+        // v7.4: local-store accessories (Wi-Fi adapters and case fans).
+        list.Add(new PartSeries
+        {
+            Id = "wifi-usb", Kind = PartKind.Accessory, TypeId = "wifi-usb",
+            TypeName = "USB Wi-Fi adapter", Name = "USB Wi-Fi adapter",
+            SearchQuery = "USB WiFi adapter", SearchFloorUsd = 8,
+        });
+        list.Add(new PartSeries
+        {
+            Id = "wifi-pcie", Kind = PartKind.Accessory, TypeId = "wifi-pcie",
+            TypeName = "PCIe Wi-Fi adapter", Name = "PCIe Wi-Fi adapter",
+            SearchQuery = "PCIe WiFi adapter", SearchFloorUsd = 10,
+        });
+        list.Add(new PartSeries
+        {
+            Id = "fan-120", Kind = PartKind.Accessory, TypeId = "fan-120",
+            TypeName = "120mm case fan", Name = "120mm case fan",
+            SearchQuery = "120mm case fan", SearchFloorUsd = 3,
+        });
+        list.Add(new PartSeries
+        {
+            Id = "fan-140", Kind = PartKind.Accessory, TypeId = "fan-140",
+            TypeName = "140mm case fan", Name = "140mm case fan",
+            SearchQuery = "140mm case fan", SearchFloorUsd = 4,
+        });
+
         foreach (var (inches, sizeLabel) in MonitorTypeDef.Sizes)
             foreach (var res in MonitorTypeDef.Resolutions)
             {

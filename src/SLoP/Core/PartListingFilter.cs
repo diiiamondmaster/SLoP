@@ -16,6 +16,10 @@ public sealed class PartFilterOptions
     public double MinSellerFeedbackPct { get; set; } = 90.0;
     /// <summary>Absolute minimum total price for any part listing (scam floor).</summary>
     public decimal MinTotalUsd { get; set; } = 4m;
+    /// <summary>v7.4: local store scrapers (Newegg/AliExpress) sell NEW items;
+    /// the eBay rules only accept NEW for the x79/x99 board market. Local
+    /// listings are allowed through the condition gate when this is on.</summary>
+    public bool AllowNewCondition { get; set; }
 }
 
 /// <summary>A RAM or drive listing with its parsed attributes and computed values.
@@ -509,7 +513,7 @@ public sealed partial class PartListingFilter
         // Condition by id (localized display strings are unreliable: "D'occasion").
         var cond = (l.Condition ?? "").ToLowerInvariant();
         var condId = l.ConditionId ?? "";
-        var newOk = AcceptsNewCondition(series);   // x79/x99: NEW boards are in-scope
+        var newOk = AcceptsNewCondition(series) || _options.AllowNewCondition;   // x79/x99 + local new stores
         if (condId.Length > 0)
         {
             if (!UsedTierConditionIds.Contains(condId) && !(newOk && NewTierConditionIds.Contains(condId)))
@@ -538,6 +542,8 @@ public sealed partial class PartListingFilter
             return EvaluateMonitor(series, l, title, condId, cond, marketMedianPerUnit);
         if (series.Kind == PartKind.Charger)
             return EvaluateCharger(series, l, title, condId, cond, marketMedianPerUnit);
+        if (series.Kind == PartKind.Accessory)
+            return EvaluateAccessory(series, l, title, condId, cond, marketMedianPerUnit);
 
         if (IsJunkCategory(l.PrimaryCategory)) return null;
 
@@ -711,6 +717,33 @@ public sealed partial class PartListingFilter
         if (!defectSeries && p.CosmeticDamage)
             flags.Add("cosmetic damage stated (scratch / backlight bleed) - priced accordingly");
         if (flags.Count > 0) part.FlagReason = string.Join("; ", flags);
+        return FinishEvaluation(part, title, condId, cond, median);
+    }
+
+    /// <summary>v7.4: Wi-Fi adapters and case fans. These are simple
+    /// single-item products: the title must name the product family, and a
+    /// 140mm fan must not be sold as 120mm (or the reverse). Everything else is
+    /// the shared junk/condition/price tail.</summary>
+    private PartListing? EvaluateAccessory(PartSeries series, ListingCandidate l, string title,
+        string condId, string cond, double? median)
+    {
+        var cat = (l.PrimaryCategory ?? "").ToLowerInvariant();
+        if (cat.Contains("laptop") && !cat.Contains("adapter")) return null;
+        if (Regex.IsMatch(title, @"\bfor\s+parts\b|\bbroken\b|\bnot\s+working\b", O)) return null;
+
+        if (series.TypeId.StartsWith("wifi", StringComparison.Ordinal))
+        {
+            if (!Regex.IsMatch(title, @"\bwi-?fi\b|wireless|802\.11", O)) return null;
+        }
+        else
+        {
+            if (!Regex.IsMatch(title, @"\bfan\b", O)) return null;
+            var is140 = Regex.IsMatch(title, @"\b140\s*mm\b", O);
+            if (series.TypeId == "fan-140" && !is140) return null;
+            if (series.TypeId == "fan-120" && is140) return null;
+        }
+
+        var part = new PartListing { Candidate = l, Series = series, CapacityGb = 0 };
         return FinishEvaluation(part, title, condId, cond, median);
     }
 
@@ -903,6 +936,7 @@ public sealed partial class PartListingFilter
         PartKind.Monitor => (18.0, 3500.0),
         PartKind.Laptop => (100.0, 6000.0),
         PartKind.Charger => (5.0, 400.0),
+        PartKind.Accessory => (3.0, 300.0),
         PartKind.Psu or PartKind.Motherboard => (4.0, 2000.0),
         _ => (0.0, double.MaxValue),
     };
@@ -1029,11 +1063,13 @@ public sealed partial class PartListingFilter
         // Condition by id (the authority for localized strings).
         var cond = (l.Condition ?? "").ToLowerInvariant();
         var condId = l.ConditionId ?? "";
-        // v3.0: x79/x99 accept NEW boards too (owner spec).
+        // v3.0: x79/x99 accept NEW boards too (owner spec). v7.4: local stores
+        // (Newegg/AliExpress) sell new boards too.
+        var newOk = AcceptsNewCondition(series) || _options.AllowNewCondition;
         if (condId.Length > 0 && !UsedTierConditionIds.Contains(condId) &&
-            !(AcceptsNewCondition(series) && NewTierConditionIds.Contains(condId))) return null;
+            !(newOk && NewTierConditionIds.Contains(condId))) return null;
         if (condId.Length == 0 && (cond.Contains("parts") || cond.Contains("not working") ||
-            (!AcceptsNewCondition(series) && Regex.IsMatch(cond, @"(?<!like )\bnew\b|neuf")))) return null;
+            (!newOk && Regex.IsMatch(cond, @"(?<!like )\bnew\b|neuf")))) return null;
 
         foreach (var rx in MoboJunk) if (rx.IsMatch(title)) return null;
 

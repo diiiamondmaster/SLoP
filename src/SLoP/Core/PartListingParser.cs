@@ -840,7 +840,7 @@ public static partial class PartListingParser
         @"|\bpc\s+test\s+bench\b|\bhardware\s+test\s+bench\b" +
         @"|\bpc\s+bench\b|\baccessories\s+only\b|\baccessory\s+only\b" +
         @"|\breplacement\s+part\b|\bcase\s+lid\b|\bfront\s+bezel\b|\btop\s+cover\b|\bpower\s+button\b" +
-        @"|\bpizza\s+box\b|\bprebuilt\b|\bgaming\s+pc\b|\bdesktop\s+pc\b|\bcomplete\s+(?:pc|system|build)\b" +
+        @"|\bpizza\s+box\b|\bprebuilt\b|\bgaming\s+pc\b(?!.{0,40}\bcase\b)|\bdesktop\s+pc\b(?!.{0,40}\bcase\b)|\bcomplete\s+(?:pc|system|build)\b" +
         @"|\bbarebones?\b|\bwhole\s+(?:pc|system)\b", O);
 
     public static CaseParse ParseCase(string title)

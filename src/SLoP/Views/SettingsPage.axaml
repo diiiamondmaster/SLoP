@@ -269,6 +269,62 @@
         </StackPanel>
       </Border>
 
+      <!-- ============ v7.4 local store scraping ============ -->
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Path Classes="ticon" Data="{StaticResource Icon.Box}" Stroke="{StaticResource App.Dim}" Width="16" Height="16"/>
+            <TextBlock Text="Local store scraping (Newegg / AliExpress)" Classes="h2" VerticalAlignment="Center"/>
+          </StackPanel>
+          <TextBlock Text="Runs on this machine, no cloud service. Newegg category pages are read through your installed Edge/Chromium (Cloudflare blocks plain requests); AliExpress uses the free affiliate API because the site itself has a slider CAPTCHA. New listings get their own source badge and never overwrite eBay rows."
+                     Foreground="{StaticResource App.Dim}" FontSize="12.5" TextWrapping="Wrap"/>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Scrape Newegg" FontSize="12.5"/>
+              <TextBlock Text="cases, monitors, motherboards, coolers, case fans, Wi-Fi adapters" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+            </StackPanel>
+            <CheckBox Grid.Column="1" x:Name="ChkScrapeNewegg" VerticalAlignment="Center"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Scrape AliExpress (affiliate API)" FontSize="12.5"/>
+              <TextBlock Text="needs the three credentials below; free affiliate account" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+            </StackPanel>
+            <CheckBox Grid.Column="1" x:Name="ChkScrapeAliexpress" VerticalAlignment="Center"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="AliExpress app key" FontSize="12.5"/>
+            </StackPanel>
+            <TextBox Grid.Column="1" x:Name="AliAppKeyBox" Width="220" VerticalAlignment="Center"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="AliExpress app secret" FontSize="12.5"/>
+            </StackPanel>
+            <TextBox Grid.Column="1" x:Name="AliAppSecretBox" Width="220" VerticalAlignment="Center"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="AliExpress tracking id" FontSize="12.5"/>
+            </StackPanel>
+            <TextBox Grid.Column="1" x:Name="AliTrackingBox" Width="220" VerticalAlignment="Center"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Browser executable (optional)" FontSize="12.5"/>
+              <TextBlock Text="empty = installed Edge; otherwise the full path to chrome/msedge" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+            </StackPanel>
+            <TextBox Grid.Column="1" x:Name="BrowserPathBox" Width="220" VerticalAlignment="Center"/>
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button x:Name="BtnSaveScrape" Content="Save scraping settings" Classes="accent small"/>
+            <Button x:Name="BtnScrapeNow" Content="Scrape now" Classes="small"/>
+            <TextBlock x:Name="ScrapeStatus" Text="" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="430"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
       <!-- ============ Title filters ============ -->
       <Border Classes="card">
         <StackPanel Spacing="12">
