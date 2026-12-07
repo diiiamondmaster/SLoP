@@ -621,6 +621,9 @@ public partial class MainWindow : Window
             WizardPage.OpenFirstPeekForShots();
             await Dwell("22-wizard-part-peek");
 
+            await WizardPage.SolveProForShots();
+            await Dwell("34-wizard-pro-results");
+
             ShowPage(SettingsPage, NavSettings);
             await Dwell("16-settings");
 

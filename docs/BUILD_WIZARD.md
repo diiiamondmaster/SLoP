@@ -9,6 +9,28 @@ carve-out, and no missing part ever gets a fabricated price.
 Core engine: `src/SLoP/Core/BuildWizard.cs` (the domain, the solver, the rules).
 UI: `src/SLoP/Views/WizardPage.axaml(.cs)`.
 
+## v7.3: Guided and Pro modes
+
+The wizard now has three entry modes, selected on the first screen.
+
+**Guided** is the plain-language flow. It asks what you play (up to three
+games), the monitor target, the budget and the condition, then returns three
+builds - Good (the cheapest build that clears the target), Better (the best
+value inside the budget) and Best (the strongest build inside the 8% grace).
+`WizardSolver.SolveGuided` produces them; `BuildExplainer` writes the "why this
+build", "what you give up", compatibility and used-risk copy on each card.
+
+**Pro** keeps the slot/owned/requirements controls and adds the performance
+map. `WizardSolver.SolveMatrix` enumerates every complete build up to a high
+budget cap, keeps the Pareto frontier (cheapest build at each performance
+level) and fills a matrix of performance bands (60, 90, 120, 150, 200, 260,
+330, 420, 550, 700). `BuildScatterChart` draws cost vs performance; clicking a
+point opens the component cost breakdown. `Db.BuildCostHistory` reconstructs
+the selected build's landed cost weekly from `price_points` for the
+cost-over-time chart.
+
+**Classic** is the original four-archetype flow, unchanged.
+
 ## The four core principles (the design contract)
 
 1. **Zero arbitrary dollar carve-outs.** Used market prices shift rapidly, so no

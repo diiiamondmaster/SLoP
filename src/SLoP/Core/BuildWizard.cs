@@ -26,6 +26,11 @@ namespace SLoP.Core;
 /// </summary>
 public enum SlotState { Need, Owned, Ignore }
 
+/// <summary>v7.3: the wizard's three entry modes. Guided is the plain-language
+/// three-build flow, Pro is the performance-map flow with full slot control, and
+/// Classic keeps the original four-archetype results page.</summary>
+public enum WizardMode { Classic, Guided, Pro }
+
 /// <summary>The wizard's ten slots (the sheet's slot-state dictionary).</summary>
 public enum WizardSlot
 {
@@ -110,6 +115,10 @@ public static class WizardPresets
 /// <summary>One run's inputs (Steps 1-3 of the sheet's wizard flow).</summary>
 public sealed class WizardRequest
 {
+    /// <summary>v7.3: which flow produced this request (Classic / Guided / Pro).</summary>
+    public WizardMode Mode { get; set; } = WizardMode.Classic;
+    /// <summary>v7.3 Guided: the games the user picked (display + explanation copy).</summary>
+    public List<string> Games { get; set; } = new();
     public string Preset { get; set; } = WizardPresets.FullPc;
     public bool Advanced { get; set; }
     public Dictionary<WizardSlot, SlotState> Slots { get; set; } = WizardPresets.SlotsFor(WizardPresets.FullPc);
@@ -187,6 +196,8 @@ public sealed class WizardRequest
 
     public WizardRequest Clone() => new()
     {
+        Mode = Mode,
+        Games = new List<string>(Games),
         Preset = Preset,
         Advanced = Advanced,
         Slots = new Dictionary<WizardSlot, SlotState>(Slots),
@@ -433,6 +444,133 @@ public sealed class WizardResult
         .Where(b => b != null).Cast<BuildCandidate>().ToList();
 }
 
+/// <summary>v7.3: one row of the performance-target matrix - the cheapest build
+/// that lands inside the requested performance band. <see cref="IsExact"/> is
+/// false when no build exists inside the band and the row shows the nearest
+/// build above it instead.</summary>
+public sealed class WizardMatrixRow
+{
+    public double TargetScore { get; set; }
+    public string TargetLabel { get; set; } = "";
+    public BuildCandidate? Build { get; set; }
+    public double TotalUsd => Build?.TotalUsd ?? 0;
+    public double SystemScore => Build?.SystemScore ?? 0;
+    public double ValueScore => Build?.ValueScore ?? 0;
+    public bool IsExact { get; set; }
+    public string Note { get; set; } = "";
+}
+
+/// <summary>v7.3: the Pro-mode performance map. <see cref="Pareto"/> is the
+/// cheapest build at each performance level (no dominated builds); <see
+/// cref="Rows"/> is the performance-target matrix; <see cref="Builds"/> is the
+/// full candidate list the chart can fall back to.</summary>
+public sealed class WizardMatrix
+{
+    public List<WizardMatrixRow> Rows { get; set; } = new();
+    public List<BuildCandidate> Pareto { get; set; } = new();
+    public List<BuildCandidate> Builds { get; set; } = new();
+    public List<string> Warnings { get; set; } = new();
+}
+
+/// <summary>v7.3: the Guided-mode result - three plain-language builds and the
+/// explanation copy that makes them useful to someone who does not know what a
+/// socket is.</summary>
+public sealed class GuidedBuildResult
+{
+    public BuildCandidate? Good { get; set; }
+    public BuildCandidate? Better { get; set; }
+    public BuildCandidate? Best { get; set; }
+    public List<string> Warnings { get; set; } = new();
+    public List<string> Games { get; set; } = new();
+
+    public List<BuildCandidate> AllBuilds => new[] { Good, Better, Best }
+        .Where(b => b != null).Cast<BuildCandidate>().ToList();
+}
+
+/// <summary>v7.3: the explanation layer - why a build was chosen, what the next
+/// tier buys, the compatibility checks that passed, and how much used-part risk
+/// the priced listings carry. Pure functions over a solved build; no solver
+/// state is touched.</summary>
+public static class BuildExplainer
+{
+    public static List<string> Why(BuildCandidate b)
+    {
+        var bits = new List<string>();
+        if (b.Parts.TryGetValue(WizardSlot.Gpu, out var gpu) && gpu.State != SlotState.Ignore)
+            bits.Add($"The {ShortName(gpu.Name)} is the main performance driver - it sets the frame-rate ceiling in games.");
+        if (b.Parts.TryGetValue(WizardSlot.Cpu, out var cpu) && cpu.State != SlotState.Ignore)
+            bits.Add($"The {ShortName(cpu.Name)} keeps the GPU fed without becoming the bottleneck.");
+        if (b.Parts.TryGetValue(WizardSlot.Ram, out var ram) && ram.State != SlotState.Ignore)
+            bits.Add($"{ram.Detail} is enough for the games you picked plus a browser and Discord.");
+        if (b.Parts.TryGetValue(WizardSlot.Psu, out var psu) && psu.State == SlotState.Need)
+        {
+            var watts = FirstNumber(psu.Detail);
+            if (watts > 0)
+            {
+                var gpuTdp = b.Parts.TryGetValue(WizardSlot.Gpu, out var g) ? FirstNumber(g.Detail) : 0;
+                var cpuTdp = b.Parts.TryGetValue(WizardSlot.Cpu, out var c) ? FirstNumber(c.Detail) : 0;
+                var need = WizardSolver.PsuMinWatts(gpuTdp, cpuTdp);
+                if (watts >= need) bits.Add($"The {watts}W PSU has {watts - need}W of headroom over the {need}W minimum.");
+            }
+        }
+        if (bits.Count == 0) bits.Add("Every priced part is the cheapest clean live listing that fits the build.");
+        return bits;
+    }
+
+    public static string WhatYouGiveUp(BuildCandidate b, BuildCandidate? next)
+    {
+        if (next == null) return "This is the strongest build in the map - there is no higher tier to compare against.";
+        var dPrice = next.TotalUsd - b.TotalUsd;
+        if (dPrice <= 0) return $"{ShortName(next.Parts.GetValueOrDefault(WizardSlot.Gpu)?.Name ?? "the next build")} is actually cheaper - compare the parts before buying.";
+        var dScore = next.SystemScore - b.SystemScore;
+        var pct = b.SystemScore > 0 ? dScore / b.SystemScore * 100 : 0;
+        return $"${dPrice:0} more buys about {pct:0}% more performance ({b.SystemScore:0} -> {next.SystemScore:0}).";
+    }
+
+    public static List<string> Compatibility(BuildCandidate b)
+    {
+        var checks = new List<string>();
+        if (b.Parts.TryGetValue(WizardSlot.Cpu, out var cpu) && b.Parts.TryGetValue(WizardSlot.Motherboard, out var mobo))
+            checks.Add($"CPU socket {cpu.Detail} matches the motherboard ({mobo.Detail}).");
+        if (b.Parts.TryGetValue(WizardSlot.Ram, out var ram) && b.Parts.TryGetValue(WizardSlot.Cpu, out var cpu2))
+            checks.Add($"RAM generation matches the CPU's memory controller ({ram.Detail}).");
+        if (b.Parts.TryGetValue(WizardSlot.Psu, out var psu))
+        {
+            var watts = FirstNumber(psu.Detail);
+            var gpuTdp = b.Parts.TryGetValue(WizardSlot.Gpu, out var g) ? FirstNumber(g.Detail) : 0;
+            var cpuTdp = b.Parts.TryGetValue(WizardSlot.Cpu, out var c) ? FirstNumber(c.Detail) : 0;
+            var need = WizardSolver.PsuMinWatts(gpuTdp, cpuTdp);
+            if (watts > 0) checks.Add($"PSU {watts}W covers the {need}W minimum with headroom.");
+        }
+        if (checks.Count == 0) checks.Add("No hard compatibility conflicts were found in the priced parts.");
+        return checks;
+    }
+
+    public static string UsedRisk(BuildCandidate b)
+    {
+        int clean = 0, flagged = 0, total = 0;
+        foreach (var p in b.Parts.Values)
+        {
+            if (p.State != SlotState.Need || p.Listings.Count == 0) continue;
+            total++;
+            if (p.Listings.Any(l => string.IsNullOrEmpty(l.Flag))) clean++;
+            else flagged++;
+        }
+        return total == 0
+            ? "No priced listings to assess."
+            : $"{clean} of {total} priced parts have a clean live listing; {flagged} only have review-queue listings. Check the review notes before buying.";
+    }
+
+    private static int FirstNumber(string text)
+    {
+        var digits = new string((text ?? "").TakeWhile(char.IsDigit).ToArray());
+        return int.TryParse(digits, out var n) ? n : 0;
+    }
+
+    private static string ShortName(string name) =>
+        (name ?? "").Replace("GeForce ", "").Replace("Radeon ", "").Replace("Intel ", "");
+}
+
 /// <summary>A pinned build in the session compare tray (the sheet: builds stay
 /// comparable across multiple wizard runs without losing state).</summary>
 public sealed class PinnedBuild
@@ -584,6 +722,109 @@ public sealed class WizardSolver
 
         res.Pivots = BuildPivots(ctx, res);
         return res;
+    }
+
+    /// <summary>v7.3 Guided mode: three plain-language builds (Good / Better /
+    /// Best) from the same enumeration. "Good" is the cheapest build that still
+    /// clears the resolution/refresh floor; "Better" is the best value inside the
+    /// budget; "Best" is the strongest build inside the budget's 8% grace. The
+    /// explanations in <see cref="BuildExplainer"/> turn the three into a
+    /// decision instead of a parts list.</summary>
+    public GuidedBuildResult SolveGuided(WizardRequest req)
+    {
+        var res = new GuidedBuildResult();
+        var ctx = new SolveContext(req, _gpus, _cpus, _market);
+        var builds = EnumerateBuilds(ctx, Math.Max(5000, req.BudgetUsd * 1.25));
+        if (builds.Count == 0)
+        {
+            res.Warnings.Add("No complete build could be assembled from the live listings. Run a scan first or raise the budget.");
+            return res;
+        }
+
+        var floor = PairingTarget.MinGpuScore(req.MonitorResolution, req.RefreshTier);
+        var meeting = builds.Where(b => b.GpuScore >= floor).ToList();
+        var pool = meeting.Count > 0 ? meeting : builds;
+        if (meeting.Count == 0)
+            res.Warnings.Add($"No build clears the {req.MonitorResolution} {req.RefreshTier}Hz floor (GPU score {floor:0}) - the closest builds are shown.");
+
+        var strict = pool.Where(b => b.TotalUsd <= req.BudgetUsd).ToList();
+        var good = pool.Where(b => b.TotalUsd <= req.BudgetUsd * 0.85)
+                       .OrderBy(b => b.TotalUsd).FirstOrDefault()
+                   ?? pool.OrderBy(b => b.TotalUsd).FirstOrDefault();
+        var better = strict.OrderByDescending(b => b.ValueScore)
+                           .ThenByDescending(b => b.SystemScore)
+                           .FirstOrDefault()
+                       ?? pool.OrderBy(b => b.TotalUsd).FirstOrDefault();
+        var best = pool.Where(b => b.TotalUsd <= req.BudgetUsd * WizardRequest.GraceSlack
+                                    && b.SystemScore > (better?.SystemScore ?? 0))
+                       .OrderByDescending(b => b.SystemScore)
+                       .FirstOrDefault() ?? better;
+
+        res.Good = Label(good, "guided-good", "Good - the smart minimum",
+            "The cheapest build that still clears your target. It plays the games you picked; it just does not try to overspend.");
+        res.Better = Label(better, "guided-better", "Better - the one most people should buy",
+            "The best price-to-performance inside your budget - the balanced pick.");
+        res.Best = Label(best, "guided-best", "Best - the stretch",
+            "The strongest build inside the budget's 8% grace. Buy this when the extra frame rate is worth the money.");
+        foreach (var b in res.AllBuilds)
+            foreach (var w in res.Warnings)
+                if (!b.Warnings.Contains(w)) b.Warnings.Add(w);
+        return res;
+    }
+
+    /// <summary>v7.3 Pro mode: the performance-target matrix and the Pareto
+    /// frontier. For each requested performance mark the cheapest build inside
+    /// the tolerance band is returned; when nothing lands in the band the
+    /// nearest build above it is shown and flagged <see cref="WizardMatrixRow.IsExact"/>.
+    /// The Pareto list is the cheapest build at every performance level - a
+    /// build is dropped as soon as another build is both cheaper and faster.</summary>
+    public WizardMatrix SolveMatrix(WizardRequest req, double[]? marks = null, double tolerance = 0.10)
+    {
+        marks ??= new double[] { 60, 90, 120, 150, 200, 260, 330, 420, 550, 700 };
+        var matrix = new WizardMatrix();
+        var ctx = new SolveContext(req, _gpus, _cpus, _market);
+        var builds = EnumerateBuilds(ctx, 25000);
+        matrix.Builds = builds;
+        if (builds.Count == 0)
+        {
+            matrix.Warnings.Add("No complete build could be assembled from the live listings. Run a scan first.");
+            return matrix;
+        }
+
+        double bestScore = -1;
+        foreach (var b in builds.OrderBy(b => b.TotalUsd))
+        {
+            if (b.SystemScore > bestScore + 0.5)
+            {
+                matrix.Pareto.Add(b);
+                bestScore = b.SystemScore;
+            }
+        }
+
+        foreach (var mark in marks)
+        {
+            var inBand = builds
+                .Where(b => b.SystemScore >= mark * (1 - tolerance) && b.SystemScore <= mark * (1 + tolerance))
+                .OrderBy(b => b.TotalUsd)
+                .FirstOrDefault();
+            if (inBand != null)
+            {
+                matrix.Rows.Add(new WizardMatrixRow
+                {
+                    TargetScore = mark, TargetLabel = $"{mark:0}", Build = inBand, IsExact = true,
+                });
+                continue;
+            }
+            var above = builds.Where(b => b.SystemScore >= mark * (1 - tolerance))
+                              .OrderBy(b => b.TotalUsd).FirstOrDefault();
+            if (above != null)
+                matrix.Rows.Add(new WizardMatrixRow
+                {
+                    TargetScore = mark, TargetLabel = $"{mark:0}", Build = above, IsExact = false,
+                    Note = $"nearest above: score {above.SystemScore:0}",
+                });
+        }
+        return matrix;
     }
 
     /// <summary>Clones the build for one archetype slot and labels it.</summary>

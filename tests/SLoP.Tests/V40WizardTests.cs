@@ -196,6 +196,48 @@ public class V40WizardTests
         Assert.Equal(670, WizardSolver.PsuMinWatts(450, 70));     // 450+150+70
     }
 
+    // ---------------- v7.3 Guided / Pro ----------------
+
+    [Fact]
+    public void Guided_Solve_Returns_Three_Labelled_Tiers()
+    {
+        var req = FullPc(800);
+        req.Mode = WizardMode.Guided;
+        var res = Solver(StandardMarket()).SolveGuided(req);
+        Assert.NotEmpty(res.AllBuilds);
+        Assert.Contains(res.AllBuilds, b => b.Archetype == "guided-better");
+        Assert.All(res.AllBuilds, b => Assert.True(b.TotalUsd > 0));
+        Assert.True(res.Better!.ValueScore > 0);
+    }
+
+    [Fact]
+    public void Matrix_Finds_Pareto_And_Target_Rows()
+    {
+        var req = FullPc(800);
+        req.Mode = WizardMode.Pro;
+        var matrix = Solver(StandardMarket()).SolveMatrix(req, new[] { 100.0, 150.0, 200.0, 300.0 });
+        Assert.NotEmpty(matrix.Builds);
+        Assert.NotEmpty(matrix.Pareto);
+        Assert.NotEmpty(matrix.Rows);
+        // The Pareto list is strictly increasing in score and non-decreasing in cost.
+        var ordered = matrix.Pareto.OrderBy(b => b.TotalUsd).ToList();
+        for (int i = 1; i < ordered.Count; i++)
+        {
+            Assert.True(ordered[i].SystemScore > ordered[i - 1].SystemScore);
+            Assert.True(ordered[i].TotalUsd >= ordered[i - 1].TotalUsd);
+        }
+    }
+
+    [Fact]
+    public void Explainer_Produces_Why_Compatibility_And_Risk()
+    {
+        var b = Solver(StandardMarket()).Solve(FullPc(800)).Balanced!;
+        Assert.NotEmpty(BuildExplainer.Why(b));
+        Assert.NotEmpty(BuildExplainer.Compatibility(b));
+        Assert.Contains("priced parts", BuildExplainer.UsedRisk(b));
+        Assert.Contains("strongest", BuildExplainer.WhatYouGiveUp(b, null));
+    }
+
     // ---------------- end-to-end solves ----------------
 
     /// <summary>A small but complete market: three GPUs, a spread of CPUs,

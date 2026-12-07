@@ -67,6 +67,29 @@ Want to kick the tires first? Run `SLoP.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v7.3.0 - the build wizard: Guided and Pro
+
+The wizard has two new faces.
+
+**Guided** is for someone who does not want to know what a socket is. Answer
+four questions - what you play, your monitor, your budget, used or new - and
+get **three builds: Good, Better and Best**. Each card says why it was chosen,
+what the next tier costs, and how much used-part risk the priced listings
+carry. No slots, no DDR generations, no jargon.
+
+**Pro** keeps the full slot control and replaces the results page with a
+**performance map**: every dot is a complete build, the dashed line is the
+cheapest build at each performance level (the Pareto frontier), and the
+performance-target matrix lists the cheapest build inside each score band.
+Click a dot to open its component cost breakdown, compatibility checks and
+used-part risk, plus a **cost over time** chart reconstructed from the stored
+price history.
+
+The Classic four-archetype flow is still available from the mode picker.
+
+[Full v7.3.0 release notes](docs/release_notes_v7.3.0.md) |
+[Build wizard guide](docs/BUILD_WIZARD.md)
+
 ## New in v7.2.0 - RTX 50 / RX 9000 / Arc, cleaner cases, coolers, boards and drives
 
 **20 new GPU models.** The catalog grows from 78 to 98: NVIDIA's RTX 50 series

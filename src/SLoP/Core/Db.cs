@@ -1980,6 +1980,36 @@ public sealed class Db : IDisposable
         return result;
     }
 
+    /// <summary>v7.3: the landed cost of one build over time, sampled weekly.
+    /// For each sample date every part takes its latest known clean price at or
+    /// before that date; a date where any part has no history yet is skipped,
+    /// so the line never silently drops a component from the total.</summary>
+    public List<(DateTime Ts, double Total)> BuildCostHistory(IEnumerable<string> modelIds, int days = 90)
+    {
+        var ids = modelIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList();
+        var result = new List<(DateTime, double)>();
+        if (ids.Count == 0) return result;
+        var since = DateTime.UtcNow.AddDays(-Math.Max(7, days));
+        var points = History(ids, since);
+        var byId = ids.ToDictionary(id => id, id => points.Where(p => p.ModelId == id).OrderBy(p => p.Ts).ToList());
+        var start = since.Date;
+        var end = DateTime.UtcNow.Date;
+        for (var d = start; d <= end; d = d.AddDays(7))
+        {
+            double sum = 0;
+            var complete = true;
+            foreach (var id in ids)
+            {
+                var list = byId[id];
+                var p = list.LastOrDefault(x => x.Ts <= d.AddDays(1).AddTicks(-1));
+                if (p == null) { complete = false; break; }
+                sum += p.Low1Total > 0 ? p.Low1Total : p.AvgLow3;
+            }
+            if (complete && sum > 0) result.Add((d, sum));
+        }
+        return result;
+    }
+
     /// <summary>Most recent snapshot rows for a model (top listings for the details pane).</summary>
     public List<ListingSnapshotRow> LatestSnapshots(string modelId, int max)
         => LatestSnapshotsBatch(new[] { modelId }, max).TryGetValue(modelId, out var l) ? l : new List<ListingSnapshotRow>();

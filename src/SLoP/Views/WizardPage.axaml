@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:SLoP.Views"
              x:Class="SLoP.Views.WizardPage">
   <Grid RowDefinitions="*,Auto">
 
@@ -27,8 +28,26 @@
       <ScrollViewer Grid.Row="1" x:Name="BodyScroll" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="18,14,18,10" Spacing="10">
 
-          <!-- ============ STEP 1: goal + slots ============ -->
+          <!-- ============ STEP 1: mode + goal + slots ============ -->
           <StackPanel x:Name="Step1Panel" Spacing="10" VerticalAlignment="Center">
+            <!-- v7.3: the mode picker. Guided hides every slot/owned control and
+                 returns three plain-language builds; Pro keeps the full slot
+                 control and adds the performance map; Classic is the original
+                 four-archetype flow. -->
+            <Border Classes="card" Padding="14,12">
+              <StackPanel Spacing="8">
+                <TextBlock Text="How do you want to build?" FontSize="13" FontWeight="SemiBold"/>
+                <TextBlock Text="Pick the level of help you want. You can switch modes at any time."
+                           FontSize="11" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+                <WrapPanel>
+                  <ToggleButton x:Name="ModeGuided" Classes="seg" Content="Guided - just tell me what to buy" Margin="0,0,8,6"/>
+                  <ToggleButton x:Name="ModePro" Classes="seg" Content="Pro - performance map &amp; fine control" Margin="0,0,8,6"/>
+                  <ToggleButton x:Name="ModeClassic" Classes="seg" Content="Classic - slot by slot" Margin="0,0,0,6"/>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+
+            <StackPanel x:Name="ClassicStartPanel" Spacing="10">
             <Border Classes="card" Padding="14,12">
               <StackPanel Spacing="10">
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -97,6 +116,46 @@
                 </Grid>
               </StackPanel>
             </Border>
+            </StackPanel>
+
+            <!-- v7.3 Guided: the five-question flow. No sockets, no slot states. -->
+            <StackPanel x:Name="GuidedStartPanel" Spacing="10" IsVisible="False">
+              <Border Classes="card" Padding="14,12">
+                <StackPanel Spacing="10">
+                  <TextBlock Text="The easy way" FontSize="13" FontWeight="SemiBold"/>
+                  <TextBlock Text="Answer four questions. You get three builds - Good, Better and Best - with the total price, what each one gets you in your games, and a plain-English reason for every part. No sockets, no DDR generations, no jargon."
+                             FontSize="11.5" Foreground="{StaticResource App.Dim}" TextWrapping="Wrap"/>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="What do you play?" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center" Width="118"/>
+                    <WrapPanel x:Name="GuidedGamesPanel"/>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Your monitor" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center" Width="118"/>
+                    <WrapPanel x:Name="GuidedTargetsPanel"/>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Budget" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center" Width="118"/>
+                    <TextBox x:Name="GuidedBudgetBox" Width="100" Text="800" Classes="mono"/>
+                    <TextBlock Text="USD - a ceiling, not a target" FontSize="11" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Condition" FontSize="12" Foreground="{StaticResource App.Dim}" VerticalAlignment="Center" Width="118"/>
+                    <ToggleButton x:Name="ChkGuidedUsed" Classes="seg" Content="Used parts (the prices we have)" IsChecked="True"/>
+                    <TextBlock Text="New-part pricing is not tracked yet - the wizard only uses live used listings." FontSize="10.5"
+                               Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="430"/>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button x:Name="BtnGuidedSolve" Classes="accent big" Content="Show my 3 builds" MinWidth="150"/>
+                    <TextBlock Text="Every price is the cheapest clean live listing; the review queue is never counted." FontSize="10.5"
+                               Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="420"/>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+              <Border Classes="tip" Padding="12,8">
+                <TextBlock Text="Tip: pick up to three games. The wizard uses them to choose the resolution and refresh target; it does not pretend to know per-game frame rates."
+                           FontSize="11" Foreground="{StaticResource App.Tip}" TextWrapping="Wrap"/>
+              </Border>
+            </StackPanel>
           </StackPanel>
 
           <!-- ============ STEP 2: owned hardware ============ -->
@@ -339,6 +398,75 @@
                           BorderThickness="1" CornerRadius="8" Padding="10,6" Foreground="{StaticResource App.Dim}">
                   <StackPanel x:Name="WhatIfList" Spacing="6" Margin="0,6,0,0"/>
                 </Expander>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- ============ GUIDED RESULTS (v7.3) ============ -->
+          <StackPanel x:Name="GuidedResultsPanel" Spacing="10" IsVisible="False" VerticalAlignment="Center">
+            <Border Classes="card" Padding="14,12">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                  <StackPanel Grid.Column="0" Orientation="Vertical" Spacing="1">
+                    <TextBlock Text="Your three builds" FontSize="15" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="GuidedSummary" Text="" FontSize="11.5" Foreground="{StaticResource App.Faint}"
+                               TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <Button x:Name="BtnGuidedBack" Grid.Column="1" Classes="ghost" Content="&#x2190; Start over"
+                          Margin="0,0,8,0" VerticalAlignment="Center"/>
+                  <Button x:Name="BtnGuidedNew" Grid.Column="2" Classes="pill" Content="Change answers" VerticalAlignment="Center"/>
+                </Grid>
+                <TextBlock Text="Good is the smart minimum. Better is the one most people should buy. Best is the stretch when the extra frame rate is worth it."
+                           FontSize="11" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+                <UniformGrid x:Name="GuidedCards" Columns="3"/>
+                <TextBlock x:Name="GuidedWarnings" Text="" FontSize="11" Foreground="{StaticResource App.Warn}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- ============ PRO RESULTS: performance map (v7.3) ============ -->
+          <StackPanel x:Name="ProResultsPanel" Spacing="10" IsVisible="False">
+            <Border Classes="card" Padding="14,12">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                  <StackPanel Grid.Column="0" Orientation="Vertical" Spacing="1">
+                    <TextBlock Text="Performance map" FontSize="15" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="ProSummary" Text="" FontSize="11.5" Foreground="{StaticResource App.Faint}"
+                               TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <Button x:Name="BtnProBack" Grid.Column="1" Classes="ghost" Content="&#x2190; Requirements"
+                          Margin="0,0,8,0" VerticalAlignment="Center"/>
+                  <Button x:Name="BtnProNew" Grid.Column="2" Classes="pill" Content="New run" VerticalAlignment="Center"/>
+                </Grid>
+                <TextBlock Text="Every dot is a complete, compatible build priced from live listings. The dashed line is the cheapest build at each performance level - the value frontier. Hover for the build, click to open its cost breakdown."
+                           FontSize="11" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+                <local:BuildScatterChart x:Name="ProChart" Height="300"/>
+                <TextBlock x:Name="ProSelectedLine" Text="" FontSize="12" Foreground="{StaticResource App.Dim}" TextWrapping="Wrap"/>
+                <Border Background="{StaticResource App.Inset}" CornerRadius="8" Padding="10,8"
+                        BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="Performance target matrix" FontSize="12.5" FontWeight="SemiBold"/>
+                    <TextBlock Text="The cheapest build inside each performance band. 'Nearest above' means nothing landed exactly in the band, so the next stronger build is shown."
+                               FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+                    <StackPanel x:Name="MatrixRows" Spacing="2"/>
+                  </StackPanel>
+                </Border>
+                <Border Background="{StaticResource App.Inset}" CornerRadius="8" Padding="10,8"
+                        BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="Selected build" FontSize="12.5" FontWeight="SemiBold"/>
+                    <StackPanel x:Name="ProDetail" Spacing="3"/>
+                  </StackPanel>
+                </Border>
+                <Border Background="{StaticResource App.Inset}" CornerRadius="8" Padding="10,8"
+                        BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="1">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="Cost over time" FontSize="12.5" FontWeight="SemiBold"/>
+                    <TextBlock Text="The same build's landed cost, sampled weekly from the stored price history. Zoom out to see whether now is a good time to buy."
+                               FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
+                    <local:PriceChart x:Name="ProCostChart" Height="180"/>
+                  </StackPanel>
+                </Border>
               </StackPanel>
             </Border>
           </StackPanel>

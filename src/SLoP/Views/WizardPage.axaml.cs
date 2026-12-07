@@ -100,11 +100,21 @@ public partial class WizardPage : UserControl
     private string _peekPartId = "";
     private FlyoutBase? _openFlyout;
 
+    // v7.3 modes.
+    private WizardMode _mode = WizardMode.Guided;
+    private readonly HashSet<string> _guidedGames = new(StringComparer.OrdinalIgnoreCase) { "Fortnite", "Valorant" };
+    private string _guidedRes = "1080p";
+    private string _guidedRefresh = "90-120";
+    private GuidedBuildResult? _guidedResult;
+    private WizardMatrix? _matrix;
+    private BuildCandidate? _proSelected;
+
     public WizardPage()
     {
         InitializeComponent();
         BuildPresetButtons();
         BuildSlotGrid();
+        BuildGuidedPanels();
         Wire();
         _ready = true;
         StartFresh();
@@ -154,10 +164,28 @@ public partial class WizardPage : UserControl
         WhatIfList.Children.Clear();
         WhatIfDrawer.IsVisible = false;
         ResultsPanel.IsVisible = false;
+        GuidedResultsPanel.IsVisible = false;
+        ProResultsPanel.IsVisible = false;
         SolveStatus.Text = "";
         OverlayHost.IsVisible = false;
         _openArchetype = null;
         _peekPartId = "";
+        _mode = WizardMode.Guided;
+        _guidedResult = null;
+        _matrix = null;
+        _proSelected = null;
+        _guidedGames.Clear();
+        _guidedGames.Add("Fortnite");
+        _guidedGames.Add("Valorant");
+        _guidedRes = "1080p";
+        _guidedRefresh = "90-120";
+        GuidedBudgetBox.Text = "800";
+        ChkGuidedUsed.IsChecked = true;
+        ModeGuided.IsChecked = true;
+        ModePro.IsChecked = false;
+        ModeClassic.IsChecked = false;
+        ApplyModeVisibility();
+        BuildGuidedPanels();
         ShowStep(1);
     }
 
@@ -165,14 +193,19 @@ public partial class WizardPage : UserControl
     /// page is actually showing (the wizard form itself needs no data).</summary>
     public void RefreshData()
     {
-        if (_step == 4 && _lastRequest != null) _ = SolveAsync(keepExclusions: true);
+        if (_step != 4 || _lastRequest == null) return;
+        if (_mode == WizardMode.Pro) _ = SolveProAsync();
+        else if (_mode == WizardMode.Guided) _ = SolveGuidedAsync();
+        else _ = SolveAsync(keepExclusions: true);
     }
 
     /// <summary>Dev automation (--shots DIR): solves once with the current form
     /// values so the screenshot walk can capture a populated results page.</summary>
     public async Task SolveForShots()
     {
-        await SolveAsync(keepExclusions: true);
+        if (_mode == WizardMode.Guided) await SolveGuidedAsync();
+        else if (_mode == WizardMode.Pro) await SolveProAsync();
+        else await SolveAsync(keepExclusions: true);
         await Task.Delay(400);
     }
 
@@ -206,17 +239,32 @@ public partial class WizardPage : UserControl
         flyout.ShowAt(OwnedPickers);
     }
 
+    /// <summary>Dev automation: switch to Pro, solve the performance map and
+    /// leave the results page visible for a screenshot.</summary>
+    public async Task SolveProForShots()
+    {
+        CloseOverlay();
+        ModePro.IsChecked = true;
+        _presetIndex = 0;
+        ApplyPreset(WizardPresets.FullPc);
+        ShowStep(3);
+        await SolveProAsync();
+        await Task.Delay(500);
+    }
+
     /// <summary>Dev automation: open the first build's detail overlay.</summary>
     public void OpenFirstBuildForShots()
     {
-        var b = _lastResult?.Balanced ?? _lastResult?.AllBuilds.FirstOrDefault();
+        var b = _guidedResult?.AllBuilds.FirstOrDefault()
+                ?? _lastResult?.Balanced ?? _lastResult?.AllBuilds.FirstOrDefault();
         if (b != null) OpenBuildDetail(b);
     }
 
     /// <summary>Dev automation: open the GPU part's peek overlay.</summary>
     public void OpenFirstPeekForShots()
     {
-        var b = _lastResult?.Balanced ?? _lastResult?.AllBuilds.FirstOrDefault();
+        var b = _guidedResult?.AllBuilds.FirstOrDefault()
+                ?? _lastResult?.Balanced ?? _lastResult?.AllBuilds.FirstOrDefault();
         if (b == null) return;
         var pick = b.Parts.GetValueOrDefault(WizardSlot.Gpu) ?? b.Parts.Values.FirstOrDefault();
         if (pick != null) OpenPeek(pick.Slot, pick);
@@ -254,17 +302,79 @@ public partial class WizardPage : UserControl
         _openFlyout = null;
         _step = step;
         Step1Panel.IsVisible = step == 1;
-        Step2Panel.IsVisible = step == 2;
-        Step3Panel.IsVisible = step == 3;
-        ResultsPanel.IsVisible = step == 4;
-        StepFooter.IsVisible = step == 3;
+        Step2Panel.IsVisible = step == 2 && _mode != WizardMode.Guided;
+        Step3Panel.IsVisible = step == 3 && _mode != WizardMode.Guided;
+        ResultsPanel.IsVisible = step == 4 && _mode == WizardMode.Classic;
+        GuidedResultsPanel.IsVisible = step == 4 && _mode == WizardMode.Guided;
+        ProResultsPanel.IsVisible = step == 4 && _mode == WizardMode.Pro;
+        StepFooter.IsVisible = step == 3 && _mode != WizardMode.Guided;
         UpdateHeader();
         BodyScroll.Offset = new Vector(0, 0);
+    }
+
+    /// <summary>v7.3: the mode picker changes which Step-1 panel is visible and
+    /// which results page a solve lands on.</summary>
+    private void SwitchMode(WizardMode mode)
+    {
+        if (!_ready) { _mode = mode; return; }
+        _mode = mode;
+        ApplyModeVisibility();
+        // A result from another mode is not meaningful; go back to the start.
+        if (_step == 4) ShowStep(1);
+        UpdateHeader();
+    }
+
+    private void ApplyModeVisibility()
+    {
+        ClassicStartPanel.IsVisible = _mode != WizardMode.Guided;
+        GuidedStartPanel.IsVisible = _mode == WizardMode.Guided;
     }
 
     private void UpdateHeader()
     {
         BtnHeaderBack.IsVisible = _step != 1;
+        if (_mode == WizardMode.Guided)
+        {
+            if (_step == 1)
+            {
+                StepTitleText.Text = "What do you want to play?";
+                StepSubText.Text = "Answer four questions. No sockets, no DDR generations - just what you play, your monitor and your budget.";
+                StepCountText.Text = "Guided build";
+            }
+            else
+            {
+                StepTitleText.Text = "Your three builds";
+                StepSubText.Text = "Good is the smart minimum, Better is the balanced pick, Best is the stretch. Every price is a live listing.";
+                StepCountText.Text = "Results";
+            }
+            return;
+        }
+        if (_mode == WizardMode.Pro)
+        {
+            switch (_step)
+            {
+                case 1:
+                    StepTitleText.Text = "Pro build - what are you building?";
+                    StepSubText.Text = "Pick the slots you need and lock what you own. The results page is a performance map, not a single build.";
+                    break;
+                case 2:
+                    StepTitleText.Text = "Lock in what you already own";
+                    StepSubText.Text = "Owned parts cost $0 and still enforce their hard compatibility rules.";
+                    break;
+                case 3:
+                    StepTitleText.Text = "Requirements and budget";
+                    StepSubText.Text = "The map ignores the budget as a hard wall: every complete build is plotted, then the matrix picks the cheapest one per performance band.";
+                    break;
+                default:
+                    StepTitleText.Text = "Performance map";
+                    StepSubText.Text = "Every dot is a complete build. The dashed line is the cheapest build at each performance level.";
+                    break;
+            }
+            var totalP = AnyOwned ? 3 : 2;
+            var indexP = _step == 1 ? 1 : _step == 2 ? 2 : _step == 3 ? (AnyOwned ? 3 : 2) : 0;
+            StepCountText.Text = _step == 4 ? "Results" : $"Step {indexP} of {totalP}";
+            return;
+        }
         switch (_step)
         {
             case 1:
@@ -831,6 +941,7 @@ public partial class WizardPage : UserControl
         };
         BtnNext1.Click += (_, _) =>
         {
+            if (_mode == WizardMode.Guided) { _ = SolveGuidedAsync(); return; }
             RebuildOwnedPickers();
             ShowStep(AnyOwned ? 2 : 3);
         };
@@ -867,7 +978,21 @@ public partial class WizardPage : UserControl
             BudgetBox.IsEnabled = !_requirementsFirst;
         };
         BtnMonitorConfig.Click += (_, _) => ShowMonitorFlyout();
-        BtnSolve.Click += (_, _) => _ = SolveAsync(keepExclusions: false);
+        BtnSolve.Click += (_, _) =>
+        {
+            if (_mode == WizardMode.Pro) _ = SolveProAsync();
+            else _ = SolveAsync(keepExclusions: false);
+        };
+        // v7.3: mode picker.
+        ModeGuided.IsCheckedChanged += (_, _) => { if (ModeGuided.IsChecked == true) SwitchMode(WizardMode.Guided); };
+        ModePro.IsCheckedChanged += (_, _) => { if (ModePro.IsChecked == true) SwitchMode(WizardMode.Pro); };
+        ModeClassic.IsCheckedChanged += (_, _) => { if (ModeClassic.IsChecked == true) SwitchMode(WizardMode.Classic); };
+        BtnGuidedSolve.Click += (_, _) => _ = SolveGuidedAsync();
+        BtnGuidedBack.Click += (_, _) => { ShowStep(1); };
+        BtnGuidedNew.Click += (_, _) => StartFresh();
+        BtnProBack.Click += (_, _) => ShowStep(3);
+        BtnProNew.Click += (_, _) => StartFresh();
+        ProChart.SelectedChanged += p => SelectProBuild(p?.Build);
         BtnClearCompare.Click += (_, _) => { Pinned.Clear(); RenderCompareTray(); };
         OverlayHost.PointerPressed += (_, e) =>
         {
@@ -949,6 +1074,20 @@ public partial class WizardPage : UserControl
     private void ReSolveAndRefresh()
     {
         if (_solver == null || _lastRequest == null) return;
+        if (_mode == WizardMode.Pro)
+        {
+            var m = _solver.SolveMatrix(_lastRequest);
+            _matrix = m;
+            RenderProResults(m);
+            return;
+        }
+        if (_mode == WizardMode.Guided)
+        {
+            var g = _solver.SolveGuided(_lastRequest);
+            _guidedResult = g;
+            RenderGuidedResults(g);
+            return;
+        }
         var result = _solver.Solve(_lastRequest);
         _lastResult = result;
         RenderResults(result);
@@ -1003,6 +1142,425 @@ public partial class WizardPage : UserControl
             });
         }
         WhatIfDrawer.IsVisible = result.Pivots.Count > 0;
+    }
+
+    // ---------------- v7.3: Guided mode ----------------
+
+    private static readonly string[] GuidedGameList =
+    {
+        "Fortnite", "Valorant", "CS2", "Apex Legends", "GTA V", "Cyberpunk 2077",
+        "Elden Ring", "Baldur's Gate 3", "Minecraft", "Warzone", "Rocket League", "Starfield",
+    };
+
+    private static readonly (string label, string res, string refresh)[] GuidedTargets =
+    {
+        ("1080p 60Hz", "1080p", "60-75"),
+        ("1080p 144Hz", "1080p", "144-180"),
+        ("1440p 60Hz", "1440p", "60-75"),
+        ("1440p 144Hz", "1440p", "144-180"),
+        ("4K 60Hz", "4K", "60-75"),
+    };
+
+    private void BuildGuidedPanels()
+    {
+        if (!_ready) return;
+        GuidedGamesPanel.Children.Clear();
+        foreach (var game in GuidedGameList)
+        {
+            var g = game;
+            GuidedGamesPanel.Children.Add(Chip(g, _guidedGames.Contains(g), () =>
+            {
+                if (_guidedGames.Contains(g)) _guidedGames.Remove(g);
+                else if (_guidedGames.Count >= 3) { _guidedGames.Remove(_guidedGames.First()); _guidedGames.Add(g); }
+                else _guidedGames.Add(g);
+                BuildGuidedPanels();
+            }));
+        }
+
+        GuidedTargetsPanel.Children.Clear();
+        foreach (var (label, res, refresh) in GuidedTargets)
+        {
+            var (r, h) = (res, refresh);
+            GuidedTargetsPanel.Children.Add(Chip(label, _guidedRes == r && _guidedRefresh == h, () =>
+            {
+                _guidedRes = r;
+                _guidedRefresh = h;
+                BuildGuidedPanels();
+            }));
+        }
+    }
+
+    private async Task SolveGuidedAsync()
+    {
+        if (!_ready) return;
+        var budget = double.TryParse((GuidedBudgetBox.Text ?? "").Trim(), out var b) && b > 0 ? b : 800;
+        var req = new WizardRequest
+        {
+            Mode = WizardMode.Guided,
+            Games = _guidedGames.ToList(),
+            Preset = WizardPresets.FullPc,
+            Slots = WizardPresets.SlotsFor(WizardPresets.FullPc),
+            BudgetUsd = budget,
+            Workload = "Gaming",
+            SettingsSlider = 0,
+            RamCapacityGb = 32,
+            AllowUsedAio = false,
+            MonitorResolution = _guidedRes,
+            RefreshTier = _guidedRefresh,
+            StorageTier = "1tb-nvme",
+            GameStorageTb = 0,
+            GameStorageMaxDrives = 4,
+            MonitorSizeIn = 27,
+        };
+        _lastRequest = req;
+        _lastResult = null;
+        _matrix = null;
+        _proSelected = null;
+        BtnGuidedSolve.IsEnabled = false;
+        SolveStatus.Text = "Building your three options...";
+        try
+        {
+            var solver = await Task.Run(() =>
+            {
+                var market = WizardMarket.FromDb(AppServices.Database, AppServices.Catalog, Core.CpuCatalog.LoadDefault());
+                return new WizardSolver(AppServices.Catalog, Core.CpuCatalog.LoadDefault(), market);
+            });
+            _solver = solver;
+            var result = await Task.Run(() => solver.SolveGuided(req));
+            _guidedResult = result;
+            RenderGuidedResults(result);
+            ShowStep(4);
+        }
+        catch (Exception ex)
+        {
+            Core.Log.Error("Guided solve failed", ex);
+            GuidedWarnings.Text = "The guided solve failed - see the log. Try Classic mode or raise the budget.";
+        }
+        finally { BtnGuidedSolve.IsEnabled = true; }
+    }
+
+    private void RenderGuidedResults(GuidedBuildResult result)
+    {
+        GuidedCards.Children.Clear();
+        var builds = result.AllBuilds;
+        GuidedSummary.Text = builds.Count == 0
+            ? "No complete build could be assembled from the live listings. Run a scan first or raise the budget."
+            : $"Budget ${_lastRequest?.BudgetUsd:0} - {_guidedRes} {_guidedRefresh}Hz - " +
+              $"{(_lastRequest?.Games.Count ?? 0)} game{(_lastRequest?.Games.Count == 1 ? "" : "s")} selected - every price is the cheapest clean live listing";
+        for (int i = 0; i < builds.Count; i++)
+            GuidedCards.Children.Add(GuidedCard(builds[i], i, i < builds.Count - 1 ? builds[i + 1] : null));
+        GuidedWarnings.Text = string.Join(" ", result.Warnings);
+    }
+
+    private Control GuidedCard(BuildCandidate b, int index, BuildCandidate? next)
+    {
+        var tier = index == 0 ? "GOOD" : index == 1 ? "BETTER" : "BEST";
+        var color = index == 0 ? ResourceBrush("App.Good") : index == 1 ? ResourceBrush("App.Accent") : ResourceBrush("App.Warn");
+        var stack = new StackPanel { Spacing = 4 };
+        stack.Children.Add(new TextBlock
+        {
+            Text = tier, FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = color,
+        });
+        var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        top.Children.Add(new TextBlock
+        {
+            Text = b.ArchetypeLabel.Contains(" - ") ? b.ArchetypeLabel.Split(" - ", 2)[1] : b.ArchetypeLabel,
+            FontSize = 13, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap,
+        });
+        var price = new TextBlock
+        {
+            Text = $"${b.TotalUsd:0}", FontSize = 18, FontWeight = FontWeight.Bold, Classes = { "mono" },
+            Foreground = color, VerticalAlignment = VerticalAlignment.Center,
+        };
+        Grid.SetColumn(price, 1);
+        top.Children.Add(price);
+        stack.Children.Add(top);
+        stack.Children.Add(new TextBlock
+        {
+            Text = $"performance {b.SystemScore:0}  -  {b.ValueScore:0.0} points per $100",
+            FontSize = 10.5, Classes = { "mono" }, Foreground = ResourceBrush("App.Dim"),
+        });
+
+        foreach (var line in BuildExplainer.Why(b).Take(2))
+            stack.Children.Add(new TextBlock
+            {
+                Text = "• " + line, FontSize = 10.5, TextWrapping = TextWrapping.Wrap,
+                Foreground = ResourceBrush("App.Dim"),
+            });
+        stack.Children.Add(new TextBlock
+        {
+            Text = "What you give up: " + BuildExplainer.WhatYouGiveUp(b, next),
+            FontSize = 10.5, TextWrapping = TextWrapping.Wrap, Foreground = ResourceBrush("App.Faint"),
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = BuildExplainer.UsedRisk(b), FontSize = 10, TextWrapping = TextWrapping.Wrap,
+            Foreground = ResourceBrush("App.Faint"),
+        });
+
+        var parts = new StackPanel { Spacing = 1 };
+        foreach (var slot in new[] { WizardSlot.Gpu, WizardSlot.Cpu, WizardSlot.Motherboard, WizardSlot.Ram, WizardSlot.Storage, WizardSlot.Psu })
+        {
+            if (!b.Parts.TryGetValue(slot, out var part)) continue;
+            if (part.State == SlotState.Need && part.PriceUsd == null) continue;
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            row.Children.Add(new TextBlock
+            {
+                Text = SlotLabel(slot) + ": " + part.Name, FontSize = 10,
+                Foreground = ResourceBrush("App.Faint"), TextTrimming = TextTrimming.CharacterEllipsis,
+            });
+            var p = new TextBlock
+            {
+                Text = part.State == SlotState.Owned ? "owned" : $"${part.EffectivePrice:0}",
+                FontSize = 10, Classes = { "mono" }, Foreground = ResourceBrush("App.Dim"),
+            };
+            Grid.SetColumn(p, 1);
+            row.Children.Add(p);
+            parts.Children.Add(row);
+        }
+        stack.Children.Add(parts);
+
+        var detail = new Button
+        {
+            Classes = { "ghost", "small" }, Content = "See every part and the live listings",
+            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0),
+        };
+        detail.Click += (_, _) => OpenBuildDetail(b);
+        stack.Children.Add(detail);
+
+        return new Border
+        {
+            Classes = { "card" }, Padding = new Thickness(12, 10), MinWidth = 280, MaxWidth = 420,
+            Child = stack,
+        };
+    }
+
+    // ---------------- v7.3: Pro performance map ----------------
+
+    private async Task SolveProAsync()
+    {
+        if (!_ready) return;
+        var req = CollectRequest(keepExclusions: false);
+        req.Mode = WizardMode.Pro;
+        _lastRequest = req;
+        _lastResult = null;
+        _guidedResult = null;
+        _matrix = null;
+        _proSelected = null;
+        BtnSolve.IsEnabled = false;
+        SolveStatus.Text = "Mapping every build...";
+        try
+        {
+            var solver = await Task.Run(() =>
+            {
+                var market = WizardMarket.FromDb(AppServices.Database, AppServices.Catalog, Core.CpuCatalog.LoadDefault());
+                return new WizardSolver(AppServices.Catalog, Core.CpuCatalog.LoadDefault(), market);
+            });
+            _solver = solver;
+            var matrix = await Task.Run(() => solver.SolveMatrix(req));
+            _matrix = matrix;
+            RenderProResults(matrix);
+            ShowStep(4);
+        }
+        catch (Exception ex)
+        {
+            Core.Log.Error("Pro solve failed", ex);
+            SolveStatus.Text = "Map failed - see the log";
+        }
+        finally { BtnSolve.IsEnabled = true; }
+    }
+
+    private void RenderProResults(WizardMatrix matrix)
+    {
+        var builds = matrix.Builds;
+        ProSummary.Text = builds.Count == 0
+            ? "No complete build could be assembled from the live listings. Run a scan first."
+            : $"{builds.Count:N0} complete builds - cheapest ${builds.Min(b => b.TotalUsd):0} - " +
+              $"strongest score {builds.Max(b => b.SystemScore):0} - click a dot to open its cost breakdown";
+
+        var paretoSet = new HashSet<BuildCandidate>(matrix.Pareto);
+        var points = builds
+            .OrderBy(b => b.TotalUsd)
+            .Select(b => new ScatterPoint
+            {
+                Cost = b.TotalUsd,
+                Score = b.SystemScore,
+                Label = ShortBuildLabel(b),
+                Detail = $"{ShortBuildLabel(b)} - ${b.TotalUsd:0} - score {b.SystemScore:0}",
+                Build = b,
+                IsPareto = paretoSet.Contains(b),
+            })
+            .ToList();
+        ProChart.SetPoints(points);
+
+        RenderMatrix(matrix);
+        var first = matrix.Pareto.OrderBy(b => b.TotalUsd).FirstOrDefault() ?? builds.FirstOrDefault();
+        SelectProBuild(first);
+    }
+
+    private void RenderMatrix(WizardMatrix matrix)
+    {
+        MatrixRows.Children.Clear();
+        if (matrix.Rows.Count == 0)
+        {
+            MatrixRows.Children.Add(new TextBlock
+            {
+                Text = "No performance band could be filled - the live listings do not cover enough performance levels.",
+                FontSize = 11, Foreground = ResourceBrush("App.Warn"), TextWrapping = TextWrapping.Wrap,
+            });
+            return;
+        }
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("56,*,78,70,70") };
+        foreach (var (text, col) in new[] { ("Score", 0), ("Cheapest build in band", 1), ("Cost", 2), ("Score", 3), ("Value", 4) })
+        {
+            var t = new TextBlock
+            {
+                Text = text, FontSize = 10, FontWeight = FontWeight.SemiBold,
+                Foreground = ResourceBrush("App.Faint"), Margin = new Thickness(4, 2, 4, 2),
+            };
+            Grid.SetColumn(t, col);
+            header.Children.Add(t);
+        }
+        MatrixRows.Children.Add(header);
+        foreach (var row in matrix.Rows)
+        {
+            var g = new Grid { ColumnDefinitions = new ColumnDefinitions("56,*,78,70,70") };
+            var target = new TextBlock
+            {
+                Text = row.TargetLabel, FontSize = 11, Classes = { "mono" },
+                Foreground = row.IsExact ? ResourceBrush("App.Text") : ResourceBrush("App.Warn"),
+                Margin = new Thickness(4, 3, 4, 3),
+            };
+            Grid.SetColumn(target, 0);
+            g.Children.Add(target);
+            var name = new TextBlock
+            {
+                Text = row.Build == null ? "no build" : ShortBuildLabel(row.Build) +
+                                                  (row.IsExact ? "" : "  (" + row.Note + ")"),
+                FontSize = 10.5, Foreground = ResourceBrush("App.Dim"), TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(4, 3, 4, 3),
+            };
+            Grid.SetColumn(name, 1);
+            g.Children.Add(name);
+            foreach (var (text, col) in new[] { ($"${row.TotalUsd:0}", 2), ($"{row.SystemScore:0}", 3), ($"{row.ValueScore:0.0}", 4) })
+            {
+                var t = new TextBlock
+                {
+                    Text = text, FontSize = 10.5, Classes = { "mono" },
+                    Foreground = ResourceBrush("App.Dim"), Margin = new Thickness(4, 3, 4, 3),
+                };
+                Grid.SetColumn(t, col);
+                g.Children.Add(t);
+            }
+            if (row.Build != null)
+            {
+                var open = new Button
+                {
+                    Classes = { "ghost", "small" }, Content = "open", HorizontalAlignment = HorizontalAlignment.Right,
+                };
+                open.Click += (_, _) => SelectProBuild(row.Build);
+                // Put the button in the name column overlay is awkward; add as a
+                // fourth column instead by expanding the grid.
+                g.ColumnDefinitions = new ColumnDefinitions("56,*,78,70,70,44");
+                Grid.SetColumn(open, 5);
+                g.Children.Add(open);
+            }
+            MatrixRows.Children.Add(g);
+        }
+    }
+
+    private static string ShortBuildLabel(BuildCandidate b)
+    {
+        var gpu = b.Parts.GetValueOrDefault(WizardSlot.Gpu)?.Name.Replace("GeForce ", "").Replace("Radeon ", "").Replace("Intel ", "") ?? "no GPU";
+        var cpu = b.Parts.GetValueOrDefault(WizardSlot.Cpu)?.Name.Replace("AMD ", "").Replace("Intel ", "") ?? "no CPU";
+        return $"{gpu} + {cpu}";
+    }
+
+    private void SelectProBuild(BuildCandidate? b)
+    {
+        _proSelected = b;
+        ProDetail.Children.Clear();
+        if (b == null)
+        {
+            ProSelectedLine.Text = "Click a dot on the map to open a build.";
+            ProChart.Select(null);
+            ProCostChart.SetSeries(Array.Empty<ChartSeries>());
+            return;
+        }
+
+        var point = ProChart.Find(b);
+        ProChart.Select(point);
+
+        ProSelectedLine.Text = $"{ShortBuildLabel(b)} - ${b.TotalUsd:0} - performance {b.SystemScore:0} - {b.ValueScore:0.0} points per $100";
+
+        ProDetail.Children.Add(new TextBlock
+        {
+            Text = "Why this build", FontSize = 11.5, FontWeight = FontWeight.SemiBold,
+            Foreground = ResourceBrush("App.Dim"),
+        });
+        foreach (var line in BuildExplainer.Why(b))
+            ProDetail.Children.Add(new TextBlock
+            {
+                Text = "• " + line, FontSize = 10.5, TextWrapping = TextWrapping.Wrap,
+                Foreground = ResourceBrush("App.Faint"),
+            });
+
+        var parts = new StackPanel { Spacing = 1 };
+        foreach (var (slot, _) in SlotOrder)
+        {
+            if (!b.Parts.TryGetValue(slot, out var p)) continue;
+            if (p.State == SlotState.Need && p.PriceUsd == null) continue;
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("78,*,Auto") };
+            row.Children.Add(new TextBlock
+            {
+                Text = SlotLabel(slot), FontSize = 10.5, Foreground = ResourceBrush("App.Faint"),
+            });
+            var name = new TextBlock
+            {
+                Text = p.Name + (p.Detail.Length > 0 ? "  " + p.Detail : ""), FontSize = 10.5,
+                TextTrimming = TextTrimming.CharacterEllipsis, Foreground = ResourceBrush("App.Dim"),
+            };
+            Grid.SetColumn(name, 1);
+            row.Children.Add(name);
+            var price = new TextBlock
+            {
+                Text = p.State == SlotState.Owned ? "owned" : $"${p.EffectivePrice:0}", FontSize = 10.5,
+                Classes = { "mono" }, Foreground = ResourceBrush("App.Text"),
+            };
+            Grid.SetColumn(price, 2);
+            row.Children.Add(price);
+            parts.Children.Add(row);
+        }
+        ProDetail.Children.Add(parts);
+
+        ProDetail.Children.Add(new TextBlock
+        {
+            Text = "Compatibility", FontSize = 11.5, FontWeight = FontWeight.SemiBold,
+            Foreground = ResourceBrush("App.Dim"), Margin = new Thickness(0, 6, 0, 0),
+        });
+        foreach (var line in BuildExplainer.Compatibility(b))
+            ProDetail.Children.Add(new TextBlock
+            {
+                Text = "✓ " + line, FontSize = 10.5, TextWrapping = TextWrapping.Wrap,
+                Foreground = ResourceBrush("App.Good"),
+            });
+        ProDetail.Children.Add(new TextBlock
+        {
+            Text = BuildExplainer.UsedRisk(b), FontSize = 10, TextWrapping = TextWrapping.Wrap,
+            Foreground = ResourceBrush("App.Faint"), Margin = new Thickness(0, 4, 0, 0),
+        });
+
+        var ids = b.Parts.Values
+            .Where(p => p.State == SlotState.Need && !string.IsNullOrWhiteSpace(p.Id))
+            .Select(p => p.Id).Distinct().ToList();
+        var history = AppServices.Database.BuildCostHistory(ids, 120);
+        var series = new ChartSeries
+        {
+            Name = "This build",
+            Brush = ResourceBrush("App.Accent"),
+        };
+        foreach (var (ts, total) in history) series.Points.Add((ts, total));
+        ProCostChart.SetSeries(new[] { series });
     }
 
     private Control BuildCard(BuildCandidate b)
