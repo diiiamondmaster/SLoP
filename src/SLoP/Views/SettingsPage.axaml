@@ -177,14 +177,20 @@
           </Grid>
 
           <StackPanel x:Name="AiBuiltinPanel" Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                <TextBlock Text="Text model" FontSize="12.5"/>
+                <TextBlock x:Name="AiTextModelNote" Text="" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap" MaxWidth="430"/>
+              </StackPanel>
+              <ComboBox Grid.Column="1" x:Name="AiTextModelBox" MinWidth="200" VerticalAlignment="Center"/>
+            </Grid>
             <TextBlock x:Name="AiEngineStatus" Text="" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource App.Dim}"/>
             <ProgressBar x:Name="AiDownloadProgress" IsVisible="False" Height="14" Minimum="0" Maximum="1"/>
             <TextBlock x:Name="AiDownloadLabel" Text="" FontSize="11" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
             <StackPanel Orientation="Horizontal" Spacing="10">
               <Button x:Name="BtnAiDownload" Content="Download AI models" Classes="accent small"/>
-              <TextBlock Text="text 1.1 GB + vision 2.7 GB (vision only when the image check is on)" FontSize="10.5" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="420"/>
+              <TextBlock x:Name="AiDownloadSize" Text="" FontSize="10.5" Foreground="{StaticResource App.Faint}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="420"/>
             </StackPanel>
-            <TextBlock Text="Text: Qwen2.5 1.5B Instruct (strict JSON). Vision: Qwen2.5-VL 3B (photo vs placeholder)." FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap"/>
           </StackPanel>
 
           <StackPanel x:Name="AiCustomPanel" Spacing="12">
@@ -222,11 +228,17 @@
           <Grid x:Name="AiVisionRow" ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
               <TextBlock Text="Vision model" FontSize="12.5"/>
-              <TextBlock Text="custom endpoints only - the built-in engine uses Qwen2.5-VL 3B" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+              <TextBlock Text="custom endpoints only - the built-in engine picks from its own list" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
             </StackPanel>
             <TextBox Grid.Column="1" x:Name="AiVisionBox" Width="260" VerticalAlignment="Center"/>
           </Grid>
-          <TextBlock x:Name="AiBuiltinVisionNote" Text="Built-in vision: Qwen2.5-VL 3B, downloaded with the models (2.7 GB)." FontSize="10.5" Foreground="{StaticResource App.Faint}" IsVisible="False" TextWrapping="Wrap"/>
+          <Grid x:Name="AiBuiltinVisionRow" ColumnDefinitions="*,Auto" IsVisible="False">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Vision model (built-in)" FontSize="12.5"/>
+              <TextBlock x:Name="AiVisionModelNote" Text="" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap" MaxWidth="430"/>
+            </StackPanel>
+            <ComboBox Grid.Column="1" x:Name="AiVisionModelBox" MinWidth="200" VerticalAlignment="Center"/>
+          </Grid>
           <StackPanel Orientation="Horizontal" Spacing="10">
             <Button x:Name="BtnAiSave" Content="Save AI settings" Classes="accent small"/>
             <Button x:Name="BtnAiTest" Content="Test connection" Classes="small"/>

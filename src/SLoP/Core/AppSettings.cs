@@ -96,6 +96,12 @@ public sealed class AppSettings
     /// <summary>v7.0: use the bundled llama.cpp runtime and auto-downloaded
     /// models. When false, the custom OpenAI-compatible endpoint below is used.</summary>
     public bool AiUseBundled { get; set; } = true;
+    /// <summary>v7.1: which of the pinned built-in text models to download and
+    /// run (see AiModelManifest.TextModels). Empty = the recommended default.</summary>
+    public string AiTextModelId { get; set; } = "";
+    /// <summary>v7.1: which of the pinned built-in vision models to use for the
+    /// image check. Empty = the recommended default.</summary>
+    public string AiVisionModelId { get; set; } = "";
     /// <summary>Any OpenAI-compatible chat endpoint (custom mode). Default =
     /// Ollama on localhost; LM Studio and llama.cpp's server work the same way.</summary>
     public string AiEndpoint { get; set; } = "http://127.0.0.1:11434/v1";

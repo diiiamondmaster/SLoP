@@ -189,7 +189,7 @@ public sealed class AiReviewer : IDisposable
         }
 
         _db.SaveAiVerdict(itemId, hash, verdict.ToJson(),
-            builtin ? AiModelManifest.TextModelName : model);
+            builtin ? _engine?.TextModelName ?? "builtin" : model);
         return verdict;
     }
 
@@ -342,7 +342,7 @@ public sealed class AiReviewer : IDisposable
             var body = await SendChatAsync(_engine.TextEndpoint, _engine.TextApiKey, payload, CancellationToken.None);
             return body == null
                 ? (false, "The local llama.cpp server did not answer.")
-                : (true, $"Connected - {AiModelManifest.TextModelName} is running locally through llama.cpp.");
+                : (true, $"Connected - {_engine.TextModelName} is running locally through llama.cpp.");
         }
 
         try

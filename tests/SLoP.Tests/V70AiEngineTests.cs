@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -12,11 +14,14 @@ using Xunit;
 
 namespace SLoP.Tests;
 
-/// <summary>v7.0: the built-in llama.cpp engine - pinned manifests, hash-checked
-/// downloads, the forced JSON schemas and the A/B vision mapping. No test here
+/// <summary>v7.0/v7.1: the built-in llama.cpp engine - pinned manifests, the
+/// selectable model options, hash-checked downloads, the forced JSON schemas,
+/// the exact llama-server command line and the A/B vision mapping. No test here
 /// needs the network or a real model.</summary>
 public class V70AiEngineTests
 {
+    // ---------------- pinned manifest ----------------
+
     [Fact]
     public void RuntimeManifest_PinsCpuBuilds()
     {
@@ -32,10 +37,60 @@ public class V70AiEngineTests
     }
 
     [Fact]
+    public void TextModelOptions_ArePinnedAndDistinct()
+    {
+        Assert.True(AiModelManifest.TextModels.Count >= 2, "the picker needs at least two options");
+        foreach (var m in AiModelManifest.TextModels)
+        {
+            Assert.Matches("^[a-z0-9][a-z0-9.-]*$", m.Id);
+            Assert.Matches("^[0-9a-f]{64}$", m.Sha256);
+            Assert.StartsWith("https://", m.Url);
+            Assert.EndsWith(".gguf", m.FileName);
+            Assert.True(m.Bytes > 100_000_000);
+            Assert.True(m.Note.Length > 0 && m.Note.Length < 140);
+        }
+        Assert.Equal(AiModelManifest.TextModels.Count, AiModelManifest.TextModels.Select(m => m.Id).Distinct().Count());
+        Assert.Equal(AiModelManifest.TextModels.Count, AiModelManifest.TextModels.Select(m => m.FileName).Distinct().Count());
+        // The default is the recommended model: the first entry.
+        Assert.Equal(AiModelManifest.TextModels[0].Id, AiModelManifest.DefaultTextModel.Id);
+    }
+
+    [Fact]
+    public void VisionOptions_ArePinned()
+    {
+        Assert.NotEmpty(AiModelManifest.VisionModels);
+        foreach (var v in AiModelManifest.VisionModels)
+        {
+            Assert.Matches("^[0-9a-f]{64}$", v.Model.Sha256);
+            Assert.Matches("^[0-9a-f]{64}$", v.Projector.Sha256);
+            Assert.EndsWith(".gguf", v.Model.FileName);
+            Assert.EndsWith(".gguf", v.Projector.FileName);
+            Assert.StartsWith("mmproj", v.Projector.FileName);
+        }
+        Assert.Equal(AiModelManifest.VisionModels.Count,
+            AiModelManifest.VisionModels.Select(v => v.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public void ModelFor_FallsBackToTheDefault()
+    {
+        Assert.Equal(AiModelManifest.DefaultTextModel.Id, AiModelManifest.TextModelFor(null).Id);
+        Assert.Equal(AiModelManifest.DefaultTextModel.Id, AiModelManifest.TextModelFor("").Id);
+        Assert.Equal(AiModelManifest.DefaultTextModel.Id, AiModelManifest.TextModelFor("does-not-exist").Id);
+        Assert.Equal(AiModelManifest.TextModels[1].Id, AiModelManifest.TextModelFor(AiModelManifest.TextModels[1].Id).Id);
+        Assert.Equal(AiModelManifest.DefaultVisionModel.Id, AiModelManifest.VisionModelFor("nope").Id);
+    }
+
+    [Fact]
     public void EveryPinnedHash_IsASha256()
     {
-        foreach (var a in new[] { AiModelManifest.TextModel, AiModelManifest.VisionModel, AiModelManifest.VisionProjector })
-            Assert.Matches("^[0-9a-f]{64}$", a.Sha256);
+        foreach (var m in AiModelManifest.TextModels)
+            Assert.Matches("^[0-9a-f]{64}$", m.Sha256);
+        foreach (var v in AiModelManifest.VisionModels)
+        {
+            Assert.Matches("^[0-9a-f]{64}$", v.Model.Sha256);
+            Assert.Matches("^[0-9a-f]{64}$", v.Projector.Sha256);
+        }
         Assert.Matches("^[0-9a-f]{64}$", AiModelManifest.WindowsX64.Sha256);
         Assert.Matches("^[0-9a-f]{64}$", AiModelManifest.LinuxX64.Sha256);
     }
@@ -53,6 +108,34 @@ public class V70AiEngineTests
         Assert.Equal("B", values[1].GetString());
     }
 
+    // ---------------- engine selection ----------------
+
+    [Fact]
+    public void Engine_PathsFollowTheSelectedModel()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "slop-ai-" + Guid.NewGuid().ToString("N"));
+        var second = AiModelManifest.TextModels.Skip(1).First();
+        var settings = new AppSettings
+        {
+            AiReviewEnabled = true,
+            AiUseBundled = true,
+            AiTextModelId = second.Id,
+            AiVisionModelId = AiModelManifest.DefaultVisionModel.Id,
+        };
+        using var engine = new AiEngine(() => settings, dir);
+
+        Assert.EndsWith(second.FileName, engine.TextModelPath);
+        Assert.Equal(second.Name, engine.TextModelName);
+        Assert.False(engine.ModelsDownloaded);
+        Assert.False(engine.VisionDownloaded);
+        Assert.Equal(AiEngineState.NotDownloaded, engine.State);
+        Assert.Contains("not downloaded", engine.StatusText);
+        Assert.DoesNotContain("Running", engine.StatusText);
+
+        settings.AiTextModelId = AiModelManifest.DefaultTextModel.Id;
+        Assert.EndsWith(AiModelManifest.DefaultTextModel.FileName, engine.TextModelPath);
+    }
+
     [Fact]
     public void MissingModels_AreReportedNotDownloaded()
     {
@@ -64,7 +147,6 @@ public class V70AiEngineTests
         Assert.False(engine.VisionDownloaded);
         Assert.Equal(AiEngineState.NotDownloaded, engine.State);
         Assert.Contains("not downloaded", engine.StatusText);
-        Assert.DoesNotContain("Running", engine.StatusText);
     }
 
     [Fact]
@@ -84,10 +166,50 @@ public class V70AiEngineTests
         var settings = new AppSettings { AiReviewEnabled = true, AiUseBundled = true };
         using var db = new Db(Path.Combine(Path.GetTempPath(), "slop-ai-" + Guid.NewGuid().ToString("N") + ".db"));
         using var ai = new AiReviewer(() => settings, db, engine: null);
-        var verdict = await ai.ReviewAsync("v70|1|0", "RTX 3080", "RTX 3080", "", null);
+        var verdict = await ai.ReviewAsync("v71|1|0", "RTX 3080", "RTX 3080", "", null);
         Assert.Null(verdict);
         Assert.Equal(0, ai.CallsThisSession);
     }
+
+    // ---------------- llama-server command line ----------------
+
+    private static int Idx(IReadOnlyList<string> args, string flag)
+    {
+        for (var i = 0; i < args.Count; i++)
+            if (args[i] == flag) return i;
+        return -1;
+    }
+
+    [Fact]
+    public void ServerArguments_PinLocalhostGrammarAndKey()
+    {
+        var args = LlamaServerProcess.BuildArguments(
+            "/m/model.gguf", null, "/schema.json", 1234, 2048, 4, "key1", disableThinking: false);
+        Assert.Equal("-m", args[0]);
+        Assert.Equal("/m/model.gguf", args[1]);
+        Assert.Contains("--host", args);
+        Assert.Equal("127.0.0.1", args[Idx(args, "--host") + 1]);
+        Assert.Equal("1234", args[Idx(args, "--port") + 1]);
+        Assert.Equal("key1", args[Idx(args, "--api-key") + 1]);
+        Assert.Equal("/schema.json", args[Idx(args, "-jf") + 1]);
+        Assert.Contains("--no-webui", args);
+        Assert.Contains("--no-slots", args);
+        Assert.DoesNotContain("--reasoning", args);
+        Assert.DoesNotContain("--mmproj", args);
+    }
+
+    [Fact]
+    public void ServerArguments_AddMmprojAndDisableThinking()
+    {
+        var args = LlamaServerProcess.BuildArguments(
+            "/m/model.gguf", "/m/mmproj.gguf", "/schema.json", 1234, 2048, 4, "key1", disableThinking: true);
+        Assert.Equal("/m/mmproj.gguf", args[Idx(args, "--mmproj") + 1]);
+        var i = Idx(args, "--reasoning");
+        Assert.True(i >= 0);
+        Assert.Equal("off", args[i + 1]);
+    }
+
+    // ---------------- downloader ----------------
 
     [Fact]
     public async Task Downloader_Writes_AVerifiedFile()

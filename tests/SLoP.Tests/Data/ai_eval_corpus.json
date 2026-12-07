@@ -1,0 +1,1818 @@
+[
+ {
+  "id": "c0000",
+  "series": "NVMe Gen3 2TB",
+  "title": "128GB-2TB M.2 NVME PCIE SSD Drive Upgrade for Lenovo IdeaCentre AIO 3 27Irh9",
+  "label": false,
+  "source": "digest",
+  "cat": "for-system-upgrade"
+ },
+ {
+  "id": "c0001",
+  "series": "GeForce GT 1030",
+  "title": "Gigabyte OC Version 2GB GDDR5 Graphics Card GV-R927OC-2GD",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-other"
+ },
+ {
+  "id": "c0002",
+  "series": "NVMe Gen3 2TB",
+  "title": "128GB-2TB M.2 NVME PCIE SSD Drive Upgrade for Lenovo IdeaPad 5 15ITL05/3 15ITL05",
+  "label": false,
+  "source": "digest",
+  "cat": "for-system-upgrade"
+ },
+ {
+  "id": "c0003",
+  "series": "GeForce RTX 4090",
+  "title": "Backplate Replacement for MSI RTX 4090 Gaming X Slim OEM Plate",
+  "label": false,
+  "source": "flagship",
+  "cat": "backplate"
+ },
+ {
+  "id": "c0004",
+  "series": "GeForce RTX 4070 Super",
+  "title": "MSI NVIDIA GeForce RTX 4070 Super 12GB Ventus 2X OC GDDR6X Graphics Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0005",
+  "series": "GeForce RTX 3090",
+  "title": "Dell N78PC NVIDIA GeForce RTX 3090 24GB 384-Bit GDDR6X PCIe 4.0 x16 Video Card",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0006",
+  "series": "Radeon RX 7900 XTX",
+  "title": "ASRock AMD RX 7900 XTX Phantom OC GPU Heatsink/Fans (no PCB board) PG 24GO",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0007",
+  "series": "GeForce GTX 1070",
+  "title": "MSI GeForce GTX 1070 AERO 8GB GDDR5 Graphics Card",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0008",
+  "series": "GeForce GTX 1660 Ti",
+  "title": "MSI GeForce GTX 1660 Ti VENTUS XS OC 6GB 6G 192-bit GDDR6 NVIDIA Video Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0009",
+  "series": "GeForce RTX 4060",
+  "title": "Genuine LITEON 20V 7.5A 150W AC adapter for GIGABYTE G5 KF RTX 4060 Laptop RC55",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0010",
+  "series": "Dell 130W USB-C Charger",
+  "title": "Dell 130W USB-C Laptop Charger - Genuine OEM Adapter LA130PM190",
+  "label": true,
+  "source": "hand",
+  "cat": "real-part"
+ },
+ {
+  "id": "c0011",
+  "series": "DDR5 32GB",
+  "title": "Corsair Vengeance 32GB (1x32GB) RAM DDR5 4800MHz",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0012",
+  "series": "GeForce RTX 3090",
+  "title": "ZOTAC Gaming GeForce RTX 3090 Trinity OC 24GB ZT-A30900J-10P New Pads Tested Box",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0013",
+  "series": "GeForce RTX 3090",
+  "title": "Palit GeForce RTX 3090 GameRock 24G",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0014",
+  "series": "Radeon RX 5700",
+  "title": "OEM Radeon Rx 5700 Dell GPU",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0015",
+  "series": "GeForce RTX 3090",
+  "title": "NZXT Gaming Desktop Tower Ryzen 7 3700x RTX 3090 24GB 1TB SSD Win10",
+  "label": false,
+  "source": "flagship",
+  "cat": "whole-pc"
+ },
+ {
+  "id": "c0016",
+  "series": "Radeon RX 570 4GB",
+  "title": "XFX AMD Radeon RX 570 4GB GDDR5 Graphic Card ( RX-570P427D6 )",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0017",
+  "series": "DDR4 8GB 2400",
+  "title": "TEAMGROUP DDR4 2400 8GB TED48G2400C16-SBK",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0018",
+  "series": "DDR4 4GB 3200",
+  "title": "Samsung M471A5244CB0-CWE 4GB RAM DDR4 3200MHz",
+  "label": false,
+  "source": "digest",
+  "cat": "sodimm-in-desktop"
+ },
+ {
+  "id": "c0019",
+  "series": "GeForce RTX 3060 12GB",
+  "title": "heatsink for  yeston RTX3060 12GB DDR6",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0020",
+  "series": "GeForce RTX 2060",
+  "title": "900DH Alienware m17 Motherboard w/ i7-8750H RTX 2060 (READ)",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0021",
+  "series": "Radeon RX 6700 XT",
+  "title": "XFX Speedster QICK319 Radeon RX 6700 XT Ultra 12GB GDDR6 HDMI 3xDP Graphics Card",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0022",
+  "series": "Radeon RX 570 4GB",
+  "title": "Power Color Red Dragon AMD Radeon RX 570 GPU 4GB Graphics Card GDDR5 Dual Fan",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0023",
+  "series": "NVMe Gen3 2TB",
+  "title": "1TB-2TB M.2 NVME PCIE SSD Drive Upgrade for HP ProBook x360 440 G1",
+  "label": false,
+  "source": "digest",
+  "cat": "for-system-upgrade"
+ },
+ {
+  "id": "c0024",
+  "series": "GeForce GTX 1650",
+  "title": "Gigabyte GeForce GTX 1650 OC 4GB Graphics Card GPU",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0025",
+  "series": "DDR3 2x4GB 1866",
+  "title": "SK Hynix HMA851S6AFR6N 8GB (2x4GB) RAM DDR3 1866MHz",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0026",
+  "series": "Radeon RX 590",
+  "title": "Sapphire Pulse AMD Radeon RX 590 8GB GDDR5 Dual BIOS 2x HDMI 2x DP DVI Tested",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0027",
+  "series": "GeForce RTX 3080 Ti",
+  "title": "GIGABYTE GeForce RTX 3080 Ti GAMING OC 12GB GDDR6X Graphics Card\u2026",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0028",
+  "series": "GeForce RTX 4080 Super",
+  "title": "heatsink for MAXSUN GeForce RTX 4080 SUPER",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0029",
+  "series": "GeForce RTX 2070",
+  "title": "RTX 2070 8 GB ZHONGYI",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0030",
+  "series": "GeForce RTX 2060 Super",
+  "title": "GIGABYTE GeForce RTX 2060 SUPER WINDFORCE OC 8G GDDR6 Graphics Card - ...",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0031",
+  "series": "Laptop DDR5 32GB",
+  "title": "Samsung 32gb DDR5 SODIMM PC5 4800B M425R4GA3BB0-CQK0L",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0032",
+  "series": "DDR3 2x16GB 1600",
+  "title": "Lot 8GB 16GB 32GB (8GB/8GBX2/8GBX4) DDR3L 12800U PC3L 1600MHZ Desktop RAM Memory",
+  "label": false,
+  "source": "digest",
+  "cat": "multivariation-lot"
+ },
+ {
+  "id": "c0033",
+  "series": "GeForce RTX 2060",
+  "title": "NNRFD Alienware m15 Motherboard w/ i7-9750H RTX 2060 (READ)",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0034",
+  "series": "Radeon RX 570 4GB",
+  "title": "XFX Radeon RX 570 4GB GDDR5 Graphics Card  RX-570P4D Read",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0035",
+  "series": "GeForce GTX 1660 Ti",
+  "title": "Genuine Nvidia GTX 1660Ti Video Card 6GB VRam N18E-G0-A1 9360J",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-other"
+ },
+ {
+  "id": "c0036",
+  "series": "Radeon RX 6750 XT",
+  "title": "Gigabyte RX 6750 XT 12GB Gaming OC Desktop Graphics Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0037",
+  "series": "NVIDIA GeForce RTX 3080",
+  "title": "RTX 3080 GPU Backplate Bracket Screw Replacement Part",
+  "label": false,
+  "source": "hand",
+  "cat": "accessory"
+ },
+ {
+  "id": "c0038",
+  "series": "Radeon RX 5600 XT",
+  "title": "MSI Radeon RX 5600 XT GAMING MX GDDR6 Graphics Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "clean"
+ },
+ {
+  "id": "c0039",
+  "series": "GeForce RTX 2070 Super",
+  "title": "Dell/MSI Nvidia GeForce RTX 2070 Super 8GB GDDR6 Graphics Card, GPU P2M5V",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0040",
+  "series": "GeForce RTX 4060",
+  "title": "OEM Dell Inspiron 16 Plus 7630 Palmrest Backlit US Keyboard RTX 4060 - MJGK6 02",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0041",
+  "series": "GeForce RTX 3090",
+  "title": "HP Z4 G4 Xeon W-2255 3.7GHz DDR4 SSD +HD RTX 3090 W10P CTO",
+  "label": false,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0042",
+  "series": "Radeon RX 5500 XT 8GB",
+  "title": "be suitable for XFX RX 5500 XT 8GB GDDR6 Graphics Card",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0043",
+  "series": "GeForce RTX 4070",
+  "title": "1PC Genuine 280W AC Adapter For Gigabyte 2023 AORUS 15X ASF-B3US754SH RTX 4070",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0044",
+  "series": "GeForce RTX 3090",
+  "title": "4K GAMING PC/ENTERPRISE WORKSTATION - RTX 3090 24GB i9-12900KF 128GB RAM 2TB SSD",
+  "label": false,
+  "source": "flagship",
+  "cat": "whole-pc"
+ },
+ {
+  "id": "c0045",
+  "series": "Corsair Vengeance LPX 16GB",
+  "title": "Corsair Vengeance LPX 8GB (1x8GB) DDR4 3200MHz Desktop Memory",
+  "label": false,
+  "source": "hand",
+  "cat": "wrong-capacity"
+ },
+ {
+  "id": "c0046",
+  "series": "GeForce RTX 4060",
+  "title": "For MSI Cyborg 15 AI A1VFK RTX 4060 Genuine A17-120P2A 4.5mm 120W 20V 6A Adapter",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0047",
+  "series": "Titan Xp / Titan X Pascal",
+  "title": "NVIDIA GeForce GTX Titan XP 12GB GDDR5X Graphics Video Card 900-1G611-2530-000",
+  "label": true,
+  "source": "corpus",
+  "cat": "clean"
+ },
+ {
+  "id": "c0048",
+  "series": "Radeon RX 5600 XT",
+  "title": "AOPEN NVIDIA GEFORCE FX 5600 XT 128MB FX5600XT-DV128 AGP",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0049",
+  "series": "AMD Ryzen 9 5900X",
+  "title": "AMD RYZEN 9 5900X R7 5800X 5700X 5700GE R5 5600X 5600GE Pro 5650GE 4650G AM4",
+  "label": false,
+  "source": "digest",
+  "cat": "pick-list"
+ },
+ {
+  "id": "c0050",
+  "series": "GeForce RTX 3080 Ti",
+  "title": "NVIDIA GeForce RTX 3080 Ti Founders Edition 12GB GDDR6X Graphics Card",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0051",
+  "series": "GeForce GTX 1060 6GB",
+  "title": "Gigabyte GeForce GTX 1060 GDDR5 Graphics Card",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0052",
+  "series": "GeForce RTX 3080 10GB",
+  "title": "Gigabyte Nvidia  GeForce RTX 3080 Ti OC 12G - EMPTY BOX ONLY",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-other"
+ },
+ {
+  "id": "c0053",
+  "series": "GeForce GTX 1660 Super",
+  "title": "Geforce GTX 1660 Super Graphic Card DUAL-GTX1660S-O6G-EVO",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0054",
+  "series": "AMD Ryzen 9 3900X",
+  "title": "AMD RYZEN 9 3900X R7 3700X 3800X R5 3600XT 3600 3500X 4500 R3 4100 Sockt AM4",
+  "label": false,
+  "source": "digest",
+  "cat": "pick-list"
+ },
+ {
+  "id": "c0055",
+  "series": "Titan Xp / Titan X Pascal",
+  "title": "Nvidia GeForce Titan XP 12Gb 900-1G611-2530-000 GPU GDDR5X Graphics Card PG611",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0056",
+  "series": "DDR4 8GB 2400",
+  "title": "SK Hynix 8GB RAM (1X8GB) HMA81GS6AFR8N DDR4 2400MHz",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0057",
+  "series": "GeForce RTX 3090",
+  "title": "CASE for GIGABYTE AORUS RTX 3090 AI Box GV-N3090IXEB-32GD",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0058",
+  "series": "GeForce RTX 4060",
+  "title": "LITEON 20V 7.5A 150W AC adapter for GIGABYTE G5 KF RTX 4060 Laptop RC55",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0059",
+  "series": "GeForce RTX 4060 Ti 16GB",
+  "title": "PNY RTX 4060ti 16gb",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0060",
+  "series": "GeForce RTX 4090",
+  "title": "Water cooler for ASUS ROG Strix LC GeForce RTX 4090 OC 24GB GDDR6X Graphics Card",
+  "label": false,
+  "source": "flagship",
+  "cat": "watercool-accessory"
+ },
+ {
+  "id": "c0061",
+  "series": "DDR3 4x8GB 1333",
+  "title": "Patriot 8GB X4 DDR3-1333",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0062",
+  "series": "GeForce RTX 3090 Ti",
+  "title": "EVGA GeForce RTX 3090 Ti FTW3 ULTRA GAMING 24GB GDDR6X Graphics Card",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0063",
+  "series": "NVMe Gen3 512GB",
+  "title": "Transcend M.2 512 GB 60 mm Solid State Drive TS512GMTS600",
+  "label": false,
+  "source": "digest",
+  "cat": "sata-in-nvme"
+ },
+ {
+  "id": "c0064",
+  "series": "GeForce GTX 1650",
+  "title": "MSI GeForce GTX 1650 GAMING X BV 4GB Graphics Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0065",
+  "series": "GeForce GTX 1650 Super",
+  "title": "ASUS NVIDIA ROG Strix GTX 1650 Super 4GB GDDR6 Dual Fan Heatsink",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0066",
+  "series": "GeForce RTX 3080 Ti",
+  "title": "Gainward Phoenix GS RTX 3080 3080 Ti 3090 Heatsink",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0067",
+  "series": "Radeon RX 7600",
+  "title": "AMD Radeon RX 7600 Graphics Card 8GB GDDR6 PCIe 4.0 GPU D745 Used",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0068",
+  "series": "GeForce RTX 4060",
+  "title": "Genuine LITEON 20V 7.5A 150W AC adapter for GIGABYTE G5 KF RTX 4060 Laptop RC55",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0069",
+  "series": "GeForce RTX 3090",
+  "title": "Selling Gaming Setup. Omen Pc and Monitor with 240 Hz and An RTX 3090",
+  "label": false,
+  "source": "flagship",
+  "cat": "whole-pc"
+ },
+ {
+  "id": "c0070",
+  "series": "NVIDIA GeForce RTX 3080",
+  "title": "PNY RTX 3080 XLR8 Gaming EPIC-X 10GB - like new, works great",
+  "label": true,
+  "source": "hand",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0071",
+  "series": "GeForce RTX 3090",
+  "title": "MSI GeForce RTX 3090 Founders Edition FE 24GB GDDR6X Graphics Card PG136",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0072",
+  "series": "DDR4 8GB 2666",
+  "title": "CRUCIAL 8gb CT8G4SFS8266.8FE1 DDR4 2666",
+  "label": false,
+  "source": "digest",
+  "cat": "sodimm-in-desktop"
+ },
+ {
+  "id": "c0073",
+  "series": "GeForce RTX 4090",
+  "title": "ASUS ROG STRIX RTX 4090 Parts Fan+Board. GPU and Memory Not Included.",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0074",
+  "series": "GeForce GTX 1660 Ti",
+  "title": "NVIDIA GeForce GTX 1660 Ti 6GB GDDR6 192-bit Gaming Graphics Card",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0075",
+  "series": "GeForce GT 1030",
+  "title": "MAXSUN GEFORCE GT1030 2GB GDDR5 Video Graphics Card GPU Mini ITX Design UC",
+  "label": true,
+  "source": "corpus",
+  "cat": "clean"
+ },
+ {
+  "id": "c0076",
+  "series": "GeForce RTX 4090",
+  "title": "Backplate Replacement for Asus ROG RTX 4090 Strix OEM Plate",
+  "label": false,
+  "source": "flagship",
+  "cat": "backplate"
+ },
+ {
+  "id": "c0077",
+  "series": "GeForce RTX 3080 Ti",
+  "title": "Gigabyte GeForce RTX 3080 Ti EAGLE 12GB GDDR6X GV-N308TEAGLE-12GD Gaming GPU",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0078",
+  "series": "DDR3 2x16GB 1600",
+  "title": "Lot 8GB 16GB 32GB (8GB/8GBX2/8GBX4) DDR3L 12800U PC3L 1600MHZ Desktop RAM Memory",
+  "label": false,
+  "source": "digest",
+  "cat": "multivariation-lot"
+ },
+ {
+  "id": "c0079",
+  "series": "Titan Xp / Titan X Pascal",
+  "title": "NVIDIA GeForce GTX Titan X Pascal EK Waterblocked 12GB GDDRX5 Graphics Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0080",
+  "series": "GeForce RTX 3060 Ti",
+  "title": "For EVGA RTX 3060 Ti Graphic Card Heatsink Cooling Fan (without PCB board)",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0081",
+  "series": "AMD Ryzen 9 5900X",
+  "title": "AMD RYZEN 9 5900X R7 5800X 5700X 5700GE R5 5600X 5600GE Pro 5650GE 4650G AM4",
+  "label": false,
+  "source": "digest",
+  "cat": "pick-list"
+ },
+ {
+  "id": "c0082",
+  "series": "GeForce RTX 2080 Ti",
+  "title": "heatsink for Palit RTX 2080 Ti",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0083",
+  "series": "GeForce GTX 1650 Super",
+  "title": "PNY GeForce GTX 1650 Super 4GB GDDR6 Graphics Card VCG16504SSFPPB",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0084",
+  "series": "SATA HDD 4TB",
+  "title": "Dell Constellation ES.3 ST4000NM0023 4TB 7200 RPM 3.5\" Enterprise Hard Drive",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0085",
+  "series": "GeForce RTX 4060",
+  "title": "Chicony 20V 6A For MSI Creator M14 A13VF RTX4060 4.5mm 120W A17-120P2A Original",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-other"
+ },
+ {
+  "id": "c0086",
+  "series": "NVIDIA GeForce RTX 3080",
+  "title": "NVIDIA RTX 3080 10GB GPU *BROKEN* for parts or repair, no returns",
+  "label": false,
+  "source": "hand",
+  "cat": "broken"
+ },
+ {
+  "id": "c0087",
+  "series": "Radeon RX 5500 XT 8GB",
+  "title": "GIGABYTE Radeon RX 5500 XT OC GDDR6 Graphics Card - 8GB",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0088",
+  "series": "Radeon RX 5500 XT 8GB",
+  "title": "be suitable for XFX RX 5500 XT 8GB GDDR6 Graphics Card",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0089",
+  "series": "AMD Ryzen 7 3800X",
+  "title": "Lot of AMD Ryzen EMPTY Boxes w/ Inserts for Ryzen 5-2600X, 7-3800X, 9-3900XT",
+  "label": false,
+  "source": "digest",
+  "cat": "empty-box"
+ },
+ {
+  "id": "c0090",
+  "series": "GeForce RTX 3090",
+  "title": "ZOTAC GAMING GeForce RTX 3090 Trinity 24GB GDDR6X Graphics Card",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0091",
+  "series": "GeForce RTX 3070 Ti",
+  "title": "GIGABYTE AORUS GeForce RTX 3070 Ti Master 8G Graphics Card, MAX-Covered",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0092",
+  "series": "GeForce RTX 3060 12GB",
+  "title": "For MSI Pulse GL66 11UEK RTX3060 20V 9A ADP-180TB H 4.5mm 180W adapter",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-other"
+ },
+ {
+  "id": "c0093",
+  "series": "GeForce RTX 2080 Super",
+  "title": "MSI GS66 MS-16V1 300hz Blazing Fast Stealth 10SGS-031US RTX 2080 Super Max R31",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0094",
+  "series": "GeForce GTX 1660 Ti",
+  "title": "MSI NVIDIA GeForce GTX 1660 Ti : 6GB GDDR6 : Grade B  GPU - Tested",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0095",
+  "series": "GeForce GT 1030",
+  "title": "GIGABYTE GeForceGT 1030 Graphics Card GV 1030D4-2GL",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0096",
+  "series": "GeForce RTX 2080",
+  "title": "heatsink for Palit RTX 2080 Ti",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0097",
+  "series": "AMD Ryzen 9 5900X",
+  "title": "AMD RYZEN 9 5900X R7 5800X 5700X 5700GE R5 5600X 5600GE Pro 5650GE 4650G AM4",
+  "label": false,
+  "source": "digest",
+  "cat": "pick-list"
+ },
+ {
+  "id": "c0098",
+  "series": "GeForce GTX 1050 Ti",
+  "title": "\u5f71\u9a70 NVIDIA GeForce GTX 1050 Ti 4GB GDDR5 PCIe DP HDMI DVI-D Multi Monit...",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0099",
+  "series": "AMD Ryzen 5 3600",
+  "title": "AMD Ryzen 5 3600 empty box",
+  "label": false,
+  "source": "digest",
+  "cat": "empty-box"
+ },
+ {
+  "id": "c0100",
+  "series": "GeForce RTX 3090",
+  "title": "Dell Precision 7820 2x Xeon Gold 6154 3.0GHz DDR4 SSD +HD RTX 3090 W10P CTO",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0101",
+  "series": "AMD Ryzen 9 5950X",
+  "title": "AMD RYZEN 9 5950X 5900X 3950X 3900XT R7 5800X 5700X 3800XT 3700X Socket AM4 !",
+  "label": false,
+  "source": "digest",
+  "cat": "pick-list"
+ },
+ {
+  "id": "c0102",
+  "series": "DDR5 32GB",
+  "title": "Micron MTC16C2085S1SC56BD1 32GB (1x32GB) RAM DDR5 5600MHz 2RX8 PC5-5600B-SBO",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0103",
+  "series": "GeForce RTX 3070",
+  "title": "2x 8 Pin to 12 Pin Graphics Card Power Cable for GeForce RTX 3070 *lj",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0104",
+  "series": "GeForce RTX 3090",
+  "title": "EVGA GeForce RTX 3090 FTW3 ULTRA GAMING 24GB GDDR6X Graphics Card...",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0105",
+  "series": "GeForce RTX 4090",
+  "title": "Backplate Replacement for Asus RTX 4090 Gaming OG OEM Plate",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0106",
+  "series": "AMD Ryzen 5 5600",
+  "title": "AMD Ryzen 5 5600 with Wraith Stealth cooler - working pull",
+  "label": true,
+  "source": "hand",
+  "cat": "real-part"
+ },
+ {
+  "id": "c0107",
+  "series": "GeForce RTX 3080 10GB",
+  "title": "5M11C16802 VGA Holder RTX3080 34L LC ECS",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-other"
+ },
+ {
+  "id": "c0108",
+  "series": "PSU 850W",
+  "title": "Corsair HX850i 80 Plus Platinum 850W Fully Modular Power Supply - UNIT ONLY",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0109",
+  "series": "GeForce GTX 1660 Ti",
+  "title": "gtx 1660 ti graphics card 6GB 8pin connector",
+  "label": true,
+  "source": "corpus",
+  "cat": "clean"
+ },
+ {
+  "id": "c0110",
+  "series": "GeForce RTX 3090",
+  "title": "NVIDIA GeForce RTX 3090 Graphics Card w/ Box Accessories",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0111",
+  "series": "GeForce RTX 2080 Ti",
+  "title": "Zotac RTX 2080 Ti Blower - 11 GB GDDR6 - NVIDIA GeForce Graphics Card GPU",
+  "label": true,
+  "source": "corpus",
+  "cat": "clean"
+ },
+ {
+  "id": "c0112",
+  "series": "PSU 850W",
+  "title": "Corsair RM850x 850W 80+ Gold Fully Modular PSU - works, missing screws",
+  "label": true,
+  "source": "hand",
+  "cat": "real-part"
+ },
+ {
+  "id": "c0113",
+  "series": "GeForce RTX 3080 10GB",
+  "title": "NVIDIA GeForce RTX 3080 10GB Founder Edition GDDR6X PCIe Gen 4 Graphics Card",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0114",
+  "series": "GeForce RTX 4090",
+  "title": "ZOTAC GeForce RTX 4090 24GB GDDR6X Trinity OC Edition EXCELLENT",
+  "label": false,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0115",
+  "series": "Radeon RX 6700 XT",
+  "title": "AMD RX 6700 XT Radeon 12GB GDDR6 Reference Desktop Graphics Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0116",
+  "series": "GeForce RTX 4090",
+  "title": "Backplate Replacement for PNY RTX 4090 VERTO OEM Plate",
+  "label": false,
+  "source": "flagship",
+  "cat": "backplate"
+ },
+ {
+  "id": "c0117",
+  "series": "DDR4 8GB 3200",
+  "title": "SK Hynix HMA81GU6DJR8N-XU 8GB (1x8GB) RAM DDR4 3200MHz HMA81GU6DJR8N-XN",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0118",
+  "series": "GeForce GT 1030",
+  "title": "GIGABYTE GeForceGT 1030 Graphics Card GV 1030D4-2GL",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0119",
+  "series": "Radeon RX 5700",
+  "title": "EK-Vector Radeon RX 5700 +XT RGB - Nickel + Polished nickle Back-plate reference",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0120",
+  "series": "AMD Ryzen 9 5900X",
+  "title": "AMD RYZEN 9 5900X R7 5800X 5700X 5700GE R5 5600X 5600GE Pro 5650GE 4650G AM4",
+  "label": false,
+  "source": "digest",
+  "cat": "pick-list"
+ },
+ {
+  "id": "c0121",
+  "series": "GeForce GTX 1660 Super",
+  "title": "MSI NVIDIA GeForce GTX 1660 Super 6GB GDDR6 PCI Express 3.0 Card Black - Gray",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0122",
+  "series": "Radeon RX 7600 XT",
+  "title": "Gigabyte Radeon RX 7600 XT Gaming OC 16GB",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0123",
+  "series": "GeForce GTX 1650",
+  "title": "HP GeForce Nvidia GTX 1650 Video Graphics Card L83906-001",
+  "label": true,
+  "source": "corpus",
+  "cat": "clean"
+ },
+ {
+  "id": "c0124",
+  "series": "Laptop DDR5 32GB",
+  "title": "Samsung - 32GB RAM 2Rx8 PC5 4800B DDR5 Verified SODIMM Memory Laptop",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0125",
+  "series": "NVIDIA GeForce RTX 3080",
+  "title": "ASUS TUF Gaming RTX 3080 OC 10GB graphics card, box and cables included",
+  "label": true,
+  "source": "hand",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0126",
+  "series": "GeForce RTX 3090 Ti",
+  "title": "EVGA GeForce RTX 3090 Ti FTW3 Ultra 24GB GDDR6X Graphics Card 24G-P5-4985-KR",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0127",
+  "series": "GeForce GTX 1660 Ti",
+  "title": "msi geforce gtx 1660 ti Evga",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0128",
+  "series": "GeForce RTX 3090",
+  "title": "CASE for GIGABYTE AORUS RTX 3090 AI Box GV-N3090IXEB-32GD",
+  "label": false,
+  "source": "flagship",
+  "cat": "accessory-case"
+ },
+ {
+  "id": "c0129",
+  "series": "GeForce RTX 3090",
+  "title": "EVGA GeForce RTX 3090 24GB FTW3 Ultra GDDR6X PCIe 4.0 x16 Graphics Card",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0130",
+  "series": "Radeon RX 570 4GB",
+  "title": "ASRock AMD Radeon RX 570 4GB GDDR5 Dual Fan GPU Video Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0131",
+  "series": "Radeon RX 5500 XT 8GB",
+  "title": "Be Suitable for SAPPHIRE PULSE AMD Radeon RX 5500 XT 8GB GDDR6 Graphics Card",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0132",
+  "series": "Kingston Fury 16GB",
+  "title": "Kingston Fury 16GB (2x8GB) DDR4 3600 - one stick bad",
+  "label": false,
+  "source": "hand",
+  "cat": "partial-failure"
+ },
+ {
+  "id": "c0133",
+  "series": "GeForce RTX 3090 Ti",
+  "title": "NVIDIA RTX 3090 Ti FOUNDER'S EDITION GPU Heatsink/Fans (without PCB board)",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0134",
+  "series": "GeForce RTX 4060",
+  "title": "Genuine LITEON 20V 7.5A 150W AC adapter for GIGABYTE G5 KF RTX 4060 Laptop RC55",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0135",
+  "series": "Radeon RX 570 4GB",
+  "title": "AMD ASUS ROG STRIX Radeon RX 570 4GB",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0136",
+  "series": "Radeon RX 580 4GB",
+  "title": "XFX AMD Radeon RX 580 4GB DDR5",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0137",
+  "series": "GeForce RTX 3060 8GB",
+  "title": "USED! MSI RTX 3060 8GB VENTUS 2X OC VIDEO CARD",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0138",
+  "series": "GeForce RTX 3080 Ti",
+  "title": "GIGABYTE GeForce RTX 3080 Ti GAMING OC 12GB GDDR6X 384Bit HDMI 2.1 DP 1.4a RGB",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0139",
+  "series": "Titan Xp / Titan X Pascal",
+  "title": "NVIDIA GeForce GTX TITAN XP 12GB 900-1G611-2530-000 PG611 GDDR5X Graphics Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0140",
+  "series": "Radeon RX 580 8GB",
+  "title": "Showkings Radeon RX 580 GDDR5 Graphics Card",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0141",
+  "series": "GeForce GTX 1050 Ti",
+  "title": "Cooler Fan For ZOTAC GTX 1050 GeForce GTX 1050 Ti Mini GTX1050 T129215SH 85mm",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0142",
+  "series": "Radeon RX 6400",
+  "title": "HYNIX 2GB 2Rx8 PC2-6400 DDR2 800MHz NON-ECC Desktop Memory HYMP125U64CP8-S6 AB-C",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-other"
+ },
+ {
+  "id": "c0143",
+  "series": "GeForce RTX 3090",
+  "title": "Dell Precision 7820 2x Xeon Gold 6136 3.0GHz DDR4 SSD +HD RTX 3090 W11P CTO",
+  "label": false,
+  "source": "flagship",
+  "cat": "whole-pc"
+ },
+ {
+  "id": "c0144",
+  "series": "PSU 850W",
+  "title": "Lot of 3 mixed power supplies, untested, as-is",
+  "label": false,
+  "source": "hand",
+  "cat": "lot"
+ },
+ {
+  "id": "c0145",
+  "series": "Radeon RX 6600 XT",
+  "title": "UsedXFX Speedster QICK 308 AMD Radeon RX 6600 XT 8GB GDDR6 Graphics Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0146",
+  "series": "GeForce RTX 4070 Ti",
+  "title": "Gigabyte RTX 4070 TI Gaming OC 12GB GV-N407TGAMING OC-12GD (BAD HDMI)",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0147",
+  "series": "GeForce RTX 2080 Ti",
+  "title": "Used Heatsink for Palit RTX 2080 Ti Quality Assurance  Fast Shipping",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0148",
+  "series": "Titan X (Maxwell)",
+  "title": "USED NVIDIA GeForce GTX TITAN X 12GB GDDR5 Graphics Card GPU | 12G-P4-...",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0149",
+  "series": "Radeon RX 6600 XT",
+  "title": "Used ASRock AMD Radeon RX 6600 XT CLD 8GB GDDR6 PCI-e 4.0 Graphics Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0150",
+  "series": "Intel Xeon E5-2697 v4",
+  "title": "Intel Xeon E5-2667V4 2673V4 2682V4 2683V4 2686V4 2690V4 2695V4 2697V4 CPU",
+  "label": false,
+  "source": "digest",
+  "cat": "pick-list"
+ },
+ {
+  "id": "c0151",
+  "series": "Intel Xeon E5-2697 v4",
+  "title": "Intel Xeon E5-2667V4 2673V4 2682V4 2683V4 2686V4 2690V4 2695V4 2697V4 CPU",
+  "label": false,
+  "source": "digest",
+  "cat": "pick-list"
+ },
+ {
+  "id": "c0152",
+  "series": "NVIDIA GeForce RTX 3080",
+  "title": "NVIDIA GeForce RTX 3080 10GB GDDR6X Graphics Card - Tested Working",
+  "label": true,
+  "source": "hand",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0153",
+  "series": "Radeon RX 5500 XT 8GB",
+  "title": "Used SAPPHIRE PULSE AMD Radeon RX 5500 XT 8GB GDDR6 Graphics Card  Fast Shipping",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0154",
+  "series": "GeForce RTX 3070 Ti",
+  "title": "EVGA GeForce RTX 3070 Ti FTW3 Ultra 8GB GDDR6X RGB",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0155",
+  "series": "AM5 board",
+  "title": "Gigabyte A620AM C AM5 microATX AMD DDR5 Motherboard",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0156",
+  "series": "GeForce GTX 1080",
+  "title": "NVIDIA GeForce Trading Cards Series 1 Single Card 05/11 GeForce GTX 1080",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0157",
+  "series": "GeForce GTX 1630",
+  "title": "GIGABYTE GeForce GTX 1630 LP Low Profile 4GB Video card",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0158",
+  "series": "GeForce RTX 4090",
+  "title": "MSI Raider 18 HX A14VIG-255US Thermal Heatsink CPU & RTX 4090 GPU Cooling Fan",
+  "label": false,
+  "source": "flagship",
+  "cat": "laptop-fan"
+ },
+ {
+  "id": "c0159",
+  "series": "GeForce RTX 3090 Ti",
+  "title": "NVIDIA GeForce RTX 3090 Ti 24GB GDDR6X Founders Edition Graphics Card",
+  "label": true,
+  "source": "flagship",
+  "cat": "backplate"
+ },
+ {
+  "id": "c0160",
+  "series": "GeForce RTX 3090",
+  "title": "ASUS ROG Strix GeForce RTX 3090 OC 24GB GDDR6X Graphics Card w/ Strimer Cable",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0161",
+  "series": "GeForce GTX 1060 3GB",
+  "title": "ASUS Dual GeForce GTX 1060 3GB Graphic Card (DUAL-GTX1060-O3G)",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0162",
+  "series": "AMD Ryzen 9 5900X",
+  "title": "AMD RYZEN 9 5900X R7 5800X 5700X 5700GE R5 5600X 5600GE Pro 5650GE 4650G AM4",
+  "label": false,
+  "source": "digest",
+  "cat": "pick-list"
+ },
+ {
+  "id": "c0163",
+  "series": "Radeon RX 5600 XT",
+  "title": "AOPEN NVIDIA GEFORCE FX 5600 XT 128MB FX5600XT-DV128 AGP",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0164",
+  "series": "GeForce RTX 3090",
+  "title": "NVIDIA NVLink Bridge 2-Slot 900-53651 P3651 for RTX 3090 A5000 A5500 A6000",
+  "label": false,
+  "source": "flagship",
+  "cat": "nvlink-bridge"
+ },
+ {
+  "id": "c0165",
+  "series": "GeForce RTX 2080 Ti",
+  "title": "Gigabyte Aorus NVLink Bridge RTX 2080 Ti 3 Slot 60mm",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0166",
+  "series": "NVMe Gen3 2TB",
+  "title": "128GB-2TB M.2 NVME PCIE SSD Drive Upgrade for Dell inspiron 3030",
+  "label": false,
+  "source": "digest",
+  "cat": "for-system-upgrade"
+ },
+ {
+  "id": "c0167",
+  "series": "Radeon RX 5500 XT 8GB",
+  "title": "Be Suitable for SAPPHIRE PULSE AMD Radeon RX 5500 XT 8GB GDDR6 Graphics Card",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0168",
+  "series": "NVIDIA GeForce RTX 3080",
+  "title": "NVIDIA GeForce RTX 3080 - DIGITAL DELIVERY, price error, read description",
+  "label": false,
+  "source": "hand",
+  "cat": "scam"
+ },
+ {
+  "id": "c0169",
+  "series": "Radeon RX 7600",
+  "title": "XFX Speedster QICK 308 AMD Radeon RX 7600 8GB Triple Fan Graphics Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0170",
+  "series": "Titan Xp / Titan X Pascal",
+  "title": "Nvidia GeForce Titan XP 12Gb GPU 900-1G611-2530-000 GDDR5X Graphics Card PG611",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0171",
+  "series": "GeForce RTX 4070 Ti Super",
+  "title": "Dell Nvidia GeForce RTX 4070 Ti  Super 16GB GDDR6X Gaming Graphics Car...",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0172",
+  "series": "Radeon RX 5600 XT",
+  "title": "AOPEN NVIDIA GEFORCE FX 5600 XT 128MB FX5600XT-DV128 AGP",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0173",
+  "series": "Radeon RX 5500 XT 8GB",
+  "title": "SAPPHIRE PULSE AMD Radeon RX 5500 XT 8GB GDDR6 Graphics Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0174",
+  "series": "GeForce RTX 4070 Ti Super",
+  "title": "For Colorful iGame GeForce RTX 4070 Ti SUPER Vulcan W Graphics Card Heatsink Fan",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0175",
+  "series": "GeForce GTX 1660 Ti",
+  "title": "180W AC Adapter For Razer Blade 15 Base Model equipped with a GTX 1660Ti",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-other"
+ },
+ {
+  "id": "c0176",
+  "series": "GeForce RTX 3090 Ti",
+  "title": "NVIDIA RTX 3090 Ti FOUNDER'S EDITION GPU Heatsink/Fans (without PCB board)",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0177",
+  "series": "Titan Xp / Titan X Pascal",
+  "title": "Used NVIDIA GeForce GTX TITAN X (Pascal) 12GB GDDR5X PCIe 3.0 X16 GPU",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0178",
+  "series": "Radeon RX 5500 XT 8GB",
+  "title": "MSI Mech Radeon RX5500 XT 8GB GDDR6 Graphics Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0179",
+  "series": "Titan Xp / Titan X Pascal",
+  "title": "NVIDIA GeForce GTX TITAN Xp 12GB GDDR5X GPU PG611 Graphics Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "clean"
+ },
+ {
+  "id": "c0180",
+  "series": "NVIDIA GeForce RTX 3080",
+  "title": "RTX 3080 water block (GPU not included)",
+  "label": false,
+  "source": "hand",
+  "cat": "accessory"
+ },
+ {
+  "id": "c0181",
+  "series": "GeForce RTX 2070 Super",
+  "title": "RTX 2070 SUPER 8 GB",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0182",
+  "series": "Radeon RX 5700",
+  "title": "OEM Radeon Rx 5700 Dell GPU",
+  "label": true,
+  "source": "corpus",
+  "cat": "clean"
+ },
+ {
+  "id": "c0183",
+  "series": "GeForce GTX 1660",
+  "title": "MSI NVIDIA GeForce GTX 1660 VENTUS XS 6G OC 6GB GDDR5 Graphics Card GP...",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0184",
+  "series": "GeForce RTX 4060",
+  "title": "heatsink (for RTX4060TI )+PCB",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-other"
+ },
+ {
+  "id": "c0185",
+  "series": "GeForce RTX 3090",
+  "title": "ZOTAC GAMING GEFORCE RTX 3090 TRINITY 24GB GDDR6X Graphic Card -FREE SHIPPING",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0186",
+  "series": "GeForce RTX 3090",
+  "title": "ZOTAC RTX 3090 24GB Blower 2-Slot OEM ZT-A30900A-10B GDDR6X Tested AI LLM",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0187",
+  "series": "Titan Xp / Titan X Pascal",
+  "title": "Qty1 Nvidia Titan Xp 12GB GDDR5X Graphics Card+HALF Backplate 900-1G611-2530-000",
+  "label": true,
+  "source": "corpus",
+  "cat": "clean"
+ },
+ {
+  "id": "c0188",
+  "series": "GeForce RTX 3070",
+  "title": "EK-Quantum Vector RTX 3070 Water Block",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0189",
+  "series": "GeForce RTX 3090",
+  "title": "EVGA GeForce RTX 3090 FTW3 Ultra Gaming 24GB GDDR6X GPU Tested 0 VRAM Errors",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0190",
+  "series": "GeForce RTX 3060 8GB",
+  "title": "NVIDIA GeForce RTX 3060 8GB Dedicated Graphics GPU - Used Tested",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0191",
+  "series": "Corsair Vengeance LPX 16GB",
+  "title": "Corsair Vengeance LPX 16GB (2x8GB) DDR4 3200MHz Desktop Memory - Used",
+  "label": true,
+  "source": "hand",
+  "cat": "real-part"
+ },
+ {
+  "id": "c0192",
+  "series": "GeForce GTX 1660 Ti",
+  "title": "9288-3N527-201Z8 Zotac Gaming Geforce GTX 1660 Ti 6GB 192BIT GDDR6 Video Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0193",
+  "series": "GeForce RTX 4090",
+  "title": "MSI Raider 18 HX A14VIG-255US Thermal Heatsink CPU & RTX 4090 GPU Cooling Fan",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0194",
+  "series": "Titan Xp / Titan X Pascal",
+  "title": "900-1G611-2530-000 Nvidia GeForce Titan XP PG611 12Gb GDDR5X Graphics Card",
+  "label": true,
+  "source": "corpus",
+  "cat": "clean"
+ },
+ {
+  "id": "c0195",
+  "series": "GeForce GTX 1650",
+  "title": "HP GeForce Nvidia GTX 1650 Video Graphics Card L83906-001",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0196",
+  "series": "GeForce RTX 3070 Ti",
+  "title": "EVGA GeForce RTX 3070 Ti XC3 Ultra 8GB GDDR6X PCIe 4.0 HDMI/DP",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0197",
+  "series": "GeForce RTX 4070 Super",
+  "title": "PNY GeForce RTX 4070 SUPER 12GB VERTO Dual Fan",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0198",
+  "series": "ASUS ROG Strix B550-F",
+  "title": "ASUS ROG Strix B550-F Gaming Motherboard - For Parts Not Working",
+  "label": false,
+  "source": "hand",
+  "cat": "for-parts"
+ },
+ {
+  "id": "c0199",
+  "series": "GeForce GTX 1070",
+  "title": "OEM Delta 230W AC Adapter for MSI GT62VR 7RE Dominator Pro GTX1070 19.5V 11.8A",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-other"
+ },
+ {
+  "id": "c0200",
+  "series": "AMD Ryzen 5 5600",
+  "title": "AMD Ryzen 5 5600 + 16GB RAM + B550 motherboard combo",
+  "label": false,
+  "source": "hand",
+  "cat": "bundle"
+ },
+ {
+  "id": "c0201",
+  "series": "DDR3 2x4GB 2133",
+  "title": "G.SKILL Sniper 8GB (2x4GB) DDR3-2133 PC3-17000 240-Pin XMP F3-17000CL11D-8GBSR",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0202",
+  "series": "AMD Ryzen 9 5950X",
+  "title": "AMD RYZEN 9 5950X 5900X 3950X 3900XT R7 5800X 5700X 3800XT 3700X Socket AM4 CPU",
+  "label": false,
+  "source": "digest",
+  "cat": "pick-list"
+ },
+ {
+  "id": "c0203",
+  "series": "GeForce RTX 4060",
+  "title": "Genuine LITEON 20V 7.5A 150W AC adapter for GIGABYTE G5 KF RTX 4060 Laptop RC55",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0204",
+  "series": "DDR4 32GB 3200",
+  "title": "32 GB 2Rx8 PC4-3200 HMAA4GS6CJR8N SKHynix",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0205",
+  "series": "Radeon RX 7900 XTX",
+  "title": "Sapphire AMD Radeon RX 7900 XTX Gaming 24GB Graphics Card GPU",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0206",
+  "series": "GeForce RTX 3090",
+  "title": "EVGA GeForce RTX 3090 KINGPIN HYBRID GAMING 24GB GDDR6X (24G-P5-3998-KR)",
+  "label": true,
+  "source": "flagship",
+  "cat": "real-card"
+ },
+ {
+  "id": "c0207",
+  "series": "GeForce RTX 3090 Ti",
+  "title": "MSI Nvidia RTX 3090 Ti Gaming X Trio 24GB GPU Heatsink/Fans (without PCB board)",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0208",
+  "series": "GeForce GTX 1650",
+  "title": "HP GTX 1650 4GB GDDR5 Graphics Module DANZFTH48D0 Board Only Tested Working",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0209",
+  "series": "GeForce GT 1030",
+  "title": "MSI NVIDIA GeForce GT 1030 2GD4 LP OC 2GB GDDR4",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0210",
+  "series": "SATA HDD 2TB",
+  "title": "Hitachi AMS2000 2TB 7.2K 3.5\" SATA HDD 0F10942 3282101-D",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0211",
+  "series": "AMD Ryzen 9 3900X",
+  "title": "AMD RYZEN 9 3900X R7 3700X 3800X R5 3600XT 3600 3500X 4500 R3 4100 Sockt AM4",
+  "label": false,
+  "source": "digest",
+  "cat": "pick-list"
+ },
+ {
+  "id": "c0212",
+  "series": "DDR5 128GB",
+  "title": "64GB 4800 16gx8 DDR5 CAMM Memory RAM K467XP-HYM Dell Precision 7670 7770 7680",
+  "label": false,
+  "source": "digest",
+  "cat": "wrong-capacity-camm"
+ },
+ {
+  "id": "c0213",
+  "series": "GeForce RTX 3080 Ti",
+  "title": "ASUS GeForce RTX 3080 Ti Turbo 12GB - TURBO-RTX3080TI-12G",
+  "label": true,
+  "source": "scanlog",
+  "cat": "clean-lowest"
+ },
+ {
+  "id": "c0214",
+  "series": "GeForce RTX 3070",
+  "title": "heatsink for  ZOTAC RTX 3070 AMP",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0215",
+  "series": "GeForce GT 1030",
+  "title": "Gigabyte GeForce GT 1030 2GB DDR4 PCIe Graphics Card GV-N1030D4-2GL HDMI DVI",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0216",
+  "series": "GeForce GTX 1070",
+  "title": "Cooling for MSI GeForce GTX 1070 AERO",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0217",
+  "series": "DDR3 64GB",
+  "title": "64GB Corsair Vengeance DDR3 1600MHz Desktop RAM Memory DIMM (2) 32GB (4x8GB)",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0218",
+  "series": "Intel Xeon E5-2697 v4",
+  "title": "Intel Xeon E5-2667V4 2673V4 2682V4 2683V4 2686V4 2690V4 2695V4 2697V4 CPU",
+  "label": false,
+  "source": "digest",
+  "cat": "pick-list"
+ },
+ {
+  "id": "c0219",
+  "series": "GeForce GTX 1660 Ti",
+  "title": "nvidia geforce gtx 1660 ti 6gb graphics",
+  "label": true,
+  "source": "corpus",
+  "cat": "real"
+ },
+ {
+  "id": "c0220",
+  "series": "GeForce RTX 4090",
+  "title": "ASUS NVIDIA TUF RTX 4090 GAMING GPU Heatsink/Fans (without PCB board)",
+  "label": true,
+  "source": "flagship",
+  "cat": "gutted"
+ },
+ {
+  "id": "c0221",
+  "series": "Radeon RX 7900 XT",
+  "title": "AsRock Radeon RX 7900 XT Phantom Gaming 20GB GDDR6 Graphics Card",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ },
+ {
+  "id": "c0222",
+  "series": "Radeon RX 5500 XT 8GB",
+  "title": "amd radeon rx 5500 xt 8gb w/ a 140mm and 92mm Case Fan",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0223",
+  "series": "GeForce GTX 1070",
+  "title": "Cooling for MSI GeForce GTX 1070 AERO",
+  "label": false,
+  "source": "corpus",
+  "cat": "junk-model-name-in-title"
+ },
+ {
+  "id": "c0224",
+  "series": "GeForce RTX 4060 Ti 8GB",
+  "title": "MSI GeForce RTX 5060 Ti 8GB VENTUS 2X OC PLUS Dual Fan GDDR7 Graphics Card.",
+  "label": false,
+  "source": "flagship",
+  "cat": "wrong-model"
+ },
+ {
+  "id": "c0225",
+  "series": "DDR3 2x16GB 1600",
+  "title": "Lot 8GB 16GB 32GB (8GB/8GBX2/8GBX4) DDR3L 12800U PC3L 1600MHZ Desktop RAM Memory",
+  "label": false,
+  "source": "digest",
+  "cat": "multivariation-lot"
+ },
+ {
+  "id": "c0226",
+  "series": "Laptop DDR5 32GB",
+  "title": "32GB (2x16GB) DDR5 4800 SODIMM laptop memory, PC5-4800",
+  "label": true,
+  "source": "digest",
+  "cat": "false-kick"
+ }
+]

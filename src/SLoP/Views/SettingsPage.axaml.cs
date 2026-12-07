@@ -24,6 +24,19 @@ public partial class SettingsPage : UserControl
 {
     private List<ModelToggle> _models = new();
 
+    /// <summary>v7.1: one row of the built-in model pickers.</summary>
+    private sealed class AiOptionItem
+    {
+        public required string Id { get; init; }
+        public required string Label { get; init; }
+        public required string Note { get; init; }
+        public long Bytes { get; init; }
+        public override string ToString() => Label;
+    }
+
+    private List<AiOptionItem> _textOptions = new();
+    private List<AiOptionItem> _visionOptions = new();
+
     public SettingsPage()
     {
         InitializeComponent();
@@ -53,11 +66,14 @@ public partial class SettingsPage : UserControl
         BtnRepo.Click += (_, _) => MainWindow.OpenUrl($"https://github.com/{UpdaterService.RepoOwner}/{UpdaterService.RepoName}");
         BtnReleases.Click += (_, _) => MainWindow.OpenUrl(UpdaterService.ReleasesUrl);
         BtnUpdateNow.Click += (_, _) => new UpdateDialog().ShowDialog(App.MainWindowInstance!);
-        // v6.4/v7.0: AI review + the kicked-listing digest.
+        // v6.4/v7.0/v7.1: AI review + the kicked-listing digest.
         ChkAiBundled.IsCheckedChanged += (_, _) => UpdateAiModePanels();
+        ChkAiImage.IsCheckedChanged += (_, _) => UpdateAiModelNotes();
+        AiTextModelBox.SelectionChanged += (_, _) => UpdateAiModelNotes();
+        AiVisionModelBox.SelectionChanged += (_, _) => UpdateAiModelNotes();
         BtnAiSave.Click += async (_, _) => await SaveAiAsync();
         BtnAiTest.Click += async (_, _) => await TestAi();
-        BtnAiDownload.Click += async (_, _) => await DownloadAiAsync();
+        BtnAiDownload.Click += async (_, _) => { SaveAiCore(); await DownloadAiAsync(); };
         BtnExportKicks.Click += (_, _) =>
         {
             var path = ListingKick.ExportDigest();
@@ -92,14 +108,35 @@ public partial class SettingsPage : UserControl
         ChkStartWithWindows.IsChecked = s.StartWithWindows;
         StartModeBox.SelectedIndex = (int)s.StartMode;
         ChkKeepInTray.IsChecked = s.KeepRunningInTray;
-        // v6.4/v7.0: AI review settings.
+        // v6.4/v7.0/v7.1: AI review settings.
         ChkAiEnabled.IsChecked = s.AiReviewEnabled;
         ChkAiBundled.IsChecked = s.AiUseBundled;
+        _textOptions = AiModelManifest.TextModels.Select(m => new AiOptionItem
+        {
+            Id = m.Id,
+            Label = $"{m.Name} ({NiceBytes(m.Bytes)})",
+            Note = m.Note,
+            Bytes = m.Bytes,
+        }).ToList();
+        AiTextModelBox.ItemsSource = _textOptions;
+        var tid = string.IsNullOrWhiteSpace(s.AiTextModelId) ? AiModelManifest.DefaultTextModel.Id : s.AiTextModelId;
+        AiTextModelBox.SelectedIndex = Math.Max(0, _textOptions.FindIndex(o => o.Id == tid));
+        _visionOptions = AiModelManifest.VisionModels.Select(m => new AiOptionItem
+        {
+            Id = m.Id,
+            Label = $"{m.Name} ({NiceBytes(m.Model.Bytes + m.Projector.Bytes)})",
+            Note = m.Note,
+            Bytes = m.Model.Bytes + m.Projector.Bytes,
+        }).ToList();
+        AiVisionModelBox.ItemsSource = _visionOptions;
+        var vid = string.IsNullOrWhiteSpace(s.AiVisionModelId) ? AiModelManifest.DefaultVisionModel.Id : s.AiVisionModelId;
+        AiVisionModelBox.SelectedIndex = Math.Max(0, _visionOptions.FindIndex(o => o.Id == vid));
         AiEndpointBox.Text = s.AiEndpoint;
         AiModelBox.Text = s.AiModel;
         AiVisionBox.Text = s.AiVisionModel;
         ChkAiImage.IsChecked = s.AiImageCheckEnabled;
         AiBudgetBox.Value = s.AiBudgetPerScan;
+        UpdateAiModelNotes();
         UpdateAiModePanels();
         UpdateAiStatus();
         WindowsNote.Text = AutoStart.IsSupported
@@ -145,6 +182,8 @@ public partial class SettingsPage : UserControl
         var s = AppServices.Settings;
         s.AiReviewEnabled = ChkAiEnabled.IsChecked == true;
         s.AiUseBundled = ChkAiBundled.IsChecked == true;
+        s.AiTextModelId = (AiTextModelBox.SelectedItem as AiOptionItem)?.Id ?? "";
+        s.AiVisionModelId = (AiVisionModelBox.SelectedItem as AiOptionItem)?.Id ?? "";
         s.AiEndpoint = (AiEndpointBox.Text ?? "").Trim();
         if (s.AiEndpoint.Length == 0) s.AiEndpoint = "http://127.0.0.1:11434/v1";
         s.AiModel = (AiModelBox.Text ?? "").Trim();
@@ -232,8 +271,28 @@ public partial class SettingsPage : UserControl
         AiBuiltinPanel.IsVisible = bundled;
         AiCustomPanel.IsVisible = !bundled;
         AiVisionRow.IsVisible = !bundled;
-        AiBuiltinVisionNote.IsVisible = bundled;
+        AiBuiltinVisionRow.IsVisible = bundled;
     }
+
+    /// <summary>v7.1: refreshes the model-picker notes and the total download
+    /// size for the current selection.</summary>
+    private void UpdateAiModelNotes()
+    {
+        var text = AiTextModelBox.SelectedItem as AiOptionItem;
+        var vision = AiVisionModelBox.SelectedItem as AiOptionItem;
+        AiTextModelNote.Text = text?.Note ?? "";
+        AiVisionModelNote.Text = vision?.Note ?? "";
+        var withVision = ChkAiImage.IsChecked == true && vision != null;
+        var bytes = (text?.Bytes ?? 0) + (withVision ? vision!.Bytes : 0);
+        AiDownloadSize.Text = withVision
+            ? $"download {NiceBytes(bytes)} (text + vision)"
+            : $"download {NiceBytes(bytes)} (text only; tick the image check to add the vision model)";
+    }
+
+    private static string NiceBytes(long bytes) =>
+        bytes >= 1024L * 1024 * 1024
+            ? $"{bytes / 1024.0 / 1024 / 1024:F1} GB"
+            : $"{bytes / 1024.0 / 1024:F0} MB";
 
     private void UpdateAiStatus()
     {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -37,6 +38,41 @@ public sealed class LlamaServerProcess : IDisposable
         }
     }
 
+    /// <summary>The exact llama-server command line. Public + pure so the
+    /// tests can pin it (the grammar flag, the localhost bind, the API key and
+    /// the optional --reasoning off for hybrid-thinking Qwen3-family models).</summary>
+    public static IReadOnlyList<string> BuildArguments(
+        string modelPath,
+        string? mmprojPath,
+        string schemaPath,
+        int port,
+        int contextSize,
+        int threads,
+        string apiKey,
+        bool disableThinking)
+    {
+        var args = new List<string>
+        {
+            "-m", modelPath,
+        };
+        if (!string.IsNullOrEmpty(mmprojPath))
+            args.AddRange(new[] { "--mmproj", mmprojPath });
+        args.AddRange(new[]
+        {
+            "--host", "127.0.0.1",
+            "--port", port.ToString(CultureInfo.InvariantCulture),
+            "-c", contextSize.ToString(CultureInfo.InvariantCulture),
+            "-t", threads.ToString(CultureInfo.InvariantCulture),
+            "-jf", schemaPath,
+            "--api-key", apiKey,
+            "--no-webui",
+            "--no-slots",
+        });
+        if (disableThinking)
+            args.AddRange(new[] { "--reasoning", "off" });
+        return args;
+    }
+
     public async Task StartAsync(
         string exePath,
         string modelPath,
@@ -45,7 +81,8 @@ public sealed class LlamaServerProcess : IDisposable
         int contextSize,
         int threads,
         string logPath,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool disableThinking = false)
     {
         Stop();
 
@@ -69,27 +106,9 @@ public sealed class LlamaServerProcess : IDisposable
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        psi.ArgumentList.Add("-m");
-        psi.ArgumentList.Add(modelPath);
-        if (!string.IsNullOrEmpty(mmprojPath))
-        {
-            psi.ArgumentList.Add("--mmproj");
-            psi.ArgumentList.Add(mmprojPath);
-        }
-        psi.ArgumentList.Add("--host");
-        psi.ArgumentList.Add("127.0.0.1");
-        psi.ArgumentList.Add("--port");
-        psi.ArgumentList.Add(Port.ToString(CultureInfo.InvariantCulture));
-        psi.ArgumentList.Add("-c");
-        psi.ArgumentList.Add(contextSize.ToString(CultureInfo.InvariantCulture));
-        psi.ArgumentList.Add("-t");
-        psi.ArgumentList.Add(threads.ToString(CultureInfo.InvariantCulture));
-        psi.ArgumentList.Add("-jf");
-        psi.ArgumentList.Add(schemaPath);
-        psi.ArgumentList.Add("--api-key");
-        psi.ArgumentList.Add(ApiKey);
-        psi.ArgumentList.Add("--no-webui");
-        psi.ArgumentList.Add("--no-slots");
+        foreach (var a in BuildArguments(modelPath, mmprojPath, schemaPath, Port,
+                     contextSize, threads, ApiKey, disableThinking))
+            psi.ArgumentList.Add(a);
 
         _proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
         _proc.OutputDataReceived += (_, e) => AppendLog(e.Data);

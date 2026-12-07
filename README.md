@@ -59,13 +59,39 @@ deals stay visible in the review queue.
    history. It starts with Windows, minimized, by default; all of that is
    configurable in Settings.
 6. Optional: **Settings -> AI listing review -> Enable AI review -> Save**. SLoP
-   downloads the local models (1.1 GB text, 2.7 GB optional vision) and runs
-   them on your CPU - no Ollama, no model hunting (see
+   downloads the local models (1.9 GB text default, 1.9 GB optional vision) and
+   runs them on your CPU - six text models to pick from, all benchmarked (see
    **[docs/AI.md](docs/AI.md)**).
 
 Want to kick the tires first? Run `SLoP.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
+
+## New in v7.1.0 - model picker, benchmarked defaults, a faster vision model
+
+The built-in AI now has a **model picker**: Settings -> AI listing review lists
+six pinned text models with size and a one-line benchmark note, downloads
+whichever you choose, and switches to it live. The default is no longer a
+guess - every candidate was run through a **227-case benchmark of real eBay
+titles** (the labeled corpus, hand-labeled cheap flagships, and the kicked
+list), scored on accuracy, junk caught, false kicks and latency.
+
+The new default text model is **SmolLM3 3B** (81.4% accuracy, 89.8% of junk
+caught, and only 4.9% wrong calls once the app's confidence gates are applied -
+vs 15.9% for the previous default). Qwen2.5 1.5B stays in the picker as the
+~2x-faster option, Qwen3.5 4B as the max-accuracy option (needs ~4 GB free
+RAM), plus Granite 3.3 2B (cautious), Qwen3 1.7B and Qwen3 0.6B (smallest).
+The vision model default switches to **Qwen3-VL 2B** - 6/7 vs 4/7 on the
+photo-vs-placeholder set, about twice as fast, and 0.8 GB smaller than the
+v7.0 model (which remains in the picker).
+
+Full method and per-model numbers: **[docs/AI_MODEL_EVAL.md](docs/AI_MODEL_EVAL.md)** -
+including the three models that were rejected outright for calling everything
+"the part". The benchmark ships with the repo (`tests/SLoP.Tests/Data/ai_eval_corpus.json`
++ `scripts/ai_eval.py`).
+
+[Full v7.1.0 release notes](docs/release_notes_v7.1.0.md) |
+[Built-in AI guide](docs/AI.md)
 
 ## New in v7.0.0 - built-in llama.cpp: the AI downloads itself
 
