@@ -1394,7 +1394,7 @@ public partial class WizardPage : UserControl
         ProChart.SetPoints(points);
 
         RenderMatrix(matrix);
-        var first = matrix.Pareto.OrderBy(b => b.TotalUsd).FirstOrDefault() ?? builds.FirstOrDefault();
+        var first = matrix.Pareto.OrderByDescending(b => b.ValueScore).FirstOrDefault() ?? builds.FirstOrDefault();
         SelectProBuild(first);
     }
 
