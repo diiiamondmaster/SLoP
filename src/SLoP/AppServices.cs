@@ -78,6 +78,7 @@ public static class AppServices
         // download degrades to the plain rule engine / no image, never to an error.
         Thumbs = new Core.ThumbnailCache(Core.ThumbnailCache.DefaultDir(Core.AppSettings.SettingsDir));
         AiEngine = new Core.Ai.AiEngine(() => Settings);
+        try { AiEngine.KillOrphanedServers(); } catch { }
         Ai = new Core.AiReviewer(() => Settings, Database, AiEngine);
         Scanner.Ai = Ai;
         Scanner.Thumbs = Thumbs;

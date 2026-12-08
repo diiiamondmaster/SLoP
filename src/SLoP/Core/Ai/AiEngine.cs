@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -171,6 +172,31 @@ public sealed class AiEngine : IDisposable
             Log.Error("AI model download failed", ex);
             throw;
         }
+    }
+
+    /// <summary>v7.4.1: kill llama-server processes left behind by an earlier
+    /// build (the startup race could orphan several). Only processes whose
+    /// executable lives under this app's runtime folder are touched - never a
+    /// server another program or another install started.</summary>
+    public void KillOrphanedServers()
+    {
+        try
+        {
+            var dir = RuntimeDir;
+            foreach (var p in Process.GetProcessesByName("llama-server"))
+            {
+                try
+                {
+                    var path = p.MainModule?.FileName;
+                    if (!string.IsNullOrWhiteSpace(path) &&
+                        path.StartsWith(dir, StringComparison.OrdinalIgnoreCase))
+                        p.Kill(entireProcessTree: true);
+                }
+                catch { /* inaccessible process - not ours */ }
+                finally { try { p.Dispose(); } catch { } }
+            }
+        }
+        catch { /* diagnostics only */ }
     }
 
     public async Task StartTextAsync(CancellationToken ct)
