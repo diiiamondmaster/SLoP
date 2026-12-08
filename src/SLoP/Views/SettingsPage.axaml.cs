@@ -84,6 +84,12 @@ public partial class SettingsPage : UserControl
         };
     }
 
+    /// <summary>Dev automation: scroll the scraping card into view for a screenshot.</summary>
+    public void ScrollToScrapingForShots()
+    {
+        SettingsScroll.Offset = new Avalonia.Vector(0, 1200);
+    }
+
     public void LoadValues()
     {
         var s = AppServices.Settings;

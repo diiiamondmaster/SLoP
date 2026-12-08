@@ -316,13 +316,32 @@ public partial class MainWindow : Window
 
     /// <summary>Sets the header List/Chart segment for the active page (hidden on
     /// Scan/Settings, which have no chart counterpart).</summary>
+    private bool _updatingViewToggle;
+
     private void UpdateViewToggle()
     {
-        var isList = _activePage != null && _activePair is { } pair && ReferenceEquals(_activePage, pair.list);
-        var isChart = _activePage != null && _activePair is { } pair2 && ReferenceEquals(_activePage, pair2.chart);
-        ViewToggle.IsVisible = _activePair != null;
-        SegList.IsChecked = isList;
-        SegChart.IsChecked = isChart;
+        // Re-entrancy guard: setting IsChecked raises the segment handlers, which
+        // call ShowView -> ShowPage -> UpdateViewToggle again. For a category with
+        // no separate chart page (Wi-Fi & fans) list and chart are the same
+        // control, so both segments would be "on" and the handlers would recurse.
+        if (_updatingViewToggle) return;
+        _updatingViewToggle = true;
+        try
+        {
+            if (_activePair is { } same && ReferenceEquals(same.list, same.chart))
+            {
+                ViewToggle.IsVisible = false;
+                SegList.IsChecked = false;
+                SegChart.IsChecked = false;
+                return;
+            }
+            var isList = _activePage != null && _activePair is { } pair && ReferenceEquals(_activePage, pair.list);
+            var isChart = _activePage != null && _activePair is { } pair2 && ReferenceEquals(_activePage, pair2.chart);
+            ViewToggle.IsVisible = _activePair != null;
+            SegList.IsChecked = isList;
+            SegChart.IsChecked = isChart;
+        }
+        finally { _updatingViewToggle = false; }
     }
 
     private void ShowPage(Control page, Button nav)
@@ -599,6 +618,10 @@ public partial class MainWindow : Window
             await Dwell("33-charger-history");
             ShowView(list: true);
 
+            ShowCategory(NavAccessories);
+            shown["accessory-list"] = AccessoryListPage.IsVisible;
+            await Dwell("35-accessory-list");
+
             ShowPage(ScanPage, NavScan);
             await Dwell("15-scan");
 
@@ -631,6 +654,8 @@ public partial class MainWindow : Window
 
             ShowPage(SettingsPage, NavSettings);
             await Dwell("16-settings");
+            SettingsPage.ScrollToScrapingForShots();
+            await Dwell("36-settings-scraping");
 
             // Page report: shown-state (was the page actually displayed?) plus each
             // list page's visible/total/priced row counts after a full refresh - the
@@ -648,6 +673,7 @@ public partial class MainWindow : Window
                 ("monitor-list", MonitorListPage.RowCounts),
                 ("laptop-list", LaptopListPage.RowCounts),
                 ("charger-list", ChargerListPage.RowCounts),
+                ("accessory-list", AccessoryListPage.RowCounts),
             }.Select(x => $"{x.page}: shown={shown.GetValueOrDefault(x.page)} " +
                           $"rows={x.c.visible} of {x.c.all}, priced={x.c.priced}"));
             await System.IO.File.WriteAllTextAsync(System.IO.Path.Combine(dir, "report.txt"),

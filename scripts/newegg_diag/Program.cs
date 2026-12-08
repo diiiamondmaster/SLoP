@@ -1,19 +1,12 @@
 using System;
 using System.IO;
-using System.Threading.Tasks;
+using System.Linq;
 using SLoP.Core;
-using SLoP.Core.Scraping;
-var dbPath=Path.Combine(Path.GetTempPath(),"newegg-e2e-"+Guid.NewGuid().ToString("N")+".db");
-using var db=new Db(dbPath);
-var settings=new AppSettings{ScrapeNewegg=true};
-using var svc=new LocalScrapeService(db,()=>settings);
-var sw=System.Diagnostics.Stopwatch.StartNew();
-var summary=await svc.RunAsync();
-Console.WriteLine($"elapsed={sw.Elapsed.TotalSeconds:F1}s listings={summary.Listings} mapped={summary.Mapped} rejected={summary.Rejected} series={summary.SeriesTouched} blocked={summary.Blocked}");
-foreach(var e in summary.Errors) Console.WriteLine("ERR "+e);
-foreach(var n in summary.Notes) Console.WriteLine(n);
-foreach(var s in new[]{"case-atx","case-matx","mon-27-1440p","mon-24-1080p","mobo-am4","cooler-air","cooler-aio-360","fan-120","wifi-pcie"}){
- var rows=db.LatestSnapshots(s,5);
- Console.WriteLine($"{s}: {rows.Count} rows"+(rows.Count>0?$" first={rows[0].Title} src={rows[0].Source}":""));
-}
-try{File.Delete(dbPath);}catch{}
+var db=new Db("/tmp/slop-migrate.db");
+var rows=db.LatestSnapshots("rtx-3060-12gb",3);
+Console.WriteLine($"rows={rows.Count} sources={string.Join(",",rows.Select(r=>r.Source))}");
+var cols=db.OpenPublic();
+using var cmd=cols.CreateCommand(); cmd.CommandText="PRAGMA table_info(listing_snapshots)";
+using var r=cmd.ExecuteReader(); var names=new System.Collections.Generic.List<string>();
+while(r.Read()) names.Add(r.GetString(1));
+Console.WriteLine("source column="+names.Contains("source"));

@@ -71,11 +71,22 @@ public sealed class NeweggScraper : IDisposable
         {
             await EnsureBrowserAsync(ct);
         }
-        catch (Exception ex)
+        catch (Exception first)
         {
-            result.Blocked = true;
-            result.Errors.Add("Could not start the bundled browser: " + ex.Message);
-            return result;
+            // A profile left locked by a crashed earlier run makes Chromium
+            // refuse to start. Clear it once and retry before giving up.
+            ResetProfile();
+            try
+            {
+                await EnsureBrowserAsync(ct);
+            }
+            catch (Exception ex)
+            {
+                result.Blocked = true;
+                result.Errors.Add("Could not start the bundled browser: " + ex.Message +
+                                  (first.Message.Length > 0 ? " (first attempt: " + first.Message + ")" : ""));
+                return result;
+            }
         }
 
         try
@@ -85,6 +96,15 @@ public sealed class NeweggScraper : IDisposable
                 ct.ThrowIfCancellationRequested();
                 var pageUrl = pageNo == 1 ? url : AppendPage(url, pageNo);
                 var html = await FetchHtmlWithRetryAsync(pageUrl, ct);
+                if (html == null)
+                {
+                    // A corrupted or stale persistent profile can keep failing.
+                    // Reset it once and retry with a clean profile before reporting
+                    // a block.
+                    ResetProfile();
+                    await EnsureBrowserAsync(ct);
+                    html = await FetchHtmlWithRetryAsync(pageUrl, ct);
+                }
                 if (html == null)
                 {
                     result.Blocked = true;
@@ -215,6 +235,18 @@ public sealed class NeweggScraper : IDisposable
         return null;
     }
 
+    private void ResetProfile()
+    {
+        try { Task.Run(() => _context?.CloseAsync()).Wait(3000); } catch { }
+        _context = null;
+        try
+        {
+            var profile = Path.Combine(AppSettings.SettingsDir, "browser", "newegg");
+            if (Directory.Exists(profile)) Directory.Delete(profile, recursive: true);
+        }
+        catch { }
+    }
+
     private static bool IsChallenge(string html)
     {
         var lower = html.ToLowerInvariant();
@@ -277,6 +309,10 @@ public sealed class NeweggScraper : IDisposable
         var title = Clean(titleNode?.InnerText);
         var url = titleNode?.GetAttributeValue("href", "") ?? "";
         if (title.Length == 0) return null;
+        var cellText = Clean(cell.InnerText);
+        if (cellText.Contains("out of stock", StringComparison.OrdinalIgnoreCase) ||
+            cellText.Contains("sold out", StringComparison.OrdinalIgnoreCase))
+            return null;
 
         var priceNode = cell.SelectSingleNode(".//li[contains(@class,'price-current')]");
         var price = ParsePrice(priceNode?.InnerText);
@@ -297,6 +333,10 @@ public sealed class NeweggScraper : IDisposable
         var brand = specs.TryGetValue("brand", out var b) ? b : "";
 
         var image = cell.SelectSingleNode(".//img")?.GetAttributeValue("src", "") ?? "";
+        var lowerTitle = title.ToLowerInvariant();
+        var condition = lowerTitle.Contains("open box") ? "Open Box"
+            : lowerTitle.Contains("refurbished") || lowerTitle.Contains("recertified") ? "Refurbished"
+            : "New";
         var itemId = Regex.Match(url, @"N82E\d+").Value;
         if (itemId.Length == 0) itemId = Regex.Match(url, @"/p/([^/?]+)").Groups[1].Value;
 
@@ -311,7 +351,7 @@ public sealed class NeweggScraper : IDisposable
             Price = price,
             Shipping = shipping,
             Currency = "USD",
-            Condition = "New",
+            Condition = condition,
             Seller = "Newegg",
             Brand = brand,
             Category = "newegg",

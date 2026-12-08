@@ -238,6 +238,7 @@ public static class AppServices
     private static void ArmLocalScrapeTimer()
     {
         try { _localScrapeTimer?.Dispose(); } catch { }
+        try { LocalScraper?.Dispose(); } catch { }
         _localScrapeTimer = null;
         if (!Settings.ScrapeNewegg && !Settings.ScrapeAliexpress) return;
         _localScrapeTimer = new System.Threading.Timer(_ =>
@@ -258,6 +259,7 @@ public static class AppServices
         try { Ai?.Dispose(); } catch { }
         try { AiBackground?.Dispose(); } catch { }
         try { _localScrapeTimer?.Dispose(); } catch { }
+        try { LocalScraper?.Dispose(); } catch { }
         try { AiEngine?.Dispose(); } catch { }
         try { Thumbs?.Dispose(); } catch { }
         try { Database?.Dispose(); } catch { }

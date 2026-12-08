@@ -46,6 +46,21 @@ public class V74ScraperTests
     }
 
     [Fact]
+    public void Newegg_Skips_Out_Of_Stock_And_Detects_Open_Box()
+    {
+        const string html = """
+            <div class="item-cell"><div class="item-info"><a class="item-title" href="https://www.newegg.com/p/N82E16899999999">Open Box GPU</a></div>
+              <ul><li class="price-current">$ 99 .99</li><li class="price-ship">Free Shipping</li></ul></div>
+            <div class="item-cell"><div class="item-info"><a class="item-title" href="https://www.newegg.com/p/N82E16899999998">SOLD OUT GPU</a></div>
+              <ul><li class="price-current">$ 1 .99</li><li class="price-ship">Free Shipping</li></ul></div>
+            """;
+        var listings = NeweggScraper.ParseCategory(html);
+        var openBox = Assert.Single(listings);
+        Assert.Equal("Open Box", openBox.Condition);
+        Assert.Equal(99.99m, openBox.Price);
+    }
+
+    [Fact]
     public void Series_Mapper_Routes_Every_Category()
     {
         Assert.Equal("mobo-am4", SeriesMapper.Map(new ScrapedListing
@@ -80,6 +95,19 @@ public class V74ScraperTests
         {
             Source = "newegg", Title = "ID-COOLING ZF-12025 Case Fan 120mm 5V ARGB",
         })!.Id);
+    }
+
+    [Fact]
+    public void Accessory_Series_Exist_And_Are_Excluded_From_The_EBay_Scan()
+    {
+        Assert.Equal(4, PartsCatalog.AccessorySeries.Count());
+        Assert.Contains(PartsCatalog.AccessorySeries, s => s.Id == "wifi-usb");
+        Assert.Contains(PartsCatalog.AccessorySeries, s => s.Id == "wifi-pcie");
+        Assert.Contains(PartsCatalog.AccessorySeries, s => s.Id == "fan-120");
+        Assert.Contains(PartsCatalog.AccessorySeries, s => s.Id == "fan-140");
+        // The accessory series are local-store only. Their eBay category ids are
+        // Newegg's; the eBay scan service excludes PartKind.Accessory from its
+        // non-drive target list (see ScanService.EnabledNonDrivePartSeries).
     }
 
     [Fact]

@@ -539,7 +539,9 @@ public sealed class ScanService
             PartKind.Charger => settings.ScanChargers,
             PartKind.Psu => settings.ScanPsus,
             PartKind.Motherboard => settings.ScanMotherboards,
-            PartKind.Accessory => settings.ScanAccessories,
+            // v7.4.4: Wi-Fi adapters and case fans are local-store series. They are
+            // not eBay scan targets (their category ids are Newegg's), so the eBay
+            // scan must never spend quota on them.
             _ => false,
         });
 

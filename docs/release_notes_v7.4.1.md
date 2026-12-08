@@ -55,3 +55,23 @@ store later is one adapter plus a target list, not a rewrite.
 
 1,959 tests pass. The Newegg parser and series mapper are covered by saved real
 category cards and by mapping tests for every requested category.
+
+## v7.4.4 - crash fix and integration audit
+
+- Fixed the crash when opening **Wi-Fi & fans**: the page is both the list and
+  the chart control, so the List/Chart segment toggle set both buttons checked
+  and its handlers recursed through `ShowView`/`UpdateViewToggle`. The toggle is
+  now hidden for categories without a separate chart page, and the toggle update
+  is re-entrancy guarded.
+- The four accessory series are **local-store only** now. They were briefly
+  included in the eBay non-drive target list, which would have spent eBay quota
+  on Newegg category ids. They are excluded from the eBay scan, the scheduler and
+  the priority planner.
+- Newegg cards marked **OUT OF STOCK / SOLD OUT** are skipped; **Open Box** and
+  **Refurbished** titles are stored with the matching condition instead of "New".
+- If the persistent Chromium profile is locked by a crashed earlier run, the
+  scraper clears it once and retries before reporting a block.
+- The local scraper is disposed on application shutdown so its browser cannot
+  outlive the app.
+- 1,961 tests pass, including a regression test for the accessory catalog and
+  the Newegg stock/condition parser.

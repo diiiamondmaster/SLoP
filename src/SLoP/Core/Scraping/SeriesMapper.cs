@@ -115,7 +115,8 @@ public static class SeriesMapper
         Shipping = l.Shipping,
         Currency = l.Currency,
         Condition = l.Condition,
-        ConditionId = "1000",
+        ConditionId = l.Condition.Equals("New", StringComparison.OrdinalIgnoreCase) ? "1000"
+            : l.Condition.Equals("Open Box", StringComparison.OrdinalIgnoreCase) ? "1500" : "3000",
         Seller = l.Seller,
         PrimaryCategory = l.Category,
         ImageUrl = l.ImageUrl,
