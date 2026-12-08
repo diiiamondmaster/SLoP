@@ -276,7 +276,7 @@
             <Path Classes="ticon" Data="{StaticResource Icon.Box}" Stroke="{StaticResource App.Dim}" Width="16" Height="16"/>
             <TextBlock Text="Local store scraping (Newegg / AliExpress)" Classes="h2" VerticalAlignment="Center"/>
           </StackPanel>
-          <TextBlock Text="Runs on this machine, no cloud service. Newegg category pages are read through your installed Edge/Chromium (Cloudflare blocks plain requests); AliExpress uses the free affiliate API because the site itself has a slider CAPTCHA. New listings get their own source badge and never overwrite eBay rows."
+          <TextBlock Text="Runs on this machine, no cloud service. Newegg category pages are read through the Chromium build bundled with the app (a persistent off-screen browser profile gets through Cloudflare); AliExpress uses the free affiliate API because the site itself has a slider CAPTCHA. New listings get their own source badge and never overwrite eBay rows."
                      Foreground="{StaticResource App.Dim}" FontSize="12.5" TextWrapping="Wrap"/>
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
@@ -313,7 +313,7 @@
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
               <TextBlock Text="Browser executable (optional)" FontSize="12.5"/>
-              <TextBlock Text="empty = installed Edge; otherwise the full path to chrome/msedge" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+              <TextBlock Text="empty = the Chromium bundled with the app; otherwise a full path to chrome.exe" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
             </StackPanel>
             <TextBox Grid.Column="1" x:Name="BrowserPathBox" Width="220" VerticalAlignment="Center"/>
           </Grid>

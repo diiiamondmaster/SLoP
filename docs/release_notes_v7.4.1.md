@@ -1,8 +1,8 @@
-# v7.4.2 - a real self-contained Newegg scraper, and the llama-server leak
+# v7.4.3 - a real self-contained Newegg scraper, and the llama-server leak
 
 Released 2026-12-08.
 
-v7.4.2 also kills orphaned llama-server processes from earlier builds on startup.
+v7.4.2/v7.4.3 also kill orphaned llama-server processes from earlier builds on startup.
 
 ## The llama-server process leak
 
