@@ -169,8 +169,23 @@ public sealed class PartListing
             if (ChargerConnector.Length > 0) bits.Add($"cconn={ChargerConnector}");
             if (ChargerUniversal) bits.Add("cuniversal=1");
             if (RamSlots > 0) bits.Add($"ramslots={RamSlots}");
+            foreach (var (k, v) in ExtraAttrs)
+                if (k.Length > 0 && v.Length > 0) bits.Add($"{k}={v}");
             return string.Join(";", bits);
         }
+    }
+
+    /// <summary>v7.5: attributes of the web-store accessory series that have no
+    /// typed field above - a fan's size and pack count, a paste's conductivity
+    /// ("wmk=8.5"), a zip tie's length, a Wi-Fi adapter's standard. Appended to
+    /// <see cref="AttrsString"/> in sorted key order.</summary>
+    public SortedDictionary<string, string> ExtraAttrs { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Sets one extra attribute (ignored when the value is empty).</summary>
+    public void Attr(string key, string value)
+    {
+        if (string.IsNullOrEmpty(value)) return;
+        ExtraAttrs[key] = value;
     }
 
     /// <summary>Reads one attribute back from the compact string.</summary>

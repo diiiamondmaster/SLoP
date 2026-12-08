@@ -791,10 +791,13 @@ public static partial class PartListingParser
     private static readonly Regex CaseAtxRx = new(@"\b(?:atx|mid[-\s]?tower|full[-\s]?tower)\b", O);
     private static readonly Regex GlassRx = new(@"tempered\s+glass|glass\s+(?:side|panel)|side\s+glass|\bwindow\b|acrylic\s+panel", O);
     /// <summary>v6.3: explicit sheet-metal wording. Checked BEFORE the glass
-    /// regex so "no glass / solid side panel" can never be read as a window.</summary>
+    /// regex so "no glass / solid side panel" can never be read as a window.
+    /// v7.5: the remaining no-window phrasings the web stores use.</summary>
     private static readonly Regex SolidPanelRx = new(
         @"\bsolid\s+(?:side\s+)?panel\b|\bsteel\s+(?:side\s+)?panel\b|\bno\s+(?:side\s+)?window\b" +
-        @"|\bno\s+glass\b|\bwithout\s+glass\b|\bno\s+tempered\s+glass\b", O);
+        @"|\bno\s+glass\b|\bwithout\s+glass\b|\bno\s+tempered\s+glass\b" +
+        @"|\bwithout\s+(?:a\s+)?(?:side\s+)?window\b|\bwindowless\b|\bw/o\s+(?:side\s+)?window\b" +
+        @"|\bmesh\s+(?:side\s+)?panel\b|\ball[-\s]steel\b", O);
     /// <summary>v6.3: the case stats the owner asked to record - the largest
     /// radiator it mounts, the GPU length clearance and the CPU-cooler height
     /// clearance. Titles state these as "360mm radiator support", "GPU up to

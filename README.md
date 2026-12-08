@@ -67,6 +67,36 @@ Want to kick the tires first? Run `SLoP.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v7.5.0 - web stores on their own clock, live scraper preview, manual AliExpress scraping
+
+- **Separate schedule for the web stores.** Newegg and AliExpress are read by
+  your own browser, not through a quota-limited API, so they now run on a
+  **time-based schedule of their own** (every 15 minutes to 12 hours, 30 by
+  default) next to the quota-paced eBay scan.
+- **No browser window on the taskbar.** The scraper's browser runs off-screen.
+  What it is reading is shown instead: a small live **preview on the Scan
+  page**, which you can **pop out** into a small floating window next to the
+  app (it has no taskbar button of its own and closes whenever you like).
+- **Cases split correctly.** Each case's product specification decides whether
+  it has a **window** or a **solid side panel** and which boards it takes, so
+  the no-window series (`case-atx-solid`, `case-matx-solid`) get real listings
+  instead of staying empty.
+- **More detail on every store listing**: shipping to **your zip code**
+  (Newegg), included fans, side panel, board fit, fan size, lighting, pack
+  size, paste conductivity, Wi-Fi standard and speed.
+- **AliExpress is scraped directly** (search pages through the same browser - no
+  affiliate keys) and now supplies **fans, Wi-Fi adapters, thermal paste, zip
+  ties, PSU cable extensions, RAM heatsinks, ARGB controllers with remotes**,
+  CPU coolers and motherboards. Fans, cable extensions and RAM heatsinks have
+  **separate ARGB and non-ARGB series and searches**; thermal paste is sorted
+  into **W/mK tiers** (under 8, 8-12, 12-30, liquid metal, unrated). Newegg no
+  longer supplies fans or Wi-Fi adapters.
+- The listings drawer is ordered **cheapest first (price + shipping)**, with
+  listings of unknown shipping listed after those with a known total.
+
+[Full v7.5.0 release notes](docs/release_notes_v7.5.0.md) |
+[Local scraping guide](docs/SCRAPING.md)
+
 ## New in v7.4.4 - self-contained Newegg scraper, no Edge
 
 The Newegg scraper no longer depends on Edge or on a browser being installed.

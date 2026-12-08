@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace SLoP;
 
@@ -23,9 +24,17 @@ public static class AppServices
     /// <summary>v7.2: the optional background re-check of previously scanned
     /// listings. Inert unless both AI switches are on; null-safe everywhere.</summary>
     public static Core.AiBackgroundReviewer AiBackground { get; private set; } = null!;
-    /// <summary>v7.4: the local Newegg/AliExpress scraper. Rebuilt when the
-    /// scraping settings change (browser path, affiliate credentials).</summary>
+    /// <summary>v7.4/v7.5: the Newegg/AliExpress web-store scraper. Rebuilt when
+    /// the browser path setting changes.</summary>
     public static Core.Scraping.LocalScrapeService LocalScraper { get; private set; } = null!;
+    /// <summary>v7.5: the web stores' own time-based schedule, independent of
+    /// the eBay scan's quota-paced one.</summary>
+    public static Core.Scraping.LocalScrapeScheduler WebScrapeSchedule { get; private set; } = null!;
+    /// <summary>v7.5: what the last web-store pass did (null before the first).</summary>
+    public static Core.Scraping.LocalScrapeSummary? WebStoresLastSummary { get; private set; }
+    /// <summary>Raised on the UI thread's scheduler after each web-store pass and
+    /// whenever the next due time changes.</summary>
+    public static event Action? WebScrapeChanged;
     /// <summary>v7.0: the built-in llama.cpp engine - downloads the runtime and
     /// models, then runs the text/vision servers on 127.0.0.1. Null-safe: the app
     /// is fully usable without it.</summary>
@@ -101,8 +110,9 @@ public static class AppServices
         if (Settings.AiReviewEnabled && Settings.AiBackgroundRecheckEnabled)
             AiBackground.Start();
 
-        LocalScraper = new Core.Scraping.LocalScrapeService(Database, () => Settings);
-        ArmLocalScrapeTimer();
+        LocalScraper = new Core.Scraping.LocalScrapeService(Database, () => Settings, Settings.BrowserExecutablePath);
+        WebScrapeSchedule = new Core.Scraping.LocalScrapeScheduler(() => Settings, () => LocalScraper.IsRunning,
+            RunWebStoresAsync);
 
         // v7.0: if the built-in models are already on disk, bring the text server
         // up in the background so the first scan of the session can use it. A
@@ -217,39 +227,42 @@ public static class AppServices
         return (int)Math.Ceiling(Math.Max(50, targets) * 1.25);
     }
 
-    /// <summary>Rebuilds the local scraper after the settings page changes the
-    /// browser path or the AliExpress credentials.</summary>
+    /// <summary>Rebuilds the web-store scraper after the settings page changes
+    /// the browser path, and re-reads the schedule.</summary>
     public static void RebuildLocalScraper()
     {
         try
         {
-            try { LocalScraper?.Dispose(); } catch { }
-            LocalScraper = new Core.Scraping.LocalScrapeService(Database, () => Settings);
-            ArmLocalScrapeTimer();
+            if (!LocalScraper.IsRunning)
+            {
+                try { LocalScraper?.Dispose(); } catch { }
+                LocalScraper = new Core.Scraping.LocalScrapeService(Database, () => Settings, Settings.BrowserExecutablePath);
+            }
+            WebScrapeSchedule?.Refresh();
         }
-        catch (Exception ex) { Core.Log.Error("Could not rebuild the local scraper", ex); }
+        catch (Exception ex) { Core.Log.Error("Could not rebuild the web-store scraper", ex); }
     }
 
-    private static System.Threading.Timer? _localScrapeTimer;
-
-    /// <summary>v7.4: run the local stores on a timer so the owner never has to
-    /// remember to click. Twelve hours is deliberately conservative: Newegg's
-    /// Cloudflare and AliExpress's affiliate quota both dislike frequent hits.</summary>
-    private static void ArmLocalScrapeTimer()
+    /// <summary>One web-store pass, as started by the schedule and by the "Run
+    /// now" button. Never throws: the result is logged and kept for the UI.</summary>
+    public static async Task RunWebStoresAsync()
     {
-        try { _localScrapeTimer?.Dispose(); } catch { }
-        try { LocalScraper?.Dispose(); } catch { }
-        _localScrapeTimer = null;
-        if (!Settings.ScrapeNewegg && !Settings.ScrapeAliexpress) return;
-        _localScrapeTimer = new System.Threading.Timer(_ =>
+        try
         {
-            try
-            {
-                if (Settings.ScrapeNewegg || Settings.ScrapeAliexpress)
-                    _ = LocalScraper.RunAsync();
-            }
-            catch (Exception ex) { Core.Log.Error("Scheduled local scrape failed", ex); }
-        }, null, TimeSpan.FromMinutes(5), TimeSpan.FromHours(12));
+            var summary = await LocalScraper.RunAsync();
+            WebStoresLastSummary = summary;
+            Core.Log.Info($"Web stores: {summary.Mapped} listings filed onto {summary.SeriesTouched} series "
+                + $"({summary.Listings} read, {summary.Rejected} rejected, {summary.PagesFetched} search pages, "
+                + $"{summary.DetailsFetched} product pages, {summary.Duration.TotalSeconds:F0}s)");
+            foreach (var e in summary.Errors.Take(8)) Core.Log.Info("Web stores: " + e);
+            foreach (var n in summary.Notes.Take(12)) Core.Log.Info("Web stores: " + n);
+        }
+        catch (Exception ex)
+        {
+            Core.Log.Error("Web-store pass failed", ex);
+            WebStoresLastSummary = new Core.Scraping.LocalScrapeSummary { Errors = { ex.Message } };
+        }
+        WebScrapeChanged?.Invoke();
     }
 
     public static void Shutdown()
@@ -258,7 +271,7 @@ public static class AppServices
         try { Kicked?.Dispose(); } catch { }
         try { Ai?.Dispose(); } catch { }
         try { AiBackground?.Dispose(); } catch { }
-        try { _localScrapeTimer?.Dispose(); } catch { }
+        try { WebScrapeSchedule?.Dispose(); } catch { }
         try { LocalScraper?.Dispose(); } catch { }
         try { AiEngine?.Dispose(); } catch { }
         try { Thumbs?.Dispose(); } catch { }

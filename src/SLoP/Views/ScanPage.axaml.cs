@@ -2,6 +2,7 @@ using Avalonia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using SLoP.Core;
@@ -86,6 +87,7 @@ public partial class ScanPage : UserControl
             if (_uiReady) UpdateQuotaPanel();
         });
         _uiReady = true;
+        InitWebStoresPanel();   // v7.5: web stores + the live scraper preview
         RefreshState();
         AppendInitialLog();
     }
@@ -219,6 +221,118 @@ public partial class ScanPage : UserControl
         FixedTimesPanel.IsVisible = !AppServices.Settings.ScheduleByQuota;
         UpdateQuotaPanel();
         UpdateNextScan();
+        UpdateWebStores();   // v7.5: the web stores' own schedule
+    }
+
+    // ------------------------------------------------------------ v7.5: web stores
+
+    private Avalonia.Threading.DispatcherTimer? _webTimer;
+
+    private void InitWebStoresPanel()
+    {
+        BtnWebScrapeNow.Click += async (_, _) => await RunWebStoresAsync();
+        WebScrapeScheduleToggle.IsCheckedChanged += (_, _) =>
+        {
+            if (!_uiReady || _syncingControls) return;
+            AppServices.Settings.WebScrapeScheduleEnabled = WebScrapeScheduleToggle.IsChecked == true;
+            AppServices.Settings.Save();
+            Log.Info(AppServices.Settings.WebScrapeScheduleEnabled
+                ? $"Web-store schedule on - a pass every {AppServices.Settings.WebScrapeIntervalMinutes} minutes."
+                : "Web-store schedule paused by user - web stores are only read when started by hand.");
+            AppServices.WebScrapeSchedule?.Refresh();
+        };
+        BtnWebPreviewPopOut.Click += (_, _) =>
+        {
+            // Without an owner the preview would be an ordinary window with its
+            // own taskbar button; the owner is what keeps it tied to the app.
+            if (TopLevel.GetTopLevel(this) is Window owner) ScrapePreview.TogglePopup(owner);
+        };
+        ScrapePreview.AttachInline(WebPreviewImage, WebPreviewPlaceholder);
+        ScrapePreview.Bind();
+        ScrapePreview.ActivityChanged += () => { if (_uiReady) UpdateWebStores(); };
+        ScrapePreview.PopupChanged += () => { if (_uiReady) UpdateWebStores(); };
+        AppServices.WebScrapeChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (_uiReady) UpdateWebStores(); });
+        AppServices.WebScrapeSchedule.NextRunChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (_uiReady) UpdateWebStores(); });
+        // The scraper is rebuilt when the browser path changes and the "next pass"
+        // countdown moves on its own; a slow tick keeps the panel honest.
+        _webTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+        _webTimer.Tick += (_, _) => { if (_uiReady && IsLoaded) { ScrapePreview.Bind(); UpdateWebStores(); } };
+        _webTimer.Start();
+    }
+
+    private async Task RunWebStoresAsync()
+    {
+        var s = AppServices.Settings;
+        if (!s.ScrapeNewegg && !s.ScrapeAliexpress)
+        {
+            Log.Info("Web stores: both stores are switched off - tick Newegg or AliExpress on the Settings page first.");
+            return;
+        }
+        try
+        {
+            await AppServices.WebScrapeSchedule.RunNowAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Web-store pass failed", ex);
+        }
+        UpdateWebStores();
+    }
+
+    /// <summary>The web-store card: running state, when the next pass is due,
+    /// and what the last pass did. The stores run on their own clock, so this
+    /// is independent of the eBay schedule card above it.</summary>
+    private void UpdateWebStores()
+    {
+        try
+        {
+            ScrapePreview.Bind();
+            var s = AppServices.Settings;
+            _syncingControls = true;
+            WebScrapeScheduleToggle.IsChecked = s.WebScrapeScheduleEnabled;
+            _syncingControls = false;
+
+            var running = ScrapePreview.IsRunning;
+            BtnWebScrapeNow.IsEnabled = !running;
+            WebScrapeStateText.Text = running ? "Running" : "Idle";
+            WebScrapeStateText.Foreground = running
+                ? Avalonia.Media.Brush.Parse("#FF4ADE80")
+                : Avalonia.Media.Brush.Parse("#FFA6ACB8");
+            if (running)
+            {
+                WebScrapeNextText.Text = "Reading now: " + (ScrapePreview.Activity.Length > 0 ? ScrapePreview.Activity : "starting the browser...");
+                // The floating preview comes up on its own while a pass runs,
+                // unless the owner closed it (closing it switches this off).
+                if (TopLevel.GetTopLevel(this) is Window owner) ScrapePreview.ShowPopupIfWanted(owner);
+            }
+            else
+            {
+                var next = AppServices.WebScrapeSchedule?.NextRunLocal();
+                if (next != null)
+                {
+                    var inHowLong = next.Value - DateTime.Now;
+                    var inTxt = inHowLong.TotalDays >= 1
+                        ? $"{(int)inHowLong.TotalDays}d {inHowLong.Hours}h"
+                        : inHowLong.TotalHours >= 1 ? $"{(int)inHowLong.TotalHours}h {inHowLong.Minutes:00}m" : $"{Math.Max(0, inHowLong.Minutes):0}m";
+                    WebScrapeNextText.Text = $"Next web-store pass {next.Value:ddd, d MMM HH:mm} (in {inTxt}), then every {s.WebScrapeIntervalMinutes} minutes.";
+                }
+                else if (!s.ScrapeNewegg && !s.ScrapeAliexpress)
+                    WebScrapeNextText.Text = "Both stores are switched off - enable Newegg or AliExpress on the Settings page.";
+                else
+                    WebScrapeNextText.Text = "The web-store schedule is paused - start a pass from here whenever you like.";
+            }
+
+            var last = AppServices.WebStoresLastSummary;
+            WebScrapeLastText.Text = last == null
+                ? "No web-store pass yet in this session."
+                : "Last pass: " + SettingsPage.Describe(last) +
+                  $"  ({last.PagesFetched} search pages, {last.DetailsFetched} product pages, {last.Duration.TotalSeconds:F0}s)";
+            BtnWebPreviewPopOut.Content = ScrapePreview.PopupButtonText;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Web-store panel could not be refreshed", ex);
+        }
     }
 
     /// <summary>Live quota readout: calls used today, reset countdown and pacing state.

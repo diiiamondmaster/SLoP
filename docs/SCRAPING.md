@@ -1,89 +1,115 @@
-# Local store scraping (v7.4)
+# Local store scraping (v7.5)
 
-SLoP can read Newegg and AliExpress locally and feed the listings into the same
-series, price history, deals and wizard as the eBay scan. No cloud service, no
-paid API key: the browser work happens on the machine running SLoP.
+SLoP reads **Newegg** and **AliExpress** with its own built-in browser and feeds
+the listings into the same series, price history, deals and build wizard as the
+eBay scan. There is no paid API and no key of any kind.
 
-## What is scraped
+## What is scraped, and from where
 
-| Source | Categories | Method |
+| Series | Newegg | AliExpress |
 | --- | --- | --- |
-| Newegg | cases, monitors, motherboards, CPU coolers, case fans, Wi-Fi adapters | category pages through the local browser |
-| AliExpress | motherboards, CPU coolers, Wi-Fi adapters, fans | official Affiliate API |
+| Cases (ATX / mATX, window / solid side panel) | yes | - |
+| Monitors | yes | - |
+| Motherboards | yes | yes |
+| CPU coolers (air, 240 / 280 / 360 AIO) | yes | yes |
+| Case fans 120 mm and 140 mm, ARGB and non-ARGB | - | yes |
+| Wi-Fi adapters (USB dongle, PCIe card) | - | yes |
+| ARGB controllers with a remote | - | yes |
+| Thermal paste by conductivity (W/mK) | - | yes |
+| Zip ties, PSU cable extensions (ARGB and plain), RAM heatsinks (ARGB and plain) | - | yes |
 
-The Newegg adapter extracts the product title, URL, Newegg item number, current
-price, shipping label ("Free Shipping" -> 0, "$ 5.99" -> 5.99, anything else ->
-unknown), brand and the item-info block (CPU socket, chipset, M.2, form
-factor...). The AliExpress adapter extracts title, sale price, product URL,
-image, shop name and product id.
+Fans and Wi-Fi adapters moved off Newegg in v7.5: the owner asked for them from
+AliExpress only.
 
-## Setup
+## Schedule
 
-### Newegg
+The web stores run on their **own time-based schedule**, separate from the eBay
+scan. eBay is paced by a daily API quota; the browser has no quota, so the
+stores are re-read on a plain timer: **every 15, 30 (default), 60, 120, 240 or
+720 minutes**. The choice is in **Settings -> Web store scraping** and on the
+Scan page card ("Web stores"), which also shows the state, the next pass and the
+result of the last pass. The first pass starts three minutes after launch;
+"Scrape web stores now" runs one immediately.
 
-1. Settings -> **Local store scraping** -> tick **Scrape Newegg**.
-2. Leave **Browser executable** empty. The app ships its own Chromium build in
-   `chromium/chrome-win/chrome.exe` and uses it automatically.
-3. Click **Scrape now**.
+A pass reads every enabled store, stores one set of rows and one price point
+per series, and skips a series that already has a point from the last six
+hours, so frequent passes add detail without repeating work.
 
-The browser runs headful but off-screen with a persistent profile. That profile
-keeps the Cloudflare clearance cookie: the first page may show the challenge,
-the browser solves it, and every later category and run reuses the cookie. On
-Linux with no X display the adapter starts a private Xvfb on `:99` when Xvfb is
-installed. There is no Edge dependency and no first-run browser download.
+## The scraper window and the preview
 
-The adapter still reports a block honestly if Cloudflare refuses the connection
-repeatedly (for example a datacenter IP with a bad reputation). In that case the
-status line says so instead of inventing listings.
+The browser runs headful but **off-screen and without a taskbar button**. What
+it is reading is shown instead:
 
-### AliExpress
+- a small live **preview on the Scan page** (updated about once a second while
+  a pass runs), and
+- an optional **floating preview window** ("Pop out preview") that stays next to
+  the main window and has no taskbar button. It opens by itself when a pass
+  starts; closing it switches the automatic pop-out off, and "Pop out preview"
+  brings it back.
 
-1. Create a free AliExpress affiliate account and an app in the AliExpress Open
-   Platform.
-2. Copy the **app key**, **app secret** and **tracking id** into Settings ->
-   **Local store scraping**.
-3. Tick **Scrape AliExpress** and click **Scrape now**.
+In **Settings -> Web store scraping** you can also set a different **browser
+executable** (leave it empty to use the Chromium build bundled in the app's
+`chromium` folder).
 
-The HTML site has a slider CAPTCHA on every datacenter request, so the adapter
-uses the official Affiliate API. The request signature is the documented
-HMAC-MD5 over the sorted parameters, wrapped with the app secret on both sides.
+## Shipping to your zip code
 
-## What lands in the database
+Set your **zip code** in Settings (the same field the eBay scan uses). For
+Newegg, the scraper sets the store's ship-to location to that zip code once per
+pass and reads the shipping line shown for it, so the stored shipping cost is
+the one for your region. Each stored row keeps the zip code it was quoted for
+(`ship_zip`), which is the ground work for region-based shipping lists.
 
-- `listing_snapshots.source` is `ebay` (default), `newegg` or `aliexpress`.
-- The parts list shows the source as a badge on the second spec line.
-- Local listings are NEW items. They run through the same `PartListingFilter`
-  junk gates with `AllowNewCondition` enabled, then are appended to the same
-  series. They never overwrite eBay rows.
-- A price point is written per series from the three cheapest local listings
-  with a known shipping cost. Unknown-shipping rows stay visible but do not
-  anchor the stats.
+A listing whose shipping cannot be read is stored with an **unknown** shipping
+cost: it is shown with "?ship", sorted after listings with a known total, and
+never used as a series' best price. AliExpress cards quote free shipping or a
+price for the United States; the product pages that would give a zip-level
+quote sit behind a CAPTCHA and are not read.
 
-## Limits and troubleshooting
+## How listings are sorted into series
 
-- **Newegg blocked**: the log says "Newegg blocked page ... Cloudflare
-  challenge". Retry later, use a home connection, or set a real browser path.
-  Do not use a datacenter proxy expecting it to work for free.
-- **AliExpress "credentials not set"**: the three fields are empty. The
-  affiliate API is the only free structured route; the HTML site's slider
-  cannot be solved unattended without a paid CAPTCHA service.
-- **No shipping on AliExpress**: the affiliate API does not return shipping.
-  Those listings are stored with unknown shipping and do not enter the clean
-  price stats. A future shipping probe can fill it.
-- **Browser missing**: set the full path to Chrome/Edge in Settings. On Linux
-  dev boxes, point it at the Playwright Chromium binary.
-- **Rate limits**: the timer runs every 12 hours. Newegg's Cloudflare and
-  AliExpress's affiliate quota both dislike frequent hits.
+A search fixes the product family; the mapper only has to prove that a listing
+is that product and name its variant:
+
+- **Cases**: the product specification decides the side panel (window / solid)
+  and the largest motherboard that fits, so the no-window series
+  (`case-atx-solid`, `case-matx-solid`) receive real listings.
+- **Fans, cable extensions, RAM heatsinks**: ARGB and non-ARGB are separate
+  series and separate searches. A fan that says only "RGB" is a 12 V lamp ring
+  and is filed as non-ARGB.
+- **Thermal paste**: by thermal conductivity in W/mK (the "m/mk" figure) - under
+  8, 8 to 12, 12 to 30, liquid metal, and an "unrated" series for paste that
+  states no conductivity.
+- **Wi-Fi**: USB dongles and PCIe cards are separate series; laptop modules
+  (M.2, Mini PCI-E) are rejected.
+- **ARGB controllers**: addressable-RGB hubs that come with a hand-held remote.
+
+AliExpress cards often show a first-order "New shoppers" price. SLoP records the
+regular price (shown price plus the new-shopper saving) and keeps the
+promotional figure and the crossed-out list price as details.
+
+In the parts list, open a series' **listings drawer**: store listings are
+ordered cheapest first by price + shipping and show the source, the shipping,
+the pack size and the scraped details (fans included, side panel, board fit,
+fan size, lighting, conductivity, Wi-Fi standard and speed, and so on).
+
+## Troubleshooting
+
+- **Newegg blocked**: the log says the page was blocked (Cloudflare). The pass
+  stops for that store and reports it; nothing is invented. Retry later or from
+  a residential connection.
+- **AliExpress blocked**: a CAPTCHA page ends the AliExpress pass for that run.
+- **No listings for a series**: nothing on the store passed the checks. The Scan
+  page's last-pass line shows how many listings were mapped and rejected.
 
 ## Architecture
 
+- `Core/Scraping/ScrapeBrowser.cs` - the shared off-screen Chromium, the tab
+  pool, the preview frames and the AliExpress region cookie.
+- `Core/Scraping/NeweggScraper.cs` - Newegg category pages, product
+  specifications and ship-to zip handling.
+- `Core/Scraping/AliExpressScraper.cs` - AliExpress search pages.
+- `Core/Scraping/SeriesMapper.cs` - category-driven mapping onto tracked series.
+- `Core/Scraping/LocalScrapeService.cs` - one store pass: searches, detail
+  fetch, shipping, ranking, database rows and price points.
+- `Core/Scraping/LocalScrapeScheduler.cs` - the time-based schedule.
 - `Core/Scraping/ScrapedListing.cs` - the source-agnostic listing record.
-- `Core/Scraping/NeweggScraper.cs` - Playwright browser + HtmlAgilityPack parser.
-- `Core/Scraping/AliExpressClient.cs` - affiliate API client and signature.
-- `Core/Scraping/SeriesMapper.cs` - maps a scraped listing to a tracked series.
-- `Core/Scraping/LocalScrapeService.cs` - runs the targets, filters, records.
-- `Views/PartsListPage` - the new **Wi-Fi & fans** page and source badges.
-
-The adapter interface is deliberately small. Adding Amazon later means one
-`ScrapeResult SearchAsync(...)` implementation plus a mapper; the recording,
-filtering and UI plumbing are shared.

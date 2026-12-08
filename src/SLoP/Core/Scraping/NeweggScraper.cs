@@ -1,260 +1,235 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
-using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using HtmlAgilityPack;
-using Microsoft.Playwright;
 
 namespace SLoP.Core.Scraping;
 
-/// <summary>
-/// v7.4.1: the self-contained Newegg adapter. It does NOT depend on Edge being
-/// installed: it launches the Chromium build bundled with the app (or an explicit
-/// executable path), keeps one persistent browser profile under the app data
-/// folder, and runs headful but off-screen. A persistent profile is what makes
-/// Cloudflare workable: the first page may show the challenge, the browser solves
-/// it, and the resulting clearance cookie is reused for every later category and
-/// every later run. Headless Chromium is detectable and was the reason the v7.4
-/// scraper kept hitting the challenge.
-///
-/// On Linux with no X display the adapter starts a private Xvfb on :99 (if Xvfb
-/// is installed) so the same headful path works. On Windows the window is placed
-/// at -32000,-32000 so it never appears on the desktop.
-///
-/// What it extracts per card: title, product URL, Newegg item number, current
-/// price, shipping label (Free Shipping -> 0, "$ 5.99" -> 5.99, anything else ->
-/// unknown), brand, the item-info key/value block (CPU socket, chipset, M.2,
-/// form factor...), and the thumbnail.
-/// </summary>
-public sealed class NeweggScraper : IDisposable
+/// <summary>One Newegg product page: the specification table, the shipping
+/// options quoted for the ship-to location, and the ZIP Newegg used for them.</summary>
+public sealed class NeweggProductInfo
 {
-    private const string UserAgent =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    public Dictionary<string, string> Specs { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Cheapest shipping option shown, 0 for free, null when the page
+    /// shows no price (sold out, third-party seller with calculated shipping).</summary>
+    public decimal? Shipping { get; init; }
+    /// <summary>The ZIP Newegg shows in its header on this page, when it shows one.</summary>
+    public string? ShipToZip { get; init; }
+}
 
-    private readonly string? _browserPath;
-    private IPlaywright? _playwright;
-    private IBrowserContext? _context;
-    private Process? _xvfb;
+/// <summary>
+/// v7.5: the Newegg adapter, rebuilt on the shared <see cref="ScrapeBrowser"/>.
+/// The browser handling (persistent profile, off-screen headful window, preview
+/// frames, no taskbar button) lives in <see cref="ScrapeBrowser"/>; this class is
+/// the Newegg-specific part:
+///
+/// - category pages (<see cref="FetchCategoryAsync"/>) - the listing grid;
+/// - product pages (<see cref="FetchProductAsync"/>) - the full specification
+///   table (side panel, fans included, motherboard compatibility, radiator and
+///   cooler clearance...), which the listing cards do not carry;
+/// - the ship-to picker (<see cref="EnsureShipToAsync"/>) - Newegg quotes
+///   shipping for the location in its header, so the ZIP from the settings is
+///   entered there once per run and the ZIP the site actually shows is recorded
+///   with every page read.
+///
+/// The ship-to control has no stable markup hook (its class names are hashed and
+/// change between releases), so the picker is driven by text: find the visible
+/// "Ship To" control, click it, type the ZIP into the field that appears, press
+/// Apply (or Enter). Every step is reported through the app log, and the ZIP read
+/// back from the header is what decides whether it worked.
+/// </summary>
+public sealed class NeweggScraper
+{
+    public const string Source = "newegg";
 
-    public NeweggScraper(string? browserPath = null) => _browserPath = browserPath;
+    private static readonly StringComparison O = StringComparison.OrdinalIgnoreCase;
 
-    /// <summary>The Chromium executable the app should use: an explicit override,
-    /// then the bundled build, then Playwright's default (null).</summary>
-    public static string? ResolveBrowserPath(string? overridePath = null)
+    private readonly ScrapeBrowser _browser;
+
+    public NeweggScraper(ScrapeBrowser browser) => _browser = browser;
+
+    // ---------------------------------------------------------------- pages
+
+    /// <summary>The listing grid is rendered (and no challenge page is in front of it).</summary>
+    public static bool IsListingPage(string html) =>
+        !ScrapeBrowser.IsCaptchaWall(html) &&
+        (html.Contains("item-title", O) || html.Contains("item-cell", O));
+
+    /// <summary>A product page with its specification block.</summary>
+    public static bool IsProductPage(string html) =>
+        !ScrapeBrowser.IsCaptchaWall(html) &&
+        (html.Contains("product-specs", O) ||
+         html.Contains("Specifications", O) ||
+         html.Contains("specification", O));
+
+    public async Task<ScrapeResult> FetchCategoryAsync(string url, string label, int maxPages, CancellationToken ct)
     {
-        if (!string.IsNullOrWhiteSpace(overridePath) && File.Exists(overridePath))
-            return overridePath;
-        var baseDir = AppContext.BaseDirectory;
-        string[] candidates =
+        var result = new ScrapeResult { Source = Source };
+        for (var pageNo = 1; pageNo <= Math.Max(1, maxPages); pageNo++)
         {
-            Path.Combine(baseDir, "chromium", "chrome-win", "chrome.exe"),
-            Path.Combine(baseDir, "chromium", "chrome-win64", "chrome.exe"),
-            Path.Combine(baseDir, "chromium", "chrome-linux", "chrome"),
-            Path.Combine(baseDir, "chromium", "chrome-linux64", "chrome"),
-        };
-        var bundled = candidates.FirstOrDefault(File.Exists);
-        if (bundled != null) return bundled;
-        var env = Environment.GetEnvironmentVariable("SLOP_BROWSER_PATH");
-        return !string.IsNullOrWhiteSpace(env) && File.Exists(env) ? env : null;
-    }
-
-    public async Task<ScrapeResult> FetchCategoryAsync(string url, int maxPages = 1, CancellationToken ct = default)
-    {
-        var result = new ScrapeResult { Source = "newegg" };
-        try
-        {
-            await EnsureBrowserAsync(ct);
-        }
-        catch (Exception first)
-        {
-            // A profile left locked by a crashed earlier run makes Chromium
-            // refuse to start. Clear it once and retry before giving up.
-            ResetProfile();
-            try
+            ct.ThrowIfCancellationRequested();
+            var pageUrl = pageNo == 1 ? url : AppendPage(url, pageNo);
+            _browser.SetActivity($"{label} - page {pageNo}");
+            var fetch = await _browser.FetchAsync(pageUrl, IsListingPage, ct);
+            if (!fetch.Ok)
             {
-                await EnsureBrowserAsync(ct);
+                result.Blocked = fetch.Blocked || IsChallengeError(fetch.Error);
+                result.Errors.Add($"Newegg {label} page {pageNo}: {fetch.Error}");
+                break;
             }
-            catch (Exception ex)
+            var listings = ParseCategory(fetch.Html!);
+            if (listings.Count == 0)
             {
-                result.Blocked = true;
-                result.Errors.Add("Could not start the bundled browser: " + ex.Message +
-                                  (first.Message.Length > 0 ? " (first attempt: " + first.Message + ")" : ""));
-                return result;
+                result.Errors.Add($"Newegg {label} page {pageNo} loaded without product cards.");
+                break;
             }
-        }
-
-        try
-        {
-            for (var pageNo = 1; pageNo <= Math.Max(1, maxPages); pageNo++)
-            {
-                ct.ThrowIfCancellationRequested();
-                var pageUrl = pageNo == 1 ? url : AppendPage(url, pageNo);
-                var html = await FetchHtmlWithRetryAsync(pageUrl, ct);
-                if (html == null)
-                {
-                    // A corrupted or stale persistent profile can keep failing.
-                    // Reset it once and retry with a clean profile before reporting
-                    // a block.
-                    ResetProfile();
-                    await EnsureBrowserAsync(ct);
-                    html = await FetchHtmlWithRetryAsync(pageUrl, ct);
-                }
-                if (html == null)
-                {
-                    result.Blocked = true;
-                    result.Errors.Add($"Newegg blocked page {pageNo} after retries (Cloudflare challenge).");
-                    break;
-                }
-                var listings = ParseCategory(html);
-                if (listings.Count == 0)
-                {
-                    result.Blocked = true;
-                    result.Errors.Add($"Newegg page {pageNo} loaded but contained no product cards.");
-                    break;
-                }
-                result.Listings.AddRange(listings);
-                result.PagesFetched++;
-            }
-        }
-        finally
-        {
-            // Keep the profile and the context for the next category in this run;
-            // Dispose() closes them when the scrape service is done.
+            result.Listings.AddRange(listings);
+            result.PagesFetched++;
         }
         return result;
     }
 
-    private async Task EnsureBrowserAsync(CancellationToken ct)
+    private static bool IsChallengeError(string? error) =>
+        !string.IsNullOrEmpty(error) && error.Contains("security challenge", O);
+
+    /// <summary>Loads one product page and reads its specification table and
+    /// shipping options. Null when the page could not be read.</summary>
+    public async Task<NeweggProductInfo?> FetchProductAsync(string productUrl, CancellationToken ct)
     {
-        if (_context != null) return;
-        EnsureDisplay();
-        _playwright ??= await Playwright.CreateAsync();
-        var profile = Path.Combine(AppSettings.SettingsDir, "browser", "newegg");
-        Directory.CreateDirectory(profile);
-        var options = new BrowserTypeLaunchPersistentContextOptions
+        var fetch = await _browser.FetchAsync(productUrl, IsProductPage, ct, attempts: 2, settleMs: 1200);
+        if (!fetch.Ok) return null;
+        var text = fetch.Text ?? "";
+        return new NeweggProductInfo
         {
-            Headless = false,
-            UserAgent = UserAgent,
-            Locale = "en-US",
-            ViewportSize = new ViewportSize { Width = 1400, Height = 900 },
-            TimezoneId = "America/New_York",
-            Args = new[]
-            {
-                "--disable-blink-features=AutomationControlled",
-                "--no-sandbox",
-                "--no-first-run",
-                "--no-default-browser-check",
-                "--disable-dev-shm-usage",
-                "--window-position=-32000,-32000",
-                "--window-size=1400,900",
-            },
+            Specs = ParseProductSpecs(fetch.Html!, text),
+            Shipping = ParseProductShipping(text),
+            ShipToZip = ParseShipToZip(text),
         };
-        var path = ResolveBrowserPath(_browserPath);
-        if (path != null) options.ExecutablePath = path;
-        _context = await _playwright.Chromium.LaunchPersistentContextAsync(profile, options);
-        var page = _context.Pages.FirstOrDefault() ?? await _context.NewPageAsync();
-        await page.AddInitScriptAsync("""
-            Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
-            Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en'] });
-            Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
-            window.chrome = window.chrome || { runtime: {} };
-            """);
     }
 
-    /// <summary>Linux without a display: start a private Xvfb so the headful
-    /// browser can run. Windows needs nothing.</summary>
-    private void EnsureDisplay()
-    {
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return;
-        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DISPLAY"))) return;
-        var xvfb = new[] { "/usr/bin/Xvfb", "/usr/local/bin/Xvfb" }.FirstOrDefault(File.Exists);
-        if (xvfb == null) return;
-        try
-        {
-            _xvfb = Process.Start(new ProcessStartInfo
-            {
-                FileName = xvfb,
-                Arguments = ":99 -screen 0 1400x900x24",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            });
-            Thread.Sleep(1200);
-            Environment.SetEnvironmentVariable("DISPLAY", ":99");
-        }
-        catch { _xvfb = null; }
-    }
+    // ---------------------------------------------------------------- ship-to
 
-    private async Task<string?> FetchHtmlWithRetryAsync(string url, CancellationToken ct)
+    private const string BodyTextJs = "() => document.body ? document.body.innerText : ''";
+
+    /// <summary>
+    /// Makes Newegg quote shipping for <paramref name="zip"/>. The current page
+    /// (any Newegg page) is used: its header shows the ship-to location; when the
+    /// ZIP differs, the picker is opened and the ZIP entered. Returns the ZIP the
+    /// header shows afterwards - null when Newegg shows no ZIP at all.
+    /// </summary>
+    public async Task<string?> EnsureShipToAsync(string? zip, CancellationToken ct)
     {
-        if (_context == null) return null;
-        for (var attempt = 0; attempt < 8; attempt++)
+        if (string.IsNullOrWhiteSpace(zip)) return null;
+        zip = zip.Trim();
+        return await _browser.UsePageAsync<string?>(async page =>
         {
-            ct.ThrowIfCancellationRequested();
-            var page = _context.Pages.FirstOrDefault() ?? await _context.NewPageAsync();
-            try
+            var shown = ParseShipToZip(await ReadTextAsync(page));
+            if (SameZip(shown, zip)) return shown;
+            Log.Info($"[newegg] ship-to: header shows {(shown ?? "no ZIP")}, setting {zip}.");
+            // Two tries: the "Ship To" control, then any "Deliver to / Shipping to"
+            // wording (Newegg renames the control between site releases).
+            for (var strategy = 0; strategy <= 1 && !SameZip(shown, zip); strategy++)
             {
-                await page.GotoAsync(url, new PageGotoOptions
+                try
                 {
-                    WaitUntil = WaitUntilState.DOMContentLoaded,
-                    Timeout = 60000,
-                });
-                await page.WaitForTimeoutAsync(7000 + attempt * 1500);
-                var html = await page.ContentAsync();
-                if (!IsChallenge(html) &&
-                    (html.Contains("item-title", StringComparison.OrdinalIgnoreCase) ||
-                     html.Contains("item-cell", StringComparison.OrdinalIgnoreCase)))
-                    return html;
-                if (IsChallenge(html))
-                {
-                    // The persistent profile solves the managed challenge on the
-                    // next load; a reload after a short wait is usually enough.
-                    await page.WaitForTimeoutAsync(4000);
-                    await page.ReloadAsync(new PageReloadOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
-                    await page.WaitForTimeoutAsync(7000);
-                    html = await page.ContentAsync();
-                    if (!IsChallenge(html) &&
-                        (html.Contains("item-title", StringComparison.OrdinalIgnoreCase) ||
-                         html.Contains("item-cell", StringComparison.OrdinalIgnoreCase)))
-                        return html;
+                    var steps = await page.EvaluateAsync<string[]>(ShipToJs,
+                        new Dictionary<string, object> { ["zip"] = zip, ["strategy"] = strategy });
+                    foreach (var step in steps) Log.Info("[newegg] ship-to: " + step);
                 }
+                catch (Exception ex)
+                {
+                    Log.Warn("[newegg] ship-to: the picker could not be driven: " + ex.Message);
+                }
+                await page.WaitForTimeoutAsync(3000);
+                shown = ParseShipToZip(await ReadTextAsync(page));
             }
-            catch
-            {
-                // retry
-            }
-            await Task.Delay(1500 + attempt * 1000, ct);
-        }
-        return null;
+            if (SameZip(shown, zip)) Log.Info($"[newegg] ship-to: set to {zip}.");
+            else Log.Warn($"[newegg] ship-to: could not set {zip}; Newegg still shows " +
+                          $"{shown ?? "no ZIP"} - shipping is quoted for that location.");
+            return shown;
+        }, ct);
     }
 
-    private void ResetProfile()
+    private static Task<string> ReadTextAsync(Microsoft.Playwright.IPage page)
     {
-        try { Task.Run(() => _context?.CloseAsync()).Wait(3000); } catch { }
-        _context = null;
-        try
-        {
-            var profile = Path.Combine(AppSettings.SettingsDir, "browser", "newegg");
-            if (Directory.Exists(profile)) Directory.Delete(profile, recursive: true);
-        }
-        catch { }
+        try { return page.EvaluateAsync<string>(BodyTextJs); }
+        catch (Exception) { return Task.FromResult(""); }
     }
 
-    private static bool IsChallenge(string html)
+    private static bool SameZip(string? shown, string wanted) =>
+        !string.IsNullOrEmpty(shown) && shown.StartsWith(wanted, O);
+
+    private const string ShipToJs = @"
+async ({ zip, strategy }) => {
+  const log = [];
+  const norm = s => (s || '').replace(/\s+/g, ' ').trim();
+  const visible = el => {
+    if (!el || !el.getBoundingClientRect) return false;
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return r.width > 2 && r.height > 2 && cs.visibility !== 'hidden' && cs.display !== 'none';
+  };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const click = el => {
+    el.scrollIntoView({ block: 'center' });
+    for (const type of ['mousemove', 'mousedown', 'mouseup'])
+      el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+  };
+  const pattern = strategy === 0
+    ? /^\s*ship\s*to\b/i
+    : /^\s*(deliver(?:y)?\s*to|shipping\s*to|location)\b/i;
+  const candidates = [...document.querySelectorAll('a, button, div, span, li, p, label')]
+    .filter(el => visible(el) && pattern.test(norm(el.textContent)) && norm(el.textContent).length < 90)
+    .sort((a, b) => norm(a.textContent).length - norm(b.textContent).length);
+  const trigger = candidates[0];
+  if (!trigger) { log.push('no ""Ship To"" control found on the page'); return log; }
+  log.push('opened: ' + norm(trigger.textContent).slice(0, 50));
+  click(trigger);
+  await sleep(1500);
+  const fields = [...document.querySelectorAll('input')]
+    .filter(visible)
+    .filter(i => !/hidden|checkbox|radio|password|search|submit|button/.test(i.type));
+  let input = fields.find(i => /zip/i.test([i.id, i.name, i.placeholder, i.getAttribute('aria-label'), i.className].join(' ')));
+  if (!input) input = fields.find(i => i.maxLength === 5 || i.maxLength === 10 || /number|tel/.test(i.type));
+  if (!input) input = fields[fields.length - 1];
+  if (!input) { log.push('no ZIP field appeared'); return log; }
+  input.focus();
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  if (setter && setter.set) setter.set.call(input, zip); else input.value = zip;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  log.push('typed the ZIP into ' + (input.id || input.name || input.placeholder || 'the ZIP field'));
+  for (const type of ['keydown', 'keypress', 'keyup'])
+    input.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+  await sleep(1200);
+  const buttons = [...document.querySelectorAll('button, a, input[type=button], input[type=submit], [role=button]')]
+    .filter(visible)
+    .filter(b => /^\s*(apply|submit|confirm|ok|go|save|update|set)\b/i.test(norm(b.textContent) || b.value || ''));
+  if (buttons.length) {
+    click(buttons[buttons.length - 1]);
+    log.push('pressed ' + norm(buttons[buttons.length - 1].textContent || buttons[buttons.length - 1].value));
+  }
+  await sleep(1500);
+  return log;
+}";
+
+    /// <summary>The ZIP in Newegg's "Ship To: New York 10001" header line.</summary>
+    public static string? ParseShipToZip(string? text)
     {
-        var lower = html.ToLowerInvariant();
-        return lower.Contains("just a moment") ||
-               lower.Contains("performing security verification") ||
-               lower.Contains("cf-chl") ||
-               lower.Contains("attention required");
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var m = Regex.Match(text, @"(?:ship\s*to|deliver\s*to|shipping\s*to)\s*[:\-]?\s*([^\n]{0,60})",
+            RegexOptions.IgnoreCase);
+        if (!m.Success) return null;
+        var z = Regex.Match(m.Groups[1].Value, @"\b(\d{5})(?:-\d{4})?\b");
+        return z.Success ? z.Groups[1].Value : null;
     }
+
+    // ---------------------------------------------------------------- category cards
 
     private static string AppendPage(string url, int pageNo)
     {
@@ -310,8 +285,7 @@ public sealed class NeweggScraper : IDisposable
         var url = titleNode?.GetAttributeValue("href", "") ?? "";
         if (title.Length == 0) return null;
         var cellText = Clean(cell.InnerText);
-        if (cellText.Contains("out of stock", StringComparison.OrdinalIgnoreCase) ||
-            cellText.Contains("sold out", StringComparison.OrdinalIgnoreCase))
+        if (cellText.Contains("out of stock", O) || cellText.Contains("sold out", O))
             return null;
 
         var priceNode = cell.SelectSingleNode(".//li[contains(@class,'price-current')]");
@@ -322,29 +296,25 @@ public sealed class NeweggScraper : IDisposable
         var shipText = Clean(shipNode?.InnerText);
         var shipping = ParseShipping(shipText);
 
-        // HtmlAgilityPack's InnerText concatenates sibling text nodes without a
-        // separator ("Brand: GIGABYTECPU Socket Type: AM4"), so join the text
-        // nodes with newlines to preserve the label/value line structure.
-        var infoNodes = cell.SelectNodes(".//div[contains(@class,'item-info')]//text()");
-        var infoRaw = infoNodes == null
-            ? ""
-            : string.Join("\n", infoNodes.Select(n => n.InnerText));
-        var specs = ParseInfo(infoRaw);
-        var brand = specs.TryGetValue("brand", out var b) ? b : "";
+        var specs = ParseCellFeatures(cell);
+        var brand = specs.GetValueOrDefault("brand", "");
 
-        var image = cell.SelectSingleNode(".//img")?.GetAttributeValue("src", "") ?? "";
+        var image = cell.SelectSingleNode(".//a[contains(@class,'item-img')]//img")?.GetAttributeValue("src", "")
+                    ?? cell.SelectSingleNode(".//img")?.GetAttributeValue("src", "") ?? "";
         var lowerTitle = title.ToLowerInvariant();
         var condition = lowerTitle.Contains("open box") ? "Open Box"
             : lowerTitle.Contains("refurbished") || lowerTitle.Contains("recertified") ? "Refurbished"
             : "New";
         var itemId = Regex.Match(url, @"N82E\d+").Value;
         if (itemId.Length == 0) itemId = Regex.Match(url, @"/p/([^/?]+)").Groups[1].Value;
+        if (itemId.Length == 0) itemId = specs.GetValueOrDefault("item #", "");
 
+        var seller = specs.GetValueOrDefault("seller", "");
         return new ScrapedListing
         {
-            Source = "newegg",
+            Source = Source,
             SourceItemId = itemId,
-            ItemId = "newegg:" + itemId,
+            ItemId = Source + ":" + itemId,
             Title = title,
             Url = url,
             ImageUrl = image,
@@ -352,33 +322,69 @@ public sealed class NeweggScraper : IDisposable
             Shipping = shipping,
             Currency = "USD",
             Condition = condition,
-            Seller = "Newegg",
+            Seller = seller.Length > 0 ? seller : "Newegg",
             Brand = brand,
-            Category = "newegg",
+            Category = Source,
             Specs = specs,
-            Raw = infoRaw,
         };
     }
 
-    public static decimal ParsePrice(string? text)
+    /// <summary>
+    /// The card's `item-features` list ("Brand:", "CPU Socket Type:", "Model #:",
+    /// "Item #:"...), plus the other card facts worth keeping: the rating count,
+    /// the previous price, the promo text, marketplace sellers and the "more
+    /// options from" price range. Pairs are read from their own list items so a
+    /// value can never bleed into the next label.
+    /// </summary>
+    private static Dictionary<string, string> ParseCellFeatures(HtmlNode cell)
     {
-        if (string.IsNullOrWhiteSpace(text)) return 0;
-        var m = Regex.Match(text, @"\$\s*([\d,]+(?:\s*\.\s*\d{1,2})?)");
-        if (!m.Success) return 0;
-        var digits = Regex.Replace(m.Groups[1].Value, @"[,\s]", "");
-        return decimal.TryParse(digits, NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? v : 0;
-    }
+        var specs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var li in cell.SelectNodes(".//ul[contains(@class,'item-features')]/li") ?? Enumerable.Empty<HtmlNode>())
+        {
+            var labelNode = li.SelectSingleNode("./strong");
+            var label = Clean(labelNode?.InnerText).TrimEnd(':').ToLowerInvariant();
+            if (label.Length == 0) continue;
+            // The value is everything after the label node.
+            var value = Clean(li.InnerText);
+            if (value.StartsWith(label, StringComparison.OrdinalIgnoreCase))
+                value = value[label.Length..];
+            value = value.TrimStart(':', ' ');
+            if (value.Length is > 0 and <= 300) specs[label] = value;
+        }
+        // Fallback for a card layout without the list: the text nodes of the
+        // info block, joined with newlines so labels stay on their own line.
+        if (specs.Count == 0)
+        {
+            var infoNodes = cell.SelectNodes(".//div[contains(@class,'item-info')]//text()");
+            var infoRaw = infoNodes == null ? "" : string.Join("\n", infoNodes.Select(n => n.InnerText));
+            specs = ParseInfo(infoRaw);
+        }
 
-    public static decimal? ParseShipping(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text)) return null;
-        var lower = text.ToLowerInvariant();
-        if (lower.Contains("free shipping") || lower.Contains("free delivery")) return 0m;
-        var m = Regex.Match(text, @"\$\s*([\d,]+(?:\.\d{1,2})?)");
-        if (m.Success && decimal.TryParse(m.Groups[1].Value.Replace(",", ""), NumberStyles.Number,
-                CultureInfo.InvariantCulture, out var v))
-            return v;
-        return null;
+        var ratings = cell.SelectSingleNode(".//span[contains(@class,'item-rating-num')]");
+        if (ratings != null)
+        {
+            var n = Regex.Match(ratings.InnerText, @"\d+").Value;
+            if (n.Length > 0) specs["ratings"] = n;
+        }
+        var was = cell.SelectSingleNode(".//span[contains(@class,'price-was-data')]");
+        var wasPrice = was == null ? 0 : ParsePrice(was.InnerText);
+        if (wasPrice > 0) specs["was_price"] = wasPrice.ToString("0.##", CultureInfo.InvariantCulture);
+        var promoText = Clean(cell.SelectSingleNode(".//p[contains(@class,'item-promo')]")?.InnerText);
+        if (promoText.Length is > 0 and <= 200) specs["promo"] = promoText;
+        var optionsText = Clean(cell.SelectSingleNode(".//li[contains(@class,'item-msg')]")?.InnerText);
+        if (optionsText.Length is > 0 and <= 120) specs["options"] = optionsText;
+
+        // Marketplace cards say who sells and ships the item.
+        var m = Regex.Match(Clean(cell.InnerText), @"Sold\s*(?:and|&)?\s*Shipped\s*by\s*:?\s*([^\n]{2,60})", RegexOptions.IgnoreCase);
+        if (m.Success) specs["seller"] = m.Groups[1].Value.Trim();
+
+        specs.TryGetValue("brand", out var brand);
+        if (string.IsNullOrEmpty(brand))
+        {
+            var brandAlt = cell.SelectSingleNode(".//a[contains(@class,'item-brand')]/img")?.GetAttributeValue("title", "");
+            if (!string.IsNullOrWhiteSpace(brandAlt)) specs["brand"] = brandAlt.Trim();
+        }
+        return specs;
     }
 
     private static Dictionary<string, string> ParseInfo(string info)
@@ -408,17 +414,127 @@ public sealed class NeweggScraper : IDisposable
         return specs;
     }
 
+    // ---------------------------------------------------------------- product page
+
+    /// <summary>Specification labels whose value answers a question the listing
+    /// needs (is it a window case, how many fans, which boards fit). The product
+    /// table is read by structure first; these labels are the text fallback for a
+    /// page whose table markup changed.</summary>
+    private static readonly string[] SpecLabels =
+    {
+        "Brand", "Model", "Type", "Color", "Usage", "Case Usage", "With Power Supply",
+        "Motherboard Compatibility", "Side Panel Window", "Side Panel", "Tempered Glass Panel",
+        "Number of Front Fans", "Number of Rear Fans", "Number of Top Fans", "Number of Bottom Fans",
+        "Fan Sizes", "Fans Included", "Number of Fans", "Front Fans", "Rear Fans",
+        "Radiator Options", "Radiator Support", "Maximum GPU Length", "CPU Cooler Height",
+        "Form Factor", "Dimensions", "Internal Drive Bays", "Expansion Slots", "Dust Filters",
+        "Water-Cooling Ready", "CPU Socket Type", "Chipset", "Memory Slots", "Max Memory Supported",
+        "Wireless Networking", "Interface", "Speed", "Connector", "Type of Synchronization",
+        "Fan Size", "Air Flow", "Noise Level", "PWM", "LED", "Color of LED", "Fan Controller",
+        "Thermal Material", "Thermal Conductivity", "Content", "Net Weight", "Volume",
+    };
+
+    /// <summary>
+    /// The specification table of a product page: Newegg groups rows under a
+    /// caption ("Model", "Details"...), each row a label cell and a value cell.
+    /// Keys are the labels, lower-cased; the group is kept only as a prefix when
+    /// the same label appears in two groups with different values.
+    /// </summary>
+    public static Dictionary<string, string> ParseProductSpecs(string html, string? pageText = null)
+    {
+        var specs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var doc = new HtmlDocument();
+        doc.LoadHtml(html ?? "");
+
+        var tables = doc.DocumentNode.SelectNodes("//div[contains(@id,'product-specs')]//table")
+                     ?? doc.DocumentNode.SelectNodes("//table");
+        foreach (var table in tables ?? Enumerable.Empty<HtmlNode>())
+        {
+            var caption = Clean(table.SelectSingleNode("./caption")?.InnerText);
+            foreach (var row in table.SelectNodes(".//tr") ?? Enumerable.Empty<HtmlNode>())
+            {
+                var cells = row.SelectNodes("./th|./td")?.ToList();
+                if (cells == null || cells.Count < 2) continue;
+                var key = Clean(cells[0].InnerText).TrimEnd(':');
+                var value = Clean(string.Join(" ", cells.Skip(1).Select(c => Clean(c.InnerText)))).Trim();
+                if (key.Length is 0 or > 60 || value.Length is 0 or > 300) continue;
+                var full = caption.Length > 0 && caption.Length <= 40 && !key.StartsWith(caption, O)
+                    ? caption + " " + key
+                    : key;
+                if (!specs.TryAdd(full.ToLowerInvariant(), value) && specs.TryGetValue(full.ToLowerInvariant(), out var seen) && seen != value)
+                    specs[full.ToLowerInvariant()] = seen + " | " + value;
+            }
+        }
+
+        // Text fallback: the same labels scanned from the rendered page text,
+        // line by line ("Side Panel Window: Tempered Glass").
+        if (pageText != null)
+        {
+            foreach (var line in pageText.Split('\n'))
+            {
+                var l = line.Trim();
+                if (l.Length is 0 or > 200) continue;
+                foreach (var label in SpecLabels)
+                {
+                    if (!l.StartsWith(label, O)) continue;
+                    var rest = l[label.Length..];
+                    if (!rest.StartsWith(":")) continue;
+                    var value = rest.TrimStart(':', ' ');
+                    if (value.Length is > 0 and <= 300) specs.TryAdd(label.ToLowerInvariant(), value);
+                    break;
+                }
+            }
+        }
+        return specs;
+    }
+
+    /// <summary>
+    /// The shipping Newegg quotes on a product page: the cheapest line that
+    /// names a price ("Standard Shipping $5.99", "Free Shipping"). A page that
+    /// shows none (sold out, or shipping calculated at checkout) yields null.
+    /// </summary>
+    public static decimal? ParseProductShipping(string? pageText)
+    {
+        if (string.IsNullOrWhiteSpace(pageText)) return null;
+        decimal? best = null;
+        foreach (var raw in pageText.Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length is 0 or > 160) continue;
+            if (!Regex.IsMatch(line, @"^\s*(?:standard\s+|expedited\s+|free\s+|next[-\s]day\s+|rush\s+|economy\s+|super\s+eagle\s+)?shipping\b", RegexOptions.IgnoreCase) &&
+                !Regex.IsMatch(line, @"^\s*(?:delivery|ship)\s*:", RegexOptions.IgnoreCase))
+                continue;
+            var cost = ParseShipping(line);
+            if (cost is null) continue;
+            if (best is null || cost < best) best = cost;
+        }
+        return best;
+    }
+
+    // ---------------------------------------------------------------- primitives
+
+    public static decimal ParsePrice(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return 0;
+        var m = Regex.Match(text, @"\$\s*([\d,]+(?:\s*\.\s*\d{1,2})?)");
+        if (!m.Success) return 0;
+        var digits = Regex.Replace(m.Groups[1].Value, @"[,\s]", "");
+        return decimal.TryParse(digits, NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? v : 0;
+    }
+
+    /// <summary>"Free Shipping" - 0; "$ 5.99 Shipping" - 5.99; no price - null.</summary>
+    public static decimal? ParseShipping(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var lower = text.ToLowerInvariant();
+        if (lower.Contains("free shipping") || lower.Contains("free delivery")) return 0m;
+        var m = Regex.Match(text, @"\$\s*([\d,]+(?:\.\d{1,2})?)");
+        if (m.Success && decimal.TryParse(m.Groups[1].Value.Replace(",", ""), NumberStyles.Number,
+                CultureInfo.InvariantCulture, out var v))
+            return v;
+        return null;
+    }
+
     private static string Clean(string? text) =>
         Regex.Replace(text ?? "", @"\s+", " ").Trim();
-
-    public void Dispose()
-    {
-        try { Task.Run(() => _context?.CloseAsync()).Wait(3000); } catch { }
-        try { _playwright?.Dispose(); } catch { }
-        _context = null;
-        _playwright = null;
-        try { if (_xvfb is { HasExited: false }) _xvfb.Kill(entireProcessTree: true); } catch { }
-        try { _xvfb?.Dispose(); } catch { }
-        _xvfb = null;
-    }
 }

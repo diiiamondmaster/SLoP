@@ -70,17 +70,47 @@ public sealed class PartsRow
                 PartKind.Laptop => Point is { AvgLow3: > 0 }
                     ? $"{LaptopGpuScore:0} GPU - {LaptopPtsPer100:0.0} pts/$100"
                     : $"{LaptopGpuScore:0} GPU",
-                PartKind.Accessory => Series.TypeId switch
-                {
-                    "wifi-pcie" => "PCIe Wi-Fi adapter",
-                    "wifi-usb" => "USB Wi-Fi adapter",
-                    "fan-140" => "140mm case fan",
-                    "fan-120" => "120mm case fan",
-                    _ => "",
-                },
+                PartKind.Accessory => Best == null ? "-" : AccessorySpec(),
                 _ => "",
             };
         }
+    }
+
+    /// <summary>v7.5: the order the accessory details are read in for the spec
+    /// line and the listings drawer.</summary>
+    private static readonly string[] AccessoryDetailKeys =
+    {
+        "bus", "fan_size", "lighting", "pack", "conductivity", "size", "length", "width", "color",
+        "wifi_standard", "speed", "bluetooth", "ports", "power", "memory", "connectors", "gauge",
+    };
+
+    /// <summary>v7.5: the accessory series' spec line, read from the listing's
+    /// stored details (fan size, lighting, pack size, conductivity, ...). The
+    /// v7.4 switch knew four series by name; this reads whatever the mapper
+    /// recorded, so every new series gets a line too.</summary>
+    public string AccessorySpec() => DetailLine(Best!, false);
+
+    /// <summary>The stored details of one listing as one compact line
+    /// ("120 mm · ARGB · 3 pcs · free shipping").</summary>
+    public static string DetailLine(ListingSnapshotRow row, bool storeOnly)
+    {
+        if (!row.Source.Equals("ebay", StringComparison.OrdinalIgnoreCase) || !storeOnly)
+        {
+            var specs = row.Specs is { Length: > 0 } raw ? Core.Scraping.ScrapeSpecsCodec.Decode(raw) : null;
+            var bits = new List<string>();
+            if (specs != null)
+            {
+                var keys = storeOnly
+                    ? new[] { "side_panel", "board_fit", "fans_included", "fan_size", "lighting", "pack", "conductivity", "size", "length", "width", "color", "ports", "power", "memory", "connectors", "gauge", "wifi_standard", "speed", "bluetooth", "bus", "delivery", "panel_type", "refresh_hz", "socket", "memory_slots" }
+                        .Concat(AccessoryDetailKeys.Where(k => !storeOnly)).Distinct().ToArray()
+                    : AccessoryDetailKeys;
+                foreach (var k in keys)
+                    if (specs.TryGetValue(k, out var v) && v.Length > 0 && !bits.Contains(v)) bits.Add(v);
+            }
+            if (storeOnly && row.Ship >= 0 && row.ShipZip is { Length: > 0 } zip) bits.Add($"ships to {zip}");
+            return string.Join(" · ", bits);
+        }
+        return "";
     }
     /// <summary>v7.4: local-store badge ("NEWEGG", "ALIEXPRESS") - empty for the
     /// eBay rows so the list stays unchanged for the existing data.</summary>
@@ -617,7 +647,9 @@ public partial class PartsListPage : UserControl
         if (modularFilter.Length > 0)
             pool = pool.Where(s => (s.ModularType ?? "") == modularFilter ||
                                    (modularFilter == "non" && string.IsNullOrEmpty(s.ModularType)));
-        return pool.OrderBy(s => s.Total).FirstOrDefault();
+        // v7.5: a listing whose shipping cost is unknown never outranks one with a
+        // known cost - "?" must not read as "cheapest". Ties go to the lower total.
+        return pool.OrderBy(s => s.Ship < 0 ? 1 : 0).ThenBy(s => s.Total).FirstOrDefault();
     }
 
     /// <summary>True when the snapshot's listing has not ended (Buy-It-Now listings
@@ -840,8 +872,15 @@ private void LoadDetails(PartsRow row)
     private void RebuildListings(string seriesId)
     {
         // Live listings only: ended items are hidden until the next scan refreshes them.
+        // v7.5: cheapest first - clean listings, then listings with a known shipping
+        // cost, then the total - so the drawer reads the same way whichever page a
+        // listing came from and whichever store sold it (the stores print their
+        // results in their own order, which is what made the list look shuffled).
         var snaps = AppServices.Database.LatestSnapshots(seriesId, 20)
             .Where(s => IsLive(s))
+            .OrderBy(s => s.IsFlagged ? 1 : 0)
+            .ThenBy(s => s.Ship < 0 ? 1 : 0)
+            .ThenBy(s => s.Total)
             .ToList();
         bool showFlagged = ChkShowFlagged.IsChecked == true;
         ListingsList.ItemsSource = snaps
@@ -880,10 +919,15 @@ private void LoadDetails(PartsRow row)
                     if (cc is { Length: > 0 }) lapBits.Add(cc);
                 }
                 var lap = lapBits.Count > 0 ? $" [{string.Join(", ", lapBits)}]" : "";
+                // v7.5: a store listing shows where it comes from and its details.
+                var store = s.Source.Equals("ebay", StringComparison.OrdinalIgnoreCase)
+                    ? ""
+                    : "  [" + s.Source.ToUpperInvariant() + (PartsRow.DetailLine(s, true) is { Length: > 0 } d ? " · " + d : "") + "]";
+                var lots = s.LotCount > 1 ? $"  pack of {s.LotCount}" : "";
                 return new PartListingDisplay
                 {
                     RankText = s.IsFlagged ? "\u26A0" : $"#{s.Rank}",
-                    Title = s.Title + (cap.Length > 0 ? $"  [{cap}{sticks}{speed}{form}{gen}]" : "") + lap,
+                    Title = s.Title + (cap.Length > 0 ? $"  [{cap}{sticks}{speed}{form}{gen}]" : "") + lap + lots + store,
                     PriceText = s.Ship < 0
                         ? $"${s.Price:F2} + ?ship"
                         : $"${s.Price:F2} + {(s.Ship <= 0 ? "free" : $"${s.Ship:F2}")} = ${s.Total:F2}",

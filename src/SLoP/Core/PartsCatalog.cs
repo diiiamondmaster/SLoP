@@ -600,9 +600,9 @@ public static class PartsCatalog
 
     public static readonly CaseTypeDef[] CaseTypes =
     {
-        new() { Id = "atx", Name = "ATX case", SearchQuery = "ATX mid tower",
+        new() { Id = "atx", Name = "ATX case (glass side panel)", SearchQuery = "ATX mid tower",
                 SearchFloorUsd = 15, FitsBoards = new[] { "ATX", "mATX", "ITX" }, SidePanel = "glass" },
-        new() { Id = "matx", Name = "mATX case", SearchQuery = "micro ATX",
+        new() { Id = "matx", Name = "mATX case (glass side panel)", SearchQuery = "micro ATX",
                 SearchFloorUsd = 12, FitsBoards = new[] { "mATX", "ITX" }, SidePanel = "glass" },
         // v7.2: the sheet-metal cases the owner asked to keep separate from the
         // decorative tempered-glass ones. The old negated query ("ATX mid tower
@@ -612,10 +612,13 @@ public static class PartsCatalog
         // query and the local parser routes each listing: explicit solid/steel/
         // no-window wording -> the -solid series, glass or unstated -> the base
         // series. One extra search per form factor buys a section that fills.
-        new() { Id = "atx-solid", Name = "ATX case (solid side panel)",
+        // v7.5: the web-store scraper splits by the store's own product
+        // specification ("Side Panel Window: No"), so this section fills even
+        // when a plain case's title says nothing about its panels.
+        new() { Id = "atx-solid", Name = "ATX case (no window)",
                 SearchQuery = "ATX mid tower",
                 SearchFloorUsd = 12, FitsBoards = new[] { "ATX", "mATX", "ITX" }, SidePanel = "solid" },
-        new() { Id = "matx-solid", Name = "mATX case (solid side panel)",
+        new() { Id = "matx-solid", Name = "mATX case (no window)",
                 SearchQuery = "micro ATX",
                 SearchFloorUsd = 10, FitsBoards = new[] { "mATX", "ITX" }, SidePanel = "solid" },
     };
@@ -1006,6 +1009,26 @@ public static class PartsCatalog
             TypeName = "140mm case fan", Name = "140mm case fan",
             SearchQuery = "140mm case fan", SearchFloorUsd = 4,
         });
+        // v7.5: the AliExpress accessories the owner asked for. Every product
+        // that exists with and without addressable lighting gets two series and
+        // two searches (fans, PSU cable extensions, RAM heatsinks); the plain
+        // series also takes 12 V RGB, which is not addressable. Thermal paste is
+        // split by thermal conductivity (W/mK) as stated in the title. These
+        // series are filled by the web-store scraper only - eBay scanning skips
+        // accessories (v7.4.4).
+        list.Add(Accessory("fan-120-argb", "120mm ARGB case fan", "120mm ARGB fan", 4));
+        list.Add(Accessory("fan-140-argb", "140mm ARGB case fan", "140mm ARGB fan", 5));
+        list.Add(Accessory("argb-controller", "ARGB controller with remote", "ARGB controller with remote", 5));
+        list.Add(Accessory("paste-low", "Thermal paste, under 8 W/mK", "thermal paste", 2));
+        list.Add(Accessory("paste-standard", "Thermal paste, 8 to 12 W/mK", "thermal paste", 2));
+        list.Add(Accessory("paste-high", "Thermal paste, 12 to 30 W/mK", "thermal paste", 3));
+        list.Add(Accessory("paste-liquid-metal", "Liquid metal, 30 W/mK and up", "liquid metal thermal compound", 5));
+        list.Add(Accessory("paste-unrated", "Thermal paste, conductivity not stated", "thermal paste", 2));
+        list.Add(Accessory("zip-ties", "Zip ties", "zip ties", 1));
+        list.Add(Accessory("cable-ext", "Sleeved PSU cable extension", "sleeved cable extension kit", 5));
+        list.Add(Accessory("cable-ext-argb", "ARGB PSU cable extension", "ARGB cable extension", 8));
+        list.Add(Accessory("ram-heatsink", "RAM heatsink", "RAM heatsink DDR5", 3));
+        list.Add(Accessory("ram-heatsink-argb", "ARGB RAM heatsink", "ARGB RAM heatsink", 5));
 
         foreach (var (inches, sizeLabel) in MonitorTypeDef.Sizes)
             foreach (var res in MonitorTypeDef.Resolutions)
@@ -1057,6 +1080,13 @@ public static class PartsCatalog
                 });
         return list;
     }
+
+    /// <summary>A web-store accessory series: the series id doubles as the type id.</summary>
+    private static PartSeries Accessory(string id, string name, string query, int floor) => new()
+    {
+        Id = id, Kind = PartKind.Accessory, TypeId = id, TypeName = name, Name = name,
+        SearchQuery = query, SearchFloorUsd = floor,
+    };
 
     /// <summary>RAM scan groups: one per (family x capacity chunk). Every group
     /// carries ALL of the family's series, because a listing found by one chunk

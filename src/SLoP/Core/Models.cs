@@ -131,6 +131,9 @@ public sealed class PricePoint
     /// <summary>Average total price ($) of the 3 best clean listings (RAM series only;
     /// null for GPUs and drives, whose AvgLow3 is already a $ total).</summary>
     public double? AvgLow3Total { get; set; }
+    /// <summary>v7.5: the store that produced the point - "ebay" (default), "newegg",
+    /// "aliexpress". The eBay trend and median checks filter on it.</summary>
+    public string Source { get; set; } = "ebay";
 
     /// <summary>RAM series ids all start with "ram-" (see PartsCatalog).</summary>
     public bool IsRamSeries => ModelId.StartsWith("ram-", StringComparison.Ordinal);
@@ -164,8 +167,13 @@ public sealed class ListingSnapshotRow
     /// <summary>v7.4: where the listing came from - "ebay" (default), "newegg",
     /// "aliexpress". Local scrapers write their source so the list can badge it.</summary>
     public string Source { get; set; } = "ebay";
-
-    // ---- part-series attributes (null for GPU rows) ----
+    /// <summary>v7.5: the ZIP (and ISO country) the store quoted this listing's
+    /// shipping for. Null for eBay rows and for a store that names no location.</summary>
+    public string? ShipZip { get; set; }
+    public string? ShipCountry { get; set; }
+    /// <summary>v7.5: the product specification the listing was sorted by, as a
+    /// compact "key=value;key=value" string (the same coding as <see cref="Attrs"/>).</summary>
+    public string? Specs { get; set; }
     public double? CapacityGb { get; set; }
     public int? Sticks { get; set; }
     public int? SpeedMt { get; set; }

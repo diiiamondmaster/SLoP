@@ -148,10 +148,10 @@ public partial class SettingsPage : UserControl
         ChkAiBackground.IsChecked = s.AiBackgroundRecheckEnabled;
         ChkScrapeNewegg.IsChecked = s.ScrapeNewegg;
         ChkScrapeAliexpress.IsChecked = s.ScrapeAliexpress;
-        AliAppKeyBox.Text = s.AliExpressAppKey;
-        AliAppSecretBox.Text = s.AliExpressAppSecret;
-        AliTrackingBox.Text = s.AliExpressTrackingId;
+        ChkWebScrapeSchedule.IsChecked = s.WebScrapeScheduleEnabled;
+        LoadWebScrapeIntervals(s.WebScrapeIntervalMinutes);
         BrowserPathBox.Text = s.BrowserExecutablePath;
+        ScrapeZipNote.Text = $"Store shipping is quoted for ZIP code {s.ZipCode} (the ZIP on the eBay connection card). Newegg listings show that shipping cost; an AliExpress card states free shipping or nothing, and a listing whose shipping is unknown is never ranked as the cheapest.";
         AiBackgroundBudgetBox.Value = s.AiBackgroundRecheckBudget;
         AiBackgroundMinutesBox.Value = s.AiBackgroundRecheckMinutes;
         UpdateAiModelNotes();
@@ -228,14 +228,36 @@ public partial class SettingsPage : UserControl
             : "disabled")}.");
     }
 
+    /// <summary>v7.5: label and minutes of the web-store interval choices.</summary>
+    public static readonly (int Minutes, string Label)[] WebScrapeIntervals =
+    {
+        (15, "Every 15 minutes"), (30, "Every 30 minutes"), (60, "Every hour"),
+        (120, "Every 2 hours"), (240, "Every 4 hours"), (720, "Every 12 hours"),
+    };
+
+    private static string IntervalLabel(int minutes) =>
+        minutes >= 60 ? (minutes % 60 == 0 ? $"Every {minutes / 60} hour{(minutes >= 120 ? "s" : "")}" : $"Every {minutes} minutes")
+            : $"Every {minutes} minutes";
+
+    private void LoadWebScrapeIntervals(int minutes)
+    {
+        var items = WebScrapeIntervals.Select(i => i.Label).ToList();
+        if (!WebScrapeIntervals.Any(i => i.Minutes == minutes)) items.Insert(0, IntervalLabel(minutes));
+        WebScrapeIntervalBox.ItemsSource = items;
+        WebScrapeIntervalBox.SelectedIndex = items.IndexOf(IntervalLabel(minutes));
+    }
+
     private void SaveScrapeSettings()
     {
         var s = AppServices.Settings;
         s.ScrapeNewegg = ChkScrapeNewegg.IsChecked == true;
         s.ScrapeAliexpress = ChkScrapeAliexpress.IsChecked == true;
-        s.AliExpressAppKey = (AliAppKeyBox.Text ?? "").Trim();
-        s.AliExpressAppSecret = (AliAppSecretBox.Text ?? "").Trim();
-        s.AliExpressTrackingId = (AliTrackingBox.Text ?? "").Trim();
+        s.WebScrapeScheduleEnabled = ChkWebScrapeSchedule.IsChecked == true;
+        var picked = WebScrapeIntervalBox.SelectedItem as string;
+        var known = WebScrapeIntervals.FirstOrDefault(i => i.Label == picked);
+        s.WebScrapeIntervalMinutes = known.Minutes > 0
+            ? known.Minutes
+            : Core.Scraping.LocalScrapeScheduler.Clamp(s.WebScrapeIntervalMinutes);
         s.BrowserExecutablePath = (BrowserPathBox.Text ?? "").Trim();
         s.Save();
         AppServices.RebuildLocalScraper();
@@ -247,27 +269,41 @@ public partial class SettingsPage : UserControl
         SaveScrapeSettings();
         if (!AppServices.Settings.ScrapeNewegg && !AppServices.Settings.ScrapeAliexpress)
         {
-            ScrapeStatus.Text = "Tick at least one source first.";
+            ScrapeStatus.Text = "Tick at least one store first.";
+            return;
+        }
+        if (AppServices.LocalScraper.IsRunning)
+        {
+            ScrapeStatus.Text = "A web-store pass is already running.";
             return;
         }
         BtnScrapeNow.IsEnabled = false;
-        ScrapeStatus.Text = "Scraping local stores...";
+        ScrapeStatus.Text = "Scraping the web stores... (the Scan page shows the live preview)";
         try
         {
-            var summary = await AppServices.LocalScraper.RunAsync();
-            ScrapeStatus.Text = $"{summary.Mapped} listings mapped to {summary.SeriesTouched} series" +
-                                (summary.Blocked ? " - a source was blocked (see the log)" : "") +
-                                (summary.Errors.Count > 0 ? " - " + summary.Errors[0] : "");
-            Log.Info($"Local scrape: {summary.Mapped} mapped, {summary.Rejected} rejected, {summary.SeriesTouched} series" +
-                     (summary.Blocked ? " (blocked)" : "") +
-                     (summary.Errors.Count > 0 ? " - " + string.Join(" | ", summary.Errors) : ""));
+            await AppServices.WebScrapeSchedule.RunNowAsync();
+            var summary = AppServices.WebStoresLastSummary;
+            ScrapeStatus.Text = summary == null ? "No result." : Describe(summary);
         }
         catch (Exception ex)
         {
             ScrapeStatus.Text = "Scrape failed: " + ex.Message;
-            Log.Error("Local scrape failed", ex);
+            Log.Error("Web-store scrape failed", ex);
         }
         finally { BtnScrapeNow.IsEnabled = true; }
+    }
+
+    /// <summary>One line on what the last web-store pass did, for the settings
+    /// and scan pages.</summary>
+    public static string Describe(Core.Scraping.LocalScrapeSummary summary)
+    {
+        if (summary.Listings == 0 && summary.Errors.Count > 0)
+            return "Nothing was read - " + summary.Errors[0];
+        var text = $"{summary.Mapped} listings filed onto {summary.SeriesTouched} series";
+        if (summary.Rejected > 0) text += $" ({summary.Rejected} not a tracked product)";
+        if (summary.Blocked) text += " - a store blocked the browser (see the log)";
+        else if (summary.Errors.Count > 0) text += " - " + summary.Errors[0];
+        return text;
     }
 
     private async Task SaveAiAsync()

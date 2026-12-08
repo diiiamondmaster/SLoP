@@ -1,0 +1,28 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SLoP.Views.ScrapePreviewWindow"
+        Title="SLoP - web store scraper"
+        Width="680" Height="520" MinWidth="340" MinHeight="260"
+        CanResize="True"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource App.Bg}">
+  <DockPanel Margin="12">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" Margin="0,0,0,10">
+      <Ellipse Grid.Column="0" x:Name="StateDot" Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center" Fill="{StaticResource App.Faint}"/>
+      <TextBlock Grid.Column="1" x:Name="ActivityText" Classes="h2" Text="Waiting for the next web-store pass"
+                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    </Grid>
+    <Border Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.Border}" BorderThickness="1"
+            CornerRadius="6" ClipToBounds="True">
+      <Panel>
+        <Image x:Name="Preview" Stretch="Uniform"/>
+        <TextBlock x:Name="Placeholder" Text="The scraper is idle.&#x0a;While a pass runs, this shows the page it is reading."
+                   TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Foreground="{StaticResource App.Faint}" FontSize="12.5" MaxWidth="320"/>
+      </Panel>
+    </Border>
+    <TextBlock DockPanel.Dock="Bottom" Classes="caption" Foreground="{StaticResource App.Faint}" Margin="0,10,0,0"
+               Text="Live view of the page the scraper is reading. The browser window itself stays off the taskbar. Close this window any time - the scraper keeps running."/>
+  </DockPanel>
+</Window>

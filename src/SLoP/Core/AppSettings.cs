@@ -135,20 +135,28 @@ public sealed class AppSettings
     /// there are unreviewed listings left, so a short interval is cheap.</summary>
     public int AiBackgroundRecheckMinutes { get; set; } = 20;
 
-    // ---------------- v7.4: local store scraping ----------------
-    /// <summary>Scrape Newegg category pages (cases, monitors, boards, coolers,
-    /// case fans, Wi-Fi adapters) with the local browser. Off by default - the
-    /// first run needs Edge/Chromium and may hit Cloudflare on a datacenter IP.</summary>
+    // ---------------- v7.4 / v7.5: web store scraping ----------------
+    /// <summary>Scrape Newegg (cases, monitors, motherboards, CPU coolers) with
+    /// the bundled browser.</summary>
     public bool ScrapeNewegg { get; set; } = false;
-    /// <summary>Query AliExpress through the free affiliate API. Needs the three
-    /// credentials below; the HTML site has a slider CAPTCHA wall.</summary>
+    /// <summary>Scrape AliExpress (case fans, Wi-Fi, ARGB controllers, thermal
+    /// paste, zip ties, cable extensions, RAM heatsinks, coolers, motherboards)
+    /// through its search pages. No API key or affiliate account is needed.</summary>
     public bool ScrapeAliexpress { get; set; } = false;
-    public string AliExpressAppKey { get; set; } = "";
-    public string AliExpressAppSecret { get; set; } = "";
-    public string AliExpressTrackingId { get; set; } = "";
-    /// <summary>Optional explicit Chromium/Edge executable for the Newegg
-    /// browser. Empty = use the installed Edge channel, then the Playwright
-    /// default.</summary>
+    /// <summary>v7.5: run the web stores on their own clock. This schedule is
+    /// independent of the eBay scan's quota-paced one.</summary>
+    public bool WebScrapeScheduleEnabled { get; set; } = true;
+    /// <summary>v7.5: minutes between web-store passes (15 to 1440, default 30).</summary>
+    public int WebScrapeIntervalMinutes { get; set; } = 30;
+    /// <summary>v7.5: when the last web-store pass started (UTC).</summary>
+    public DateTime WebScrapeLastRunUtc { get; set; } = DateTime.MinValue;
+    /// <summary>v7.5: show the floating live preview of the scraper browser
+    /// while a pass is running. The browser window itself never appears on the
+    /// taskbar either way.</summary>
+    public bool ScrapePreviewPopup { get; set; } = true;
+    /// <summary>Optional explicit Chromium/Edge executable for the scraper
+    /// browser. Empty = the Chromium bundled with the app, then an installed
+    /// Edge/Chrome channel.</summary>
     public string BrowserExecutablePath { get; set; } = "";
 
     /// <summary>null = built-in defaults, otherwise the full replacement list.</summary>
@@ -302,6 +310,11 @@ public sealed class AppSettings
         if (ScanTimes == null || ScanTimes.Count == 0) ScanTimes = DefaultScanTimes();
         ScanTimes = SanitizeTimes(ScanTimes);
         if (string.IsNullOrWhiteSpace(ZipCode)) ZipCode = "10001";
+        // v7.5: the stores quote shipping to a 5-digit US ZIP code.
+        var zipDigits = new string((ZipCode ?? "").Where(char.IsDigit).ToArray());
+        ZipCode = zipDigits.Length >= 5 ? zipDigits[..5] : "10001";
+        // v7.5: the web-store interval keeps its bounds whatever the settings file says.
+        WebScrapeIntervalMinutes = Scraping.LocalScrapeScheduler.Clamp(WebScrapeIntervalMinutes);
         if (string.IsNullOrWhiteSpace(ApiBaseUrl)) ApiBaseUrl = EbayClient.DefaultBaseUrl;
         if (StaleHours < 1) StaleHours = 4;
         if (StaleHours > 48) StaleHours = 48;

@@ -269,46 +269,38 @@
         </StackPanel>
       </Border>
 
-      <!-- ============ v7.4 local store scraping ============ -->
+      <!-- ============ v7.4 / v7.5 web store scraping ============ -->
       <Border Classes="card">
         <StackPanel Spacing="12">
           <StackPanel Orientation="Horizontal" Spacing="10">
             <Path Classes="ticon" Data="{StaticResource Icon.Box}" Stroke="{StaticResource App.Dim}" Width="16" Height="16"/>
-            <TextBlock Text="Local store scraping (Newegg / AliExpress)" Classes="h2" VerticalAlignment="Center"/>
+            <TextBlock Text="Web store scraping (Newegg / AliExpress)" Classes="h2" VerticalAlignment="Center"/>
           </StackPanel>
-          <TextBlock Text="Runs on this machine, no cloud service. Newegg category pages are read through the Chromium build bundled with the app (a persistent off-screen browser profile gets through Cloudflare); AliExpress uses the free affiliate API because the site itself has a slider CAPTCHA. New listings get their own source badge and never overwrite eBay rows."
+          <TextBlock Text="Runs on this machine through the Chromium build bundled with the app - no API key and no affiliate account. The browser window never appears on the taskbar; a live preview of what it is doing sits on the Scan page. The stores run on their own clock, separately from the eBay scan and its API quota."
                      Foreground="{StaticResource App.Dim}" FontSize="12.5" TextWrapping="Wrap"/>
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
               <TextBlock Text="Scrape Newegg" FontSize="12.5"/>
-              <TextBlock Text="cases, monitors, motherboards, coolers, case fans, Wi-Fi adapters" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+              <TextBlock Text="cases, monitors, motherboards, CPU coolers" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
             </StackPanel>
             <CheckBox Grid.Column="1" x:Name="ChkScrapeNewegg" VerticalAlignment="Center"/>
           </Grid>
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
-              <TextBlock Text="Scrape AliExpress (affiliate API)" FontSize="12.5"/>
-              <TextBlock Text="needs the three credentials below; free affiliate account" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+              <TextBlock Text="Scrape AliExpress" FontSize="12.5"/>
+              <TextBlock Text="case fans (ARGB and non-ARGB), Wi-Fi adapters, ARGB controllers with remotes, thermal paste by W/mK, zip ties, cable extensions, RAM heatsinks, coolers, motherboards" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap" MaxWidth="460" HorizontalAlignment="Left"/>
             </StackPanel>
             <CheckBox Grid.Column="1" x:Name="ChkScrapeAliexpress" VerticalAlignment="Center"/>
           </Grid>
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
-              <TextBlock Text="AliExpress app key" FontSize="12.5"/>
+              <TextBlock Text="Run automatically" FontSize="12.5"/>
+              <TextBlock Text="time-based, independent of the eBay scan schedule" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
             </StackPanel>
-            <TextBox Grid.Column="1" x:Name="AliAppKeyBox" Width="220" VerticalAlignment="Center"/>
-          </Grid>
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-              <TextBlock Text="AliExpress app secret" FontSize="12.5"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <CheckBox x:Name="ChkWebScrapeSchedule" VerticalAlignment="Center"/>
+              <ComboBox x:Name="WebScrapeIntervalBox" MinWidth="170" VerticalAlignment="Center"/>
             </StackPanel>
-            <TextBox Grid.Column="1" x:Name="AliAppSecretBox" Width="220" VerticalAlignment="Center"/>
-          </Grid>
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-              <TextBlock Text="AliExpress tracking id" FontSize="12.5"/>
-            </StackPanel>
-            <TextBox Grid.Column="1" x:Name="AliTrackingBox" Width="220" VerticalAlignment="Center"/>
           </Grid>
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
@@ -317,6 +309,7 @@
             </StackPanel>
             <TextBox Grid.Column="1" x:Name="BrowserPathBox" Width="220" VerticalAlignment="Center"/>
           </Grid>
+          <TextBlock x:Name="ScrapeZipNote" Text="" FontSize="11.5" Foreground="{StaticResource App.Dim}" TextWrapping="Wrap"/>
           <StackPanel Orientation="Horizontal" Spacing="10">
             <Button x:Name="BtnSaveScrape" Content="Save scraping settings" Classes="accent small"/>
             <Button x:Name="BtnScrapeNow" Content="Scrape now" Classes="small"/>

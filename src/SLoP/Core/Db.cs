@@ -194,6 +194,52 @@ public sealed class Db : IDisposable
             m74.ExecuteNonQuery();
         }
         catch (SqliteException) { /* column already exists */ }
+        // v7.5: web-store snapshots record where the store quoted shipping to (ZIP
+        // and country) and the product specification the listing was sorted by;
+        // price points carry the store that produced them so the eBay trend and
+        // market-median checks never read a store listing by mistake.
+        try
+        {
+            using var m75a = c.CreateCommand();
+            m75a.CommandText = "ALTER TABLE listing_snapshots ADD COLUMN ship_zip TEXT";
+            m75a.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
+        try
+        {
+            using var m75b = c.CreateCommand();
+            m75b.CommandText = "ALTER TABLE listing_snapshots ADD COLUMN ship_country TEXT";
+            m75b.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
+        try
+        {
+            using var m75c = c.CreateCommand();
+            m75c.CommandText = "ALTER TABLE listing_snapshots ADD COLUMN specs TEXT";
+            m75c.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
+        try
+        {
+            using var m75d = c.CreateCommand();
+            m75d.CommandText = "ALTER TABLE price_points ADD COLUMN source TEXT NOT NULL DEFAULT 'ebay'";
+            m75d.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* column already exists */ }
+        try
+        {
+            using var m75e = c.CreateCommand();
+            m75e.CommandText = """
+                CREATE TABLE IF NOT EXISTS scrape_specs(
+                  source TEXT NOT NULL,
+                  item_id TEXT NOT NULL,
+                  specs TEXT NOT NULL,
+                  fetched_utc TEXT NOT NULL,
+                  PRIMARY KEY(source, item_id));
+                """;
+            m75e.ExecuteNonQuery();
+        }
+        catch (SqliteException) { /* table exists */ }
         try
         {
             using var m64b = c.CreateCommand();
@@ -1683,9 +1729,9 @@ public sealed class Db : IDisposable
                 INSERT INTO price_points(run_id, model_id, ts, avg_low3,
                   low1_price, low1_ship, low1_total, low1_item_id, low1_title, low1_url,
                   low1_seller, low1_condition, low1_end, low1_lot, listings_found, listings_valid, low1_per_gb,
-                  avg_low3_total)
+                  avg_low3_total, source)
                 VALUES(@run, @mid, @ts, @avg,
-                  @p1, @s1, @t1, @i1, @ti, @u1, @se, @co, @en, @lot, @lf, @lv, @lpgb, @avg3t)
+                  @p1, @s1, @t1, @i1, @ti, @u1, @se, @co, @en, @lot, @lf, @lv, @lpgb, @avg3t, @source)
                 ON CONFLICT(run_id, model_id) DO UPDATE SET
                   ts=excluded.ts, avg_low3=excluded.avg_low3,
                   low1_price=excluded.low1_price, low1_ship=excluded.low1_ship,
@@ -1695,7 +1741,8 @@ public sealed class Db : IDisposable
                   low1_end=excluded.low1_end, low1_lot=excluded.low1_lot,
                   listings_found=MAX(price_points.listings_found, excluded.listings_found),
                   listings_valid=MAX(price_points.listings_valid, excluded.listings_valid),
-                  low1_per_gb=excluded.low1_per_gb, avg_low3_total=excluded.avg_low3_total;
+                  low1_per_gb=excluded.low1_per_gb, avg_low3_total=excluded.avg_low3_total,
+                  source=excluded.source;
                 """;
             FillPoint(cmd, runId, p);
             cmd.ExecuteNonQuery();
@@ -1717,9 +1764,9 @@ public sealed class Db : IDisposable
                 INSERT INTO price_points(run_id, model_id, ts, avg_low3,
                   low1_price, low1_ship, low1_total, low1_item_id, low1_title, low1_url,
                   low1_seller, low1_condition, low1_end, low1_lot, listings_found, listings_valid, low1_per_gb,
-                  avg_low3_total)
+                  avg_low3_total, source)
                 VALUES(@run, @mid, @ts, @avg,
-                  @p1, @s1, @t1, @i1, @ti, @u1, @se, @co, @en, @lot, @lf, @lv, @lpgb, @avg3t);
+                  @p1, @s1, @t1, @i1, @ti, @u1, @se, @co, @en, @lot, @lf, @lv, @lpgb, @avg3t, @source);
                 """;
             foreach (var p in points)
             {
@@ -1751,6 +1798,52 @@ public sealed class Db : IDisposable
         cmd.Parameters.AddWithValue("@lv", p.ListingsValid);
         cmd.Parameters.AddWithValue("@lpgb", (object?)p.Low1PerGb ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@avg3t", (object?)p.AvgLow3Total ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@source", string.IsNullOrWhiteSpace(p.Source) ? "ebay" : p.Source);
+    }
+
+    private const string SnapshotInsertSql = """
+        INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
+          price, ship, total, seller, url, condition, end_time, lot_count, flag,
+          capacity_gb, sticks, speed_mt, per_gb, adj_per_gb, form_factor,
+          pcie_gen, modular_type, drive_era, attrs, thumb_url, source,
+          ship_zip, ship_country, specs)
+        VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag,
+          @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era, @attrs, @thumb, @source,
+          @szip, @scountry, @specs);
+        """;
+
+    private static void FillSnapshot(SqliteCommand cmd, long runId, string modelId, DateTime ts, ListingSnapshotRow r)
+    {
+        cmd.Parameters.AddWithValue("@run", runId);
+        cmd.Parameters.AddWithValue("@mid", modelId);
+        cmd.Parameters.AddWithValue("@ts", ts.ToString("o"));
+        cmd.Parameters.AddWithValue("@rank", r.Rank);
+        cmd.Parameters.AddWithValue("@iid", r.ItemId);
+        cmd.Parameters.AddWithValue("@ti", r.Title);
+        cmd.Parameters.AddWithValue("@p", r.Price);
+        cmd.Parameters.AddWithValue("@s", r.Ship);
+        cmd.Parameters.AddWithValue("@t", r.Total);
+        cmd.Parameters.AddWithValue("@se", r.Seller);
+        cmd.Parameters.AddWithValue("@u", r.Url);
+        cmd.Parameters.AddWithValue("@co", r.Condition);
+        cmd.Parameters.AddWithValue("@en", r.EndTime);
+        cmd.Parameters.AddWithValue("@lot", r.LotCount);
+        cmd.Parameters.AddWithValue("@flag", r.Flag);
+        cmd.Parameters.AddWithValue("@cap", (object?)r.CapacityGb ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@sticks", (object?)r.Sticks ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@spd", (object?)r.SpeedMt ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@pgb", (object?)r.PerGb ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@apgb", (object?)r.AdjPerGb ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@ff", (object?)r.FormFactor ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@gen", (object?)r.PcieGen ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@mod", (object?)r.ModularType ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@era", (object?)r.DriveEra ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@attrs", (object?)r.Attrs ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@thumb", (object?)r.ThumbUrl ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@source", string.IsNullOrWhiteSpace(r.Source) ? "ebay" : r.Source);
+        cmd.Parameters.AddWithValue("@szip", (object?)r.ShipZip ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@scountry", (object?)r.ShipCountry ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@specs", (object?)r.Specs ?? DBNull.Value);
     }
 
     public void InsertSnapshots(long runId, string modelId, DateTime ts, IEnumerable<ListingSnapshotRow> rows)
@@ -1763,41 +1856,8 @@ public sealed class Db : IDisposable
             {
                 using var cmd = c.CreateCommand();
                 cmd.Transaction = tx;
-                cmd.CommandText = """
-                    INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
-                      price, ship, total, seller, url, condition, end_time, lot_count, flag,
-                      capacity_gb, sticks, speed_mt, per_gb, adj_per_gb, form_factor,
-                      pcie_gen, modular_type, drive_era, attrs, thumb_url, source)
-                    VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag,
-                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era, @attrs, @thumb, @source);
-                    """;
-                cmd.Parameters.AddWithValue("@run", runId);
-                cmd.Parameters.AddWithValue("@mid", modelId);
-                cmd.Parameters.AddWithValue("@ts", ts.ToString("o"));
-                cmd.Parameters.AddWithValue("@rank", r.Rank);
-                cmd.Parameters.AddWithValue("@iid", r.ItemId);
-                cmd.Parameters.AddWithValue("@ti", r.Title);
-                cmd.Parameters.AddWithValue("@p", r.Price);
-                cmd.Parameters.AddWithValue("@s", r.Ship);
-                cmd.Parameters.AddWithValue("@t", r.Total);
-                cmd.Parameters.AddWithValue("@se", r.Seller);
-                cmd.Parameters.AddWithValue("@u", r.Url);
-                cmd.Parameters.AddWithValue("@co", r.Condition);
-                cmd.Parameters.AddWithValue("@en", r.EndTime);
-                cmd.Parameters.AddWithValue("@lot", r.LotCount);
-                cmd.Parameters.AddWithValue("@flag", r.Flag);
-                cmd.Parameters.AddWithValue("@cap", (object?)r.CapacityGb ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@sticks", (object?)r.Sticks ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@spd", (object?)r.SpeedMt ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@pgb", (object?)r.PerGb ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@apgb", (object?)r.AdjPerGb ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@ff", (object?)r.FormFactor ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@gen", (object?)r.PcieGen ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@mod", (object?)r.ModularType ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@era", (object?)r.DriveEra ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@attrs", (object?)r.Attrs ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@thumb", (object?)r.ThumbUrl ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@source", string.IsNullOrWhiteSpace(r.Source) ? "ebay" : r.Source);
+                cmd.CommandText = SnapshotInsertSql;
+                FillSnapshot(cmd, runId, modelId, ts, r);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -1826,41 +1886,8 @@ public sealed class Db : IDisposable
             {
                 using var cmd = c.CreateCommand();
                 cmd.Transaction = tx;
-                cmd.CommandText = """
-                    INSERT INTO listing_snapshots(run_id, model_id, ts, rank, item_id, title,
-                      price, ship, total, seller, url, condition, end_time, lot_count, flag,
-                      capacity_gb, sticks, speed_mt, per_gb, adj_per_gb, form_factor,
-                      pcie_gen, modular_type, drive_era, attrs, thumb_url, source)
-                    VALUES(@run, @mid, @ts, @rank, @iid, @ti, @p, @s, @t, @se, @u, @co, @en, @lot, @flag,
-                      @cap, @sticks, @spd, @pgb, @apgb, @ff, @gen, @mod, @era, @attrs, @thumb, @source);
-                    """;
-                cmd.Parameters.AddWithValue("@run", runId);
-                cmd.Parameters.AddWithValue("@mid", modelId);
-                cmd.Parameters.AddWithValue("@ts", ts.ToString("o"));
-                cmd.Parameters.AddWithValue("@rank", r.Rank);
-                cmd.Parameters.AddWithValue("@iid", r.ItemId);
-                cmd.Parameters.AddWithValue("@ti", r.Title);
-                cmd.Parameters.AddWithValue("@p", r.Price);
-                cmd.Parameters.AddWithValue("@s", r.Ship);
-                cmd.Parameters.AddWithValue("@t", r.Total);
-                cmd.Parameters.AddWithValue("@se", r.Seller);
-                cmd.Parameters.AddWithValue("@u", r.Url);
-                cmd.Parameters.AddWithValue("@co", r.Condition);
-                cmd.Parameters.AddWithValue("@en", r.EndTime);
-                cmd.Parameters.AddWithValue("@lot", r.LotCount);
-                cmd.Parameters.AddWithValue("@flag", r.Flag);
-                cmd.Parameters.AddWithValue("@cap", (object?)r.CapacityGb ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@sticks", (object?)r.Sticks ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@spd", (object?)r.SpeedMt ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@pgb", (object?)r.PerGb ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@apgb", (object?)r.AdjPerGb ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@ff", (object?)r.FormFactor ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@gen", (object?)r.PcieGen ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@mod", (object?)r.ModularType ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@era", (object?)r.DriveEra ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@attrs", (object?)r.Attrs ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@thumb", (object?)r.ThumbUrl ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@source", string.IsNullOrWhiteSpace(r.Source) ? "ebay" : r.Source);
+                cmd.CommandText = SnapshotInsertSql;
+                FillSnapshot(cmd, runId, modelId, ts, r);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -1890,6 +1917,7 @@ public sealed class Db : IDisposable
             ListingsValid = r.GetInt32(r.GetOrdinal("listings_valid")),
             Low1PerGb = GetNullableDouble(r, "low1_per_gb"),
             AvgLow3Total = HasColumn(r, "avg_low3_total") ? GetNullableDouble(r, "avg_low3_total") : null,
+            Source = HasColumn(r, "source") ? GetS(r, "source") : "ebay",
         };
     }
 
@@ -1924,19 +1952,23 @@ public sealed class Db : IDisposable
         return false;
     }
 
-    /// <summary>Latest price point for each model.</summary>
-    public List<PricePoint> LatestPoints()
+    /// <summary>Latest price point for each model. By default only eBay points -
+    /// the trend columns compare eBay with eBay. Pass null for the newest point
+    /// of any store, or a store name for that store's newest point.</summary>
+    public List<PricePoint> LatestPoints(string? source = "ebay")
     {
         lock (_lock)
         using (var c = Open())
         using (var cmd = c.CreateCommand())
         {
-            cmd.CommandText = """
+            cmd.CommandText = $"""
                 SELECT p.* FROM price_points p
-                JOIN (SELECT model_id, MAX(ts) AS mts FROM price_points GROUP BY model_id) t
+                JOIN (SELECT model_id, MAX(ts) AS mts FROM price_points
+                      {SourceWhere("source", source)} GROUP BY model_id) t
                   ON p.model_id = t.model_id AND p.ts = t.mts
                 GROUP BY p.model_id
                 """;
+            BindSource(cmd, source);
             var list = new List<PricePoint>();
             using var r = cmd.ExecuteReader();
             while (r.Read()) list.Add(ReadPoint(r));
@@ -1944,8 +1976,20 @@ public sealed class Db : IDisposable
         }
     }
 
-    /// <summary>Price history for the given models since a UTC timestamp.</summary>
-    public List<PricePoint> History(IEnumerable<string> modelIds, DateTime sinceUtc)
+    /// <summary>"WHERE source = @source" (one store), "" (null: every store), or a
+    /// list filter for several.</summary>
+    private static string SourceWhere(string column, string? source) =>
+        source == null ? "" : $"WHERE {column} = @source";
+
+    private static void BindSource(SqliteCommand cmd, string? source)
+    {
+        if (source != null) cmd.Parameters.AddWithValue("@source", source);
+    }
+
+    /// <summary>Price history for the given models since a UTC timestamp. Every
+    /// store is returned by default (each point carries its <see cref="PricePoint.Source"/>);
+    /// pass "ebay" for the eBay market alone.</summary>
+    public List<PricePoint> History(IEnumerable<string> modelIds, DateTime sinceUtc, string? source = null)
     {
         var ids = string.Join(",", System.Linq.Enumerable.Select(modelIds, s => $"'{s.Replace("'", "''")}'"));
         if (ids.Length == 0) return new List<PricePoint>();
@@ -1953,8 +1997,10 @@ public sealed class Db : IDisposable
         using (var c = Open())
         using (var cmd = c.CreateCommand())
         {
-            cmd.CommandText = $"SELECT * FROM price_points WHERE model_id IN ({ids}) AND ts >= @since ORDER BY ts";
+            cmd.CommandText =
+                $"SELECT * FROM price_points WHERE model_id IN ({ids}) AND ts >= @since{SourceAnd("source", source)} ORDER BY ts";
             cmd.Parameters.AddWithValue("@since", sinceUtc.ToString("o"));
+            BindSource(cmd, source);
             var list = new List<PricePoint>();
             using var r = cmd.ExecuteReader();
             while (r.Read()) list.Add(ReadPoint(r));
@@ -1962,8 +2008,12 @@ public sealed class Db : IDisposable
         }
     }
 
-    /// <summary>Closest point at or before the given time per model (for the 7-day change column).</summary>
-    public Dictionary<string, PricePoint> PointsAtOrBefore(IEnumerable<string> modelIds, DateTime utc)
+    private static string SourceAnd(string column, string? source) =>
+        source == null ? "" : $" AND {column} = @source";
+
+    /// <summary>Closest point at or before the given time per model (for the 7-day change column).
+    /// eBay points only unless another store is named (null = any store).</summary>
+    public Dictionary<string, PricePoint> PointsAtOrBefore(IEnumerable<string> modelIds, DateTime utc, string? source = "ebay")
     {
         var result = new Dictionary<string, PricePoint>();
         var ids = System.Linq.Enumerable.ToList(modelIds);
@@ -1976,10 +2026,11 @@ public sealed class Db : IDisposable
             cmd.CommandText = $"""
                 SELECT p.* FROM price_points p
                 JOIN (SELECT model_id, MAX(ts) AS mts FROM price_points
-                      WHERE model_id IN ({idList}) AND ts <= @before GROUP BY model_id) t
+                      WHERE model_id IN ({idList}) AND ts <= @before{SourceAnd("source", source)} GROUP BY model_id) t
                   ON p.model_id = t.model_id AND p.ts = t.mts
                 """;
             cmd.Parameters.AddWithValue("@before", utc.ToString("o"));
+            BindSource(cmd, source);
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
@@ -2000,7 +2051,7 @@ public sealed class Db : IDisposable
         var result = new List<(DateTime, double)>();
         if (ids.Count == 0) return result;
         var since = DateTime.UtcNow.AddDays(-Math.Max(7, days));
-        var points = History(ids, since);
+        var points = History(ids, since, "ebay");
         var byId = ids.ToDictionary(id => id, id => points.Where(p => p.ModelId == id).OrderBy(p => p.Ts).ToList());
         var start = since.Date;
         var end = DateTime.UtcNow.Date;
@@ -2021,15 +2072,22 @@ public sealed class Db : IDisposable
     }
 
     /// <summary>Most recent snapshot rows for a model (top listings for the details pane).</summary>
-    public List<ListingSnapshotRow> LatestSnapshots(string modelId, int max)
-        => LatestSnapshotsBatch(new[] { modelId }, max).TryGetValue(modelId, out var l) ? l : new List<ListingSnapshotRow>();
+    public List<ListingSnapshotRow> LatestSnapshots(string modelId, int max, string? source = null)
+        => LatestSnapshotsBatch(new[] { modelId }, max, source).TryGetValue(modelId, out var l) ? l : new List<ListingSnapshotRow>();
 
     /// <summary>Latest snapshot rows for a batch of models in ONE query (v1.6 performance
     /// fix: the parts lists used to open a connection per series - 56 round trips per
     /// refresh, all on the UI thread). Returns the rows of each model's most recent
-    /// scan, up to <paramref name="max"/> per model, keyed by model id.</summary>
+    /// scan, up to <paramref name="max"/> per model, keyed by model id.
+    ///
+    /// v7.5: every store keeps its own newest pool. eBay and the web stores are
+    /// scanned on different schedules, so the newest pool "regardless of store"
+    /// used to hide one behind the other (a Newegg pool written at 14:00 made the
+    /// eBay pool from 12:00 vanish from the list, and the other way round). Up to
+    /// <paramref name="max"/> rows come back per store; pass a store name for
+    /// that store alone ("ebay" for the deal watcher and the change accounting).</summary>
     public Dictionary<string, List<ListingSnapshotRow>> LatestSnapshotsBatch(
-        IEnumerable<string> modelIds, int max)
+        IEnumerable<string> modelIds, int max, string? source = null)
     {
         var result = new Dictionary<string, List<ListingSnapshotRow>>();
         var ids = modelIds.ToList();
@@ -2041,22 +2099,89 @@ public sealed class Db : IDisposable
         {
             cmd.CommandText = $"""
                 SELECT l.* FROM listing_snapshots l
-                JOIN (SELECT model_id, MAX(ts) AS mts FROM listing_snapshots
-                      WHERE model_id IN ({idList}) GROUP BY model_id) t
-                  ON l.model_id = t.model_id AND l.ts = t.mts
-                ORDER BY l.model_id, l.rank
+                JOIN (SELECT model_id, source, MAX(ts) AS mts FROM listing_snapshots
+                      WHERE model_id IN ({idList}){SourceAnd("source", source)} GROUP BY model_id, source) t
+                  ON l.model_id = t.model_id AND l.source = t.source AND l.ts = t.mts
+                ORDER BY l.model_id, l.rank, l.source
                 """;
+            BindSource(cmd, source);
+            var counts = new Dictionary<string, int>();
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
                 var mid = r.GetString(r.GetOrdinal("model_id"));
+                var src = GetS(r, "source");
+                var key = mid + "\u0001" + src;
+                if (counts.TryGetValue(key, out var n) && n >= max) continue;
+                counts[key] = n + 1;
                 if (!result.TryGetValue(mid, out var list))
                     result[mid] = list = new List<ListingSnapshotRow>();
-                if (list.Count >= max) continue;
                 list.Add(ReadSnapshot(r, mid));
             }
         }
         return result;
+    }
+
+    // ---------------- web-store specification cache (v7.5) ----------------
+
+    /// <summary>The cached specification of a store product, when it was fetched
+    /// within <paramref name="maxAge"/>. Product pages are the expensive part of a
+    /// scrape (one navigation each); the specification of a case or a board does
+    /// not change between runs, so it is read once and reused.</summary>
+    public Dictionary<string, string>? GetScrapeSpecs(string source, string itemId, TimeSpan maxAge)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT specs, fetched_utc FROM scrape_specs WHERE source = @src AND item_id = @id";
+            cmd.Parameters.AddWithValue("@src", source);
+            cmd.Parameters.AddWithValue("@id", itemId);
+            using var r = cmd.ExecuteReader();
+            if (!r.Read() || r.IsDBNull(0)) return null;
+            if (DateTime.TryParse(r.GetString(1), null, System.Globalization.DateTimeStyles.RoundtripKind, out var ts) &&
+                ts < DateTime.UtcNow - maxAge)
+                return null;
+            return Scraping.ScrapeSpecsCodec.Decode(r.GetString(0));
+        }
+    }
+
+    public void PutScrapeSpecs(string source, string itemId, IReadOnlyDictionary<string, string> specs)
+    {
+        var encoded = Scraping.ScrapeSpecsCodec.Encode(specs);
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = """
+                INSERT INTO scrape_specs(source, item_id, specs, fetched_utc) VALUES(@src, @id, @specs, @ts)
+                ON CONFLICT(source, item_id) DO UPDATE SET specs = excluded.specs, fetched_utc = excluded.fetched_utc
+                """;
+            cmd.Parameters.AddWithValue("@src", source);
+            cmd.Parameters.AddWithValue("@id", itemId);
+            cmd.Parameters.AddWithValue("@specs", encoded);
+            cmd.Parameters.AddWithValue("@ts", DateTime.UtcNow.ToString("o"));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>True when the store already has a price point for the series that
+    /// is younger than <paramref name="minAge"/>. The web stores are scraped every
+    /// few minutes; a history point every few minutes adds no information, so the
+    /// scraper writes one per series per store every six hours.</summary>
+    public bool HasRecentPoint(string modelId, string source, TimeSpan minAge)
+    {
+        lock (_lock)
+        using (var c = Open())
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT MAX(ts) FROM price_points WHERE model_id = @mid AND source = @src";
+            cmd.Parameters.AddWithValue("@mid", modelId);
+            cmd.Parameters.AddWithValue("@src", source);
+            if (cmd.ExecuteScalar() is not string s) return false;
+            return DateTime.TryParse(s, null, System.Globalization.DateTimeStyles.RoundtripKind, out var ts) &&
+                   ts >= DateTime.UtcNow - minAge;
+        }
     }
 
     private static ListingSnapshotRow ReadSnapshot(SqliteDataReader r, string modelId)
@@ -2079,6 +2204,11 @@ public sealed class Db : IDisposable
             LotCount = r.GetInt32(r.GetOrdinal("lot_count")),
             Flag = HasColumn(r, "flag") ? GetS(r, "flag") : "",
             Source = HasColumn(r, "source") ? GetS(r, "source") : "ebay",
+            ShipZip = HasColumn(r, "ship_zip") && !r.IsDBNull(r.GetOrdinal("ship_zip")) ? GetS(r, "ship_zip") : null,
+            ShipCountry = HasColumn(r, "ship_country") && !r.IsDBNull(r.GetOrdinal("ship_country"))
+                ? GetS(r, "ship_country")
+                : null,
+            Specs = HasColumn(r, "specs") && !r.IsDBNull(r.GetOrdinal("specs")) ? GetS(r, "specs") : null,
             CapacityGb = HasColumn(r, "capacity_gb") ? GetNullableDouble(r, "capacity_gb") : null,
             Sticks = HasColumn(r, "sticks") ? GetNullableInt(r, "sticks") : null,
             SpeedMt = HasColumn(r, "speed_mt") ? GetNullableInt(r, "speed_mt") : null,
@@ -2108,14 +2238,15 @@ public sealed class Db : IDisposable
     }
 
     /// <summary>Up to <paramref name="maxPoints"/> most recent clean average prices for a model
-    /// within the last <paramref name="days"/> days (newest first). Feeds the market-median check.</summary>
+    /// within the last <paramref name="days"/> days (newest first). Feeds the market-median check,
+    /// so it reads eBay points only - a web-store price is not the eBay market.</summary>
     public List<double> RecentAverages(string modelId, int days, int maxPoints)
     {
         lock (_lock)
         using (var c = Open())
         using (var cmd = c.CreateCommand())
         {
-            cmd.CommandText = "SELECT avg_low3 FROM price_points WHERE model_id = @mid AND ts >= @since ORDER BY ts DESC LIMIT @max";
+            cmd.CommandText = "SELECT avg_low3 FROM price_points WHERE model_id = @mid AND ts >= @since AND source = 'ebay' ORDER BY ts DESC LIMIT @max";
             cmd.Parameters.AddWithValue("@mid", modelId);
             cmd.Parameters.AddWithValue("@since", DateTime.UtcNow.AddDays(-days).ToString("o"));
             cmd.Parameters.AddWithValue("@max", maxPoints);

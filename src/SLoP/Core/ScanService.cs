@@ -502,7 +502,7 @@ public sealed class ScanService
     /// change accounting compares against.</summary>
     private Dictionary<string, double> PreviousCleanTotals(IEnumerable<string> targetIds)
     {
-        var snap = _db.LatestSnapshotsBatch(targetIds, 10);
+        var snap = _db.LatestSnapshotsBatch(targetIds, 10, "ebay");
         return snap.Values.SelectMany(v => v)
             .Where(s => !s.IsFlagged)
             .GroupBy(s => s.ItemId)

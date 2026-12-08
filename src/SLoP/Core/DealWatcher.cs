@@ -27,7 +27,7 @@ public static class DealWatcher
         var alerts = 0;
         var ids = db.SeriesIdsWithPricePoints();
         if (ids.Count == 0) return 0;
-        var snapshots = db.LatestSnapshotsBatch(ids, 5);
+        var snapshots = db.LatestSnapshotsBatch(ids, 5, "ebay");
         foreach (var (modelId, rows) in snapshots)
         {
             var best = rows

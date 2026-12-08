@@ -234,7 +234,7 @@ public partial class DealsPage : UserControl
                     .Where(p => ids.Contains(p.ModelId))
                     .ToDictionary(p => p.ModelId, p => p);
                 var weekAgo = AppServices.Database.PointsAtOrBefore(ids, DateTime.UtcNow.AddDays(-7));
-                var snaps = AppServices.Database.LatestSnapshotsBatch(ids, 10);
+                var snaps = AppServices.Database.LatestSnapshotsBatch(ids, 10, "ebay");
                 var soon = DateTime.UtcNow.AddMinutes(5);
                 return AppServices.Catalog.Models
                     .Select(m =>
