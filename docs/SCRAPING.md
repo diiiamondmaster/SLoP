@@ -21,16 +21,20 @@ image, shop name and product id.
 
 ### Newegg
 
-1. Install Microsoft Edge (already on Windows 10/11) or Google Chrome.
-2. Settings -> **Local store scraping** -> tick **Scrape Newegg**.
-3. Leave **Browser executable** empty to use Edge. If Edge is not found, paste
-   the full path to `chrome.exe` / `msedge.exe`.
-4. Click **Scrape now**.
+1. Settings -> **Local store scraping** -> tick **Scrape Newegg**.
+2. Leave **Browser executable** empty. The app ships its own Chromium build in
+   `chromium/chrome-win/chrome.exe` and uses it automatically.
+3. Click **Scrape now**.
 
-Newegg sits behind Cloudflare. A datacenter IP often gets the challenge page;
-the adapter retries with a fresh browser context and reports a block instead of
-parsing it. A home connection normally loads the category pages. There is no
-free, guaranteed way to pass Cloudflare from a datacenter IP.
+The browser runs headful but off-screen with a persistent profile. That profile
+keeps the Cloudflare clearance cookie: the first page may show the challenge,
+the browser solves it, and every later category and run reuses the cookie. On
+Linux with no X display the adapter starts a private Xvfb on `:99` when Xvfb is
+installed. There is no Edge dependency and no first-run browser download.
+
+The adapter still reports a block honestly if Cloudflare refuses the connection
+repeatedly (for example a datacenter IP with a bad reputation). In that case the
+status line says so instead of inventing listings.
 
 ### AliExpress
 

@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,41 +14,77 @@ using Microsoft.Playwright;
 namespace SLoP.Core.Scraping;
 
 /// <summary>
-/// v7.4: the Newegg adapter. Newegg's search/category pages sit behind Cloudflare
-/// and its product pages are inconsistent from datacenter IPs, so this adapter
-/// uses a real Chromium instance (the user's Edge on Windows, or an explicit
-/// executable path) and retries each page with a fresh context. A page that still
-/// shows the challenge is reported as <see cref="ScrapeResult.Blocked"/>, never
-/// parsed as if it were a result page.
+/// v7.4.1: the self-contained Newegg adapter. It does NOT depend on Edge being
+/// installed: it launches the Chromium build bundled with the app (or an explicit
+/// executable path), keeps one persistent browser profile under the app data
+/// folder, and runs headful but off-screen. A persistent profile is what makes
+/// Cloudflare workable: the first page may show the challenge, the browser solves
+/// it, and the resulting clearance cookie is reused for every later category and
+/// every later run. Headless Chromium is detectable and was the reason the v7.4
+/// scraper kept hitting the challenge.
+///
+/// On Linux with no X display the adapter starts a private Xvfb on :99 (if Xvfb
+/// is installed) so the same headful path works. On Windows the window is placed
+/// at -32000,-32000 so it never appears on the desktop.
 ///
 /// What it extracts per card: title, product URL, Newegg item number, current
 /// price, shipping label (Free Shipping -> 0, "$ 5.99" -> 5.99, anything else ->
 /// unknown), brand, the item-info key/value block (CPU socket, chipset, M.2,
-/// form factor...), and the thumbnail. Product pages are not required for the
-/// first pass - the category cards already carry the exact model and price, and
-/// fetching 100 product pages per category is what gets a scraper blocked.
+/// form factor...), and the thumbnail.
 /// </summary>
-public sealed class NeweggScraper
+public sealed class NeweggScraper : IDisposable
 {
     private const string UserAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
     private readonly string? _browserPath;
+    private IPlaywright? _playwright;
+    private IBrowserContext? _context;
+    private Process? _xvfb;
 
     public NeweggScraper(string? browserPath = null) => _browserPath = browserPath;
+
+    /// <summary>The Chromium executable the app should use: an explicit override,
+    /// then the bundled build, then Playwright's default (null).</summary>
+    public static string? ResolveBrowserPath(string? overridePath = null)
+    {
+        if (!string.IsNullOrWhiteSpace(overridePath) && File.Exists(overridePath))
+            return overridePath;
+        var baseDir = AppContext.BaseDirectory;
+        string[] candidates =
+        {
+            Path.Combine(baseDir, "chromium", "chrome-win", "chrome.exe"),
+            Path.Combine(baseDir, "chromium", "chrome-win64", "chrome.exe"),
+            Path.Combine(baseDir, "chromium", "chrome-linux", "chrome"),
+            Path.Combine(baseDir, "chromium", "chrome-linux64", "chrome"),
+        };
+        var bundled = candidates.FirstOrDefault(File.Exists);
+        if (bundled != null) return bundled;
+        var env = Environment.GetEnvironmentVariable("SLOP_BROWSER_PATH");
+        return !string.IsNullOrWhiteSpace(env) && File.Exists(env) ? env : null;
+    }
 
     public async Task<ScrapeResult> FetchCategoryAsync(string url, int maxPages = 1, CancellationToken ct = default)
     {
         var result = new ScrapeResult { Source = "newegg" };
-        using var playwright = await Playwright.CreateAsync();
-        var browser = await LaunchAsync(playwright);
+        try
+        {
+            await EnsureBrowserAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            result.Blocked = true;
+            result.Errors.Add("Could not start the bundled browser: " + ex.Message);
+            return result;
+        }
+
         try
         {
             for (var pageNo = 1; pageNo <= Math.Max(1, maxPages); pageNo++)
             {
                 ct.ThrowIfCancellationRequested();
                 var pageUrl = pageNo == 1 ? url : AppendPage(url, pageNo);
-                var html = await FetchHtmlWithRetryAsync(browser, pageUrl, ct);
+                var html = await FetchHtmlWithRetryAsync(pageUrl, ct);
                 if (html == null)
                 {
                     result.Blocked = true;
@@ -65,70 +104,111 @@ public sealed class NeweggScraper
         }
         finally
         {
-            try { await browser.CloseAsync(); } catch { }
+            // Keep the profile and the context for the next category in this run;
+            // Dispose() closes them when the scrape service is done.
         }
         return result;
     }
 
-    private async Task<IBrowser> LaunchAsync(IPlaywright playwright)
+    private async Task EnsureBrowserAsync(CancellationToken ct)
     {
-        var options = new BrowserTypeLaunchOptions
+        if (_context != null) return;
+        EnsureDisplay();
+        _playwright ??= await Playwright.CreateAsync();
+        var profile = Path.Combine(AppSettings.SettingsDir, "browser", "newegg");
+        Directory.CreateDirectory(profile);
+        var options = new BrowserTypeLaunchPersistentContextOptions
         {
-            Headless = true,
-            Args = new[] { "--disable-blink-features=AutomationControlled", "--no-sandbox" },
+            Headless = false,
+            UserAgent = UserAgent,
+            Locale = "en-US",
+            ViewportSize = new ViewportSize { Width = 1400, Height = 900 },
+            TimezoneId = "America/New_York",
+            Args = new[]
+            {
+                "--disable-blink-features=AutomationControlled",
+                "--no-sandbox",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-dev-shm-usage",
+                "--window-position=-32000,-32000",
+                "--window-size=1400,900",
+            },
         };
-        if (!string.IsNullOrWhiteSpace(_browserPath))
-        {
-            options.ExecutablePath = _browserPath;
-            return await playwright.Chromium.LaunchAsync(options);
-        }
-        try
-        {
-            // Windows: use the installed Edge - a real, non-headless-detected
-            // browser and no 150 MB Chromium download.
-            options.Channel = "msedge";
-            return await playwright.Chromium.LaunchAsync(options);
-        }
-        catch
-        {
-            options.Channel = null;
-            return await playwright.Chromium.LaunchAsync(options);
-        }
+        var path = ResolveBrowserPath(_browserPath);
+        if (path != null) options.ExecutablePath = path;
+        _context = await _playwright.Chromium.LaunchPersistentContextAsync(profile, options);
+        var page = _context.Pages.FirstOrDefault() ?? await _context.NewPageAsync();
+        await page.AddInitScriptAsync("""
+            Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+            Object.defineProperty(navigator, 'languages', { get: () => ['en-US', 'en'] });
+            Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
+            window.chrome = window.chrome || { runtime: {} };
+            """);
     }
 
-    private static async Task<string?> FetchHtmlWithRetryAsync(IBrowser browser, string url, CancellationToken ct)
+    /// <summary>Linux without a display: start a private Xvfb so the headful
+    /// browser can run. Windows needs nothing.</summary>
+    private void EnsureDisplay()
     {
-        for (var attempt = 0; attempt < 5; attempt++)
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return;
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DISPLAY"))) return;
+        var xvfb = new[] { "/usr/bin/Xvfb", "/usr/local/bin/Xvfb" }.FirstOrDefault(File.Exists);
+        if (xvfb == null) return;
+        try
         {
-            IBrowserContext? context = null;
+            _xvfb = Process.Start(new ProcessStartInfo
+            {
+                FileName = xvfb,
+                Arguments = ":99 -screen 0 1400x900x24",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            Thread.Sleep(1200);
+            Environment.SetEnvironmentVariable("DISPLAY", ":99");
+        }
+        catch { _xvfb = null; }
+    }
+
+    private async Task<string?> FetchHtmlWithRetryAsync(string url, CancellationToken ct)
+    {
+        if (_context == null) return null;
+        for (var attempt = 0; attempt < 8; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var page = _context.Pages.FirstOrDefault() ?? await _context.NewPageAsync();
             try
             {
-                context = await browser.NewContextAsync(new BrowserNewContextOptions
-                {
-                    UserAgent = UserAgent,
-                    Locale = "en-US",
-                    ViewportSize = new ViewportSize { Width = 1400, Height = 900 },
-                });
-                var page = await context.NewPageAsync();
                 await page.GotoAsync(url, new PageGotoOptions
                 {
                     WaitUntil = WaitUntilState.DOMContentLoaded,
                     Timeout = 60000,
                 });
-                await page.WaitForTimeoutAsync(6000 + attempt * 1500);
+                await page.WaitForTimeoutAsync(7000 + attempt * 1500);
                 var html = await page.ContentAsync();
-                if (IsChallenge(html)) { await context.CloseAsync(); continue; }
-                if (html.Contains("item-title", StringComparison.OrdinalIgnoreCase) ||
-                    html.Contains("item-cell", StringComparison.OrdinalIgnoreCase))
+                if (!IsChallenge(html) &&
+                    (html.Contains("item-title", StringComparison.OrdinalIgnoreCase) ||
+                     html.Contains("item-cell", StringComparison.OrdinalIgnoreCase)))
                     return html;
+                if (IsChallenge(html))
+                {
+                    // The persistent profile solves the managed challenge on the
+                    // next load; a reload after a short wait is usually enough.
+                    await page.WaitForTimeoutAsync(4000);
+                    await page.ReloadAsync(new PageReloadOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
+                    await page.WaitForTimeoutAsync(7000);
+                    html = await page.ContentAsync();
+                    if (!IsChallenge(html) &&
+                        (html.Contains("item-title", StringComparison.OrdinalIgnoreCase) ||
+                         html.Contains("item-cell", StringComparison.OrdinalIgnoreCase)))
+                        return html;
+                }
             }
             catch
             {
-                // retry with a fresh context
-            }
-            finally
-            {
-                try { if (context != null) await context.CloseAsync(); } catch { }
+                // retry
             }
             await Task.Delay(1500 + attempt * 1000, ct);
         }
@@ -213,7 +293,6 @@ public sealed class NeweggScraper
         var infoRaw = infoNodes == null
             ? ""
             : string.Join("\n", infoNodes.Select(n => n.InnerText));
-        var infoText = Clean(infoRaw);
         var specs = ParseInfo(infoRaw);
         var brand = specs.TryGetValue("brand", out var b) ? b : "";
 
@@ -237,7 +316,7 @@ public sealed class NeweggScraper
             Brand = brand,
             Category = "newegg",
             Specs = specs,
-            Raw = infoText,
+            Raw = infoRaw,
         };
     }
 
@@ -276,8 +355,6 @@ public sealed class NeweggScraper
             string value;
             if (idx == line.Length - 1)
             {
-                // Newegg renders the label and the value on separate lines:
-                // "Brand:" then "GIGABYTE", "CPU Socket Type:" then "AM4".
                 if (i + 1 >= lines.Count) continue;
                 value = lines[++i];
             }
@@ -293,4 +370,15 @@ public sealed class NeweggScraper
 
     private static string Clean(string? text) =>
         Regex.Replace(text ?? "", @"\s+", " ").Trim();
+
+    public void Dispose()
+    {
+        try { Task.Run(() => _context?.CloseAsync()).Wait(3000); } catch { }
+        try { _playwright?.Dispose(); } catch { }
+        _context = null;
+        _playwright = null;
+        try { if (_xvfb is { HasExited: false }) _xvfb.Kill(entireProcessTree: true); } catch { }
+        try { _xvfb?.Dispose(); } catch { }
+        _xvfb = null;
+    }
 }

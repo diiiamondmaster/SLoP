@@ -67,6 +67,22 @@ Want to kick the tires first? Run `SLoP.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v7.4.1 - self-contained Newegg scraper, no Edge
+
+The Newegg scraper no longer depends on Edge or on a browser being installed.
+The app ships its own Chromium build and runs it **headful but off-screen** with
+a persistent profile, which is what gets through Cloudflare from a normal
+connection. The first page may show the challenge; the browser solves it and the
+clearance cookie is reused for every later category and run. On Linux with no
+display it starts a private Xvfb automatically.
+
+The same run also fixes the llama-server leak: startup, a Settings save and the
+background reviewer could each start their own server. Startup is now
+serialized, so only one text server and one vision server can run.
+
+[Full v7.4.1 release notes](docs/release_notes_v7.4.1.md) |
+[Local scraping guide](docs/SCRAPING.md)
+
 ## New in v7.4.0 - local store scraping and the RAM fix
 
 SLoP can now read **Newegg** and **AliExpress** locally, next to the eBay scan.

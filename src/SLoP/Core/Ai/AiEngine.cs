@@ -36,6 +36,11 @@ public sealed class AiEngine : IDisposable
     private AiEngineState _state = AiEngineState.NotDownloaded;
     private string _error = "";
     private bool _disposed;
+    /// <summary>v7.4.1: serializes server startup. Startup, a Settings save and
+    /// the background reviewer can all call StartConfiguredAsync at the same
+    /// time; without this gate each caller passed the IsReady check and started
+    /// its own llama-server, leaving orphaned processes eating RAM.</summary>
+    private readonly SemaphoreSlim _startGate = new(1, 1);
 
     public AiEngine(Func<AppSettings> settings, string? rootDir = null)
     {
@@ -170,15 +175,18 @@ public sealed class AiEngine : IDisposable
 
     public async Task StartTextAsync(CancellationToken ct)
     {
-        if (_disposed) return;
-        if (!ModelsDownloaded)
+        await _startGate.WaitAsync(ct);
+        try
         {
-            _state = AiEngineState.NotDownloaded;
-            return;
-        }
-        if (IsReady) return;
+            if (_disposed) return;
+            if (!ModelsDownloaded)
+            {
+                _state = AiEngineState.NotDownloaded;
+                return;
+            }
+            if (IsReady) return;
 
-        _text?.Dispose();
+            _text?.Dispose();
         _text = null;
         _runningTextModelId = "";
         WriteSchemas();
@@ -205,19 +213,24 @@ public sealed class AiEngine : IDisposable
             Log.Error("Built-in AI text server failed to start", ex);
             throw;
         }
+        }
+        finally { _startGate.Release(); }
     }
 
     public async Task StartVisionAsync(CancellationToken ct)
     {
-        if (_disposed) return;
-        if (!VisionDownloaded)
+        await _startGate.WaitAsync(ct);
+        try
         {
-            Log.Info("Vision model is not downloaded - image checks stay off until it is.");
-            return;
-        }
-        if (IsVisionReady) return;
+            if (_disposed) return;
+            if (!VisionDownloaded)
+            {
+                Log.Info("Vision model is not downloaded - image checks stay off until it is.");
+                return;
+            }
+            if (IsVisionReady) return;
 
-        _vision?.Dispose();
+            _vision?.Dispose();
         _vision = null;
         _runningVisionModelId = "";
         WriteSchemas();
@@ -240,6 +253,8 @@ public sealed class AiEngine : IDisposable
             Log.Error("Built-in AI vision server failed to start", ex);
             throw;
         }
+        }
+        finally { _startGate.Release(); }
     }
 
     /// <summary>Starts what the current settings ask for. Used on startup and

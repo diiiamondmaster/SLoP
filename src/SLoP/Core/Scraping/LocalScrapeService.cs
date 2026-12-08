@@ -39,11 +39,12 @@ public sealed class LocalScrapeSummary
 /// with <c>source</c> = newegg/aliexpress so the UI can badge them and never
 /// confuse them with a used eBay pull.
 /// </summary>
-public sealed class LocalScrapeService
+public sealed class LocalScrapeService : IDisposable
 {
     private readonly Db _db;
     private readonly NeweggScraper _newegg;
     private readonly AliExpressClient _ali;
+    private readonly List<ISiteAdapter> _adapters = new();
     private readonly Func<AppSettings> _settings;
     private readonly Func<LocalScrapeTarget, CancellationToken, Task<ScrapeResult>>? _fetchOverride;
 
@@ -55,6 +56,8 @@ public sealed class LocalScrapeService
         _newegg = newegg ?? new NeweggScraper(settings().BrowserExecutablePath);
         _ali = ali ?? new AliExpressClient(settings().AliExpressAppKey, settings().AliExpressAppSecret,
             settings().AliExpressTrackingId);
+        _adapters.Add(new NeweggSiteAdapter(_newegg));
+        _adapters.Add(new AliExpressSiteAdapter(_ali));
     }
 
     /// <summary>Test seam: inject the fetch step so the mapping/recording pipeline
@@ -68,6 +71,8 @@ public sealed class LocalScrapeService
         _newegg = new NeweggScraper(settings().BrowserExecutablePath);
         _ali = new AliExpressClient(settings().AliExpressAppKey, settings().AliExpressAppSecret,
             settings().AliExpressTrackingId);
+        _adapters.Add(new NeweggSiteAdapter(_newegg));
+        _adapters.Add(new AliExpressSiteAdapter(_ali));
     }
 
     public static readonly LocalScrapeTarget[] NeweggTargets =
@@ -88,6 +93,11 @@ public sealed class LocalScrapeService
         new("aliexpress", "motherboard", "", "motherboard"),
     };
 
+    public void Dispose()
+    {
+        try { _newegg.Dispose(); } catch { }
+    }
+
     public async Task<LocalScrapeSummary> RunAsync(CancellationToken ct = default)
     {
         var summary = new LocalScrapeSummary();
@@ -103,10 +113,16 @@ public sealed class LocalScrapeService
             ScrapeResult result;
             if (_fetchOverride != null)
                 result = await _fetchOverride(target, ct);
-            else if (target.Source == "newegg")
-                result = await _newegg.FetchCategoryAsync(target.Url, target.MaxPages, ct);
             else
-                result = await _ali.SearchAsync(target.Query, 1, 50, ct);
+            {
+                var adapter = _adapters.FirstOrDefault(a => a.Source.Equals(target.Source, StringComparison.OrdinalIgnoreCase));
+                if (adapter == null)
+                {
+                    summary.Errors.Add($"{target.Source}: no adapter registered.");
+                    continue;
+                }
+                result = await adapter.SearchAsync(target, ct);
+            }
 
             summary.Blocked |= result.Blocked;
             summary.Errors.AddRange(result.Errors.Select(e => $"{target.Source}: {e}"));

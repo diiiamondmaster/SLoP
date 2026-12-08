@@ -222,6 +222,7 @@ public static class AppServices
     {
         try
         {
+            try { LocalScraper?.Dispose(); } catch { }
             LocalScraper = new Core.Scraping.LocalScrapeService(Database, () => Settings);
             ArmLocalScrapeTimer();
         }

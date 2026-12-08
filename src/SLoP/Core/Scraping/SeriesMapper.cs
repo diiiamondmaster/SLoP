@@ -28,12 +28,12 @@ public static class SeriesMapper
             return MapMonitor(title);
         if (Regex.IsMatch(title, @"\bcooler\b|\bAIO\b|liquid", RegexOptions.IgnoreCase))
             return MapCooler(title);
+        if (Regex.IsMatch(title, @"\bmotherboard\b", RegexOptions.IgnoreCase))
+            return MapMobo(title);
         if (Regex.IsMatch(title, @"\bfan\b", RegexOptions.IgnoreCase))
             return MapFan(title);
         if (Regex.IsMatch(title, @"\bwi-?fi\b|wireless", RegexOptions.IgnoreCase))
             return MapWifi(title);
-        if (Regex.IsMatch(title, @"\bmotherboard\b", RegexOptions.IgnoreCase))
-            return MapMobo(title);
         if (l.Category.IndexOf("case", StringComparison.OrdinalIgnoreCase) >= 0 ||
             Regex.IsMatch(title, @"\b(?:computer\s+)?case\b", RegexOptions.IgnoreCase))
             return MapCase(title);
@@ -97,6 +97,11 @@ public static class SeriesMapper
 
     public static PartSeries? MapFan(string title)
     {
+        // A case sold "with 5 fans" is a case, not a fan. Require the fan to be
+        // the product (case fan, fan hub, fan pack) rather than an included part.
+        if (Regex.IsMatch(title, @"\b(?:pc\s+)?case\b|\btower\b|\bchassis\b", RegexOptions.IgnoreCase) &&
+            !Regex.IsMatch(title, @"\bcase\s+fan\b", RegexOptions.IgnoreCase))
+            return null;
         if (Regex.IsMatch(title, @"\b140\s*mm\b", RegexOptions.IgnoreCase)) return PartsCatalog.Find("fan-140");
         return PartsCatalog.Find("fan-120");
     }
