@@ -1,4 +1,4 @@
-# Local store scraping (v7.7)
+# Local store scraping (v7.8)
 
 SLoP reads **Newegg** and **AliExpress** with its own built-in browser and feeds
 the listings into the same series, price history, deals and build wizard as the
@@ -12,6 +12,14 @@ order is still decided locally: every listing is ranked by **item price +
 shipping**, packs are compared per piece, and unknown shipping is sorted after
 every listing with a known total. Broad searches read two pages so a cheap
 listing beyond the first page is not missed.
+
+## Where the scraped products appear
+
+The parts page **Small parts & accessories** lists every accessory series, with
+its family in the category picker: Wi-Fi, fans, thermal paste, zip ties, cable
+extensions, RAM heatsinks and ARGB controllers. Store listings also appear in the
+normal series lists, the price-history charts and the build wizard, marked with a
+`NEWEGG` / `ALIEXPRESS` source badge.
 
 ## What is scraped, and from where
 

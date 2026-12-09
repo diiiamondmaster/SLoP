@@ -67,6 +67,26 @@ Want to kick the tires first? Run `SLoP.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v7.8.0 - named small-part categories, audit and cleanup
+
+- **The new scrape categories are visible.** The old "Wi-Fi & fans" navigation
+  entry is now **Small parts & accessories**, and its category picker names the
+  family of every series: Wi-Fi, fans, thermal paste, zip ties, cable extensions,
+  RAM heatsinks and ARGB controllers. The scraped products are no longer hidden
+  behind one generic "accessory" label.
+- **All-source cost history.** The build-wizard cost-over-time chart reads store
+  price points as well as eBay, so a build whose cheapest part is a Newegg or
+  AliExpress listing has a real historical line.
+- **Audit cleanup.** Removed the unused cooler/case/monitor junk arrays, the
+  obsolete `GameStorageTypes` option, the unused `ScanAccessories` setting, a dead
+  cable regex and an unused history-page field. The default GPU and CPU
+  catalogs are now built once per process instead of re-deserialized on every call.
+- **Tests.** 2,025 tests pass, including new tests that every accessory series
+  has a named category and that store price points feed the cost history.
+
+[Full v7.8.0 release notes](docs/release_notes_v7.8.0.md) |
+[Local scraping guide](docs/SCRAPING.md)
+
 ## New in v7.7.0 - lowest-price searches, all-source prices, no verification stalls
 
 - **Lowest price first.** Newegg searches use `Order=1` (Newegg's Lowest Price
