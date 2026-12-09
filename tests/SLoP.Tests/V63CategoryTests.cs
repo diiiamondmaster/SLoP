@@ -160,11 +160,15 @@ public class V63CategoryTests
     }
 
     [Fact]
-    public void Case_Catalog_Has_All_Four_Side_Panel_Series()
+    public void Case_Catalog_Has_Every_Board_Size_With_And_Without_A_Window()
     {
-        Assert.Equal(4, PartsCatalog.CaseSeries.Count());
+        // v7.6: ATX, mATX and ITX cases, each with a glass side panel or without a window.
+        Assert.Equal(6, PartsCatalog.CaseSeries.Count());
         Assert.Contains(PartsCatalog.CaseSeries, s => s.Id == "case-atx-solid");
         Assert.Contains(PartsCatalog.CaseSeries, s => s.Id == "case-matx-solid");
+        Assert.Contains(PartsCatalog.CaseSeries, s => s.Id == "case-itx");
+        Assert.Contains(PartsCatalog.CaseSeries, s => s.Id == "case-itx-solid");
+        Assert.All(PartsCatalog.CaseSeries, s => Assert.True(s.TypeId is "atx" or "matx" or "itx" or "atx-solid" or "matx-solid" or "itx-solid", s.TypeId));
     }
 
     [Fact]

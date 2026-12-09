@@ -473,6 +473,17 @@ public static partial class PartListingParser
 
     private static readonly Regex WattageRx = new(@"\b(\d{3,4})\s*w(?:atts?)?\b", O);
 
+    /// <summary>
+    /// A wattage that rates a CABLE, not the supply: "Native 450W PCIe 5.1
+    /// Connector", "12V-2x6 450W", "PCIe Gen.5 450W 12VHPWR". Modern titles
+    /// carry both ("850W ATX 3.1 ... 450W PCIe 5.1 Connector"), and reading them
+    /// as two wattages made the listing a pick-list. The number must touch the
+    /// cable word - either directly before or directly after it.
+    /// </summary>
+    private static readonly Regex CableWattRx = new(
+        @"\b(\d{3,4})\s*w(?:atts?)?\b\s*\(?\s*(?:pci-?e|12v-?2x6|12vhpwr|16-?pin|12\s*\+\s*4|type\s*5|connector|cable|gpu|cpu)\b" +
+        @"|\b(?:pci-?e|12v-?2x6|12vhpwr|16-?pin|12\s*\+\s*4|type\s*5|5\.[01])\b[\s.]*[\d.]*\s*\(?\s*(\d{3,4})\s*w(?:atts?)?\b", O);
+
     /// <summary>Name brands that build reliable PSUs (the reliability gate: anything
     /// else - Cisco/Delta/AcBel switch supplies, no-name units - is rejected).</summary>
     public static readonly (Regex rx, string name)[] PsuBrands =
@@ -510,28 +521,45 @@ public static partial class PartListingParser
     private static readonly Regex PsuCablesProductRx = new(
         @"cables?\s+only\b|modular\s+cable|cable\s+(?:kit|set|sleeve)|\bkit\s+of\s+cables?\b|\bpci-?e\s+cables?\b|\bsata\s+(?:power\s+)?cables?\b|\beps\s+cables?\b|\b24\s*-?\s*pin\s+cable\b", O);
     private static readonly Regex PsuNonAtxRx = new(
-        @"\bsfx\b|\btfx\b|\bflex\s?atx\b|\b1u\b\s+psu|redundant|\bserver\s+psu\b|\bswitch(ing)?\s+power\s+supply\b|\bhp\s+psu\b|\bdell\s+psu\b", O);
+        @"\bsfx(?![a-z])|\btfx\b|\bflex\s?atx\b|\b1u\b\s+psu|redundant|\bserver\s+psu\b|\bswitch(ing)?\s+power\s+supply\b|\bhp\s+psu\b|\bdell\s+psu\b", O);
     private static readonly Regex PsuMultiPackRx = new(
         @"\b[2-9]\s*x\s*(?:\d{3,4}\s*w|psu|power\s+suppl)|\b[2-9]\s*x\b[\w\s-]{0,40}\bpsus?\b|lot\s+of\s+\d\b[\w\s-]{0,40}(?:psus?|power)|\bpair\s+of\s+psu", O);
 
+    /// <summary>
+    /// The supply's rated wattage. Every wattage in the title is read, and the
+    /// ones that rate a cable (see <see cref="CableWattRx"/>) are set aside: one
+    /// remaining value is the unit's, several make the listing a pick-list. A
+    /// title whose only wattage is a cable's states none - and
+    /// <paramref name="variantLabel"/> (an eBay variant selection, or a store
+    /// card's feature list, "Maximum Power: 850 W") is then asked for one.
+    /// </summary>
     public static PsuParse ParsePsu(string title, string variantLabel = "")
     {
         var p = new PsuParse();
-        var wattages = new HashSet<int>();
+        // Where the cable ratings start, so each wattage can be told apart by
+        // its position ("450W" can be the unit's figure and a cable's in one title).
+        var cableStarts = CableWattRx.Matches(title)
+            .Select(m => (m.Groups[1].Success ? m.Groups[1] : m.Groups[2]).Index)
+            .ToHashSet();
+        var rated = new HashSet<int>();
         foreach (Match m in WattageRx.Matches(title))
-            if (int.TryParse(m.Groups[1].Value, out var w) && w is >= 150 and <= 2000)
-                wattages.Add(w);
-        // A variant label ("650W") overrides an ambiguous parent title.
-        if (!string.IsNullOrWhiteSpace(variantLabel))
+        {
+            if (!int.TryParse(m.Groups[1].Value, out var w) || w is < 150 or > 2000) continue;
+            if (!cableStarts.Contains(m.Groups[1].Index)) rated.Add(w);
+        }
+        // The label disambiguates a title that names no single rated wattage
+        // (a multi-option parent, or a card whose title leaves the figure to
+        // its feature list).
+        if (rated.Count != 1 && !string.IsNullOrWhiteSpace(variantLabel))
         {
             var labelWatts = new HashSet<int>();
             foreach (Match m in WattageRx.Matches(variantLabel))
                 if (int.TryParse(m.Groups[1].Value, out var w) && w is >= 150 and <= 2000)
                     labelWatts.Add(w);
-            wattages = labelWatts;
+            rated = labelWatts;
         }
-        if (wattages.Count > 1) p.WattageAmbiguous = true;
-        else p.WattageW = wattages.Count == 1 ? wattages.First() : 0;
+        if (rated.Count > 1) p.WattageAmbiguous = true;
+        else p.WattageW = rated.Count == 1 ? rated.First() : 0;
 
         foreach (var (rx, name) in PsuBrands)
             if (rx.IsMatch(title)) { p.NameBrand = true; p.Brand = name; break; }
@@ -577,7 +605,10 @@ public sealed class CoolerParse
 /// <summary>Case attributes parsed from a listing title.</summary>
 public sealed class CaseParse
 {
-    /// <summary>ATX | mATX | ITX | E-ATX ("" = unknown - never guessed).</summary>
+    /// <summary>ATX | mATX | ITX | E-ATX ("" = unknown - never guessed). v7.6:
+    /// the largest board the case takes decides - a case "for Mini-ITX /
+    /// Micro-ATX / ATX" is an ATX case (v6 read the first small board it met
+    /// and filed it as mATX).</summary>
     public string FormFactor = "";
     public int Bays35 = -1;             // 3.5" bay count (-1 = unknown)
     public int Bays25 = -1;             // 2.5" bay count (-1 = unknown)
@@ -596,6 +627,15 @@ public sealed class CaseParse
     /// <summary>True for accessories: a front/side panel, a slot cover, a dust
     /// filter, a fan pack "for" a case, a replacement part.</summary>
     public bool Accessory;
+    /// <summary>v7.6: the words that made <see cref="Accessory"/> true, for the
+    /// reject reason and the test suite.</summary>
+    public string AccessoryMatch = "";
+    /// <summary>v7.6: the word "case" belongs to something else - a laptop bag
+    /// or sleeve, a phone / tablet cover, a drive enclosure or caddy, an RC
+    /// body shell. Store searches for "case" return plenty of these.</summary>
+    public bool NotCase;
+    /// <summary>The words that made <see cref="NotCase"/> true.</summary>
+    public string NotCaseMatch = "";
 }
 
 /// <summary>Monitor attributes parsed from a listing title.</summary>
@@ -618,9 +658,15 @@ public sealed class MonitorParse
     /// panel, main board, PCB, base panel, "accessories for".</summary>
     public bool Accessory;
     /// <summary>True when the title names several different diagonals
-    /// ("22/23/24 inch") - a multi-size listing whose search price cannot be
-    /// attributed to one band.</summary>
+    /// ("22/23/24 inch", "24 27 32inch") - a multi-size listing whose search
+    /// price cannot be attributed to one band.</summary>
     public bool AmbiguousSize;
+    /// <summary>v7.6: the title names more than one resolution ("2K/4K",
+    /// "1080P 2K 4K") - a pick-list, unless the panel is a dual-mode one.</summary>
+    public bool AmbiguousResolution;
+    /// <summary>v7.6: a resolution the app does not track, as the title wrote
+    /// it ("5K", "1920x1200"). <see cref="Resolution"/> is then empty.</summary>
+    public string UntrackedResolution = "";
 }
 
 /// <summary>Gaming-laptop attributes parsed from a listing title.</summary>
@@ -782,14 +828,30 @@ public static partial class PartListingParser
     }
 
     // ---- case ----
-    // Priority matters: "Micro ATX" contains "ATX", "Mini-ITX" contains "ITX",
-    // and "E-ATX" contains "ATX". Unknown stays "" - v6.0 defaulted every
-    // unmarked case to ATX, which silently swallowed the mATX series' listings.
-    private static readonly Regex CaseMatxRx = new(@"\bm(?:icro)?[-\s]?atx\b|\bmatx\b|\bmini[-\s]?tower\b", O);
-    private static readonly Regex CaseItxRx = new(@"\b(?:mini[-\s]?itx|itx)\b", O);
-    private static readonly Regex CaseEatxRx = new(@"\b(?:e[-\s]?atx|eatx)\b", O);
-    private static readonly Regex CaseAtxRx = new(@"\b(?:atx|mid[-\s]?tower|full[-\s]?tower)\b", O);
-    private static readonly Regex GlassRx = new(@"tempered\s+glass|glass\s+(?:side|panel)|side\s+glass|\bwindow\b|acrylic\s+panel", O);
+    // v7.6: the largest board the case takes decides the form factor. v6 tested
+    // ITX first, so "ATX case, supports Mini-ITX / Micro-ATX / ATX" was read as
+    // a small case and every ITX case was filed under mATX. Unknown stays "" -
+    // v6.0 defaulted every unmarked case to ATX, which silently swallowed the
+    // mATX series' listings. AliExpress writes "Micro‑ATX" with a typographic
+    // hyphen, so every optional dash below covers the whole dash range.
+    private const string Dash = @"[\-\u2010-\u2014\s]?";
+    /// <summary>"ATX power supply" / "ATX / SFX PSU" / "ATX 3.1" name the PSU's
+    /// form factor or the PSU standard, not the board the case takes.</summary>
+    private static readonly Regex PsuFormTokenRx = new(
+        @"\b(?:atx|sfx|sfx-?l|tfx|flex)\s*(?:\S{0,3}\s*(?:atx|sfx|sfx-?l|tfx|flex)\s*)*(?:power(?:\s+suppl\w*)?|psu)s?\b" +
+        @"|\batx\s*-?\s*12\s*v\w*\b|\batx\s*\d(?:\.\d)?\b", O);
+    /// <summary>Board sizes other than ATX ("Micro-ATX", "M-ATX", "E-ATX",
+    /// "EEB"): removed before the plain "ATX" test, because each contains "ATX".</summary>
+    private static readonly Regex SmallBoardTokenRx = new(
+        @"\b(?:e|extended|xl|micro|m|u|\u03bc|flex|mini)" + Dash + @"atx\b|\b(?:matx|uatx|eatx|eeb|ceb)\b", O);
+    /// <summary>A glass panel that is the front one ("tempered glass front
+    /// panel", "front glass") - removed before the window test, because the
+    /// series split is about the side panel.</summary>
+    private static readonly Regex FrontGlassRx = new(
+        @"(?:tempered\s+)?glass\s+front\s+panels?|front\s+(?:tempered\s+)?glass(?:\s+panels?)?|front\s+acrylic\s+panel", O);
+    /// <summary>A side window or glass side panel, in the usual wordings.</summary>
+    private static readonly Regex WindowRx = new(
+        @"\bwindow\b|tempered\s+glass|glass\s+(?:side\s+)?panels?|side\s+glass|acrylic\s+(?:side\s+)?panels?|glass\s+door|transparent\s+side", O);
     /// <summary>v6.3: explicit sheet-metal wording. Checked BEFORE the glass
     /// regex so "no glass / solid side panel" can never be read as a window.
     /// v7.5: the remaining no-window phrasings the web stores use.</summary>
@@ -798,6 +860,33 @@ public static partial class PartListingParser
         @"|\bno\s+glass\b|\bwithout\s+glass\b|\bno\s+tempered\s+glass\b" +
         @"|\bwithout\s+(?:a\s+)?(?:side\s+)?window\b|\bwindowless\b|\bw/o\s+(?:side\s+)?window\b" +
         @"|\bmesh\s+(?:side\s+)?panel\b|\ball[-\s]steel\b", O);
+    /// <summary>v7.6: the no-window half of the rule above on its own. It wins
+    /// over everything; the material half (steel / mesh / solid) only wins when
+    /// the title names no window at all - "steel side panel window" is a window
+    /// case that happens to be made of steel.</summary>
+    private static readonly Regex NoWindowRx = new(
+        @"\bno\s+(?:side\s+)?window\b|\bno\s+glass\b|\bwithout\s+glass\b|\bno\s+tempered\s+glass\b" +
+        @"|\bwithout\s+(?:a\s+)?(?:side\s+)?window\b|\bwindowless\b|\bw/o\s+(?:side\s+)?window\b", O);
+    /// <summary>v7.6: "acrylic or mesh side panel" - the seller offers both
+    /// variants under one price, so the panel class is not one value.</summary>
+    private static readonly Regex EitherPanelRx = new(
+        @"\b(?:glass|acrylic|window|mesh|steel|solid|tempered\s+glass)\s*(?:or|/|&|and)\s*" +
+        @"(?:glass|acrylic|window|mesh|steel|solid|tempered\s+glass|spcc)\s+(?:side\s+)?panels?\b" +
+        @"|\b(?:side\s+)?panels?\s*(?::|-)?\s*(?:acrylic|glass|mesh)\s+or\s+(?:acrylic|glass|mesh)\b", O);
+    /// <summary>v7.6: "case" in the title belongs to something else - a laptop
+    /// bag or sleeve, a tablet shell, a drive enclosure or caddy, an RC body.
+    /// The store searches for a computer case return these by the dozen.</summary>
+    private static readonly Regex CaseNotCaseRx = new(
+        @"\b(?:laptops?|notebooks?|mac\s?books?|ipads?|tablets?|iphones?|smartphones?)\b.{0,40}\b(?:bags?|sleeves?|covers?|shells?|cases?|pouches?|skins?|pockets?)\b" +
+        @"|\b(?:bags?|sleeves?|covers?|shells?|pouches?|skins?|pockets?)\b.{0,40}\b(?:laptops?|notebooks?|mac\s?books?|ipads?|tablets?|iphones?|smartphones?)\b" +
+        @"|\bfor\s+(?:mac\s?book|apple|surface|ipad|iphone)\b|\bmac\s?book\s+(?:air|pro)\b" +
+        @"|\brc\s+car\b|\bwheelbase\b|\bbody\s+shell\b|\btool\s*box(?:es)?\b|\bpencil\s+(?:case|box)\b|\bglasses\s+case\b" +
+        @"|\bwatch\s+(?:case|box)\b|\bjewell?ery\b|\bcard\s+(?:case|holder)\b|\bwaterproof\b|\bshockproof\b|\bsleeves?\b|\bpu\s+leather\b" +
+        @"|(?<!\b(?:chassis|tower|motherboard|mainboard)\b.{0,200})\b(?:hard\s+disk|hard\s+drive|hdd|ssd|nvme|optical|blu-?ray)\s+(?:external\s+)?(?:cases?|box(?:es)?|enclosures?|cadd(?:y|ies)|shells?)\b(?!.{0,30}\b(?:chassis|motherboard|mainboard)\b)" +
+        @"|\bdrive\s+(?:enclosures?|cadd(?:y|ies)|racks?)\b|\bexternal\s+enclosures?\b|\bextraction\s+box\b|\bdisk\s+(?:box(?:es)?|storage\s+box)\b" +
+        @"|\b(?:raspberry\s*pi|arduino|orange\s*pi|rock\s*pi)\b.{0,30}\b(?:cases?|box(?:es)?|shells?|enclosures?)\b" +
+        @"|\b(?:router|tv)\s+(?:box|case|shell|cover)\b" +
+        @"|(?<!\b(?:support\w*|for|with)\s+(?:\d+u\s+|small\s+|atx\s+|sfx\s+|flex\s+)?)\b(?:power\s+supply|psu)\s+(?:case|shell|cover)\b(?!\s+with\b)", O);
     /// <summary>v6.3: the case stats the owner asked to record - the largest
     /// radiator it mounts, the GPU length clearance and the CPU-cooler height
     /// clearance. Titles state these as "360mm radiator support", "GPU up to
@@ -825,9 +914,21 @@ public static partial class PartListingParser
     private static readonly Regex FansRx = new(
         @"(\d+)\s*(?:x\s*)?(?:(?:pre-?installed|included|rgb|argb|pwm|silent)\s+)*fans?\b|\bfans?\s*[:xX]\s*(\d+)", O);
     private static readonly Regex FanRgbRx = new(@"\ba?rgb\b", O);
+    /// <summary>v7.6: "front panel for ..." is an accessory only when no
+    /// "with / including" leads it - "Mid-Tower Case with Side Panel for
+    /// Desktop DIY" is a case (the v7.5 rule rejected it).</summary>
+    private const string NotPartOfCase = @"(?<!\b(?:with|including|includes?|has|folding|removable|tool[-\s]?free|transparent)\b.{0,40})";
+    /// <summary>v7.6: sold as a part for a named case maker's model ("side
+    /// panel for JONSBO N5", "bracket compatible with Lian Li").</summary>
+    private const string CaseBrandPart =
+        @"\b(?:for|compatible\s+with|designed\s+for|replacement\s+for|fit\s+for|suitable\s+for)\s+" +
+        @"(?:jonsbo|lian\s?li|corsair|nzxt|fractal|cooler\s+master|phanteks|thermaltake|deepcool|ssupd|sliger|ncase|formd|velka" +
+        @"|be\s+quiet!|silverstone|antec|inwin|metallic\s+gear)\b";
     private static readonly Regex CaseAccessoryRx = new(
         @"\b(?:panel|slot|filter|grille|door)\s+(?:only|cover|replacement)\b" +
-        @"|\b(?:front|side|rear)\s+panel\s+(?:only|replacement|for)\b|\breplacement\s+(?:front|side|rear)\s+panel\b" +
+        @"|\b(?:front|side|rear)\s+panel\s+(?:only|replacement)\b|\breplacement\s+(?:front|side|rear)\s+panel\b" +
+        @"|" + NotPartOfCase + @"\b(?:front|side|rear|left|right)\s+panel\s+for\b" +
+        @"|" + NotPartOfCase + @"\b(?:left|right)\s+side\s+panels?\b(?![^,;]{0,20}\b(?:removable|opens?|opening|magnetic|hinge)\b)" +
         @"|\bslot\s+cover\b|\bdust\s+filter\b|\bfans?\s+for\b|\baccessor(?:y|ies)\s+for\b" +
         // v6.3: the test-bench / open-frame / whole-PC shapes that kept leaking
         // into the case list (owner report).
@@ -836,24 +937,44 @@ public static partial class PartListingParser
         // a mining/rack frame, an "exposed"/"open structure" build, a bench with
         // no side panels, and the "for ATX/Micro/ITX motherboards" compatibility
         // titles that describe an open test bench rather than a case model.
-        @"|\bopen[-\s]?air\b|\bopen\s+structure\b|\bexposed\s+(?:frame|build|components)\b" +
+        @"|\bopen[-\s]?air\b|\bopen\s+structure\b|\bexposed\s+(?:frame|build|components)\b|\bopen[-\s]?(?:pc\s+|computer\s+)?case\b|\bopen\s+tilt\b" +
         @"|\bmining\s+r(?:ig|ack)\b|\brackmount\b|\bwall[-\s]?mount\b|\bpc\s+bench\b|\bdining\s+bench\b" +
         @"|\bno\s+side\s+panels?\b|\bside\s+panels?\s+(?:not\s+included|excluded|missing)\b" +
         @"|\bframe\s+(?:case|only)\b|\bcase\s+frame\b|\balloy\s+steel\s+(?:gaming\s+)?case\s+for\b" +
         @"|\bpc\s+test\s+bench\b|\bhardware\s+test\s+bench\b" +
         @"|\bpc\s+bench\b|\baccessories\s+only\b|\baccessory\s+only\b" +
+        // v7.6: "Front Tempered Glass Panel Not PC Case", a case-less bundle.
+        @"|\bnot\s+(?:a\s+)?(?:pc|computer|gaming)\s+case\b|\bcase\s+not\s+included\b|\bwithout\s+(?:the\s+)?case\b" +
+        @"|" + CaseBrandPart +
         @"|\breplacement\s+part\b|\bcase\s+lid\b|\bfront\s+bezel\b|\btop\s+cover\b|\bpower\s+button\b" +
-        @"|\bpizza\s+box\b|\bprebuilt\b|\bgaming\s+pc\b(?!.{0,40}\bcase\b)|\bdesktop\s+pc\b(?!.{0,40}\bcase\b)|\bcomplete\s+(?:pc|system|build)\b" +
+        // v7.6: the word "case" may stand before the "gaming PC" too ("Y70 ATX
+        // Case ... Gaming PC Tower") - the look-ahead alone rejected the case.
+        @"|\bpizza\s+box\b|\bprebuilt\b|\bgaming\s+pc\b(?!.{0,40}\bcase\b)(?<!\b(?:case|chassis|cabinet)\b.{0,200})" +
+        @"|\bdesktop\s+pc\b(?!.{0,40}\bcase\b)(?<!\b(?:case|chassis|cabinet)\b.{0,200})|\bcomplete\s+(?:pc|system|build)\b" +
         @"|\bbarebones?\b|\bwhole\s+(?:pc|system)\b", O);
+
+    /// <summary>
+    /// Which boards a case takes - E-ATX | ATX | mATX | ITX - from the title,
+    /// by the largest board it names. A bare tower word decides when no board
+    /// is named; "" when nothing is.
+    /// </summary>
+    public static string CaseBoardSize(string title)
+    {
+        var t = PsuFormTokenRx.Replace(title, " ");
+        if (Regex.IsMatch(t, @"\b(?:e|extended)" + Dash + @"atx\b|\beatx\b|\beeb\b|\bceb\b", O)) return "E-ATX";
+        var rest = SmallBoardTokenRx.Replace(t, " ");
+        if (Regex.IsMatch(rest, @"\batx\b", O)) return "ATX";
+        if (Regex.IsMatch(t, @"\b(?:micro|m|u|\u03bc)" + Dash + @"atx\b|\bmatx\b|\buatx\b", O)) return "mATX";
+        if (Regex.IsMatch(t, @"\b(?:mini" + Dash + @")?itx\b|\bdtx\b|\bhtpc\b|\b(?:flex|mini)" + Dash + @"atx\b", O)) return "ITX";
+        if (Regex.IsMatch(t, @"\b(?:full|mid)" + Dash + @"tower\b", O)) return "ATX";
+        if (Regex.IsMatch(t, @"\bmini" + Dash + @"tower\b", O)) return "mATX";
+        return "";
+    }
 
     public static CaseParse ParseCase(string title)
     {
         var r = new CaseParse();
-        if (CaseEatxRx.IsMatch(title)) r.FormFactor = "E-ATX";
-        else if (CaseItxRx.IsMatch(title)) r.FormFactor = "ITX";
-        else if (CaseMatxRx.IsMatch(title)) r.FormFactor = "mATX";
-        else if (CaseAtxRx.IsMatch(title)) r.FormFactor = "ATX";
-        else r.FormFactor = "";
+        r.FormFactor = CaseBoardSize(title);
         var b = Bay35Rx.Match(title);
         if (b.Success && int.TryParse(b.Groups[1].Value, out var n35)) r.Bays35 = n35;
         if (r.Bays35 < 0)
@@ -868,9 +989,16 @@ public static partial class PartListingParser
             b2 = Bay25WordsRx.Match(title);
             if (b2.Success && int.TryParse(b2.Groups[1].Value, out var n25w)) r.Bays25 = n25w;
         }
-        var solid = SolidPanelRx.IsMatch(title);
-        r.Glass = !solid && GlassRx.IsMatch(title);
-        r.SidePanel = solid ? "solid" : r.Glass ? "glass" : "";
+        // v7.6: "no window" beats everything; then a window or glass panel that
+        // is not the front one ("steel side panel window" is a window case); a
+        // glass front panel alone does not make the side panel glass; then the
+        // sheet-metal wording. "Acrylic or mesh side panel" is two variants.
+        var sides = FrontGlassRx.Replace(title, " ");
+        if (NoWindowRx.IsMatch(title)) r.SidePanel = "solid";
+        else if (WindowRx.IsMatch(sides)) r.SidePanel = "glass";
+        else if (SolidPanelRx.IsMatch(title)) r.SidePanel = "solid";
+        r.Glass = r.SidePanel == "glass";
+        if (EitherPanelRx.IsMatch(title)) { r.SidePanel = ""; r.Glass = false; }
         foreach (var rx in RadiatorRx)
             foreach (Match m in rx.Matches(title))
                 if (int.TryParse(m.Groups[1].Value, out var mm) && mm is >= 120 and <= 480 && mm > r.RadiatorMm)
@@ -887,20 +1015,39 @@ public static partial class PartListingParser
         var fanToken = f.Groups[1].Success ? f.Groups[1].Value : f.Groups[2].Success ? f.Groups[2].Value : "";
         if (int.TryParse(fanToken, out var fans) && fans is >= 0 and <= 16) r.Fans = fans;
         r.FanArgb = r.Fans != 0 && FanRgbRx.IsMatch(title);
-        r.Accessory = CaseAccessoryRx.IsMatch(title);
+        var acc = CaseAccessoryRx.Match(title);
+        r.Accessory = acc.Success;
+        r.AccessoryMatch = acc.Value;
+        var nc = CaseNotCaseRx.Match(title);
+        r.NotCase = nc.Success;
+        r.NotCaseMatch = nc.Value;
         return r;
     }
 
     // ---- monitor ----
     // v6.1: parses 24", 24.5", 24in, 24-inch and 24 inch - the quote and the
     // bare "in" forms dominate real titles, and v6.0 understood neither.
+    // v7.6: one-digit diagonals too ("6-inch camera field monitor"), so a small
+    // screen is seen as small instead of reading as "size not stated".
     private static readonly Regex InchRx = new(
-        @"(\d{2}(?:\.\d)?)\s*(?:inch\b|in\b|in\.|[-\s]?inch\b|[\x22\u2032\u2033\u201d])", O);
+        @"(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:-\s*)?(?:inch\b|in\b|in\.|[\x22\u2032\u2033\u201d])", O);
     private static readonly Regex HzRx = new(@"(?<![\d.])(\d{2,3})\s*hz\b", O);
     private static readonly Regex PanelRx = new(
         @"\b(fast\s+ips|nano\s+ips|super\s+ips|ips|va|tn|pls|oled|qdoled|woled|quad\s+dot\s+oled)\b", O);
-    private static readonly Regex ResRx = new(
-        @"\b(3840\s*x\s*2160|2560\s*x\s*1440|1920\s*x\s*1080|4k|uhd|2160p|1440p|qhd|wqhd|2k|1080p|fhd|2160|1440|1080)\b", O);
+    /// <summary>Width by height, with any of the separators store titles use
+    /// ("2560x1440", "3840*2160", "2560×1440").</summary>
+    private static readonly Regex WxHRx = new(@"(?<![\d.])(\d{3,5})\s*[x\u00d7*]\s*(\d{3,5})(?![\d.])", O);
+    /// <summary>
+    /// Every other way a title names a resolution. v7.6: the v6 list took the
+    /// first token it met and fell back to "1080p" for a bare "1440" or "2160",
+    /// so "2560×1440" (multiplication sign) was filed as a 1080p screen.
+    /// </summary>
+    private static readonly Regex NamedResRx = new(
+        @"\b([1-6])\s*k\b|\b(2160|1440|1080|768|720)p?\b|\b(w?qhd|fhd|uhd)(\s*\+)?\b|\bfull\s*hd\b", O);
+    /// <summary>"Dual mode" / "dual-mode": one panel that also shows a lower
+    /// resolution at a higher refresh rate ("4K 160Hz / FHD 320Hz"). The panel's
+    /// own resolution is the higher one; the lower one is not a second option.</summary>
+    private static readonly Regex DualModeRx = new(@"\bdual[-\s]?mode\b", O);
     private static readonly Regex DeadPixelRx = new(
         @"dead\s*pixel|stuck\s*pixel|hot\s*pixel|minor\s+(?:screen\s+)?defect|minor\s+(?:dead|damage|blemish)", O);
     private static readonly Regex NoStandRx = new(
@@ -909,13 +1056,27 @@ public static partial class PartListingParser
     /// is followed by "inch", so the plain inch scan sees one size and would
     /// attribute a multi-size listing to the 24" band.</summary>
     private static readonly Regex MultiSizeRx = new(
-        @"\d{2}(?:\.\d)?(?:\s*/\s*\d{2}(?:\.\d)?)+\s*(?:inch\b|in\b|[\x22\u2033\u201d])", O);
+        @"\d{1,2}(?:\.\d)?(?:\s*/\s*\d{1,2}(?:\.\d)?)+\s*(?:inch\b|in\b|[\x22\u2033\u201d])", O);
+    /// <summary>Several diagonals in a row without separators between the last
+    /// one and the unit ("24 27 32inch", "21.5 23.8 32Inch") - a pick-list.</summary>
+    private static readonly Regex SizeListRx = new(
+        @"(?<![\d.])\d{1,2}(?:\.\d{1,2})?(?:[\s,/&-]+\d{1,2}(?:\.\d{1,2})?){1,6}\s*(?:inch\b|in\b|[\x22\u2033\u201d])", O);
     private static readonly Regex MonitorDamageRx = new(
         @"scratch|backlight\s+bleed|backlight\s+issue|bright\s+spot|pressure\s+mark", O);
     private static readonly Regex MonitorAccessoryRx = new(
         @"\bstand\s+only\b|\bspeakers?\s+for\b|\bbutton\s+(?:control\s+)?panel\b|\bcontrol\s+panel\b" +
         @"|\bmain\s+board\b|\bpcb\b|\bbase\s+(?:led\s+)?panel\b|\baccessor(?:y|ies)\s+for\b" +
         @"|\bpower\s+board\b|\bscreen\s+only\b|\bpanel\s+only\b", O);
+
+    /// <summary>A width x height pair read like <see cref="SeriesMapper.ResolutionOf"/>:
+    /// by the height, since that is what the names mean (1440 lines = "1440p").</summary>
+    private static string ResClass(int w, int h)
+    {
+        if (h >= 2000 || w >= 3800) return "4K";
+        if (h >= 1400 || w >= 2500) return "1440p";
+        if (h >= 1000 || w >= 1900) return "1080p";
+        return "";
+    }
 
     public static MonitorParse ParseMonitor(string title)
     {
@@ -934,17 +1095,54 @@ public static partial class PartListingParser
             r.Inches = sizes[0];
             r.AmbiguousSize = sizes.Count > 1 || MultiSizeRx.IsMatch(title);
         }
-        var res = ResRx.Match(title);
-        if (res.Success)
+
+        // Several diagonals in a row sharing one unit ("24 27 32inch") are a
+        // pick-list: every number in the run counts as a size.
+        foreach (Match m in SizeListRx.Matches(title))
+            foreach (Match n in Regex.Matches(m.Value, @"\d{1,2}(?:\.\d{1,2})?"))
+                if (double.TryParse(n.Value, System.Globalization.CultureInfo.InvariantCulture, out var listed))
+                {
+                    var rounded = (int)Math.Round(listed, MidpointRounding.AwayFromZero);
+                    if (!sizes.Contains(rounded)) sizes.Add(rounded);
+                }
+        if (sizes.Count > 1) r.AmbiguousSize = true;
+
+        // Every resolution the title states, in order. A width x height pair is
+        // taken out of the text first so its numbers are not read a second time.
+        var classes = new List<string>();
+        var rest = WxHRx.Replace(title, " ");
+        foreach (Match m in WxHRx.Matches(title))
         {
-            var tok = res.Groups[1].Value.ToLowerInvariant().Replace(" ", "");
-            r.Resolution = tok switch
-            {
-                "3840x2160" or "4k" or "2160p" or "uhd" => "4K",
-                "2560x1440" or "1440p" or "qhd" or "wqhd" or "2k" => "1440p",
-                _ => "1080p",
-            };
+            var w = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            var h = int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            var cls = ResClass(w, h);
+            if (cls.Length == 0) r.UntrackedResolution = w + "x" + h;
+            else if (!classes.Contains(cls)) classes.Add(cls);
         }
+        foreach (Match m in NamedResRx.Matches(rest))
+        {
+            var g = m.Groups;
+            string cls;
+            if (g[1].Success) cls = g[1].Value switch { "1" => "1080p", "2" => "1440p", "4" => "4K", _ => "" };
+            else if (g[2].Success) cls = g[2].Value switch { "2160" => "4K", "1440" => "1440p", "1080" => "1080p", _ => "" };
+            else if (g[3].Success) cls = g[3].Value.ToLowerInvariant() switch { "uhd" => "4K", "fhd" => "1080p", _ => "1440p" };
+            else cls = "1080p";                                     // "full hd"
+            if (cls.Length == 0) r.UntrackedResolution = m.Value.Trim();
+            else if (!classes.Contains(cls)) classes.Add(cls);
+        }
+        if (classes.Count == 1) r.Resolution = classes[0];
+        else if (classes.Count > 1)
+        {
+            r.Resolution = classes[0];
+            r.AmbiguousResolution = !DualModeRx.IsMatch(title);
+            // A dual-mode panel is sold by its own (higher) resolution.
+            if (!r.AmbiguousResolution)
+                r.Resolution = classes.OrderByDescending(c => c == "4K" ? 3 : c == "1440p" ? 2 : 1).First();
+        }
+        // The name of a resolution the app does not track ("5K", "2560x1600")
+        // leaves the tracked one empty; the mapper says so.
+        if (classes.Count == 0 && r.UntrackedResolution.Length > 0) r.Resolution = "";
+
         var hz = HzRx.Match(title);
         if (hz.Success && int.TryParse(hz.Groups[1].Value, out var hzVal) && hzVal is >= 24 and <= 500)
             r.RefreshHz = hzVal;

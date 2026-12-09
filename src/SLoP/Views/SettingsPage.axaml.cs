@@ -150,6 +150,8 @@ public partial class SettingsPage : UserControl
         ChkScrapeAliexpress.IsChecked = s.ScrapeAliexpress;
         ChkWebScrapeSchedule.IsChecked = s.WebScrapeScheduleEnabled;
         LoadWebScrapeIntervals(s.WebScrapeIntervalMinutes);
+        LoadChoice(WebScrapeBudgetBox, WebScrapeBudgets, s.WebScrapeTimeBudgetMinutes, m => $"{m} minutes");
+        LoadChoice(WebScrapeHumanCheckBox, WebScrapeHumanChecks, s.WebScrapeHumanCheckMinutes, m => $"{m} minute{(m == 1 ? "" : "s")}");
         BrowserPathBox.Text = s.BrowserExecutablePath;
         ScrapeZipNote.Text = $"Store shipping is quoted for ZIP code {s.ZipCode} (the ZIP on the eBay connection card). Newegg listings show that shipping cost; an AliExpress card states free shipping or nothing, and a listing whose shipping is unknown is never ranked as the cheapest.";
         AiBackgroundBudgetBox.Value = s.AiBackgroundRecheckBudget;
@@ -247,6 +249,26 @@ public partial class SettingsPage : UserControl
         WebScrapeIntervalBox.SelectedIndex = items.IndexOf(IntervalLabel(minutes));
     }
 
+    /// <summary>v7.6: the offered pass lengths and security-check waits (minutes).
+    /// A saved value outside the list is added at the top so it still shows.</summary>
+    public static readonly int[] WebScrapeBudgets = { 5, 10, 15, Core.Scraping.LocalScrapeService.DefaultBudgetMinutes, 30, 45, 60, 90, 120, 180, 240 };
+    public static readonly int[] WebScrapeHumanChecks = { 1, 2, 3, Core.Scraping.LocalScrapeService.DefaultHumanCheckMinutes, 10, 15, 30 };
+
+    private static void LoadChoice(ComboBox box, int[] choices, int value, Func<int, string> label)
+    {
+        var items = choices.Select(label).ToList();
+        if (!choices.Contains(value)) items.Insert(0, label(value));
+        box.ItemsSource = items;
+        box.SelectedIndex = items.IndexOf(label(value));
+    }
+
+    private static int Pick(ComboBox box, int[] choices, Func<int, string> label, int fallback)
+    {
+        var picked = box.SelectedItem as string;
+        var hit = choices.FirstOrDefault(c => label(c) == picked);
+        return hit > 0 ? hit : fallback;
+    }
+
     private void SaveScrapeSettings()
     {
         var s = AppServices.Settings;
@@ -258,6 +280,10 @@ public partial class SettingsPage : UserControl
         s.WebScrapeIntervalMinutes = known.Minutes > 0
             ? known.Minutes
             : Core.Scraping.LocalScrapeScheduler.Clamp(s.WebScrapeIntervalMinutes);
+        s.WebScrapeTimeBudgetMinutes = Core.Scraping.LocalScrapeService.ClampBudget(
+            Pick(WebScrapeBudgetBox, WebScrapeBudgets, m => $"{m} minutes", s.WebScrapeTimeBudgetMinutes));
+        s.WebScrapeHumanCheckMinutes = Core.Scraping.LocalScrapeService.ClampHumanCheck(
+            Pick(WebScrapeHumanCheckBox, WebScrapeHumanChecks, m => $"{m} minute{(m == 1 ? "" : "s")}", s.WebScrapeHumanCheckMinutes));
         s.BrowserExecutablePath = (BrowserPathBox.Text ?? "").Trim();
         s.Save();
         AppServices.RebuildLocalScraper();

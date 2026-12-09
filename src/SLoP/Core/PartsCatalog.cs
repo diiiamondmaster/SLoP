@@ -621,6 +621,14 @@ public static class PartsCatalog
         new() { Id = "matx-solid", Name = "mATX case (no window)",
                 SearchQuery = "micro ATX",
                 SearchFloorUsd = 10, FitsBoards = new[] { "mATX", "ITX" }, SidePanel = "solid" },
+        // v7.6: Mini-ITX cases are their own series. v6 read the first board
+        // word in a title and filed every ITX case under mATX, so the mATX
+        // price history held 4-litre ITX shells. Both ITX series share one
+        // search; the listing's own wording on the side panel routes it.
+        new() { Id = "itx", Name = "ITX case (glass side panel)", SearchQuery = "Mini ITX case",
+                SearchFloorUsd = 10, FitsBoards = new[] { "ITX" }, SidePanel = "glass" },
+        new() { Id = "itx-solid", Name = "ITX case (no window)", SearchQuery = "Mini ITX case",
+                SearchFloorUsd = 8, FitsBoards = new[] { "ITX" }, SidePanel = "solid" },
     };
 
     public static readonly ChargerTypeDef[] ChargerTypes =

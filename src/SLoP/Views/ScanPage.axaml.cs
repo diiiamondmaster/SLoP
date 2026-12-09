@@ -243,9 +243,9 @@ public partial class ScanPage : UserControl
         };
         BtnWebPreviewPopOut.Click += (_, _) =>
         {
-            // Without an owner the preview would be an ordinary window with its
-            // own taskbar button; the owner is what keeps it tied to the app.
-            if (TopLevel.GetTopLevel(this) is Window owner) ScrapePreview.TogglePopup(owner);
+            // The owner keeps the preview tied to the app; its taskbar button
+            // (v7.6) is what lets it be minimized and brought back.
+            ScrapePreview.TogglePopup(TopLevel.GetTopLevel(this) as Window);
         };
         ScrapePreview.AttachInline(WebPreviewImage, WebPreviewPlaceholder);
         ScrapePreview.Bind();

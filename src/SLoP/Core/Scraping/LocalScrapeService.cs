@@ -1,19 +1,31 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace SLoP.Core.Scraping;
 
-/// <summary>One scrape target: a store, a search query or a category URL, and
-/// the tracked category its listings are filed under.</summary>
-public sealed record LocalScrapeTarget(string Source, string Query, string Url, string Category, int MaxPages = 1);
-
 /// <summary>A status line from a running pass, for the Scan page and the
-/// preview window ("Newegg - details - 40 of 96").</summary>
+/// preview window ("Newegg - search - 12 of 141 - 550W power supply").</summary>
 public sealed record LocalScrapeProgress(string Source, string Stage, int Done, int Total, string Detail);
+
+/// <summary>Where one store's rotation stands. Written after every pass and read
+/// by the Scan page: how much of the plan is covered, which search comes next
+/// and whether the store is resting after a check.</summary>
+public sealed record ScrapeCoverage(string Source, int Covered, int Planned, string Next,
+    DateTime? CooldownUntilUtc, string LastNote, int HeldUp = 0, bool Resting = false)
+{
+    /// <summary>The search the next pass starts with, or why the store waits.</summary>
+    public string Status => Resting
+        ? $"resting until {CooldownUntilUtc!.Value.ToLocalTime():h:mm tt} - {LastNote}"
+        : HeldUp > 0
+            ? $"next: {Next} - {HeldUp} search{(HeldUp == 1 ? "" : "es")} held up by a security check run first"
+            : $"next: {Next}";
+}
 
 /// <summary>The result of one web-store pass - what was fetched, mapped and
 /// recorded, plus every store that was blocked or misconfigured.</summary>
@@ -27,34 +39,73 @@ public sealed class LocalScrapeSummary
     /// <summary>Product pages opened for specifications and the shipping quote.</summary>
     public int DetailsFetched { get; set; }
     public int DetailsCached { get; set; }
+    /// <summary>Searches of the plan this pass ran to the end - an empty answer
+    /// counts, a page that did not load does not.</summary>
+    public int SearchesDone { get; set; }
+    /// <summary>How many searches the enabled stores plan in one rotation.</summary>
+    public int SearchesPlanned { get; set; }
+    /// <summary>Searches of the rotation that did not run yet. The next pass
+    /// starts with them.</summary>
+    public int SearchesRemaining { get; set; }
+    /// <summary>Searches that loaded and came back without a single product.</summary>
+    public int SearchesEmpty { get; set; }
+    /// <summary>Checks that stopped a search because nobody cleared them.</summary>
+    public int HumanChecks { get; set; }
     public Dictionary<string, int> RejectedByReason { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> Errors { get; } = new();
     public List<string> Notes { get; } = new();
     public bool Blocked { get; set; }
     public TimeSpan Duration { get; set; }
+
+    /// <summary>Adds another store's figures to this one. The stores run side by
+    /// side, each with a summary of its own.</summary>
+    internal void Absorb(LocalScrapeSummary other)
+    {
+        Listings += other.Listings;
+        Mapped += other.Mapped;
+        Rejected += other.Rejected;
+        SeriesTouched += other.SeriesTouched;
+        PagesFetched += other.PagesFetched;
+        DetailsFetched += other.DetailsFetched;
+        DetailsCached += other.DetailsCached;
+        SearchesDone += other.SearchesDone;
+        SearchesPlanned += other.SearchesPlanned;
+        SearchesRemaining += other.SearchesRemaining;
+        SearchesEmpty += other.SearchesEmpty;
+        HumanChecks += other.HumanChecks;
+        foreach (var (reason, count) in other.RejectedByReason)
+            RejectedByReason[reason] = RejectedByReason.TryGetValue(reason, out var n) ? n + count : count;
+        Errors.AddRange(other.Errors);
+        Notes.AddRange(other.Notes);
+        Blocked |= other.Blocked;
+    }
 }
 
 /// <summary>
-/// v7.5: the web-store scraper that sits next to the eBay scan. It reads
-/// Newegg category pages and AliExpress search pages through one shared
-/// <see cref="ScrapeBrowser"/>, files every listing onto a tracked series with
-/// the category-driven <see cref="SeriesMapper"/>, and writes the survivors
-/// into the same listing_snapshots / price_points tables the eBay scan uses.
-/// The list pages, price history, deals and wizard then see the stores with no
-/// further plumbing.
+/// The web-store scraper that sits next to the eBay scan. It runs the search
+/// plan of <see cref="ScrapePlan"/> through one shared <see cref="ScrapeBrowser"/>,
+/// files every listing onto a tracked series with the category-driven
+/// <see cref="SeriesMapper"/>, and writes the survivors into the same
+/// listing_snapshots / price_points tables the eBay scan uses.
 ///
-/// What changed from v7.4:
-///  - Newegg runs cases, monitors, motherboards and CPU coolers; AliExpress
-///    runs the small goods - fans, Wi-Fi, ARGB controllers, thermal paste, zip
-///    ties, cable extensions, RAM heatsinks - plus coolers and motherboards.
-///    Fans and Wi-Fi no longer come from Newegg, per the owner's ask.
-///  - Every Newegg case gets its product specification (cached for a week),
-///    which is what tells a glass case from a sheet-metal one.
-///  - Shipping is quoted for the owner's ZIP code where the store offers it.
-///    An unknown shipping cost is stored as -1, never as 0, so a listing with
-///    unknown shipping cannot pose as the cheapest one.
-///  - Listings are ranked cheapest-first (unflagged, shipping known, then
-///    price) instead of in the order the store happened to print them.
+/// v7.6 changed how a pass is run:
+///  - Searches come from the plan, not from a handful of broad categories: one
+///    search per board size, screen size and resolution, socket, cooler type,
+///    wattage, drive type and capacity, and RAM family. The search a listing was
+///    found by is kept with it and fills in what its title leaves out.
+///  - A pass has a time budget and a saved position. It picks up at the search
+///    the last pass did not reach, so nothing is skipped when time runs out or
+///    the app is closed.
+///  - A security check waits for the owner and the search then continues. A
+///    check nobody clears holds that search over - it runs again at the end of
+///    the pass and first in the next one - while the other searches carry on.
+///    A CAPTCHA, a refusal or four checks in a row rests the store for half an
+///    hour instead of ending its pass; the next pass resumes at the same search.
+///  - Both stores are searched at the same time, each with its own pacing.
+///  - Newegg product pages are opened for the cheapest listings first, as many
+///    as the budget allows; listings without one are still filed.
+///  - Shipping is quoted for the owner's ZIP code. An unknown shipping cost is
+///    stored as -1, never as 0, so it cannot pose as the cheapest offer.
 /// </summary>
 public sealed class LocalScrapeService : IDisposable
 {
@@ -63,6 +114,46 @@ public sealed class LocalScrapeService : IDisposable
     private static readonly TimeSpan PointSpacing = TimeSpan.FromHours(6);
     private static readonly StringComparison O = StringComparison.OrdinalIgnoreCase;
 
+    /// <summary>How long one web-store pass may take, from the first search to
+    /// the last product page. Two stores searching at their own pace cover the
+    /// parts a build needs in the first pass and the rest in the second.</summary>
+    public const int DefaultBudgetMinutes = 24;
+    public const int MinBudgetMinutes = 5;
+    public const int MaxBudgetMinutes = 240;
+    /// <summary>How long a security check waits for the owner to clear it.</summary>
+    public const int DefaultHumanCheckMinutes = 5;
+    public const int MinHumanCheckMinutes = 1;
+    public const int MaxHumanCheckMinutes = 30;
+
+    /// <summary>How long a store rests after a check nobody cleared: long enough
+    /// for the block to lift, short enough that the next scheduled pass tries
+    /// again while the owner may still be at the computer.</summary>
+    public static readonly TimeSpan CheckCooldown = TimeSpan.FromMinutes(30);
+    /// <summary>How long a store rests after refusing a request outright.</summary>
+    public static readonly TimeSpan DenialCooldown = TimeSpan.FromHours(2);
+    /// <summary>How many searches in a row a security check may hold up before the
+    /// store rests. On Newegg the check is intermittent (measured: 8 of 112
+    /// searches, never more than three in a row), so the pass carries on past a
+    /// blocked search and only a run of them means the store wants a pause.</summary>
+    public const int MaxHeldUpInARow = 4;
+
+    /// <summary>The share of the budget the searches may use. The rest is kept
+    /// for product pages, which only start once the searches are done.</summary>
+    public const double SearchShare = 0.6;
+    /// <summary>Product pages are read three tabs at a time behind the browser's
+    /// product-page pause, so one page costs about this much of the budget.</summary>
+    private static readonly TimeSpan PerProductPage = TimeSpan.FromMilliseconds(1600);
+    private const int DetailTabs = 3;
+    private const int MaxProductPagesPerPass = 400;
+
+    /// <summary>Rejections a product page can settle: the listing card leaves the
+    /// fact out and the specification table states it.</summary>
+    private static readonly string[] SpecReasons =
+    {
+        "socket not identified", "resolution not stated", "AIO radiator size not stated",
+        "wattage not stated", "the drive's interface is not stated",
+    };
+
     private readonly Db _db;
     private readonly Func<AppSettings> _settings;
     private readonly ScrapeBrowser? _browser;
@@ -70,7 +161,15 @@ public sealed class LocalScrapeService : IDisposable
     private readonly AliExpressScraper? _ali;
     private readonly Func<LocalScrapeTarget, CancellationToken, Task<ScrapeResult>>? _fetchOverride;
     private readonly Func<ScrapedListing, CancellationToken, Task<ScrapedListing>>? _detailOverride;
+    private readonly string? _statePath;
+    private readonly Func<DateTime> _utcNow;
     private readonly SemaphoreSlim _runGate = new(1, 1);
+    private readonly object _stateLock = new();
+    private ScrapeState? _lastState;
+    /// <summary>Test seam: a fixed share of the budget for searches, to run a
+    /// pass that runs out of time. Null = the <see cref="SearchShare"/> of the
+    /// time budget.</summary>
+    private readonly TimeSpan? _searchBudgetOverride;
 
     public event Action<LocalScrapeProgress>? Progress;
     public bool IsRunning { get; private set; }
@@ -78,85 +177,16 @@ public sealed class LocalScrapeService : IDisposable
     /// the Scan page); null when the service was built with a fetch override.</summary>
     public ScrapeBrowser? Browser => _browser;
 
-    /// <summary>Newegg: the big parts. Fans and Wi-Fi were removed in v7.5 -
-    /// AliExpress covers them now.</summary>
-    public static readonly LocalScrapeTarget[] NeweggTargets =
-    {
-        // Three pages of cases: most store titles never say whether the side
-        // panel is glass or steel, so the no-window series depends on volume
-        // plus the product specification of each case.
-        new(NeweggScraper.Source, "computer case", "https://www.newegg.com/Computer-Case/Category/ID-9", SeriesMapper.Case, 3),
-        new(NeweggScraper.Source, "monitor", "https://www.newegg.com/Computer-Monitor/SubCategory/ID-20", SeriesMapper.Monitor),
-        new(NeweggScraper.Source, "motherboard", "https://www.newegg.com/Motherboard/Category/ID-20", SeriesMapper.Motherboard, 2),
-        new(NeweggScraper.Source, "cpu cooler", "https://www.newegg.com/Fans-PC-Cooling/Category/ID-11", SeriesMapper.Cooler, 2),
-    };
-
-    private static readonly Lazy<LocalScrapeTarget[]> _aliTargets = new(BuildAliExpressTargets);
-
-    /// <summary>AliExpress: one search per series family, with ARGB and
-    /// non-ARGB variants searched separately so each series gets its own
-    /// offers instead of whatever a mixed search happened to return.</summary>
-    public static LocalScrapeTarget[] AliExpressTargets => _aliTargets.Value;
-
-    private static LocalScrapeTarget[] BuildAliExpressTargets()
-    {
-        var t = new List<LocalScrapeTarget>
-        {
-            new(AliExpressScraper.Source, "120mm PWM fan", "", SeriesMapper.Fan, 2),
-            new(AliExpressScraper.Source, "120mm fan no rgb", "", SeriesMapper.Fan),
-            new(AliExpressScraper.Source, "140mm PWM fan", "", SeriesMapper.Fan),
-            new(AliExpressScraper.Source, "120mm ARGB fan", "", SeriesMapper.Fan, 2),
-            new(AliExpressScraper.Source, "120mm argb fan 3 pack", "", SeriesMapper.Fan),
-            new(AliExpressScraper.Source, "140mm ARGB fan", "", SeriesMapper.Fan),
-            new(AliExpressScraper.Source, "USB wifi adapter", "", SeriesMapper.Wifi),
-            new(AliExpressScraper.Source, "PCIe wifi card", "", SeriesMapper.Wifi),
-            new(AliExpressScraper.Source, "wifi 6 pcie card", "", SeriesMapper.Wifi),
-            new(AliExpressScraper.Source, "argb controller with remote", "", SeriesMapper.ArgbController),
-            // Paste: one search per grams bucket so each size row is filled
-            // directly, plus tier-direct searches for the ends of the range
-            // (the owner's ~2 W/mK paste, and liquid metal).
-            new(AliExpressScraper.Source, "thermal paste 1g", "", SeriesMapper.ThermalPaste),
-            new(AliExpressScraper.Source, "thermal paste 2g", "", SeriesMapper.ThermalPaste),
-            new(AliExpressScraper.Source, "thermal paste 4g", "", SeriesMapper.ThermalPaste, 2),
-            new(AliExpressScraper.Source, "thermal paste 8g", "", SeriesMapper.ThermalPaste),
-            new(AliExpressScraper.Source, "thermal paste 15g", "", SeriesMapper.ThermalPaste),
-            new(AliExpressScraper.Source, "thermal paste 30g", "", SeriesMapper.ThermalPaste),
-            new(AliExpressScraper.Source, "thermal grease", "", SeriesMapper.ThermalPaste),
-            new(AliExpressScraper.Source, "low thermal conductivity paste", "", SeriesMapper.ThermalPaste),
-            new(AliExpressScraper.Source, "liquid metal thermal compound", "", SeriesMapper.ThermalPaste),
-            new(AliExpressScraper.Source, "zip ties", "", SeriesMapper.ZipTies),
-            new(AliExpressScraper.Source, "nylon cable ties", "", SeriesMapper.ZipTies),
-            new(AliExpressScraper.Source, "sleeved cable extension kit", "", SeriesMapper.CableExtension),
-            new(AliExpressScraper.Source, "argb psu cable extension", "", SeriesMapper.CableExtension),
-            new(AliExpressScraper.Source, "ddr5 ram heatsink", "", SeriesMapper.RamHeatsink),
-            new(AliExpressScraper.Source, "argb ram heatsink", "", SeriesMapper.RamHeatsink),
-            new(AliExpressScraper.Source, "cpu cooler", "", SeriesMapper.Cooler),
-            new(AliExpressScraper.Source, "aio 240 liquid cooler", "", SeriesMapper.Cooler),
-        };
-        foreach (var series in PartsCatalog.MotherboardSeries)
-            t.Add(new LocalScrapeTarget(AliExpressScraper.Source, MoboQuery(series), "", SeriesMapper.Motherboard));
-        return t.ToArray();
-    }
-
-    /// <summary>A motherboard search per socket. A few sockets sell under a
-    /// platform name ("X99", "Z390") rather than the socket number.</summary>
-    public static string MoboQuery(PartSeries series) => series.CapacityLabel switch
-    {
-        "LGA 1151 v1" => "LGA 1151 motherboard",
-        "LGA 1151 v2" => "Z390 motherboard",
-        "LGA 2011" => "X79 motherboard",
-        "LGA 2011-3" => "X99 motherboard",
-        "sTR4" => "X399 motherboard",
-        var label => label + " motherboard",
-    };
-
-    public LocalScrapeService(Db db, Func<AppSettings> settings, string? browserPath = null)
+    public LocalScrapeService(Db db, Func<AppSettings> settings, string? browserPath = null,
+        string? statePath = null, Func<DateTime>? utcNow = null)
     {
         _db = db;
         _settings = settings;
         _browser = new ScrapeBrowser(browserPath);
         _newegg = new NeweggScraper(_browser);
         _ali = new AliExpressScraper(_browser);
+        _statePath = statePath ?? Path.Combine(AppSettings.SettingsDir, "web_scrape_state.json");
+        _utcNow = utcNow ?? (() => DateTime.UtcNow);
     }
 
     /// <summary>Test seam: inject the search step (and optionally the product
@@ -164,13 +194,20 @@ public sealed class LocalScrapeService : IDisposable
     /// without a browser.</summary>
     public LocalScrapeService(Db db, Func<AppSettings> settings,
         Func<LocalScrapeTarget, CancellationToken, Task<ScrapeResult>> fetchOverride,
-        Func<ScrapedListing, CancellationToken, Task<ScrapedListing>>? detailOverride = null)
+        Func<ScrapedListing, CancellationToken, Task<ScrapedListing>>? detailOverride = null,
+        string? statePath = null, Func<DateTime>? utcNow = null, TimeSpan? searchBudget = null)
     {
         _db = db;
         _settings = settings;
         _fetchOverride = fetchOverride;
         _detailOverride = detailOverride;
+        _statePath = statePath;
+        _utcNow = utcNow ?? (() => DateTime.UtcNow);
+        _searchBudgetOverride = searchBudget;
     }
+
+    public static int ClampBudget(int minutes) => Math.Clamp(minutes, MinBudgetMinutes, MaxBudgetMinutes);
+    public static int ClampHumanCheck(int minutes) => Math.Clamp(minutes, MinHumanCheckMinutes, MaxHumanCheckMinutes);
 
     public void Dispose()
     {
@@ -179,27 +216,50 @@ public sealed class LocalScrapeService : IDisposable
     }
 
     /// <summary>
-    /// One pass over every enabled store. Each series' listings are written in
-    /// their own run, so a store that is blocked leaves the other store's
-    /// results intact.
+    /// One pass over every enabled store. The pass runs on a background thread
+    /// from beginning to end, so a busy or minimized window never holds it up.
     /// </summary>
-    public async Task<LocalScrapeSummary> RunAsync(CancellationToken ct = default)
+    public Task<LocalScrapeSummary> RunAsync(CancellationToken ct = default) =>
+        Task.Run(() => RunPassAsync(ct), ct);
+
+    private async Task<LocalScrapeSummary> RunPassAsync(CancellationToken ct)
     {
         var summary = new LocalScrapeSummary();
         if (!await _runGate.WaitAsync(0, ct)) { summary.Notes.Add("a web-store pass is already running"); return summary; }
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var clock = Stopwatch.StartNew();
         IsRunning = true;
         try
         {
             var s = _settings();
             var zip = (s.ZipCode ?? "").Trim();
-            _browser?.BeginRun();
-            if (s.ScrapeNewegg)
-                summary.Blocked |= await RunStoreAsync(NeweggScraper.Source, NeweggTargets, zip, summary, ct);
-            if (s.ScrapeAliexpress)
-                summary.Blocked |= await RunStoreAsync(AliExpressScraper.Source, AliExpressTargets, zip, summary, ct);
-            if (!s.ScrapeNewegg && !s.ScrapeAliexpress)
-                summary.Notes.Add("both web stores are switched off in Settings");
+            var budget = TimeSpan.FromMinutes(ClampBudget(s.WebScrapeTimeBudgetMinutes));
+            if (_browser != null)
+            {
+                _browser.BeginRun();
+                _browser.HumanCheckTimeout = TimeSpan.FromMinutes(ClampHumanCheck(s.WebScrapeHumanCheckMinutes));
+            }
+            var state = ScrapeState.Load(_statePath);
+            var now = _utcNow();
+            var stores = EnabledPlans(s);
+            if (stores.Count == 0) summary.Notes.Add("both web stores are switched off in Settings");
+
+            // Each store runs alongside the other with the whole budget for
+            // itself: they answer at their own pace, and neither has to wait
+            // for the other's searches to finish.
+            var cancelled = 0;
+            var parts = await Task.WhenAll(stores.Select(store => Task.Run(async () =>
+            {
+                var part = new LocalScrapeSummary();
+                var st = state.For(store.source);
+                part.SearchesPlanned = store.plan.Length;
+                try { part.Blocked |= await RunStoreAsync(store.source, store.plan, st, zip, budget, part, now, state, ct); }
+                catch (OperationCanceledException) { Interlocked.Increment(ref cancelled); }
+                catch (Exception ex) { part.Errors.Add($"{store.source}: the pass stopped early - {ex.Message}"); }
+                return part;
+            }, ct)));
+            foreach (var part in parts) summary.Absorb(part);
+            SaveState(state);
+            if (Volatile.Read(ref cancelled) > 0) ct.ThrowIfCancellationRequested();
         }
         finally
         {
@@ -211,17 +271,280 @@ public sealed class LocalScrapeService : IDisposable
         return summary;
     }
 
-    private async Task<bool> RunStoreAsync(string source, LocalScrapeTarget[] targets, string zip,
-        LocalScrapeSummary summary, CancellationToken ct)
+    /// <summary>Writes the checkpoint and keeps it for the Scan page. Called
+    /// after each store's pass too, so a long pass in the other store does not
+    /// delay it.</summary>
+    private void SaveState(ScrapeState state)
     {
+        lock (_stateLock)
+        {
+            state.Save(_statePath);
+            _lastState = state;
+        }
+    }
+
+    private List<(string source, LocalScrapeTarget[] plan)> EnabledPlans(AppSettings s)
+    {
+        var stores = new List<(string, LocalScrapeTarget[])>();
+        if (s.ScrapeNewegg) stores.Add((NeweggScraper.Source, ScrapePlan.Newegg()));
+        if (s.ScrapeAliexpress) stores.Add((AliExpressScraper.Source, ScrapePlan.AliExpress()));
+        return stores;
+    }
+
+    /// <summary>Where every enabled store's rotation stands, for the Scan page.</summary>
+    public List<ScrapeCoverage> Coverage()
+    {
+        var state = _lastState ?? ScrapeState.Load(_statePath);
+        var list = new List<ScrapeCoverage>();
+        foreach (var (source, plan) in EnabledPlans(_settings()))
+        {
+            if (plan.Length == 0) continue;
+            var st = state.For(source);
+            st.Deferred.RemoveAll(k => !plan.Any(t => string.Equals(t.Key, k, O)));
+            var next = plan.FirstOrDefault(t => st.Deferred.Any(k => string.Equals(k, t.Key, O)))
+                       ?? plan[((st.Cursor % plan.Length) + plan.Length) % plan.Length];
+            list.Add(new ScrapeCoverage(source, CoveredOf(st, plan), plan.Length, next.Query,
+                st.CooldownUntilUtc, st.LastNote, st.Deferred.Count,
+                st.CooldownUntilUtc is { } until && until > _utcNow()));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// One store's share of a pass: searches until the search share of the
+    /// budget is used (or the rotation is complete), then product pages, then
+    /// filing. A search stops the saved position only when it ran to its end,
+    /// so a store that is stopped by a check resumes with that search next time.
+    /// </summary>
+    private async Task<bool> RunStoreAsync(string source, LocalScrapeTarget[] plan, ScrapeSourceState st, string zip,
+        TimeSpan budget, LocalScrapeSummary summary, DateTime now, ScrapeState state, CancellationToken ct)
+    {
+        var clock = Stopwatch.StartNew();
+        var waitAtStart = _browser?.HumanWait ?? TimeSpan.Zero;
+        // Time spent waiting for the owner to clear a check is not searching time.
+        TimeSpan Used() => clock.Elapsed - ((_browser?.HumanWait ?? TimeSpan.Zero) - waitAtStart);
+
+        if (st.CooldownUntilUtc is { } rest && rest > now)
+        {
+            summary.Notes.Add($"{source} rests until {rest.ToLocalTime():h:mm tt} - {st.LastNote}");
+            summary.SearchesRemaining = plan.Length - CoveredOf(st, plan);
+            return true;
+        }
+        st.CooldownUntilUtc = null;
+        st.Planned = plan.Length;
+        st.LastPassUtc = now;
+
+        // Searches a check held up in an earlier pass go first, then the rest of
+        // the rotation from the saved position - only the searches this rotation
+        // has not reached yet, so a pass never repeats what an earlier pass of
+        // the same rotation already read. Keys that are no longer in the plan
+        // are dropped.
+        st.Deferred.RemoveAll(k => !plan.Any(t => string.Equals(t.Key, k, O)));
+        st.Loaded.RemoveAll(k => !plan.Any(t => string.Equals(t.Key, k, O)));
+        if (st.RotationDone >= plan.Length)
+        {
+            // The rotation stepped over the whole plan: the next one starts here.
+            st.RotationDone = 0;
+            st.Loaded.Clear();
+        }
+        var held = plan.Where(t => st.Deferred.Any(k => string.Equals(k, t.Key, O))).ToArray();
+        var rotation = ScrapePlan.From(plan, st.Cursor).Take(plan.Length - st.RotationDone).ToArray();
+        var order = held.Concat(rotation).GroupBy(t => t.Key, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToArray();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var scraped = new List<(LocalScrapeTarget target, ScrapedListing l)>();
+        var byCategory = new Dictionary<string, (int searches, int listings)>(StringComparer.OrdinalIgnoreCase);
+        var searchBudget = _searchBudgetOverride ?? TimeSpan.FromTicks((long)(budget.Ticks * SearchShare));
+        var done = 0;
+        var reached = 0;   // searches of the rotation this pass went through, finished or held over
+        var heldUp = 0;    // searches in a row that a check or a dead page stopped
         var blocked = false;
-        for (var i = 0; i < targets.Length; i++)
+
+        void HoldOver(LocalScrapeTarget target)
+        {
+            st.Deferred.RemoveAll(k => string.Equals(k, target.Key, O));
+            st.Deferred.Add(target.Key);
+        }
+
+        // Runs one search. 0: it ran to its end. 1: a check or a dead page held
+        // it up - it is deferred and the pass carries on. 3: it did not load and
+        // is left for the next rotation. 2: the store must rest.
+        async Task<int> RunOneAsync(LocalScrapeTarget target, int index, int total)
+        {
+            var result = await SearchAsync(source, target, index, total, summary, ct);
+            summary.PagesFetched += result.PagesFetched;
+            foreach (var e in result.Errors) summary.Errors.Add($"{source}/{target.Category}: {e}");
+
+            var fresh = 0;
+            foreach (var l in result.Listings)
+            {
+                if (l.SourceItemId.Length == 0 || !seen.Add(l.SourceItemId)) continue;
+                ApplySearch(source, target, l);
+                scraped.Add((target, l));
+                fresh++;
+            }
+            Count(byCategory, target.Category, fresh);
+
+            if (result.Blocked)
+            {
+                // Pressing on after a CAPTCHA or a refusal would only deepen the
+                // block: the store rests and the saved position stays where it is.
+                // A plain security check is often gone by the next search, so the
+                // search is held over instead and the pass carries on.
+                summary.HumanChecks++;
+                if (result.BlockedKind == PageKind.Challenge && heldUp < MaxHeldUpInARow)
+                {
+                    heldUp++;
+                    HoldOver(target);
+                    if (heldUp == 1)
+                        summary.Notes.Add($"{source}: a security check on the search \"{target.Query}\" was not cleared - " +
+                                          "the search runs again at the end of this pass and first in the next one; the other searches carry on");
+                    return 1;
+                }
+                var denial = result.BlockedKind == PageKind.Denied;
+                st.CooldownUntilUtc = now.Add(denial ? DenialCooldown : CheckCooldown);
+                st.LastNote = denial
+                    ? $"it refused the search \"{target.Query}\""
+                    : result.BlockedKind == PageKind.Captcha
+                        ? $"a CAPTCHA on the search \"{target.Query}\" was not solved"
+                        : $"a security check on the search \"{target.Query}\" was not cleared";
+                summary.Notes.Add($"{source} {st.LastNote}; it rests until {st.CooldownUntilUtc.Value.ToLocalTime():h:mm tt}" +
+                                  " and then continues with that search");
+                return 2;
+            }
+
+            // A search that did not load at all - a timeout, a tab that crashed -
+            // is held over the same way and tried again later in the pass, up to
+            // four a pass. What is still not loading after that is left for the
+            // next rotation and reported; it never stops the store.
+            var loaded = result.PagesFetched > 0 || result.NoResults || result.Listings.Count > 0;
+            if (!loaded && heldUp < MaxHeldUpInARow)
+            {
+                heldUp++;
+                HoldOver(target);
+                if (heldUp == 1)
+                    summary.Notes.Add($"{source}: the search \"{target.Query}\" did not load - " +
+                                      "it runs again at the end of this pass and first in the next one");
+                return 1;
+            }
+            if (loaded) heldUp = 0;
+            st.Deferred.RemoveAll(k => string.Equals(k, target.Key, O));
+            if (loaded)
+            {
+                done++;
+                summary.SearchesDone++;
+                if (result.NoResults) summary.SearchesEmpty++;
+                st.Loaded.RemoveAll(k => string.Equals(k, target.Key, O));
+                st.Loaded.Add(target.Key);
+            }
+            Report(source, "search", index + 1, total, loaded ? $"{target.Query}: {fresh} new listings" : $"{target.Query}: the page did not load");
+            return loaded ? 0 : 3;
+        }
+
+        for (var i = 0; i < order.Length; i++)
         {
             ct.ThrowIfCancellationRequested();
-            var target = targets[i];
-            Report(source, "search", i, targets.Length, target.Query);
+            if (Used() >= searchBudget)
+            {
+                if (done == 0) summary.Notes.Add($"{source}: the pass had no time left for a search");
+                break;
+            }
+            var outcome = await RunOneAsync(order[i], i, order.Length);
+            // A search that made the store rest is not stepped over: the saved
+            // position stays on it.
+            if (outcome == 2) { blocked = true; break; }
+            if (i >= held.Length) reached = Math.Max(reached, Array.IndexOf(rotation, order[i]) + 1);
+        }
+
+        // What the check held up gets another try while the pass still has time
+        // and the store is not resting; what is still held over runs first in the
+        // next pass.
+        if (!blocked && st.Deferred.Count > 0 && Used() < searchBudget)
+        {
+            var retry = plan.Where(t => st.Deferred.Any(k => string.Equals(k, t.Key, O))).ToArray();
+            for (var i = 0; i < retry.Length && Used() < searchBudget; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var outcome = await RunOneAsync(retry[i], i, retry.Length);
+                if (outcome == 2) { blocked = true; break; }
+                // Still not loading at the end of the pass: it stays first in line for the next one.
+                if (outcome == 3) HoldOver(retry[i]);
+            }
+        }
+
+        st.Cursor = (st.Cursor + reached) % plan.Length;
+        st.RotationDone = Math.Min(plan.Length, st.RotationDone + reached);
+        // What the rotation still owes, the held-over searches included.
+        var covered = CoveredOf(st, plan);
+        summary.SearchesRemaining = plan.Length - covered;
+        if (!blocked) st.LastNote = "";
+
+        var kept = scraped.Count;
+        st.LastListings = kept;
+        if (kept > 0)
+        {
+            // What earlier passes already read from the product pages comes first,
+            // then a filing attempt on what every listing says by itself.
+            var hasSpec = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (_, l) in scraped) ApplyCached(source, l, zip, summary, hasSpec);
+            var (filed, rescue) = MapFirst(scraped);
+
+            // Product pages for what is still missing, cheapest first, as many as
+            // the rest of the budget allows.
+            await EnrichAsync(source, rescue, filed, hasSpec, zip, budget - Used(), summary, ct);
+
+            RecordAsync(source, scraped, summary, ct);
+            st.LastMapped = summary.Mapped;
+        }
+        else
+        {
+            st.LastMapped = 0;
+        }
+
+        summary.Notes.Add(Detail(source, plan.Length, done, kept, summary.Mapped, byCategory, blocked, summary.SearchesRemaining,
+            st.Deferred.Count));
+        SaveState(state);
+        Report(source, "done", plan.Length, plan.Length, $"{summary.Mapped} listings filed");
+        return blocked;
+    }
+
+    /// <summary>How many searches of the plan the current rotation covered: those
+    /// that ran to their end. A search that is held over or did not load counts
+    /// only once it runs.</summary>
+    private static int CoveredOf(ScrapeSourceState st, LocalScrapeTarget[] plan) =>
+        plan.Count(t => st.Loaded.Any(k => string.Equals(k, t.Key, O)));
+
+    private static string Detail(string source, int planned, int done, int listings, int mapped,
+        Dictionary<string, (int searches, int listings)> byCategory, bool blocked, int remaining, int heldUp)
+    {
+        var text = $"{source}: {done} of {planned} searches run this pass";
+        if (listings > 0) text += $", {listings} listings found, {mapped} filed";
+        if (byCategory.Count > 0)
+            text += " (" + string.Join(", ", byCategory.Select(kv => $"{kv.Value.searches} {kv.Key} search{(kv.Value.searches == 1 ? "" : "es")}, {kv.Value.listings} listings")) + ")";
+        if (heldUp > 0) text += $"; {heldUp} search{(heldUp == 1 ? "" : "es")} held up by a security check run first in the next pass";
+        if (remaining > heldUp) text += blocked ? $"; {remaining} searches wait until the store is asked again" : $"; {remaining} searches continue in the next pass";
+        else if (remaining == 0) text += "; every search of the plan is covered";
+        return text;
+    }
+
+    private static void Count(Dictionary<string, (int searches, int listings)> byCategory, string category, int fresh)
+    {
+        var pair = byCategory.TryGetValue(category, out var old) ? old : (0, 0);
+        byCategory[category] = (pair.Item1 + 1, pair.Item2 + fresh);
+    }
+
+    /// <summary>
+    /// Runs one search. A search that loaded is finished, with or without
+    /// products. One that did not load at all - a timeout, a dead tab - gets a
+    /// second try in the same pass; if that fails too it is left for the next
+    /// rotation and reported, so one bad page never stops the store.
+    /// </summary>
+    private async Task<ScrapeResult> SearchAsync(string source, LocalScrapeTarget target, int index, int total,
+        LocalScrapeSummary summary, CancellationToken ct)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            Report(source, "search", index, total, attempt == 0 ? target.Query : $"{target.Query} (retrying)");
             ScrapeResult result;
             try
             {
@@ -230,34 +553,15 @@ public sealed class LocalScrapeService : IDisposable
                     : await FetchAsync(target, ct);
             }
             catch (OperationCanceledException) { throw; }
-            catch (Exception ex)
-            {
-                result = new ScrapeResult { Source = source, Errors = { $"{target.Query}: {ex.Message}" } };
-            }
+            catch (Exception ex) { result = new ScrapeResult { Source = source, Errors = { ex.Message } }; }
 
-            blocked |= result.Blocked;
-            summary.PagesFetched += result.PagesFetched;
-            foreach (var e in result.Errors) summary.Errors.Add($"{source}/{target.Category}: {e}");
-            var fresh = 0;
-            foreach (var l in result.Listings)
-                if (l.SourceItemId.Length > 0 && seen.Add(l.SourceItemId)) { scraped.Add((target, l)); fresh++; }
-            summary.Notes.Add($"{source}/{target.Category} \"{target.Query}\": {fresh} listings");
-            Report(source, "search", i + 1, targets.Length, $"{target.Query}: {fresh} listings");
-            if (result.Blocked)
+            if (result.Blocked || result.PagesFetched > 0 || result.NoResults || result.Listings.Count > 0) return result;
+            if (attempt >= 1)
             {
-                // The store showed a CAPTCHA / challenge page. Pressing on would
-                // only deepen the block, so the rest of the store waits for the next pass.
-                summary.Notes.Add($"{source} blocked the browser after \"{target.Query}\" - the rest of the store waits for the next pass");
-                break;
+                summary.Errors.Add($"{source}: the search \"{target.Query}\" did not load twice - it is tried again later");
+                return result;
             }
         }
-        if (scraped.Count > 0)
-        {
-            await EnrichAsync(source, scraped, zip, summary, ct);
-            await RecordAsync(source, scraped, zip, summary, ct);
-        }
-        Report(source, "done", targets.Length, targets.Length, $"{summary.Mapped} listings filed");
-        return blocked;
     }
 
     private async Task<ScrapeResult> FetchAsync(LocalScrapeTarget target, CancellationToken ct)
@@ -269,22 +573,133 @@ public sealed class LocalScrapeService : IDisposable
         return new ScrapeResult { Source = target.Source, Errors = { $"no scraper for store \"{target.Source}\"" } };
     }
 
-    // ------------------------------------------------------------ product details
+    // ------------------------------------------------------------ the search that found a listing
 
     /// <summary>
-    /// Opens the product pages worth opening before anything is filed. On
-    /// Newegg that is every case (its specification decides glass or no
-    /// window) and any listing whose shipping the listing page did not state.
-    /// AliExpress product pages sit behind a CAPTCHA, so its search cards are
-    /// used as they are.
+    /// The search a listing was found by travels with it. The mapper uses the
+    /// board size, screen size or resolution the search already fixes whenever
+    /// the listing itself does not state them, and the search is stored with
+    /// the listing so a row can say where it came from.
     /// </summary>
-    private async Task EnrichAsync(string source, List<(LocalScrapeTarget target, ScrapedListing l)> items,
-        string zip, LocalScrapeSummary summary, CancellationToken ct)
+    private void ApplySearch(string source, LocalScrapeTarget target, ScrapedListing l)
     {
-        var todo = items.Where(x => NeedsDetails(x.target, x.l)).ToList();
-        if (todo.Count == 0 || (_detailOverride == null && !source.Equals(NeweggScraper.Source, O))) return;
-        var gate = new SemaphoreSlim(3);                 // three tabs at a time
-        var done = 0;
+        l.Specs["search"] = target.Query;
+        if (target.FormHint != null) l.Specs["search_form"] = target.FormHint;
+        if (target.SizeHint != null) l.Specs["search_size"] = target.SizeHint;
+        if (target.ResHint != null) l.Specs["search_res"] = target.ResHint;
+        if (target.FormHint == null && target.SizeHint == null && target.ResHint == null) return;
+
+        // A broader search may find the same listing first in a later pass. The
+        // hint is kept with the listing for a week so it does not move between
+        // series from one pass to the next.
+        var cached = _db.GetScrapeSpecs(source, l.SourceItemId, SpecCacheAge)
+                     ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var changed = false;
+        Remember(cached, "__hint_form", target.FormHint, ref changed);
+        Remember(cached, "__hint_size", target.SizeHint, ref changed);
+        Remember(cached, "__hint_res", target.ResHint, ref changed);
+        if (changed) _db.PutScrapeSpecs(source, l.SourceItemId, cached);
+    }
+
+    private static void Remember(Dictionary<string, string> cached, string key, string? value, ref bool changed)
+    {
+        if (value == null || (cached.TryGetValue(key, out var old) && old == value)) return;
+        cached[key] = value;
+        changed = true;
+    }
+
+    /// <summary>
+    /// Applies what an earlier pass read from the listing's product page: its
+    /// specification, a shipping quote made for the same ZIP code, and the
+    /// search hints kept for it. Returns whether a specification is on file.
+    /// </summary>
+    private bool ApplyCached(string source, ScrapedListing l, string zip, LocalScrapeSummary summary, HashSet<string> hasSpec)
+    {
+        var cached = _db.GetScrapeSpecs(source, l.SourceItemId, SpecCacheAge);
+        if (cached == null) return false;
+        var spec = false;
+        foreach (var (k, v) in cached)
+        {
+            if (k.StartsWith("__", StringComparison.Ordinal)) continue;
+            l.Specs[k] = v;
+            spec = true;
+        }
+        Restore(cached, "__hint_form", "search_form", l);
+        Restore(cached, "__hint_size", "search_size", l);
+        Restore(cached, "__hint_res", "search_res", l);
+        if (!l.Shipping.HasValue && cached.TryGetValue("__ship_zip", out var forZip) && forZip == zip &&
+            decimal.TryParse(cached.GetValueOrDefault("__ship"), NumberStyles.Number, CultureInfo.InvariantCulture, out var ship))
+        {
+            l.Shipping = ship;
+            l.ShipToZip = zip;
+            l.ShipCountry = "US";
+            summary.DetailsCached++;
+        }
+        if (spec) hasSpec.Add(l.SourceItemId);
+        return spec;
+    }
+
+    private static void Restore(Dictionary<string, string> cached, string key, string spec, ScrapedListing l)
+    {
+        if (cached.TryGetValue(key, out var value) && !l.Specs.ContainsKey(spec)) l.Specs[spec] = value;
+    }
+
+    // ------------------------------------------------------------ product details
+
+    /// <summary>A listing and the series it was filed onto.</summary>
+    private sealed record Filed(LocalScrapeTarget Target, ScrapedListing Listing, PartListing Part);
+
+    /// <summary>A filing attempt on what the listing cards say by themselves.
+    /// Returns the listings that could be filed and those that could not for
+    /// want of one fact a product page states.</summary>
+    private static (List<Filed> filed, List<(LocalScrapeTarget target, ScrapedListing l)> rescue) MapFirst(
+        List<(LocalScrapeTarget target, ScrapedListing l)> items)
+    {
+        var filed = new List<Filed>();
+        var rescue = new List<(LocalScrapeTarget, ScrapedListing)>();
+        foreach (var (target, l) in items)
+        {
+            if (SeriesMapper.TryMap(l, target.Category, out var part, out var reason))
+            {
+                filed.Add(new Filed(target, l, part!));
+                continue;
+            }
+            if (Array.IndexOf(SpecReasons, reason) >= 0) rescue.Add((target, l));
+        }
+        return (filed, rescue);
+    }
+
+    /// <summary>
+    /// Opens the product pages worth opening, cheapest first and only as many as
+    /// the time allows: listings that could not be filed for want of one fact,
+    /// then cases without a specification on file (the product page decides
+    /// glass or steel and which boards fit), then listings whose shipping the
+    /// card did not state. AliExpress product pages sit behind a CAPTCHA, so its
+    /// search cards are used as they are.
+    /// </summary>
+    private async Task EnrichAsync(string source,
+        List<(LocalScrapeTarget target, ScrapedListing l)> rescue, List<Filed> filed, HashSet<string> hasSpec,
+        string zip, TimeSpan timeLeft, LocalScrapeSummary summary, CancellationToken ct)
+    {
+        if (timeLeft <= TimeSpan.Zero || (_detailOverride == null && !source.Equals(NeweggScraper.Source, O))) return;
+        var todo = new List<(LocalScrapeTarget target, ScrapedListing l)>();
+        foreach (var x in rescue.OrderBy(x => x.l.Price)) todo.Add(x);
+        foreach (var x in filed.Where(x => x.Target.Category == SeriesMapper.Case && !hasSpec.Contains(x.Listing.SourceItemId))
+                     .OrderBy(x => x.Listing.Price))
+            todo.Add((x.Target, x.Listing));
+        foreach (var x in filed.Where(x => x.Target.Category != SeriesMapper.Case && !x.Listing.Shipping.HasValue)
+                     .OrderBy(x => x.Listing.Price))
+            todo.Add((x.Target, x.Listing));
+
+        // Only as many pages as the remaining time pays for; the rest is filed
+        // as it is and gets its page on a later pass.
+        var fit = Math.Min(MaxProductPagesPerPass, (int)(timeLeft.Ticks / PerProductPage.Ticks));
+        var wanted = todo.Count;
+        todo = todo.Take(fit).ToList();
+        if (todo.Count == 0) return;
+        if (wanted > todo.Count)
+            summary.Notes.Add($"{source}: {todo.Count} of {wanted} product pages read this pass - the rest is filed as the cards describe it and read next time");
+
         if (_newegg != null && source.Equals(NeweggScraper.Source, O))
         {
             try
@@ -295,12 +710,17 @@ public sealed class LocalScrapeService : IDisposable
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { summary.Notes.Add($"Newegg ship-to ZIP not set: {ex.Message}"); }
         }
+
+        var clock = Stopwatch.StartNew();
+        var gate = new SemaphoreSlim(DetailTabs);
+        var done = 0;
         await Task.WhenAll(todo.Select(async x =>
         {
             await gate.WaitAsync(ct);
             try
             {
-                await EnrichOneAsync(x.target, x.l, zip, summary, ct);
+                if (clock.Elapsed >= timeLeft) return;
+                await EnrichOneAsync(source, x.l, zip, summary, ct);
                 var n = Interlocked.Increment(ref done);
                 if (n % 8 == 0 || n == todo.Count) Report(source, "details", n, todo.Count, x.l.Title);
             }
@@ -308,10 +728,8 @@ public sealed class LocalScrapeService : IDisposable
         }));
     }
 
-    private static bool NeedsDetails(LocalScrapeTarget target, ScrapedListing l) =>
-        target.Category == SeriesMapper.Case || (!l.Shipping.HasValue && target.Source != AliExpressScraper.Source);
-
-    private async Task EnrichOneAsync(LocalScrapeTarget target, ScrapedListing l, string zip,
+    /// <summary>Loads one product page and keeps what it said in the cache.</summary>
+    private async Task EnrichOneAsync(string source, ScrapedListing l, string zip,
         LocalScrapeSummary summary, CancellationToken ct)
     {
         if (_detailOverride != null)
@@ -321,24 +739,7 @@ public sealed class LocalScrapeService : IDisposable
             summary.DetailsFetched++;
             return;
         }
-        if (_newegg == null || !target.Source.Equals(NeweggScraper.Source, O)) return;
-
-        var cached = _db.GetScrapeSpecs(NeweggScraper.Source, l.SourceItemId, SpecCacheAge);
-        if (cached != null)
-        {
-            foreach (var (k, v) in cached)
-                if (!k.StartsWith("__", StringComparison.Ordinal)) l.Specs[k] = v;
-            // A shipping quote belongs to the ZIP it was quoted for.
-            if (cached.TryGetValue("__ship_zip", out var z) && z == zip &&
-                decimal.TryParse(cached.GetValueOrDefault("__ship"), NumberStyles.Number, CultureInfo.InvariantCulture, out var ship))
-            {
-                l.Shipping = ship;
-                l.ShipToZip = zip;
-                l.ShipCountry = "US";
-                summary.DetailsCached++;
-                return;
-            }
-        }
+        if (_newegg == null || !source.Equals(NeweggScraper.Source, O)) return;
 
         NeweggProductInfo? info;
         try { info = await _newegg.FetchProductAsync(l.Url, ct); }
@@ -364,7 +765,17 @@ public sealed class LocalScrapeService : IDisposable
             store["__ship"] = info.Shipping.Value.ToString(CultureInfo.InvariantCulture);
             store["__ship_zip"] = info.ShipToZip ?? zip;
         }
-        if (store.Count > 0) _db.PutScrapeSpecs(NeweggScraper.Source, l.SourceItemId, store);
+        else
+        {
+            // The page states no shipping cost: remember that, so the next pass
+            // does not open the same page just to read the same nothing.
+            store["__ship_zip"] = info.ShipToZip ?? zip;
+        }
+        var cached = _db.GetScrapeSpecs(source, l.SourceItemId, SpecCacheAge);
+        if (cached != null)
+            foreach (var (k, v) in cached)
+                if (k.StartsWith("__hint_", StringComparison.Ordinal)) store.TryAdd(k, v);
+        if (store.Count > 0) _db.PutScrapeSpecs(source, l.SourceItemId, store);
     }
 
     private static void Copy(ScrapedListing from, ScrapedListing to)
@@ -380,28 +791,17 @@ public sealed class LocalScrapeService : IDisposable
 
     // ------------------------------------------------------------------ recording
 
-    private static readonly string[] SpecReasons =
+    /// <summary>Files the listings onto their series and writes them. Every
+    /// listing is filed again here, so one whose product page was read a moment
+    /// ago goes in with what that page said.</summary>
+    private void RecordAsync(string source, List<(LocalScrapeTarget target, ScrapedListing l)> items,
+        LocalScrapeSummary summary, CancellationToken ct)
     {
-        "socket not identified", "resolution not stated", "AIO radiator size not stated", "board size not stated",
-    };
-
-    /// <summary>Files the listings onto their series and writes them.</summary>
-    private async Task RecordAsync(string source, List<(LocalScrapeTarget target, ScrapedListing l)> items,
-        string zip, LocalScrapeSummary summary, CancellationToken ct)
-    {
+        summary.Listings = items.Count;
         var bySeries = new Dictionary<string, (PartSeries series, List<(ScrapedListing l, PartListing p)> rows)>(StringComparer.OrdinalIgnoreCase);
         foreach (var (target, l) in items)
         {
-            summary.Listings++;
             if (SeriesMapper.TryMap(l, target.Category, out var part, out var reason)) { Add(bySeries, l, part!); continue; }
-            // A listing the first pass could not place for want of a specification
-            // gets its product page and one more try.
-            if (Array.IndexOf(SpecReasons, reason) >= 0 && !l.Specs.ContainsKey("__enriched"))
-            {
-                l.Specs["__enriched"] = "1";
-                await EnrichOneAsync(target, l, zip, summary, ct);
-                if (SeriesMapper.TryMap(l, target.Category, out part, out reason)) { Add(bySeries, l, part!); continue; }
-            }
             Reject(summary, reason);
         }
 
@@ -453,6 +853,7 @@ public sealed class LocalScrapeService : IDisposable
             summary.SeriesTouched++;
             WritePoint(runId, series.Id, now, rows, snapshot.Count, source, summary);
         }
+        summary.Rejected = items.Count - summary.Mapped;
     }
 
     private static void Add(Dictionary<string, (PartSeries series, List<(ScrapedListing l, PartListing p)> rows)> bySeries,
@@ -465,7 +866,6 @@ public sealed class LocalScrapeService : IDisposable
 
     private static void Reject(LocalScrapeSummary summary, string reason)
     {
-        summary.Rejected++;
         summary.RejectedByReason[reason] = summary.RejectedByReason.TryGetValue(reason, out var n) ? n + 1 : 1;
     }
 

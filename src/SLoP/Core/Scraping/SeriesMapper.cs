@@ -38,6 +38,11 @@ public static class SeriesMapper
     public const string ZipTies = "zip-ties";
     public const string CableExtension = "cable-ext";
     public const string RamHeatsink = "ram-heatsink";
+    /// <summary>v7.6: the catalog kinds the stores are searched for per series.</summary>
+    public const string Psu = "psu";
+    public const string Charger = "charger";
+    public const string Drive = "drive";
+    public const string Ram = "ram";
 
     private const RegexOptions O = RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant;
 
@@ -207,6 +212,10 @@ public static class SeriesMapper
                 ZipTies => MapZipTies(l, title, out reason),
                 CableExtension => MapCableExtension(l, title, chips, out reason),
                 RamHeatsink => MapRamHeatsink(l, title, chips, out reason),
+                Psu => MapPsu(l, title, out reason),
+                Charger => MapCharger(l, title, out reason),
+                Drive => MapDrive(l, title, out reason),
+                Ram => MapRam(l, title, out reason),
                 _ => null,
             };
         }
@@ -240,16 +249,25 @@ public static class SeriesMapper
         why = "";
         var specs = l.Specs;
         var p = PartListingParser.ParseCase(title);
-        if (p.Accessory) { why = "case accessory (panel, filter, bracket, whole PC)"; return null; }
+        if (p.NotCase) { why = "not a computer case (" + p.NotCaseMatch + ")"; return null; }
+        if (p.Accessory) { why = "case accessory or not a case (" + p.AccessoryMatch + ")"; return null; }
         if (!CaseWordRx.IsMatch(title) && !specs.Keys.Any(k => CaseSpecRx.IsMatch(k)))
         { why = "not a computer case"; return null; }
 
         var side = ClassifySidePanel(title, specs);
         var form = CaseFormFactor(title, specs);
+        // v7.6: a search is about one board size ("micro ATX case"). When the
+        // listing itself says nothing, the search is what is known - the listing
+        // is filed there and says so, instead of drifting into the ATX series.
+        var formFromSearch = false;
+        if (form.Length == 0 && l.Specs.TryGetValue("search_form", out var searchForm) && searchForm.Length > 0)
+        {
+            form = searchForm;
+            formFromSearch = true;
+        }
         if (form == "E-ATX") form = "ATX";           // tracked as a full-size ATX case
-        var matx = form is "mATX" or "ITX";
-        var series = PartsCatalog.Find(matx ? (side == "solid" ? "case-matx-solid" : "case-matx")
-                                             : (side == "solid" ? "case-atx-solid" : "case-atx"));
+        var typeId = form switch { "mATX" => "matx", "ITX" => "itx", _ => "atx" };
+        var series = PartsCatalog.Find(side == "solid" ? $"case-{typeId}-solid" : $"case-{typeId}");
         if (series == null) { why = "no case series"; return null; }
 
         var part = new PartListing
@@ -271,6 +289,8 @@ public static class SeriesMapper
         if (!part.FanArgb && part.Fans > 0) part.FanArgb = SpecFanLit(specs);
         if (form.Length == 0)
             part.FlagReason = "board size not stated - verify it fits your motherboard";
+        else if (formFromSearch)
+            part.FlagReason = "board size taken from the search - the listing does not state it";
         if (CasePsuRx.IsMatch(title) || specs.Any(kv => kv.Key.Contains("power supply", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(kv.Value, @"\bincluded\b|\byes\b|\d{3,4}\s*w\b", O)))
             part.FlagReason = Join(part.FlagReason, "includes a power supply (the build avoids a duplicate)");
         if (side.Length > 0) l.Specs["side_panel"] = side == "glass" ? "window" : "no window";
@@ -386,13 +406,49 @@ public static class SeriesMapper
 
     // ---------------------------------------------------------------- monitors
 
+    /// <summary>
+    /// What a store search for a monitor returns that is not a desktop PC
+    /// monitor (live AliExpress and Newegg results, v7.6): televisions, the
+    /// small camera / field / director screens sold as "4K monitor", bare LCD
+    /// panels for repair, industrial open-frame and touch panels, Android
+    /// tablets and signage, drawing tablet screens, portable monitors.
+    /// </summary>
+    private static readonly Regex MonitorNotMonitorRx = new(
+        @"\btvs?\b|\btelevision\b|\bdvd\b|\bportable\b|\bhandheld\b" +
+        @"|\btouch\s*-?\s*screen\b|\btouch\s*monitor\b|\bcapacitive\s+(?:touch|panel)|\bresistive\s+touch|\bpcap\b|\b10[-\s]?point\s+touch\b" +
+        @"|\bindustrial\b|\bopen\s*-?\s*frame\b|\bpanel\s+mount\b|\bembedded\s+(?:panel|mount|installation)|\bmetal\s+shell\b" +
+        @"|\bandroid\b|\btablet\b|\ball[-\s]in[-\s]one\b|\brk\d{4}\b|\bsmart\s*(?:screen|display)\b|\bwindows\b" +
+        @"|\bcctv\b|\bsecurity\s+(?:monitor|display|camera)|\bbaby\s+monitor\b|\bcar\s+(?:monitor|display)\b|\bbackup\s+camera\b" +
+        @"|\braspberry\s*pi\b|\bmicroscope\b|\bendoscope\b|\belectronic\s+whiteboard\b|\bwhiteboard\b|\binteractive\b" +
+        @"|\bsignage\b|\badvertising\s+(?:machine|display|screen|player)\b|\bkiosk\b|\bdigital\s+(?:calendar|signage|photo\s*frame|picture\s*frame)\b" +
+        @"|\bphoto\s+frame\b|\bfield\s+monitor\b|\bcamera\s+(?:field\s+)?monitor\b|\bdirector\s+monitor\b|\bbroadcast\b|\bsdi\b" +
+        @"|\bdrawing\s+tablet\b|\bpen\s+display\b|\bgraphics\s+tablet\b|\bdigitizer\b|\bhuion\b|\bxp[\s-]?pen\b|\bwacom\b|\bkamvas\b" +
+        @"|\blcd\s+screen\s+model\b|\blcd\s+panel\b|\breplacement\s+(?:screen|panel|display)\b|\bfor\s+repair\b|\breplacement\s+part" +
+        @"|\bbare\s+panel\b|\bdriver\s+board\b|\blogic\s+board\b|\bpcb\b|\bcontroller\s+board\b|\bmedical\b|\bnursing\b|\bendoscopy\b" +
+        @"|\blive\s*stream(?:ing)?\s+monitor\b|\bsmart\s*board\b|\bclock\b|\bmirror\b" +
+        @"|\bmonitor\s+(?:arm|stand|mount|bracket|base)\b|\btv\s+(?:stand|bracket)\b|\bvesa\s+(?:mount|bracket|adapter|plate)\b" +
+        @"|\b(?:hdmi|dp|displayport|dvi|vga|type-c|usb-c)\s+cable\b|\bmounting\s+bracket\b|\bscreen\s+protector\b|\bremote\s+control\b", O);
+    /// <summary>Several monitors in one offer ("2 pack", "set of 2"): the price
+    /// covers more than one screen.</summary>
+    private static readonly Regex MonitorMultiPackRx = new(
+        @"\b\d+\s*-?\s*pack\b|\bpack\s+of\s+\d|\bset\s+of\s+\d|\bpair\s+of\s+monitors?|\b\d+\s*(?:pcs|pieces|units)\b|\blot\s+of\b|\btwo\s+monitors?\b|\b\d+\s+monitors\b", O);
+    /// <summary>Sold as refurbished or used, as the title says.</summary>
+    private static readonly Regex MonitorRefurbRx = new(@"\brefurbished\b|\bopen\s*-?\s*box\b|\bused\b|\bsecond[-\s]hand\b|\bex-display\b", O);
+
     private static PartListing? MapMonitor(ScrapedListing l, string title, out string why)
     {
         why = "";
         var p = PartListingParser.ParseMonitor(title);
         if (p.Accessory || p.AmbiguousSize) { why = "monitor accessory or multi-size listing"; return null; }
+        if (MonitorNotMonitorRx.IsMatch(title)) { why = "not a desktop PC monitor (TV, panel, touch or industrial screen, accessory)"; return null; }
+        if (MonitorMultiPackRx.IsMatch(title)) { why = "multi-pack of monitors"; return null; }
+        if (p.AmbiguousResolution) { why = "multi-resolution pick-list (price is only the cheapest option)"; return null; }
+        if (p.Resolution.Length == 0 && p.UntrackedResolution.Length > 0)
+        { why = $"resolution {p.UntrackedResolution} is not one of the tracked ones (1080p, 1440p, 4K)"; return null; }
         var specs = l.Specs;
         var inches = p.Inches;
+        var sizeFromSearch = false;
+        var resFromSearch = false;
         if (inches == 0)
         {
             var size = SpecContains(specs, "screen size", "display size", "viewable", "panel size");
@@ -400,12 +456,24 @@ public static class SeriesMapper
             if (m.Success && decimal.TryParse(Regex.Match(m.Value, @"\d+(?:\.\d+)?").Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var d))
                 inches = (int)Math.Round(d, MidpointRounding.AwayFromZero);
         }
+        // v7.6: the search fixes size and resolution ("24 inch 1080p monitor");
+        // they stand in when the listing states neither, and the listing says so.
+        if (inches == 0 && int.TryParse(specs.GetValueOrDefault("search_size", ""), out var searchInches))
+        {
+            inches = searchInches;
+            sizeFromSearch = true;
+        }
         if (inches is < 20 or > 45) { why = "not a tracked monitor size"; return null; }
         var band = PartListingFilter.MonitorBandOf(inches);
         if (band == 0) { why = "size outside the tracked bands"; return null; }
 
         var res = p.Resolution;
         if (res.Length == 0) res = ResolutionOf(SpecContains(specs, "resolution"));
+        if (res.Length == 0 && specs.TryGetValue("search_res", out var searchRes) && searchRes.Length > 0)
+        {
+            res = searchRes;
+            resFromSearch = true;
+        }
         if (res.Length == 0) { why = "resolution not stated"; return null; }
         var panel = p.Panel.Length > 0 ? p.Panel : PanelOf(SpecContains(specs, "panel type", "panel") + " " + SpecExact(specs, "panel"));
         var hz = p.RefreshHz > 0 ? p.RefreshHz : FirstInt(SpecContains(specs, "refresh rate", "refresh"), 24, 500);
@@ -426,6 +494,9 @@ public static class SeriesMapper
             RefreshHz = hz, Panel = panel, NoStand = p.NoStand,
         };
         if (p.NoStand) part.FlagReason = "sold without the stand";
+        if (MonitorRefurbRx.IsMatch(title)) part.FlagReason = Join(part.FlagReason, "listed as refurbished or used");
+        if (sizeFromSearch) part.FlagReason = Join(part.FlagReason, "screen size taken from the search - the listing does not state it");
+        if (resFromSearch) part.FlagReason = Join(part.FlagReason, "resolution taken from the search - the listing does not state it");
         return part;
     }
 
@@ -791,7 +862,251 @@ public static class SeriesMapper
         return part;
     }
 
+    // ------------------------------------------------------------ power supplies
+
+    private static readonly Regex PsuWordRx = new(@"\bpower\s+suppl(?:y|ies)\b|\bpsu\b", O);
+    /// <summary>
+    /// A search for a wattage also returns what is not a desktop PC power supply:
+    /// LED drivers and other industrial 12 V supplies, the proprietary bricks of
+    /// brand-name desktops and servers, pulled units, and the bits sold beside a
+    /// power supply. A 10-pin or 14-pin main connector is one of those proprietary
+    /// shapes (Lenovo / HP / Dell small-form-factor boards); a real ATX supply
+    /// has 24 pins, and the only other pin counts a desktop title names belong to
+    /// the CPU and PCIe cables.
+    /// </summary>
+    private static readonly Regex PsuNotDesktopRx = new(
+        @"\bled\s+driver\b|\bindustrial\b|\bswitch(?:ing|ed)?\s+power\s+supply\b|\bcctv\b|\bmonitor\s+power\s+supply\b" +
+        @"|\bfor\s+(?:lenovo|hp|hewlett|dell|ibm|gateway|acer|toshiba|fujitsu|siemens|compaq|apple|imac|mac)\b" +
+        @"|\b(?:thinkcentre|thinkstation|optiplex|latitude|elitebook|prodesk|zbook|precision|poweredge|proliant|edgeserver)\b" +
+        @"|\bnuc\b|\blaptops?\b|\bnotebooks?\b|\bmini\s+pc\b|\bproprietary\b|\bredundant\b|\bhot-?swap\b" +
+        @"|\bserver\b|\brackmount\b|\bminer\b|\bmining\b|\bused\b|\bpulled\b|\btested\b|(?<!self\s)\btester\b" +
+        @"|(?<![+\d])\b(?:10|14)\s*-?\s*pin\b", O);
+    private static readonly Regex PsuEfficiencyRx = new(
+        @"\b80\s*plus\s*(?:platinum|titanium|gold|silver|bronze|white)?\b|\b(?:platinum|titanium|gold|silver|bronze)\s+certified\b", O);
+
+    /// <summary>
+    /// A desktop PC power supply, one series per wattage. The rules are the eBay
+    /// filter's: the wattage must be stated once (a pick-list's price is only its
+    /// cheapest option), an SFX / TFX / Flex or redundant unit is not an ATX
+    /// supply, a unit sold without its cables is not usable, and the price per
+    /// watt has to be plausible. The eBay brand allow-list is a FLAG here rather
+    /// than a reject: a store shelf has no no-name used pool, and a known brand
+    /// is still the one to buy, so it ranks first.
+    /// </summary>
+    private static PartListing? MapPsu(ScrapedListing l, string title, out string why)
+    {
+        why = "";
+        if (!PsuWordRx.IsMatch(title)) { why = "not a power supply"; return null; }
+        // The title first; a store card's feature list answers only when the
+        // title names no single wattage ("ASUS TUF GAMING 450B PSU" + "450 W").
+        var p = PartListingParser.ParsePsu(title, ListingFacts(l));
+        if (PsuNotDesktopRx.IsMatch(title)) { why = "not a desktop PC power supply (OEM, server, industrial or pulled)"; return null; }
+        if (p.NonAtxFormFactor) { why = "SFX / TFX / Flex or server-redundant unit"; return null; }
+        if (p.CablesAreTheProduct) { why = "modular cable kit, not the unit"; return null; }
+        if (p.CablesMissing || p.UnitOnly) { why = "unit sold without its cables"; return null; }
+        if (p.MultiPack) { why = "multi-pack of power supplies"; return null; }
+        if (p.WattageAmbiguous) { why = "multi-wattage pick-list (price is only the cheapest option)"; return null; }
+        if (p.WattageW == 0) { why = "wattage not stated"; return null; }
+        var series = PartsCatalog.PsuSeries.FirstOrDefault(s => Math.Abs(p.WattageW - s.WattageW) <= Math.Max(15, s.WattageW * 0.03));
+        if (series == null) { why = $"no PSU series near {p.WattageW}W"; return null; }
+        var perWatt = (double)l.Total / series.WattageW;
+        if (perWatt < 0.02 || perWatt > 1.20)
+        { why = $"${perWatt:F2} per watt outside the sanity range $0.02-$1.20"; return null; }
+
+        l.Specs["wattage"] = series.WattageW + " W";
+        var modularity = p.SemiModular ? "semi" : p.FullyModular ? "full" : "";
+        if (modularity.Length > 0) l.Specs["modular"] = modularity == "full" ? "fully modular" : "semi-modular";
+        var efficiency = PsuEfficiencyRx.Match(title);
+        if (efficiency.Success) l.Specs["efficiency"] = Regex.Replace(efficiency.Value.Trim().ToLowerInvariant(), @"\s+", " ");
+        var brand = p.Brand.Length > 0 ? p.Brand : CardBrand(l);
+        if (brand.Length > 0) l.Specs["brand"] = brand;
+        var part = new PartListing { Candidate = ToCandidate(l), Series = series, CapacityGb = 0, ModularType = modularity };
+        // The card states a brand the title leaves out (Newegg lists "Brand:").
+        var known = p.NameBrand || PartListingParser.PsuBrands.Any(b => brand.Length > 0 && b.rx.IsMatch(brand));
+        if (!known) part.FlagReason = "brand not on the reliability list - see the eBay list for the makes to prefer";
+        return part;
+    }
+
+    private static string CardBrand(ScrapedListing l) =>
+        l.Specs.TryGetValue("brand", out var b) ? b.Trim() : "";
+
+    // ---------------------------------------------------------------- chargers
+
+    /// The machine itself, not its brick: a laptop title that mentions the
+    /// charger it comes with.
+    private static readonly Regex LaptopNotChargerRx = new(
+        @"\b(?:intel\s+core|core\s+i\d|amd\s+ryzen|ryzen\s+\d|nvidia|geforce|radeon|rtx|gtx|windows\s*\d+)\b" +
+        @"|\b\d{2}(?:\.\d)?\s*(?:inch|in\b|″)\b|\bfhd\b|\bips\b|\bbacklit\s+keyboard\b|\bwebcam\b", O);
+
+    /// <summary>
+    /// A laptop charger, one series per wattage - the market is organized by
+    /// watts, and the connector and the brand are listing attributes (the eBay
+    /// rule). The wattage must be stated once; a 65 W brick is filed under 65 W
+    /// even when it also powers a 45 W machine.
+    /// </summary>
+    private static PartListing? MapCharger(ScrapedListing l, string title, out string why)
+    {
+        why = "";
+        if (!PartListingParser.IsChargerTitle(title)) { why = "not a charger or AC adapter"; return null; }
+        var p = PartListingParser.ParseCharger(title);
+        if (p.Accessory) { why = "charger accessory (cable, tip, car charger, power bank)"; return null; }
+        if (LaptopNotChargerRx.IsMatch(title)) { why = "the laptop itself, not its charger"; return null; }
+        if (p.WattageAmbiguous) { why = "multi-wattage pick-list (price is only the cheapest option)"; return null; }
+        if (p.WattageW == 0) { why = "wattage not stated"; return null; }
+        var series = PartsCatalog.ChargerSeries.FirstOrDefault(s => Math.Abs(p.WattageW - s.WattageW) <= Math.Max(5, s.WattageW * 0.03));
+        if (series == null) { why = $"no charger series near {p.WattageW}W"; return null; }
+
+        l.Specs["wattage"] = series.WattageW + " W";
+        if (p.Connector.Length > 0) l.Specs["connector"] = p.Connector;
+        if (p.Universal) l.Specs["made_for"] = "universal / multi-brand";
+        else if (p.Brand.Length > 0) l.Specs["made_for"] = char.ToUpperInvariant(p.Brand[0]) + p.Brand.ToLowerInvariant()[1..];
+        var part = new PartListing
+        {
+            Candidate = ToCandidate(l), Series = series, CapacityGb = 0,
+            ChargerBrand = p.Brand, ChargerConnector = p.Connector, ChargerUniversal = p.Universal,
+        };
+        if (p.Universal) part.FlagReason = "universal/multi-brand charger - verify the tip fits your model";
+        if (p.Brand.Length == 0) part.FlagReason = Join(part.FlagReason, "brand not stated - verify connector compatibility");
+        return part;
+    }
+
+    // ------------------------------------------------------------------ drives
+
+    /// Drive accessories, the drives that are not one internal drive (external,
+    /// portable, USB), and multi-packs whose price covers several drives.
+    private static readonly Regex DriveNotInternalRx = new(
+        @"\benclosures?\b|\bcaddy\b|\bcases?\s+(?:only|for)\b|\bhousing\b|\badapters?\b|\bcables?\b|\bbrackets?\b" +
+        @"|\bduplicator\b|\bcloner?\b|\bexternal\b|\bportable\b|\busb\s*(?:2\.0|3|c)\b|\bthunderbolt\b|\bkeychains?\b", O);
+    private static readonly Regex DriveMultiPackRx = new(
+        @"(?<![0-9a-z.])[2-9]\s*x\s*(?:\d+(?:\.\d+)?\s*(?:gb|tb)\b|ssd|hdd|nvme|drives?\b)", O);
+    private static readonly Regex NvmeWordRx = new(@"\bnvme\b", O);
+
+    /// <summary>
+    /// One internal drive, filed under its type, capacity and - for NVMe - PCIe
+    /// generation, with the eBay filter's shape checks: a multi-capacity
+    /// pick-list is not a data point, SAS / Apple / hybrid drives fit no series,
+    /// an HDD must state 7200 rpm or more when it states a speed, and an SSD
+    /// must name its interface.
+    /// </summary>
+    private static PartListing? MapDrive(ScrapedListing l, string title, out string why)
+    {
+        why = "";
+        var p = PartListingParser.ParseDrive(title);
+        if (!p.IsSsd && !p.IsHdd) { why = "not a drive"; return null; }
+        if (DriveNotInternalRx.IsMatch(title) || DriveMultiPackRx.IsMatch(title))
+        { why = "drive accessory, external drive or multi-pack"; return null; }
+        if (p.IsSas || p.AppleProprietary || Regex.IsMatch(title, @"\bsshd\b", O))
+        { why = "enterprise SAS, Apple or hybrid drive"; return null; }
+        if (p.CapacityGb <= 0)
+        { why = p.CapacityAmbiguous ? "multi-capacity pick-list (price is only the cheapest option)" : "capacity not stated"; return null; }
+
+        string typeId;
+        string interfaceName;
+        var gen = 0;
+        if (p.IsM2Sata) { typeId = "m2-sata"; interfaceName = "M.2 SATA"; }
+        else if (p.IsNvme && !p.IsHdd && NvmeWordRx.IsMatch(title))
+        {
+            typeId = "nvme";
+            // Explicit generation in the title, else the known-model table, else
+            // Gen3 - the generation an NVMe drive without a token almost always is.
+            gen = p.GenConflict || p.ModelGenConflict ? 0 : p.PcieGen > 0 ? p.PcieGen : p.ModelGen > 0 ? p.ModelGen : 3;
+            if (gen == 0) { why = "conflicting PCIe generations in the title"; return null; }
+            interfaceName = "NVMe PCIe Gen" + gen;
+        }
+        else if (p.IsSsd && !p.IsHdd && p.IsSata) { typeId = "sata-ssd"; interfaceName = "SATA"; }
+        else if (p.IsHdd && !p.IsSsd)
+        {
+            typeId = "hdd";
+            interfaceName = "SATA";
+            if (p.Rpm > 0 && p.Rpm < 7000) { why = $"{p.Rpm} rpm drive - below the 7200 rpm floor"; return null; }
+            if (p.SataGbps > 0 && p.SataGbps < 6) { why = $"SATA {p.SataGbps} Gbps drive - below the 6 Gbps floor"; return null; }
+        }
+        else { why = "the drive's interface is not stated"; return null; }
+
+        var series = PartsCatalog.DriveSeries.FirstOrDefault(s => s.TypeId == typeId && (typeId != "nvme" || s.Gen == gen)
+            && PartsCatalog.CapacityMatches(s.CapacityGb, p.CapacityGb));
+        if (series == null) { why = $"no {typeId} series for {p.CapacityGb:0} GB"; return null; }
+        var perGb = (double)l.Total / p.CapacityGb;
+        var type = PartsCatalog.DriveType(typeId)!;
+        if (perGb < type.MinPerGb || perGb > type.MaxPerGb)
+        { why = $"${perGb:F3}/GB outside the sanity range ${type.MinPerGb:F3}-${type.MaxPerGb:F2}"; return null; }
+
+        l.Specs["capacity"] = series.CapacityLabel;
+        l.Specs["interface"] = interfaceName;
+        if (p.Rpm > 0) l.Specs["rpm"] = p.Rpm.ToString(CultureInfo.InvariantCulture);
+        if (p.Is25Inch || typeId == "sata-ssd") l.Specs["form_factor"] = "2.5-inch";
+        var part = new PartListing
+        {
+            Candidate = ToCandidate(l), Series = series, CapacityGb = p.CapacityGb, PcieGen = gen,
+        };
+        if (typeId == "hdd" && p.Is25Inch) part.FlagReason = "2.5-inch laptop-size HDD - 3.5-inch series";
+        return part;
+    }
+
+    // --------------------------------------------------------------------- RAM
+
+    /// RAM accessories and the modules that are no RAM kit: heat spreaders,
+    /// Optane persistent memory, CAMM modules.
+    private static readonly Regex RamNotMemoryRx = new(
+        @"\bram\s+coolers?\b|\bmemory\s+coolers?\b|\bheatsinks?\b|\bheat\s?spreaders?\b|\bthermal\s+pad\b" +
+        @"|\boptane\b|\bdcpmm\b|persistent\s+memory|\bpmem\b|3d\s*xpoint|\bcamm2?\b|\bmotherboard\b|\bgpu\b", O);
+    /// Several single sticks in one offer ("5x 8GB"): the price covers several
+    /// modules that are not a kit, so it belongs to no one capacity.
+    private static readonly Regex RamMultiPackRx = new(
+        @"(?<![0-9a-z])([5-9]|[1-9]\d)\s*x\s*(?:\d+(?:\.\d+)?\s*(?:gb|tb)\b|sticks?\b|modules?\b)", O);
+
+    /// <summary>
+    /// A RAM kit filed by generation, form factor (desktop / laptop) and ECC
+    /// registration into its family, and by its TOTAL capacity into a series -
+    /// the eBay rule ("DDR4 32GB" is the series; two 16 GB sticks or four 8 GB
+    /// ones is a listing attribute).
+    /// </summary>
+    private static PartListing? MapRam(ScrapedListing l, string title, out string why)
+    {
+        why = "";
+        var p = PartListingParser.ParseRam(title, ListingFacts(l));
+        if (RamNotMemoryRx.IsMatch(title) || RamMultiPackRx.IsMatch(title)) { why = "RAM accessory or a multi-pack of single sticks"; return null; }
+        if (p.DdrGeneration == 0 || p.WrongGeneration) { why = "DDR generation not identified"; return null; }
+        if (p.UnbufferedEcc) { why = "unbuffered ECC (neither consumer nor registered)"; return null; }
+        var typeId = "ddr" + p.DdrGeneration;
+        if (p.LaptopDimm) typeId += "-sodimm";
+        else if (p.RegisteredMention || p.EccMention) typeId += "-reg";
+        var type = PartsCatalog.RamType(typeId);
+        if (type == null) { why = $"no RAM family for {typeId}"; return null; }
+        // Registered ECC series take only ECC-worded listings; consumer series
+        // stay free of ECC and server wording.
+        if (type.RegisteredEcc && !(p.RegisteredMention || p.EccMention)) { why = "not ECC memory"; return null; }
+        if (!type.RegisteredEcc && p.EccOrServer) { why = "ECC / server memory in a consumer family"; return null; }
+        if (p.SticksUnsupported || p.Sticks < 1 || p.Sticks > 8) { why = "unsupported stick count"; return null; }
+        if (p.TotalGb <= 0)
+        { why = "capacity not stated or multi-capacity pick-list (price is only the cheapest option)"; return null; }
+        var series = PartsCatalog.RamSeries.FirstOrDefault(s => s.TypeId == typeId && PartsCatalog.RamCapacityMatches(s.CapacityGb, p.TotalGb));
+        if (series == null) { why = $"{type.Name} {p.TotalGb:0} GB is not a tracked capacity"; return null; }
+        var perGb = (double)l.Total / p.TotalGb;
+        if (perGb < type.MinPerGb || perGb > type.MaxPerGb)
+        { why = $"${perGb:F2}/GB outside the sanity range ${type.MinPerGb:F2}-${type.MaxPerGb:F2}"; return null; }
+
+        l.Specs["capacity"] = $"{p.TotalGb:0} GB";
+        l.Specs["memory"] = "DDR" + p.DdrGeneration + (p.LaptopDimm ? " SO-DIMM" : "");
+        if (p.Sticks > 1) l.Specs["sticks"] = p.Sticks + " x " + (p.TotalGb / p.Sticks).ToString("0.#", CultureInfo.InvariantCulture) + " GB";
+        if (p.SpeedMt > 0) l.Specs["speed"] = p.SpeedMt + " MT/s";
+        return new PartListing
+        {
+            Candidate = ToCandidate(l), Series = series, CapacityGb = p.TotalGb, Sticks = p.Sticks, SpeedMt = p.SpeedMt,
+        };
+    }
+
     // ------------------------------------------------------------------ shared
+
+    /// <summary>
+    /// The facts a listing carries besides its title: a store card's feature
+    /// list ("850 W | Full Modular", Newegg) or its attribute chips (eBay's
+    /// variant selection, AliExpress's "Black | 120 MM"). Read only where a
+    /// title leaves something out.
+    /// </summary>
+    private static string ListingFacts(ScrapedListing l) =>
+        l.Specs.TryGetValue("features", out var f) && f.Length > 0 ? f
+        : l.Specs.TryGetValue("chips", out var c) ? c : "";
 
     /// <summary>
     /// The tail every mapped listing goes through: the store's own "for parts"
@@ -832,6 +1147,8 @@ public static class SeriesMapper
         PartKind.Case => (10.0, 900.0),
         PartKind.Monitor => (50.0, 3500.0),
         PartKind.Motherboard => (10.0, 2000.0),
+        PartKind.Psu => (10.0, 2000.0),
+        PartKind.Charger => (5.0, 400.0),
         PartKind.Accessory => (0.5, 600.0),
         _ => (1.0, 4000.0),
     };

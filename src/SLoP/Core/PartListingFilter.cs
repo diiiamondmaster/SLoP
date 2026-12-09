@@ -641,16 +641,22 @@ public sealed partial class PartListingFilter
     private PartListing? EvaluateCase(PartSeries series, ListingCandidate l, string title, string condId, string cond, double? median)
     {
         var p = PartListingParser.ParseCase(title);
-        if (p.Accessory) return null;                       // panel / filter / fan pack / replacement / test bench / whole PC
+        if (p.Accessory || p.NotCase) return null;         // panel / filter / fan pack / replacement / test bench / whole PC / laptop bag
         if (Regex.IsMatch(title, @"\bas[-\s]?is\b|\bfor\s+parts\b|\bnot\s+working\b", O)) return null;
 
-        var wantMatx = series.TypeId.StartsWith("matx", StringComparison.Ordinal);
-        var isMatx = p.FormFactor is "mATX" or "ITX";
-        if (wantMatx)
+        // v7.6: three board sizes. An ITX case goes to the ITX series and an
+        // mATX case to the mATX one; E-ATX is tracked with ATX, as on the web
+        // store side. A series for a small board needs the title to confirm it.
+        var typeId = series.TypeId.Replace("-solid", "", StringComparison.Ordinal);
+        if (typeId == "itx")
         {
-            if (!isMatx) return null;                       // mATX series needs a confirmed small case
+            if (p.FormFactor != "ITX") return null;
         }
-        else if (isMatx || p.FormFactor == "E-ATX")
+        else if (typeId == "matx")
+        {
+            if (p.FormFactor != "mATX") return null;       // mATX series needs a confirmed small case
+        }
+        else if (p.FormFactor is "mATX" or "ITX")
         {
             return null;                                    // wrong form factor for the ATX series
         }

@@ -134,13 +134,15 @@ public class V61CategoryTests
 
     // ---------------- case parser + filter ----------------
 
+    // A case belongs to the largest board it is sold for: a "Micro ATX Mini ITX"
+    // tower takes a micro-ATX board, so it is a micro-ATX case (v7.6 rule).
     [Theory]
     [InlineData("Cooler Master MasterBox Q300L Micro-ATX PC Case", "mATX")]
     [InlineData("NZXT H510 ATX Mid Tower Case", "ATX")]
     [InlineData("Fractal Design Meshify C Tempered Glass ATX Computer Case", "ATX")]
-    [InlineData("darkFlash Micro ATX Mini ITX Tower Computer Case DLM22", "ITX")]
+    [InlineData("darkFlash Micro ATX Mini ITX Tower Computer Case DLM22", "mATX")]
     [InlineData("Lian Li PC-O11 Dynamic E-ATX Case", "E-ATX")]
-    public void Case_Form_Factor_Priority(string title, string expected)
+    public void Case_Form_Factor_Is_The_Largest_Board_The_Case_Takes(string title, string expected)
     {
         Assert.Equal(expected, PartListingParser.ParseCase(title).FormFactor);
     }

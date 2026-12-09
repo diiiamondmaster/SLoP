@@ -54,10 +54,12 @@ public sealed class NeweggScraper
 
     // ---------------------------------------------------------------- pages
 
-    /// <summary>The listing grid is rendered (and no challenge page is in front of it).</summary>
+    /// <summary>The listing grid is rendered (and no challenge page is in front
+    /// of it). Newegg serves its search and category pages as "goods-container"
+    /// cards; "item-title" is the hook of the older card layout.</summary>
     public static bool IsListingPage(string html) =>
         !ScrapeBrowser.IsCaptchaWall(html) &&
-        (html.Contains("item-title", O) || html.Contains("item-cell", O));
+        (html.Contains("goods-container", O) || html.Contains("item-title", O));
 
     /// <summary>A product page with its specification block.</summary>
     public static bool IsProductPage(string html) =>
@@ -77,14 +79,20 @@ public sealed class NeweggScraper
             var fetch = await _browser.FetchAsync(pageUrl, IsListingPage, ct);
             if (!fetch.Ok)
             {
+                // A check nobody cleared, or a refusal: the rest of this search
+                // would meet the same page, so the search ends here and the
+                // service pauses the store. Anything else is a page problem.
                 result.Blocked = fetch.Blocked || IsChallengeError(fetch.Error);
+                result.BlockedKind = fetch.Kind;
                 result.Errors.Add($"Newegg {label} page {pageNo}: {fetch.Error}");
                 break;
             }
             var listings = ParseCategory(fetch.Html!);
             if (listings.Count == 0)
             {
-                result.Errors.Add($"Newegg {label} page {pageNo} loaded without product cards.");
+                // The results page is there and holds no product cards: the store
+                // has nothing for this search. That is an answer, not a fault.
+                if (result.PagesFetched == 0) result.NoResults = true;
                 break;
             }
             result.Listings.AddRange(listings);
@@ -100,7 +108,8 @@ public sealed class NeweggScraper
     /// shipping options. Null when the page could not be read.</summary>
     public async Task<NeweggProductInfo?> FetchProductAsync(string productUrl, CancellationToken ct)
     {
-        var fetch = await _browser.FetchAsync(productUrl, IsProductPage, ct, attempts: 2, settleMs: 1200);
+        var fetch = await _browser.FetchAsync(productUrl, IsProductPage, ct, attempts: 2, settleMs: 1200,
+            pauseMs: ScrapeBrowser.ProductPauseMs);
         if (!fetch.Ok) return null;
         var text = fetch.Text ?? "";
         return new NeweggProductInfo
@@ -181,7 +190,7 @@ async ({ zip, strategy }) => {
     el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
   };
   const pattern = strategy === 0
-    ? /^\s*ship\s*to\b/i
+    ? /^\s*(?:ship\s*to|select\s+address|choose\s+your\s+location)\b/i
     : /^\s*(deliver(?:y)?\s*to|shipping\s*to|location)\b/i;
   const candidates = [...document.querySelectorAll('a, button, div, span, li, p, label')]
     .filter(el => visible(el) && pattern.test(norm(el.textContent)) && norm(el.textContent).length < 90)
@@ -237,10 +246,11 @@ async ({ zip, strategy }) => {
         return $"{url}{sep}Page={pageNo}";
     }
 
-    /// <summary>Parses Newegg category cards. The page uses hashed class names for
-    /// the grid but stable `item-cell` / `item-title` / `price-current` /
-    /// `price-ship` hooks, so the parser keys on those and falls back to the
-    /// title's ancestor when the cell class is absent.</summary>
+    /// <summary>Parses Newegg listing cards. The search and category pages
+    /// render each product as a "goods-container" card (v7.6; read by
+    /// <see cref="ParseGoods"/>): a title link, a feature list, a price block
+    /// and a delivery line. The older "item-cell" card layout is still read as
+    /// a fallback.</summary>
     public static List<ScrapedListing> ParseCategory(string html)
     {
         var list = new List<ScrapedListing>();
@@ -248,13 +258,23 @@ async ({ zip, strategy }) => {
         var doc = new HtmlDocument();
         doc.LoadHtml(html);
 
-        var cells = doc.DocumentNode.SelectNodes("//div[contains(@class,'item-cell')]");
-        if (cells != null && cells.Count > 0)
-        {
-            foreach (var cell in cells)
+        var goods = doc.DocumentNode.SelectNodes("//div[contains(@class,'goods-container')]");
+        if (goods != null)
+            foreach (var card in goods)
             {
-                var l = ParseCell(cell);
-                if (l != null) list.Add(l);
+                var g = ParseGoods(card);
+                if (g != null) list.Add(g);
+            }
+        if (list.Count == 0)
+        {
+            var cells = doc.DocumentNode.SelectNodes("//div[contains(@class,'item-cell')]");
+            if (cells != null && cells.Count > 0)
+            {
+                foreach (var cell in cells)
+                {
+                    var l = ParseCell(cell);
+                    if (l != null) list.Add(l);
+                }
             }
         }
         if (list.Count == 0)
@@ -275,6 +295,98 @@ async ({ zip, strategy }) => {
             .GroupBy(l => l.SourceItemId)
             .Select(g => g.First())
             .ToList();
+    }
+
+    /// <summary>
+    /// One "goods-container" card. The showcase tiles above the grid carry a
+    /// title but no price; a card without a price is skipped. The feature list
+    /// under the title ("850 W", "Full Modular", "Model #: ...") is kept as the
+    /// card's features: a fact the title leaves out ("Maximum Power: 850 W" on
+    /// a card whose title names no wattage) is read from there.
+    /// </summary>
+    private static ScrapedListing? ParseGoods(HtmlNode card)
+    {
+        var titleNode = card.SelectSingleNode(".//a[contains(@class,'goods-title')]");
+        var title = Clean(titleNode?.GetAttributeValue("title", ""));
+        if (title.Length == 0) title = Clean(titleNode?.InnerText);
+        if (title.Length < 4) return null;
+        var href = titleNode?.GetAttributeValue("href", "") ?? "";
+        if (href.Length == 0)
+            href = card.SelectSingleNode(".//a[contains(@class,'goods-img')]")?.GetAttributeValue("href", "") ?? "";
+
+        var price = ParsePrice(card.SelectSingleNode(".//*[contains(@class,'goods-price-current')]")?.InnerText);
+        if (price <= 0) return null;
+
+        var text = Clean(card.InnerText);
+        if (text.Contains("sold out", O) || text.Contains("out of stock", O)) return null;
+
+        var specs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var features = new List<string>();
+        foreach (var li in card.SelectNodes(".//ul[contains(@class,'goods-features')]/li") ?? Enumerable.Empty<HtmlNode>())
+        {
+            var t = Clean(li.InnerText);
+            if (t.Length == 0) continue;
+            var model = Regex.Match(t, @"^Model\s*#\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+            if (model.Success)
+            {
+                specs["model"] = model.Groups[1].Value.Trim();
+                continue;
+            }
+            if (t.Length <= 120) features.Add(t);
+        }
+        if (features.Count > 0) specs["features"] = string.Join(" | ", features);
+
+        var brand = Clean(card.SelectSingleNode(".//a[contains(@class,'goods-brand')]/img")?.GetAttributeValue("title", ""));
+        if (brand.Length > 0) specs["brand"] = brand;
+
+        var was = ParsePrice(card.SelectSingleNode(".//*[contains(@class,'goods-price-was')]")?.InnerText);
+        if (was > 0) specs["was_price"] = was.ToString("0.##", CultureInfo.InvariantCulture);
+
+        var delivery = Clean(card.SelectSingleNode(".//*[contains(@class,'product-delivery-title')]")?.InnerText);
+        var from = Regex.Match(delivery, @"\bfrom\s+([A-Za-z][A-Za-z .]{1,40})$", RegexOptions.IgnoreCase);
+        if (from.Success) specs["ships_from"] = from.Groups[1].Value.Trim();
+        var shipping = delivery.Length > 0 ? ParseShipping(delivery) : null;
+
+        var seller = Clean(card.SelectSingleNode(".//*[contains(@class,'goods-sold-by')]//strong")?.InnerText);
+        var ratings = Regex.Match(Clean(card.SelectSingleNode(".//*[contains(@class,'goods-rating-num')]")?.InnerText), @"\d+").Value;
+        if (ratings.Length > 0) specs["ratings"] = ratings;
+        var options = Clean(card.SelectSingleNode(".//*[contains(@class,'goods-more-options')]")?.InnerText);
+        if (options.Length is > 0 and <= 120) specs["options"] = options;
+        var promo = Regex.Match(text,
+            @"\+\s*\$\s*[\d.]+\s*off\s*w/\s*promo code\s*[A-Za-z0-9]+(?:[,.]?\s*(?:limited time offer|limited offer|ends\s*[\d/]+))*",
+            RegexOptions.IgnoreCase);
+        if (promo.Success) specs["promo"] = promo.Value.Trim();
+        if (text.Contains("sponsored", O)) specs["sponsored"] = "yes";
+
+        var image = card.SelectSingleNode(".//a[contains(@class,'goods-img')]//img")?.GetAttributeValue("src", "")
+                    ?? card.SelectSingleNode(".//img")?.GetAttributeValue("src", "") ?? "";
+        var lowerTitle = title.ToLowerInvariant();
+        var condition = lowerTitle.Contains("open box") || Clean(titleNode?.InnerText).Contains("open box", O) ? "Open Box"
+            : lowerTitle.Contains("refurbished") || lowerTitle.Contains("recertified") ? "Refurbished"
+            : "New";
+        var itemId = Regex.Match(href, @"N82E\d+").Value;
+        if (itemId.Length == 0) itemId = Regex.Match(href, @"/p/([^/?]+)").Groups[1].Value;
+        if (itemId.Length == 0) itemId = card.GetAttributeValue("data-itemnumber", "");
+        var url = href.Length > 0 ? href.Split('?')[0] : "";
+        if (itemId.Length > 0 && url.Length == 0) url = "https://www.newegg.com/p/" + itemId;
+
+        return new ScrapedListing
+        {
+            Source = Source,
+            SourceItemId = itemId,
+            ItemId = Source + ":" + itemId,
+            Title = title,
+            Url = url,
+            ImageUrl = image,
+            Price = price,
+            Shipping = shipping,
+            Currency = "USD",
+            Condition = condition,
+            Seller = seller.Length > 0 ? seller : "Newegg",
+            Brand = brand,
+            Category = Source,
+            Specs = specs,
+        };
     }
 
     private static ScrapedListing? ParseCell(HtmlNode cell)
@@ -446,8 +558,11 @@ async ({ zip, strategy }) => {
         var doc = new HtmlDocument();
         doc.LoadHtml(html ?? "");
 
-        var tables = doc.DocumentNode.SelectNodes("//div[contains(@id,'product-specs')]//table")
-                     ?? doc.DocumentNode.SelectNodes("//table");
+        // v7.6: only the specification tables of the product itself. The page
+        // also carries a comparison table (and an order-cutoff table); reading
+        // every table mixed five competitors' brands and models into one product.
+        var tables = doc.DocumentNode.SelectNodes("//div[contains(@class,'tab-pane')]//table[contains(@class,'table-horizontal')]")
+                     ?? doc.DocumentNode.SelectNodes("//table[not(ancestor::div[contains(@class,'table-comparison')])]");
         foreach (var table in tables ?? Enumerable.Empty<HtmlNode>())
         {
             var caption = Clean(table.SelectSingleNode("./caption")?.InnerText);
@@ -467,10 +582,18 @@ async ({ zip, strategy }) => {
         }
 
         // Text fallback: the same labels scanned from the rendered page text,
-        // line by line ("Side Panel Window: Tempered Glass").
-        if (pageText != null)
+        // line by line ("Side Panel Window: Tempered Glass"). Only the part of
+        // the page above the review/comparison section is read - the comparison
+        // table repeats every competitor's values under the same labels.
+        if (pageText != null && specs.Count == 0)
         {
-            foreach (var line in pageText.Split('\n'))
+            var cut = pageText;
+            foreach (var stop in new[] { "Customer Reviews", "Sold By", "Products Currently viewing" })
+            {
+                var idx = cut.IndexOf(stop, StringComparison.OrdinalIgnoreCase);
+                if (idx > 0) cut = cut[..idx];
+            }
+            foreach (var line in cut.Split('\n'))
             {
                 var l = line.Trim();
                 if (l.Length is 0 or > 200) continue;
@@ -535,6 +658,8 @@ async ({ zip, strategy }) => {
         return null;
     }
 
+    /// <summary>Whitespace collapsed and HTML entities decoded (a "title"
+    /// attribute is read by HtmlAgilityPack as written, "&amp;" included).</summary>
     private static string Clean(string? text) =>
-        Regex.Replace(text ?? "", @"\s+", " ").Trim();
+        Regex.Replace(System.Net.WebUtility.HtmlDecode(text ?? ""), @"\s+", " ").Trim();
 }

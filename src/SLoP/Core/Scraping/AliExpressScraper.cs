@@ -56,9 +56,10 @@ public sealed class AliExpressScraper
     }
 
     /// <summary>
-    /// Runs one search and reads up to <paramref name="maxPages"/> result pages
-    /// (48 cards each). A CAPTCHA wall ends the search at once and marks the
-    /// result blocked - the rest of the store is skipped for this run.
+    /// Runs one search and reads up to <paramref name="maxPages"/> result pages.
+    /// A check that nobody cleared, or a refusal, ends the search and marks the
+    /// result blocked - the service then pauses the store and carries on with
+    /// the next search on a later pass.
     /// </summary>
     public async Task<ScrapeResult> FetchSearchAsync(string query, int maxPages, CancellationToken ct)
     {
@@ -72,6 +73,7 @@ public sealed class AliExpressScraper
             if (!fetch.Ok)
             {
                 result.Blocked = fetch.Blocked;
+                result.BlockedKind = fetch.Kind;
                 result.Errors.Add($"AliExpress search \"{query}\" page {pageNo}: {fetch.Error}");
                 break;
             }
@@ -80,7 +82,7 @@ public sealed class AliExpressScraper
             {
                 // Either the query has no results or the card markup changed; both
                 // mean there is nothing to gain from the next page.
-                result.Errors.Add($"AliExpress search \"{query}\" page {pageNo} had no product cards.");
+                if (result.PagesFetched == 0) result.NoResults = true;
                 break;
             }
             result.Listings.AddRange(listings);

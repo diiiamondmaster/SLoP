@@ -136,12 +136,13 @@ public sealed class AppSettings
     public int AiBackgroundRecheckMinutes { get; set; } = 20;
 
     // ---------------- v7.4 / v7.5: web store scraping ----------------
-    /// <summary>Scrape Newegg (cases, monitors, motherboards, CPU coolers) with
-    /// the bundled browser.</summary>
+    /// <summary>Scrape Newegg (cases, monitors, motherboards, CPU coolers, power
+    /// supplies, chargers, drives and memory) with the bundled browser.</summary>
     public bool ScrapeNewegg { get; set; } = false;
     /// <summary>Scrape AliExpress (case fans, Wi-Fi, ARGB controllers, thermal
-    /// paste, zip ties, cable extensions, RAM heatsinks, coolers, motherboards)
-    /// through its search pages. No API key or affiliate account is needed.</summary>
+    /// paste, zip ties, cable extensions, RAM heatsinks, cases, monitors,
+    /// coolers, motherboards, power supplies and chargers) through its search
+    /// pages. No API key or affiliate account is needed.</summary>
     public bool ScrapeAliexpress { get; set; } = false;
     /// <summary>v7.5: run the web stores on their own clock. This schedule is
     /// independent of the eBay scan's quota-paced one.</summary>
@@ -150,9 +151,20 @@ public sealed class AppSettings
     public int WebScrapeIntervalMinutes { get; set; } = 30;
     /// <summary>v7.5: when the last web-store pass started (UTC).</summary>
     public DateTime WebScrapeLastRunUtc { get; set; } = DateTime.MinValue;
+    /// <summary>v7.6: how long one web-store pass may search and read product
+    /// pages, in minutes (5 to 240, default 24). Searches that do not fit are
+    /// run by the next pass, which continues where this one stopped.</summary>
+    public int WebScrapeTimeBudgetMinutes { get; set; } = Scraping.LocalScrapeService.DefaultBudgetMinutes;
+    /// <summary>v7.6: how long a security check (a tick box or a slide puzzle)
+    /// waits for the owner to clear it in the browser window, in minutes (1 to
+    /// 30, default 5). A check nobody clears pauses the store for an hour and
+    /// the search runs again after that.</summary>
+    public int WebScrapeHumanCheckMinutes { get; set; } = Scraping.LocalScrapeService.DefaultHumanCheckMinutes;
     /// <summary>v7.5: show the floating live preview of the scraper browser
-    /// while a pass is running. The browser window itself never appears on the
-    /// taskbar either way.</summary>
+    /// while a pass is running. It can be minimized like any other window, and
+    /// the scan goes on whether it is shown, minimized or switched off. When a
+    /// store asks for a security check the preview comes up on its own and the
+    /// browser window is shown for the check.</summary>
     public bool ScrapePreviewPopup { get; set; } = true;
     /// <summary>Optional explicit Chromium/Edge executable for the scraper
     /// browser. Empty = the Chromium bundled with the app, then an installed
@@ -315,6 +327,9 @@ public sealed class AppSettings
         ZipCode = zipDigits.Length >= 5 ? zipDigits[..5] : "10001";
         // v7.5: the web-store interval keeps its bounds whatever the settings file says.
         WebScrapeIntervalMinutes = Scraping.LocalScrapeScheduler.Clamp(WebScrapeIntervalMinutes);
+        // v7.6: the pass budget and the wait for a security check keep their bounds too.
+        WebScrapeTimeBudgetMinutes = Scraping.LocalScrapeService.ClampBudget(WebScrapeTimeBudgetMinutes);
+        WebScrapeHumanCheckMinutes = Scraping.LocalScrapeService.ClampHumanCheck(WebScrapeHumanCheckMinutes);
         if (string.IsNullOrWhiteSpace(ApiBaseUrl)) ApiBaseUrl = EbayClient.DefaultBaseUrl;
         if (StaleHours < 1) StaleHours = 4;
         if (StaleHours > 48) StaleHours = 48;

@@ -16,6 +16,12 @@ namespace SLoP.Views;
 /// instead - as a small thumbnail on the Scan page and, optionally, in a
 /// floating window ("Pop out") that stays next to the app.
 ///
+/// v7.6: the pop-out has a taskbar button of its own, so it can be minimized
+/// like any window and brought back from the taskbar. It is switched on and
+/// off from the Scan page button, the tray menu or its own close button, and
+/// it can also be minimized out of the way. None of it touches the scraper:
+/// this class only displays frames the scraper hands out.
+///
 /// This class is the one subscriber of <see cref="ScrapeBrowser.PreviewFrame"/>
 /// and hands the decoded frame to whichever views are open. The scraper is
 /// rebuilt when the browser path setting changes, so <see cref="Bind"/> is
@@ -84,7 +90,10 @@ public static class ScrapePreview
     private static void Decode(byte[] bytes)
     {
         _lastFrame = bytes;
-        if (_inline == null && _window == null) return;
+        // A minimized pop-out shows nothing, so a frame is only decoded when
+        // some view can display it. This is the whole extent to which the
+        // preview matters to the scraper: nothing else waits on it.
+        if (_inline == null && (_window == null || _window.IsMinimized)) return;
         try
         {
             using var ms = new MemoryStream(bytes);
@@ -96,6 +105,14 @@ public static class ScrapePreview
         catch { return; }   // a half-written frame is skipped; the next one follows in a second
         if (_inline != null) _inline.Source = _bitmap;
         if (_window != null) _window.SetFrame(_bitmap);
+    }
+
+    /// <summary>Applies the newest frame to the pop-out again (after it was
+    /// restored from the taskbar).</summary>
+    public static void RefreshPopupFrame()
+    {
+        if (_window != null && _bitmap != null) _window.SetFrame(_bitmap);
+        else if (_lastFrame != null) Decode(_lastFrame);
     }
 
     private static void ApplyActivity()
@@ -114,14 +131,16 @@ public static class ScrapePreview
     /// <summary>True while the floating preview is open.</summary>
     public static bool IsPopupOpen => _window != null;
 
-    /// <summary>Opens or closes the floating preview.</summary>
-    public static void TogglePopup(Window owner)
+    /// <summary>Opens or closes the floating preview. Closing it, minimizing it
+    /// or leaving it open makes no difference to the scraper.</summary>
+    public static void TogglePopup(Window? owner)
     {
         if (_window != null)
         {
             _window.Close();
             return;
         }
+        if (owner == null) return;
         var w = new ScrapePreviewWindow();
         _window = w;
         w.Closed += (_, _) =>
@@ -134,11 +153,13 @@ public static class ScrapePreview
         };
         if (_lastSize is { } size) { w.Width = Math.Max(360, size.Width); w.Height = Math.Max(280, size.Height); }
         w.Position = _lastPosition ?? owner.Position + new PixelPoint(80, 80);
-        // Show(owner) is what ties the preview to the main window: it travels with
-        // the app and, with ShowInTaskbar off, never gets a taskbar button.
+        // Show(owner) ties the preview to the main window: it travels with the
+        // app and stays above it. Its taskbar button is what makes minimizing
+        // it work; it only exists while the preview is open.
         try { w.Show(owner); }
         catch { w.Show(); }
         if (_bitmap != null) w.SetFrame(_bitmap);
+        else if (_lastFrame != null) Decode(_lastFrame);
         w.SetActivity(_browser?.IsRunning == true, _activity);
         PopupChanged?.Invoke();
     }
@@ -171,6 +192,9 @@ public static class ScrapePreview
 
     /// <summary>The label of the Scan page's pop-out button.</summary>
     public static string PopupButtonText => _window != null ? "Close preview window" : "Pop out preview";
+
+    /// <summary>The label of the tray menu's preview item.</summary>
+    public static string TrayPopupText => _window != null ? "Hide scraper preview" : "Show scraper preview";
 
     /// <summary>Raised when the floating preview opened or closed.</summary>
     public static event Action? PopupChanged;

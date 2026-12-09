@@ -66,6 +66,16 @@ public class App : Application
                 ShowMainWindow();
                 AppServices.Scanner.RunIfIdle("manual (tray)");
             };
+            // v7.6: the scraper preview without opening the main window. It is
+            // the same switch as the Scan page button: on, off, on.
+            var previewItem = new NativeMenuItem { Header = Views.ScrapePreview.TrayPopupText };
+            previewItem.Click += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                Views.ScrapePreview.TogglePopup(MainWindowInstance);
+                previewItem.Header = Views.ScrapePreview.TrayPopupText;
+            });
+            Views.ScrapePreview.PopupChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                previewItem.Header = Views.ScrapePreview.TrayPopupText);
             var exitItem = new NativeMenuItem { Header = "Exit" };
             exitItem.Click += (_, _) =>
             {
@@ -74,6 +84,7 @@ public class App : Application
             };
             menu.Items.Add(showItem);
             menu.Items.Add(scanItem);
+            menu.Items.Add(previewItem);
             menu.Items.Add(new NativeMenuItemSeparator());
             menu.Items.Add(exitItem);
 

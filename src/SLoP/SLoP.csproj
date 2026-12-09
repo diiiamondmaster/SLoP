@@ -7,8 +7,8 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>SLoP</AssemblyName>
     <RootNamespace>SLoP</RootNamespace>
-    <Version>7.5.0</Version>
-    <InformationalVersion>7.4.4</InformationalVersion>
+    <Version>7.6.0</Version>
+    <InformationalVersion>7.6.0</InformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/app.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>

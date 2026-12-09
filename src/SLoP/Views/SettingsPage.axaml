@@ -276,19 +276,19 @@
             <Path Classes="ticon" Data="{StaticResource Icon.Box}" Stroke="{StaticResource App.Dim}" Width="16" Height="16"/>
             <TextBlock Text="Web store scraping (Newegg / AliExpress)" Classes="h2" VerticalAlignment="Center"/>
           </StackPanel>
-          <TextBlock Text="Runs on this machine through the Chromium build bundled with the app - no API key and no affiliate account. The browser window never appears on the taskbar; a live preview of what it is doing sits on the Scan page. The stores run on their own clock, separately from the eBay scan and its API quota."
+          <TextBlock Text="Runs on this machine through the Chromium build bundled with the app - no API key and no affiliate account. The browser window stays off the taskbar; a live preview sits on the Scan page and can be popped out, minimized or closed at any time while the scraper keeps running. When a store shows a security check, the browser window comes on-screen and waits for the box to be ticked, then carries on with the same search. The stores run on their own clock, separately from the eBay scan and its API quota."
                      Foreground="{StaticResource App.Dim}" FontSize="12.5" TextWrapping="Wrap"/>
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
               <TextBlock Text="Scrape Newegg" FontSize="12.5"/>
-              <TextBlock Text="cases, monitors, motherboards, CPU coolers" FontSize="10.5" Foreground="{StaticResource App.Faint}"/>
+              <TextBlock Text="cases by board size, monitors by size and resolution, motherboards by socket, CPU coolers, power supplies, laptop chargers, drives, memory, thermal paste, zip ties, cable extensions, RAM heatsinks, ARGB controllers" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap" MaxWidth="460" HorizontalAlignment="Left"/>
             </StackPanel>
             <CheckBox Grid.Column="1" x:Name="ChkScrapeNewegg" VerticalAlignment="Center"/>
           </Grid>
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
               <TextBlock Text="Scrape AliExpress" FontSize="12.5"/>
-              <TextBlock Text="case fans (ARGB and non-ARGB), Wi-Fi adapters, ARGB controllers with remotes, thermal paste by W/mK, zip ties, cable extensions, RAM heatsinks, coolers, motherboards" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap" MaxWidth="460" HorizontalAlignment="Left"/>
+              <TextBlock Text="case fans (ARGB and non-ARGB), Wi-Fi adapters, cases by board size, monitors, motherboards, CPU coolers, power supplies, laptop chargers, thermal paste, zip ties, cable extensions, RAM heatsinks, ARGB controllers" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap" MaxWidth="460" HorizontalAlignment="Left"/>
             </StackPanel>
             <CheckBox Grid.Column="1" x:Name="ChkScrapeAliexpress" VerticalAlignment="Center"/>
           </Grid>
@@ -301,6 +301,20 @@
               <CheckBox x:Name="ChkWebScrapeSchedule" VerticalAlignment="Center"/>
               <ComboBox x:Name="WebScrapeIntervalBox" MinWidth="170" VerticalAlignment="Center"/>
             </StackPanel>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Time per pass" FontSize="12.5"/>
+              <TextBlock Text="searches stop when this is used up and continue at the same place on the next pass" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap" MaxWidth="460" HorizontalAlignment="Left"/>
+            </StackPanel>
+            <ComboBox Grid.Column="1" x:Name="WebScrapeBudgetBox" MinWidth="170" VerticalAlignment="Center"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="Wait for a security check" FontSize="12.5"/>
+              <TextBlock Text="how long the scraper waits for the box to be ticked before it pauses that store" FontSize="10.5" Foreground="{StaticResource App.Faint}" TextWrapping="Wrap" MaxWidth="460" HorizontalAlignment="Left"/>
+            </StackPanel>
+            <ComboBox Grid.Column="1" x:Name="WebScrapeHumanCheckBox" MinWidth="170" VerticalAlignment="Center"/>
           </Grid>
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" VerticalAlignment="Center">

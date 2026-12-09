@@ -105,5 +105,12 @@ public sealed class ScrapeResult
     public List<ScrapedListing> Listings { get; set; } = new();
     public List<string> Errors { get; set; } = new();
     public bool Blocked { get; set; }
+    /// <summary>v7.6: what kind of check stopped the search when <see cref="Blocked"/>
+    /// is set - a check nobody cleared, or a store that refused outright (the
+    /// store then gets a longer pause).</summary>
+    public PageKind BlockedKind { get; set; } = PageKind.Content;
+    /// <summary>v7.6: the search loaded and the store had nothing for it. An
+    /// empty answer is a finished search, unlike a page that failed to load.</summary>
+    public bool NoResults { get; set; }
     public int PagesFetched { get; set; }
 }
