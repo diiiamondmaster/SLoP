@@ -1,4 +1,4 @@
-# Local store scraping (v7.5)
+# Local store scraping (v7.6)
 
 SLoP reads **Newegg** and **AliExpress** with its own built-in browser and feeds
 the listings into the same series, price history, deals and build wizard as the
@@ -35,6 +35,13 @@ A pass reads every enabled store, stores one set of rows and one price point
 per series, and skips a series that already has a point from the last six
 hours, so frequent passes add detail without repeating work.
 
+The position in the plan is kept in `web_scrape_state.json`. A pass that is cut
+short (the app closed, a security check) continues with the searches that did
+not run instead of repeating the first few. A security check that does not
+clear holds **that search** over to the end of the pass and then the next pass;
+a CAPTCHA or an outright refusal rests the store for 30 minutes (two hours for a
+refusal). The saved position stays on the search that was stopped.
+
 ## The scraper window and the preview
 
 The browser runs headful but **off-screen and without a taskbar button**. What
@@ -46,6 +53,10 @@ it is reading is shown instead:
   the main window and has no taskbar button. It opens by itself when a pass
   starts; closing it switches the automatic pop-out off, and "Pop out preview"
   brings it back.
+
+Cloudflare's turnstile checkbox is clicked automatically inside its iframe. A
+check that needs a person puts the real browser window on screen and waits for
+the owner; the same search continues once the content shows.
 
 In **Settings -> Web store scraping** you can also set a different **browser
 executable** (leave it empty to use the Chromium build bundled in the app's

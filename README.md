@@ -67,7 +67,7 @@ Want to kick the tires first? Run `SLoP.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
-## New in v7.5.0 - web stores on their own clock, live scraper preview, manual AliExpress scraping
+## New in v7.6.0 - web stores on their own clock, recovery, live preview, manual AliExpress
 
 - **Separate schedule for the web stores.** Newegg and AliExpress are read by
   your own browser, not through a quota-limited API, so they now run on a
@@ -77,6 +77,11 @@ your real data).
   What it is reading is shown instead: a small live **preview on the Scan
   page**, which you can **pop out** into a small floating window next to the
   app (it has no taskbar button of its own and closes whenever you like).
+- **A pass survives a security check.** Cloudflare's turnstile checkbox is
+  clicked automatically; a check that stays holds only its own search over to the
+  end of the pass (and first in the next one), while a CAPTCHA or refusal rests
+  the store. The position in the plan is checkpointed, so a restart continues
+  where it stopped.
 - **Cases split correctly.** Each case's product specification decides whether
   it has a **window** or a **solid side panel** and which boards it takes, so
   the no-window series (`case-atx-solid`, `case-matx-solid`) get real listings
@@ -96,7 +101,7 @@ your real data).
 - The listings drawer is ordered **cheapest first (price + shipping)**, with
   listings of unknown shipping listed after those with a known total.
 
-[Full v7.5.0 release notes](docs/release_notes_v7.5.0.md) |
+[Full v7.6.0 release notes](docs/release_notes_v7.6.0.md) |
 [Local scraping guide](docs/SCRAPING.md)
 
 ## New in v7.4.4 - self-contained Newegg scraper, no Edge
