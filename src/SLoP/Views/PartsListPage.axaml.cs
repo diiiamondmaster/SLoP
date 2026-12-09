@@ -80,7 +80,7 @@ public sealed class PartsRow
     /// line and the listings drawer.</summary>
     private static readonly string[] AccessoryDetailKeys =
     {
-        "bus", "fan_size", "lighting", "pack", "conductivity", "size", "length", "width", "color",
+        "bus", "fan_size", "lighting", "pack", "size", "conductivity", "sizes", "length", "width", "color",
         "wifi_standard", "speed", "bluetooth", "ports", "power", "memory", "connectors", "gauge",
     };
 

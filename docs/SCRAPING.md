@@ -15,7 +15,7 @@ eBay scan. There is no paid API and no key of any kind.
 | Case fans 120 mm and 140 mm, ARGB and non-ARGB | - | yes |
 | Wi-Fi adapters (USB dongle, PCIe card) | - | yes |
 | ARGB controllers with a remote | - | yes |
-| Thermal paste by conductivity (W/mK) | - | yes |
+| Thermal paste by grams x W/mK tier | one search per grams bucket + liquid metal | yes |
 | Zip ties, PSU cable extensions (ARGB and plain), RAM heatsinks (ARGB and plain) | - | yes |
 
 Fans and Wi-Fi adapters moved off Newegg in v7.5: the owner asked for them from
@@ -76,9 +76,13 @@ is that product and name its variant:
 - **Fans, cable extensions, RAM heatsinks**: ARGB and non-ARGB are separate
   series and separate searches. A fan that says only "RGB" is a 12 V lamp ring
   and is filed as non-ARGB.
-- **Thermal paste**: by thermal conductivity in W/mK (the "m/mk" figure) - under
-  8, 8 to 12, 12 to 30, liquid metal, and an "unrated" series for paste that
-  states no conductivity.
+- **Thermal paste**: by syringe size in grams (the main metric) x thermal
+  conductivity tier in W/mK (the second dimension). Sizes: 1 g, 2 g, 4 g, 8 g,
+  15 g, 30 g, 60 g and up, plus a "size not stated" row. Tiers: under 3 W/mK
+  (covers ~2 W/mK silicone), 3-8, 8-12, 12-30, liquid metal (30 and up), and
+  unrated. A title naming several sizes ("1/4/8/15/30g") is a pick-list: it
+  lands in the smallest size's row (the shown price is that variant) and is
+  flagged "multi-size listing".
 - **Wi-Fi**: USB dongles and PCIe cards are separate series; laptop modules
   (M.2, Mini PCI-E) are rejected.
 - **ARGB controllers**: addressable-RGB hubs that come with a hand-held remote.

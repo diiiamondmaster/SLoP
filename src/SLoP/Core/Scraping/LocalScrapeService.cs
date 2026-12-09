@@ -112,8 +112,17 @@ public sealed class LocalScrapeService : IDisposable
             new(AliExpressScraper.Source, "PCIe wifi card", "", SeriesMapper.Wifi),
             new(AliExpressScraper.Source, "wifi 6 pcie card", "", SeriesMapper.Wifi),
             new(AliExpressScraper.Source, "argb controller with remote", "", SeriesMapper.ArgbController),
-            new(AliExpressScraper.Source, "thermal paste", "", SeriesMapper.ThermalPaste, 2),
+            // Paste: one search per grams bucket so each size row is filled
+            // directly, plus tier-direct searches for the ends of the range
+            // (the owner's ~2 W/mK paste, and liquid metal).
+            new(AliExpressScraper.Source, "thermal paste 1g", "", SeriesMapper.ThermalPaste),
+            new(AliExpressScraper.Source, "thermal paste 2g", "", SeriesMapper.ThermalPaste),
+            new(AliExpressScraper.Source, "thermal paste 4g", "", SeriesMapper.ThermalPaste, 2),
+            new(AliExpressScraper.Source, "thermal paste 8g", "", SeriesMapper.ThermalPaste),
+            new(AliExpressScraper.Source, "thermal paste 15g", "", SeriesMapper.ThermalPaste),
+            new(AliExpressScraper.Source, "thermal paste 30g", "", SeriesMapper.ThermalPaste),
             new(AliExpressScraper.Source, "thermal grease", "", SeriesMapper.ThermalPaste),
+            new(AliExpressScraper.Source, "low thermal conductivity paste", "", SeriesMapper.ThermalPaste),
             new(AliExpressScraper.Source, "liquid metal thermal compound", "", SeriesMapper.ThermalPaste),
             new(AliExpressScraper.Source, "zip ties", "", SeriesMapper.ZipTies),
             new(AliExpressScraper.Source, "nylon cable ties", "", SeriesMapper.ZipTies),

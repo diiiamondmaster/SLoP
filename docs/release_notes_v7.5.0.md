@@ -36,7 +36,7 @@ series and left the no-window series empty. The no-window series
 ## More detail on store listings
 
 Every store listing now records shipping, fans included, side panel, board fit,
-fan size, lighting, pack size, paste conductivity, Wi-Fi standard and speed.
+fan size, lighting, pack size, paste grams and W/mK tier, Wi-Fi standard and speed.
 The listings drawer shows them, and its order is **cheapest first by price +
 shipping**; listings whose shipping is unknown are marked "?ship" and sorted
 after the ones with a known total.
@@ -56,8 +56,14 @@ browser (its search result pages) and now supplies:
 
 - **fans** (120 mm and 140 mm) - moved here from Newegg, as asked;
 - **Wi-Fi adapters** (USB and PCIe) - moved here from Newegg;
-- **thermal paste**, sorted into **W/mK tiers**: under 8, 8 to 12, 12 to 30,
-  liquid metal, and a separate series for paste that states no conductivity;
+- **thermal paste**, sorted by **syringe size in grams** (the main metric:
+  1 g, 2 g, 4 g, 8 g, 15 g, 30 g, 60 g and up, plus a size-not-stated row)
+  and by **W/mK tier** as the second dimension: under 3 (covers ~2 W/mK
+  silicone), 3-8, 8-12, 12-30, liquid metal, unrated. Every size x tier row
+  is its own filterable series with its own search, so both metrics can be
+  filtered and directly searched. A title naming several sizes
+  ("1/4/8/15/30g") is a pick-list: it lands in the smallest size's row (the
+  shown price is that variant) and is flagged;
 - **zip ties**, **PSU cable extensions**, **RAM heatsinks**;
 - **ARGB controllers with a remote**;
 - CPU coolers and motherboards, as before.
@@ -81,8 +87,8 @@ promotional price as a detail.
 - AliExpress product pages sit behind a CAPTCHA; only search result pages are
   read. Shipping on AliExpress is the free-shipping or United States price
   shown on the card, not a zip-level quote.
-- "m/mk" was read as thermal conductivity in W/mK. If another split was meant,
-  say which and the tiers change.
+- "m/mk" was read as thermal conductivity in W/mK (confirmed by the owner).
+  Paste is now also split by syringe size in grams, the main metric.
 
 ## Install
 

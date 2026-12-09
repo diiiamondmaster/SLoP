@@ -172,24 +172,51 @@ public class V75ScraperTests
     }
 
     [Fact]
-    public void Thermal_Paste_Is_Sorted_By_Conductivity_In_W_Per_MK()
+    public void Thermal_Paste_Is_Sorted_By_Grams_Then_W_Per_MK_Tier()
     {
         Assert.Equal(12.5m, SeriesMapper.ParseWmk("Thermal Grizzly Kryonaut 12.5 W/M-K"));
         Assert.Equal(8.5m, SeriesMapper.ParseWmk("Arctic MX-4 8.5W/mk"));
         Assert.Null(SeriesMapper.ParseWmk("Arctic MX-4 Thermal Paste 4 g"));
 
-        Assert.Equal("paste-low", Id(Card("paste", "Shin-Etsu"), SeriesMapper.ThermalPaste));
-        Assert.Equal("paste-standard", Id(Card("paste", "PTM7950"), SeriesMapper.ThermalPaste));
-        var high = Card("paste", "Kryonaut Extreme");
-        Assert.Equal("paste-high", Id(high, SeriesMapper.ThermalPaste));
-        Assert.Equal("12.5 W/mK", high.Specs["conductivity"]);
+        // grams buckets: boundary and multi-variant behavior
+        Assert.Equal(4, SeriesMapper.PasteGramBucket(5.5m));
+        Assert.Equal(8, SeriesMapper.PasteGramBucket(6m)); // 6 g rounds up: the 4 g bucket ends at 5.5 g
+        Assert.Equal(8, SeriesMapper.PasteGramBucket(11m));
+        Assert.Equal(15, SeriesMapper.PasteGramBucket(20m));
+        Assert.Equal(60, SeriesMapper.PasteGramBucket(150m));
+        Assert.Equal(0, SeriesMapper.PasteGramBucket(null));
+        Assert.Equal(new[] { 1m, 2m, 5m, 10m }, SeriesMapper.ParsePasteSizes("Shin-Etsu X-23-7921-5 1g 2g 5g 10g").OrderBy(v => v));
+        Assert.Equal(new[] { 4m, 35m }, SeriesMapper.ParsePasteSizes("Thermal Grease 4g/35g"));
 
-        Assert.Equal("paste-low", Id(L("Shin-Etsu X-23-7921-5 Thermal Paste 6.0W/mK", 8m), SeriesMapper.ThermalPaste));
-        Assert.Equal("paste-standard", Id(L("Arctic MX-4 Thermal Compound 4 g 8.5 W/mK", 7m), SeriesMapper.ThermalPaste));
-        Assert.Equal("paste-high", Id(L("Thermal Grizzly Kryonaut Extreme Thermal Paste 12.5 W/mK", 30m), SeriesMapper.ThermalPaste));
-        Assert.Equal("paste-liquid-metal", Id(L("Thermal Grizzly Conductonaut Liquid Metal Thermal Compound", 30m), SeriesMapper.ThermalPaste));
-        Assert.Equal("paste-unrated", Id(L("Thermal Grease CPU Paste 20 g", 5m), SeriesMapper.ThermalPaste));
+        // fixture cards: grams bucket x W/mK tier, smallest size wins on
+        // multi-variant titles, flagged as a pick-list
+        Assert.Equal("paste-1g-low", Id(Card("paste", "Shin-Etsu"), SeriesMapper.ThermalPaste));
+        Assert.Equal("paste-1g-standard", Id(Card("paste", "PTM7950"), SeriesMapper.ThermalPaste));
+        var high = Card("paste", "Kryonaut Extreme");
+        Assert.Equal("paste-4g-high", Id(high, SeriesMapper.ThermalPaste));
+        Assert.Equal("12.5 W/mK", high.Specs["conductivity"]);
+        Assert.Equal("5.5 g", high.Specs["size"]);
+        var liquid = Card("paste", "Conductonaut");
+        Assert.Equal("paste-0g-liquid-metal", Id(liquid, SeriesMapper.ThermalPaste));
+
+        // synthetic: tier coverage incl. the owner's ~2 W/mK paste
+        Assert.Equal("paste-4g-basic", Id(L("OKS 400 Vacuum Silicone Grease 2.4 W/mk 4 g", 6m), SeriesMapper.ThermalPaste));
+        Assert.Equal("paste-8g-basic", Id(L("Star Tech Silicone Compound 1.9 W/mk 8 g syringe", 5m), SeriesMapper.ThermalPaste));
+        Assert.Equal("paste-8g-low", Id(L("Shin-Etsu X-23-7921-5 Thermal Paste 6.0W/mK 8 g", 8m), SeriesMapper.ThermalPaste));
+        Assert.Equal("paste-4g-standard", Id(L("Arctic MX-4 Thermal Compound 4 g 8.5 W/mK", 7m), SeriesMapper.ThermalPaste));
+        Assert.Equal("paste-4g-high", Id(L("Thermal Grizzly Kryonaut Extreme Thermal Paste 12.5 W/mK 5.5 g", 30m), SeriesMapper.ThermalPaste));
+        Assert.Equal("paste-1g-liquid-metal", Id(L("Thermal Grizzly Conductonaut Liquid Metal Thermal Compound 1 g 30 g", 30m), SeriesMapper.ThermalPaste)); // pick-list: smallest variant (1 g) is the row
+        Assert.Equal("paste-0g-unrated", Id(L("Thermal Grease CPU Paste, conductivity not stated", 5m), SeriesMapper.ThermalPaste));
+        Assert.Equal("paste-15g-unrated", Id(L("Thermal Grease CPU Paste 20 g", 5m), SeriesMapper.ThermalPaste));
         Assert.Equal("", Id(L("Thermal Pad 2 mm 40x80 mm", 5m), SeriesMapper.ThermalPaste));
+
+        // multi-size pick-list: smallest size is the row, the listing says so
+        var multi = L("Thermal Paste 12.4 W/MK 1/4/8/15/30g For Game PC PS5 CPU GPU Cooling", 2.51m);
+        var p = SeriesMapper.Map(multi, SeriesMapper.ThermalPaste);
+        Assert.Equal("paste-1g-high", p.Series.Id);
+        Assert.Equal("1 g", multi.Specs["size"]);
+        Assert.Contains("smallest", multi.Specs["sizes"]);
+        Assert.Contains("multi-size", p.FlagReason);
     }
 
     [Fact]
@@ -278,7 +305,8 @@ public class V75ScraperTests
         foreach (var id in new[]
         {
             "wifi-usb", "wifi-pcie", "fan-120", "fan-120-argb", "fan-140", "fan-140-argb", "argb-controller",
-            "paste-low", "paste-standard", "paste-high", "paste-liquid-metal", "paste-unrated", "zip-ties",
+            "paste-1g-basic", "paste-2g-low", "paste-4g-standard", "paste-15g-high", "paste-30g-liquid-metal",
+            "paste-60g-unrated", "paste-0g-unrated", "paste-0g-low", "zip-ties",
             "cable-ext", "cable-ext-argb", "ram-heatsink", "ram-heatsink-argb",
         })
             Assert.NotNull(PartsCatalog.Find(id));

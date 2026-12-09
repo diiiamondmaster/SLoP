@@ -672,6 +672,16 @@ public static class PartsCatalog
                 SearchFloorsUsd = new[] { 28, 28, 28, 30, 35, 45, 60, 50, 55, 90, 35, 60, 70 } },
     };
 
+    /// <summary>The paste syringe sizes (grams) the paste grid is split by -
+    /// the main metric the owner asked for. 0 is the "size not stated" row,
+    /// listed after the real buckets.</summary>
+    public static readonly int[] PasteGrams = { 1, 2, 4, 8, 15, 30, 60 };
+
+    /// <summary>The W/mK tiers the paste grid is split by - the second
+    /// dimension. basic covers the owner's ~2 W/mK paste; liquid metal
+    /// covers 30 W/mK and up (Conductonaut and friends).</summary>
+    public static readonly string[] PasteTiers = { "basic", "low", "standard", "high", "liquid-metal", "unrated" };
+
     public static readonly IReadOnlyList<PartSeries> All = Build();
 
     /// <summary>One scan group per (RAM family x capacity chunk) - v5.0's
@@ -1019,11 +1029,18 @@ public static class PartsCatalog
         list.Add(Accessory("fan-120-argb", "120mm ARGB case fan", "120mm ARGB fan", 4));
         list.Add(Accessory("fan-140-argb", "140mm ARGB case fan", "140mm ARGB fan", 5));
         list.Add(Accessory("argb-controller", "ARGB controller with remote", "ARGB controller with remote", 5));
-        list.Add(Accessory("paste-low", "Thermal paste, under 8 W/mK", "thermal paste", 2));
-        list.Add(Accessory("paste-standard", "Thermal paste, 8 to 12 W/mK", "thermal paste", 2));
-        list.Add(Accessory("paste-high", "Thermal paste, 12 to 30 W/mK", "thermal paste", 3));
-        list.Add(Accessory("paste-liquid-metal", "Liquid metal, 30 W/mK and up", "liquid metal thermal compound", 5));
-        list.Add(Accessory("paste-unrated", "Thermal paste, conductivity not stated", "thermal paste", 2));
+        // v7.5.0 follow-up: the owner asked for paste in grams as the main
+        // metric, with the W/mK tier as the second dimension (still its own
+        // filterable row, still directly searched). The grid covers their
+        // ~2 W/mK daily driver too. Listings without a stated size get their
+        // own "size not stated" row rather than a guessed bucket.
+        foreach (var g in PasteGrams)
+            foreach (var t in PasteTiers)
+                list.Add(Accessory($"paste-{g}g-{t}", $"Thermal paste {g} g ({PasteTierName(t)})",
+                    "thermal paste", PasteFloor(g, t)));
+        foreach (var t in PasteTiers)
+            list.Add(Accessory($"paste-0g-{t}", $"Thermal paste, size not stated ({PasteTierName(t)})",
+                "thermal paste", PasteFloor(0, t)));
         list.Add(Accessory("zip-ties", "Zip ties", "zip ties", 1));
         list.Add(Accessory("cable-ext", "Sleeved PSU cable extension", "sleeved cable extension kit", 5));
         list.Add(Accessory("cable-ext-argb", "ARGB PSU cable extension", "ARGB cable extension", 8));
@@ -1087,6 +1104,22 @@ public static class PartsCatalog
         Id = id, Kind = PartKind.Accessory, TypeId = id, TypeName = name, Name = name,
         SearchQuery = query, SearchFloorUsd = floor,
     };
+
+    /// <summary>Row label for a W/mK tier, shown in the accessory list.</summary>
+    public static string PasteTierName(string tier) => tier switch
+    {
+        "basic" => "under 3 W/mK",
+        "low" => "3 to 8 W/mK",
+        "standard" => "8 to 12 W/mK",
+        "high" => "12 to 30 W/mK",
+        "liquid-metal" => "liquid metal, 30 W/mK and up",
+        _ => "W/mK not stated",
+    };
+
+    /// <summary>Search floor for one paste row: pricier per row as the paste
+    /// gets bigger and the tier more exotic (liquid metal starts at $4).</summary>
+    private static int PasteFloor(int grams, string tier) =>
+        (tier == "liquid-metal" ? 4 : 2) + (grams is 30 or 60 ? 1 : 0);
 
     /// <summary>RAM scan groups: one per (family x capacity chunk). Every group
     /// carries ALL of the family's series, because a listing found by one chunk

@@ -61,7 +61,7 @@ public static class SeriesMapper
     private static readonly Regex WmkLooseRx = new(@"(?<![\d.])(\d{1,3}(?:[.,]\d{1,2})?)\s*w(?:att)?s?\s+(?:of\s+)?thermal\s+conductivity", O);
     private static readonly Regex PasteWordRx = new(
         @"\bthermal\s+(?:paste|grease|compound|silicone|putty|gel)\b|\bheat\s*sink\s+paste\b" +
-        @"|\bconductive\s+(?:paste|grease)\b|\bptm\s?7950\b|\bphase[-\s]change\b", O);
+        @"|\bconductive\s+(?:paste|grease)\b|\bsilicone\s+(?:grease|paste|compound)\b|\bptm\s?7950\b|\bphase[-\s]change\b", O);
     private static readonly Regex PasteCoreRx = new(@"\bpaste\b|\bgrease\b|\bcompound\b|\bptm\s?7950\b|\bphase[-\s]change\b", O);
     private static readonly Regex PastePadRx = new(@"\bthermal\s+(?:pads?|tape|film|sheets?|stickers?)\b", O);
     private static readonly Regex PasteToolOnlyRx = new(@"\btools?\s+only\b|\bkit\s+of\s+tools\b|\bthermal\s+glue\b(?![^|]*\b(?:paste|grease|compound)\b)", O);
@@ -633,10 +633,13 @@ public static class SeriesMapper
 
     // ------------------------------------------------------------- thermal paste
 
-    /// <summary>Paste is sorted by thermal conductivity in W/mK - the "m/mk"
-    /// categories: under 8, 8 to 12, 12 to 30, and liquid metal at 30 and up.
-    /// A paste that states no conductivity has its own series rather than a
-    /// guessed tier.</summary>
+    /// <summary>Paste is sorted by syringe size in grams (the main metric,
+    /// the owner's v7.5.0 follow-up) and by thermal conductivity tier as the
+    /// second dimension. Both are series dimensions, so both are filterable
+    /// and directly searched; the tier keeps the "m/mk" reading and covers
+    /// the owner's ~2 W/mK daily driver via the basic row. A paste that
+    /// states no size lands in a "size not stated" row, and one that states
+    /// no conductivity lands in an "unrated" row rather than a guess.</summary>
     private static PartListing? MapPaste(ScrapedListing l, string title, out string why)
     {
         why = "";
@@ -645,30 +648,55 @@ public static class SeriesMapper
         if (PasteToolOnlyRx.IsMatch(title)) { why = "tools or adhesive, not paste"; return null; }
 
         var wmk = ParseWmk(title);
-        var series = PartsCatalog.Find(PasteSeries(wmk, title));
+        var sizes = ParsePasteSizes(title);
+        // A multi-variant title names several sizes; the shown price is the
+        // cheapest one, so the smallest size is what the row and the price
+        // belong to, and the listing carries a flag about the other sizes.
+        var size = sizes.Count > 0 ? sizes.Min() : (decimal?)null;
+        var series = PartsCatalog.Find(PasteSeries(wmk, title, size));
         if (series == null) { why = "no paste series"; return null; }
         var units = PackCount(title);
-        var size = ParseSizeMin(title);
         l.Units = units;
         if (wmk.HasValue) l.Specs["conductivity"] = wmk.Value.ToString("0.##", CultureInfo.InvariantCulture) + " W/mK";
         if (size.HasValue) l.Specs["size"] = size.Value.ToString("0.##", CultureInfo.InvariantCulture) + " g";
+        if (sizes.Count > 1) Put(l.Specs, "sizes", string.Join(", ", sizes.OrderBy(v => v).Select(v => v.ToString("0.##", CultureInfo.InvariantCulture) + " g")) + " - smallest is the listed price");
         if (units > 1) l.Specs["pack"] = units.ToString(CultureInfo.InvariantCulture) + " pcs";
         var part = new PartListing { Candidate = ToCandidate(l), Series = series };
         if (wmk.HasValue) part.Attr("wmk", wmk.Value.ToString("0.##", CultureInfo.InvariantCulture));
         if (size.HasValue) part.Attr("size", size.Value.ToString("0.##", CultureInfo.InvariantCulture) + "g");
         if (LiquidMetalRx.IsMatch(title)) part.Attr("type", "liquid metal");
+        if (sizes.Count > 1) part.FlagReason = "multi-size listing - the shown price is for " + size.Value.ToString("0.##", CultureInfo.InvariantCulture) + " g, the smallest size";
         return part;
     }
 
-    private static decimal? ParseSizeMin(string text)
+    /// <summary>All sizes (grams, ml read as grams - sellers use both for the
+    /// same syringes) named in a paste title. "1/4/8/15/30g" lists five; a
+    /// single "4 g" lists one. Repeats from variants are de-duplicated.</summary>
+    public static List<decimal> ParsePasteSizes(string text)
     {
-        decimal? best = null;
+        var values = new List<decimal>();
         foreach (Match m in PasteSizeRx.Matches(text))
             foreach (Match n in Regex.Matches(m.Value, @"\d+(?:\.\d+)?"))
-                if (decimal.TryParse(n.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var v) && v > 0 && v < 5000)
-                    best = best is null ? v : Math.Min(best.Value, v);
-        return best;
+                if (decimal.TryParse(n.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var v) && v > 0 && v < 5000 && !values.Contains(v))
+                    values.Add(v);
+        return values;
     }
+
+    /// <summary>The grams bucket a size belongs to (PartsCatalog.PasteGrams).
+    /// 0 is the "size not stated" row: 1 g samples, 2 g and 4 g syringes, 8 g
+    /// and 15 g tubes, 30 g pots, 60 g and up tubs. The boundaries sit between
+    /// the common syringe sizes so a 3.5 g pot (GELID) stays a 4 g row.</summary>
+    public static int PasteGramBucket(decimal? grams) => grams switch
+    {
+        null or <= 0 => 0,
+        < 1.5m => 1,
+        < 3m => 2,
+        < 6m => 4,
+        < 11.5m => 8,
+        < 22.5m => 15,
+        < 45m => 30,
+        _ => 60,
+    };
 
     // ----------------------------------------------------------------- zip ties
 
@@ -846,15 +874,19 @@ public static class SeriesMapper
     private static decimal Num(string s) =>
         decimal.TryParse(s.Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? v : 0m;
 
-    /// <summary>The paste tier a conductivity belongs to (PartsCatalog ids).</summary>
-    public static string PasteSeries(decimal? wmk, string text) => wmk switch
+    /// <summary>The paste row id a listing belongs to: the grams bucket
+    /// (main metric) x the W/mK tier (second dimension), both from
+    /// PartsCatalog. "paste-4g-standard" is a 4 g syringe at 8 to 12 W/mK;
+    /// grams 0 is the "size not stated" row.</summary>
+    public static string PasteSeries(decimal? wmk, string text, decimal? grams) => wmk switch
     {
-        null when LiquidMetalRx.IsMatch(text) => "paste-liquid-metal",
-        null => "paste-unrated",
-        _ when wmk >= 30 => "paste-liquid-metal",
-        _ when wmk >= 12 => "paste-high",
-        _ when wmk >= 8 => "paste-standard",
-        _ => "paste-low",
+        null when LiquidMetalRx.IsMatch(text) => $"paste-{PasteGramBucket(grams)}g-liquid-metal",
+        null => $"paste-{PasteGramBucket(grams)}g-unrated",
+        _ when wmk >= 30 => $"paste-{PasteGramBucket(grams)}g-liquid-metal",
+        _ when wmk >= 12 => $"paste-{PasteGramBucket(grams)}g-high",
+        _ when wmk >= 8 => $"paste-{PasteGramBucket(grams)}g-standard",
+        _ when wmk >= 3 => $"paste-{PasteGramBucket(grams)}g-low",
+        _ => $"paste-{PasteGramBucket(grams)}g-basic",
     };
 
     /// <summary>

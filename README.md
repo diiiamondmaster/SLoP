@@ -83,13 +83,15 @@ your real data).
   instead of staying empty.
 - **More detail on every store listing**: shipping to **your zip code**
   (Newegg), included fans, side panel, board fit, fan size, lighting, pack
-  size, paste conductivity, Wi-Fi standard and speed.
+  size, paste grams and W/mK tier, Wi-Fi standard and speed.
 - **AliExpress is scraped directly** (search pages through the same browser - no
   affiliate keys) and now supplies **fans, Wi-Fi adapters, thermal paste, zip
   ties, PSU cable extensions, RAM heatsinks, ARGB controllers with remotes**,
   CPU coolers and motherboards. Fans, cable extensions and RAM heatsinks have
   **separate ARGB and non-ARGB series and searches**; thermal paste is sorted
-  into **W/mK tiers** (under 8, 8-12, 12-30, liquid metal, unrated). Newegg no
+  by **grams** (1, 2, 4, 8, 15, 30, 60 g and up, plus a size-not-stated row)
+  and then by **W/mK tier** (under 3, 3-8, 8-12, 12-30, liquid metal,
+  unrated) - every grams x tier row is its own filterable series. Newegg no
   longer supplies fans or Wi-Fi adapters.
 - The listings drawer is ordered **cheapest first (price + shipping)**, with
   listings of unknown shipping listed after those with a known total.
