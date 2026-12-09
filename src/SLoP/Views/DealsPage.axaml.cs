@@ -230,10 +230,10 @@ public partial class DealsPage : UserControl
         {
             var rows = await System.Threading.Tasks.Task.Run(() =>
             {
-                var byModel = AppServices.Database.LatestPoints()
+                var byModel = AppServices.Database.LatestPoints(null)
                     .Where(p => ids.Contains(p.ModelId))
                     .ToDictionary(p => p.ModelId, p => p);
-                var weekAgo = AppServices.Database.PointsAtOrBefore(ids, DateTime.UtcNow.AddDays(-7));
+                var weekAgo = AppServices.Database.PointsAtOrBefore(ids, DateTime.UtcNow.AddDays(-7), null);
                 var snaps = AppServices.Database.LatestSnapshotsBatch(ids, 10, "ebay");
                 var soon = DateTime.UtcNow.AddMinutes(5);
                 return AppServices.Catalog.Models

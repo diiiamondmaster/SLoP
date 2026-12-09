@@ -1,3 +1,4 @@
+using System.IO;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -147,5 +148,76 @@ public class V76ScraperTests
         Assert.False(MapPsu("EVGA SuperNOVA 450 GM, 80 Plus Gold 450W, Fully Modular, SFX Form Factor, Power Supply, 123-GM-0450-Y1, Includes Power ON Self Tester", 239.00m, out var reason));
         Assert.Contains("SFX", reason);
         Assert.DoesNotContain("tester", reason);
+    }
+}
+
+public class V76SortingTests
+{
+    private static ScrapedListing L(string title, decimal price, decimal? ship, int units = 1) => new()
+    {
+        Source = "newegg", SourceItemId = "x-" + title.GetHashCode(), ItemId = "newegg:x-" + title.GetHashCode(),
+        Title = title, Price = price, Shipping = ship, Units = units,
+    };
+
+    [Fact]
+    public void Newegg_Searches_Are_Requested_Lowest_Price_First()
+    {
+        Assert.Contains("Order=1", ScrapePlan.NeweggSearch("rtx 3060"));
+    }
+
+    [Fact]
+    public void AliExpress_Searches_Are_Requested_Price_Ascending()
+    {
+        Assert.Contains("SortType=price_asc", AliExpressScraper.SearchUrl("120mm fan", 1));
+    }
+
+    [Fact]
+    public void Rank_Puts_Known_Shipping_First_By_Total_And_Unknown_Last()
+    {
+        var cheapUnknown = L("unknown", 10m, null);
+        var mid = L("known", 12m, 0m);
+        var expensive = L("dear", 20m, 0m);
+        var keyUnknown = LocalScrapeService.RankKey(cheapUnknown, new PartListing { Candidate = new ListingCandidate(), Series = PartsCatalog.Find("case-atx")! });
+        var keyMid = LocalScrapeService.RankKey(mid, new PartListing { Candidate = new ListingCandidate(), Series = PartsCatalog.Find("case-atx")! });
+        var keyDear = LocalScrapeService.RankKey(expensive, new PartListing { Candidate = new ListingCandidate(), Series = PartsCatalog.Find("case-atx")! });
+        Assert.True(keyMid.CompareTo(keyUnknown) < 0);
+        Assert.True(keyMid.CompareTo(keyDear) < 0);
+        Assert.True(keyDear.CompareTo(keyUnknown) < 0);
+    }
+
+    [Fact]
+    public void Unknown_Shipping_Is_Flagged_Not_Clean()
+    {
+        var l = L("Unknown Computer Case", 10m, null);
+        Assert.True(SeriesMapper.TryMap(l, SeriesMapper.Case, out var part, out _));
+        Assert.Contains("shipping cost unknown", part!.FlagReason);
+    }
+}
+
+public class V76IntegrationTests
+{
+    [Fact]
+    public void Store_Price_Points_And_Listings_Are_Visible_To_The_Wizard()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "slop-v76-int-" + Guid.NewGuid().ToString("N") + ".db");
+        try
+        {
+            using var db = new Db(path);
+            var run = db.BeginRun("web");
+            db.InsertSnapshots(run, "case-atx", DateTime.UtcNow, new[]
+            {
+                new ListingSnapshotRow { Rank = 1, ItemId = "newegg:int-1", Title = "Store Case ATX", Price = 40, Ship = 0, Total = 40, Source = "newegg", Url = "https://www.newegg.com/p/int-1" },
+            });
+            db.InsertPricePoint(run, new PricePoint
+            {
+                RunId = run, ModelId = "case-atx", Ts = DateTime.UtcNow, Source = "newegg",
+                AvgLow3 = 40, Low1Price = 40, Low1Ship = 0, Low1Total = 40, Low1ItemId = "newegg:int-1", Low1Title = "Store Case ATX", Low1Url = "https://www.newegg.com/p/int-1",
+            });
+            var points = db.LatestPoints(null);
+            Assert.Contains(points, p => p.ModelId == "case-atx" && p.Source == "newegg");
+            var market = WizardMarket.FromDb(db, GpuCatalog.LoadDefault(), CpuCatalog.LoadDefault());
+            Assert.Equal(40, market.LivePrice("case-atx"));
+        }
+        finally { try { File.Delete(path); } catch { } }
     }
 }

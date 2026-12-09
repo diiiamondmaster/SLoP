@@ -326,7 +326,7 @@ public sealed class WizardMarket
                 .ToList();
             if (clean.Count > 0) listings[id] = clean;
         }
-        var trend = db.LatestPoints().ToDictionary(p => p.ModelId, p => p.TrendUsd);
+        var trend = db.LatestPoints(null).ToDictionary(p => p.ModelId, p => p.TrendUsd);
         return new WizardMarket { Listings = listings, TrendUsd = trend };
     }
 

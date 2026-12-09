@@ -43,6 +43,9 @@ public static class SeriesMapper
     public const string Charger = "charger";
     public const string Drive = "drive";
     public const string Ram = "ram";
+    /// <summary>GPUs are never read from a web store: the owner's rule is that
+    /// AliExpress must not be scanned for GPUs or storage.</summary>
+    public const string Gpu = "gpu";
 
     private const RegexOptions O = RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant;
 
@@ -1132,6 +1135,11 @@ public static class SeriesMapper
             flags.Add($"store condition: {cond.ToLowerInvariant()}");
         if (p.FlagReason.Length > 0)
             flags.AddRange(p.FlagReason.Split(';').Select(f => f.Trim()).Where(f => f.Length > 0));
+        // A store quote without a readable shipping cost must never become a
+        // series' best price: it is visible, but it belongs in the review queue
+        // behind every listing with a known total.
+        if (!l.Shipping.HasValue && !flags.Contains("shipping cost unknown"))
+            flags.Add("shipping cost unknown");
         if (flags.Count > 0) p.FlagReason = string.Join("; ", flags.Distinct());
         return true;
     }

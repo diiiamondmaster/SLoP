@@ -557,10 +557,10 @@ public partial class PartsListPage : UserControl
             var chargerBests = new Dictionary<string, double>();
             var rows = await Task.Run(() =>
             {
-                var byId = AppServices.Database.LatestPoints()
+                var byId = AppServices.Database.LatestPoints(null)
                     .Where(p => ids.Contains(p.ModelId))
                     .ToDictionary(p => p.ModelId, p => p);
-                var weekAgo = AppServices.Database.PointsAtOrBefore(ids, DateTime.UtcNow.AddDays(-7));
+                var weekAgo = AppServices.Database.PointsAtOrBefore(ids, DateTime.UtcNow.AddDays(-7), null);
                 var lowSnaps = AppServices.Database.LatestSnapshotsBatch(ids, 20);
                 // v6.4: the laptop page also loads the charger-series bests so each
                 // row can show TRUE cost (machine + the charger it needs at live prices).

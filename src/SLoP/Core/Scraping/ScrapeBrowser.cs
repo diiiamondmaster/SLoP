@@ -369,6 +369,7 @@ public sealed class ScrapeBrowser : IDisposable
                 var graceUntil = DateTime.UtcNow.Add(ChallengeGrace);
                 bool FailedBefore() { lock (_checkFailedHosts) return _checkFailedHosts.Contains(host); }
                 var asked = false;
+                DateTime? nextAutoUtc = null;
                 while (true)
                 {
                     await page.WaitForTimeoutAsync(800);
@@ -402,20 +403,37 @@ public sealed class ScrapeBrowser : IDisposable
                     var kind = Classify(html, page.Url);
                     if (kind == PageKind.Denied)
                         return PageFetchResult.Denied($"The store refused the request: {DenialName(html)}.");
-                    if (kind is PageKind.Challenge or PageKind.Captcha)
+                    if (kind == PageKind.Challenge)
                     {
                         // v7.6: Cloudflare's turnstile checkbox is inside a
                         // challenges.cloudflare.com iframe. Clicking it in a real
                         // (headful, persistent-profile) browser clears the check
                         // without asking the owner. Measured on Newegg: the
                         // click changes "Just a moment..." into the results page.
-                        if (kind == PageKind.Challenge && await TryAutoClearTurnstileAsync(page, ct))
+                        // The click is retried every two seconds for the grace
+                        // period; if the check still stands the search is held
+                        // over (the service carries on) instead of waiting five
+                        // minutes for a person - the owner's "stop stalling on the
+                        // verification page" report.
+                        if (nextAutoUtc is { } next && DateTime.UtcNow >= next ||
+                            nextAutoUtc is null)
                         {
-                            deadline = DateTime.UtcNow.AddSeconds(20);
-                            continue;
+                            nextAutoUtc = DateTime.UtcNow.AddSeconds(2);
+                            if (await TryAutoClearTurnstileAsync(page, ct))
+                            {
+                                deadline = DateTime.UtcNow.AddSeconds(20);
+                                continue;
+                            }
                         }
+                        if (DateTime.UtcNow >= graceUntil)
+                            return new PageFetchResult { Error = "the security check was not cleared", Blocked = true, Kind = PageKind.Challenge };
+                    }
+                    else if (kind == PageKind.Captcha)
+                    {
+                        // AliExpress's slider needs a person. Wait once, for a
+                        // bounded time; if nobody clears it the store rests.
                         var mayAsk = !asked && !FailedBefore() && Volatile.Read(ref _humanChecksThisRun) < MaxHumanChecksPerRun;
-                        if (mayAsk && (kind == PageKind.Captcha || DateTime.UtcNow >= graceUntil))
+                        if (mayAsk)
                         {
                             asked = true;
                             Interlocked.Increment(ref _humanChecksThisRun);
@@ -426,15 +444,11 @@ public sealed class ScrapeBrowser : IDisposable
                             if (!cleared)
                             {
                                 lock (_checkFailedHosts) _checkFailedHosts.Add(host);
-                                return kind == PageKind.Captcha
-                                    ? PageFetchResult.Captcha("The CAPTCHA was not cleared.")
-                                    : new PageFetchResult { Error = "the security check was not cleared", Blocked = true, Kind = PageKind.Challenge };
+                                return PageFetchResult.Captcha("The CAPTCHA was not cleared.");
                             }
                             // Cleared: give the page that follows a moment to render.
                             deadline = DateTime.UtcNow.AddSeconds(15);
                         }
-                        // The owner already left a check on this store unanswered:
-                        // only the self-clearing grace is given, never another wait.
                         else if (FailedBefore() && DateTime.UtcNow >= graceUntil)
                             break;
                     }

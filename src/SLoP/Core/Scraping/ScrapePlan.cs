@@ -46,11 +46,11 @@ public static class ScrapePlan
     /// <summary>Raised whenever the list of searches changes. A saved position
     /// that belongs to an older plan is discarded, so the new plan is covered
     /// from its first search.</summary>
-    public const int Version = 7602;
+    public const int Version = 7603;
 
     /// <summary>Newegg's search results page. Keyword order is free; a page
     /// number is appended for the pages after the first.</summary>
-    public static string NeweggSearch(string query) => "https://www.newegg.com/p/pl?d=" + Uri.EscapeDataString(query);
+    public static string NeweggSearch(string query) => "https://www.newegg.com/p/pl?d=" + Uri.EscapeDataString(query) + "&Order=1";
 
     /// <summary>The Newegg plan, in the order a pass runs it (tier 1 first).</summary>
     public static LocalScrapeTarget[] Newegg()
@@ -62,14 +62,14 @@ public static class ScrapePlan
             new(s, query, NeweggSearch(query), category, pages, tier, form, size, res);
 
         foreach (var c in Cases()) t.Add(N(c.query, SeriesMapper.Case, c.pages, 1, c.form));
-        foreach (var m in Monitors()) t.Add(N(m.query, SeriesMapper.Monitor, 1, 1, null, m.size, m.res));
-        foreach (var q in CoolerQueries()) t.Add(N(q, SeriesMapper.Cooler, q.Contains("air") ? 2 : 1, 1));
-        foreach (var series in PartsCatalog.MotherboardSeries) t.Add(N(MoboQuery(series), SeriesMapper.Motherboard, 1, 1));
+        foreach (var m in Monitors()) t.Add(N(m.query, SeriesMapper.Monitor, 2, 1, null, m.size, m.res));
+        foreach (var q in CoolerQueries()) t.Add(N(q, SeriesMapper.Cooler, 2, 1));
+        foreach (var series in PartsCatalog.MotherboardSeries) t.Add(N(MoboQuery(series), SeriesMapper.Motherboard, 2, 1));
         foreach (var w in PartsCatalog.PsuTypes.SelectMany(p => p.Wattages))
-            t.Add(N($"{w}W power supply", SeriesMapper.Psu));
+            t.Add(N($"{w}W power supply", SeriesMapper.Psu, 2));
         foreach (var w in PartsCatalog.ChargerTypes.SelectMany(c => c.Wattages))
-            t.Add(N($"{w}W laptop charger", SeriesMapper.Charger));
-        foreach (var q in AccessoryQueries(storeFans: false)) t.Add(N(q, AccessoryCategory(q)));
+            t.Add(N($"{w}W laptop charger", SeriesMapper.Charger, 2));
+        foreach (var q in AccessoryQueries(storeFans: false)) t.Add(N(q, AccessoryCategory(q), 2));
         foreach (var type in PartsCatalog.DriveTypes)
             foreach (var cap in type.CapacityLabels)
                 t.Add(N(type.QueryFor(cap), SeriesMapper.Drive, 1, 3));
@@ -92,15 +92,15 @@ public static class ScrapePlan
             new(s, query, "", category, pages, tier, form, size, res);
 
         foreach (var c in Cases()) t.Add(A(c.query.Replace("CPU", "cpu", StringComparison.Ordinal), SeriesMapper.Case, c.pages, 1, c.form));
-        foreach (var m in Monitors()) t.Add(A(m.query, SeriesMapper.Monitor, 1, 1, null, m.size, m.res));
-        foreach (var q in CoolerQueries()) t.Add(A(q.Replace("CPU", "cpu", StringComparison.Ordinal), SeriesMapper.Cooler, 1, 1));
-        foreach (var series in PartsCatalog.MotherboardSeries) t.Add(A(MoboQuery(series), SeriesMapper.Motherboard, 1, 1));
+        foreach (var m in Monitors()) t.Add(A(m.query, SeriesMapper.Monitor, 2, 1, null, m.size, m.res));
+        foreach (var q in CoolerQueries()) t.Add(A(q.Replace("CPU", "cpu", StringComparison.Ordinal), SeriesMapper.Cooler, 2, 1));
+        foreach (var series in PartsCatalog.MotherboardSeries) t.Add(A(MoboQuery(series), SeriesMapper.Motherboard, 2, 1));
         foreach (var w in PartsCatalog.PsuTypes.SelectMany(p => p.Wattages))
-            t.Add(A($"{w}W power supply", SeriesMapper.Psu));
+            t.Add(A($"{w}W power supply", SeriesMapper.Psu, 2));
         foreach (var w in PartsCatalog.ChargerTypes.SelectMany(c => c.Wattages))
-            t.Add(A($"{w}W laptop charger", SeriesMapper.Charger));
+            t.Add(A($"{w}W laptop charger", SeriesMapper.Charger, 2));
         foreach (var q in AccessoryQueries(storeFans: true))
-            t.Add(A(q, AccessoryCategory(q), q.Contains("fan", StringComparison.Ordinal) ? 2 : 1));
+            t.Add(A(q, AccessoryCategory(q), 2));
         return t.ToArray();
     }
 

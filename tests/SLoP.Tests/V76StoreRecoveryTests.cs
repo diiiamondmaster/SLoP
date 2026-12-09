@@ -478,7 +478,7 @@ public class V76StoreRecoveryTests
 
         // Drives and memory are Newegg-only (a capacity on the box is the capacity on the drive);
         // fans and Wi-Fi are AliExpress-only.
-        Assert.DoesNotContain(ali, t => t.Category is SeriesMapper.Drive or SeriesMapper.Ram);
+        Assert.DoesNotContain(ali, t => t.Category is SeriesMapper.Drive or SeriesMapper.Ram or SeriesMapper.Gpu);
         Assert.Contains(newegg, t => t.Category == SeriesMapper.Drive);
         Assert.Contains(newegg, t => t.Category == SeriesMapper.Ram);
         Assert.Empty(newegg.Where(t => t.Category is SeriesMapper.Fan or SeriesMapper.Wifi));

@@ -76,13 +76,17 @@ public sealed class NeweggScraper
             ct.ThrowIfCancellationRequested();
             var pageUrl = pageNo == 1 ? url : AppendPage(url, pageNo);
             _browser.SetActivity($"{label} - page {pageNo}");
-            var fetch = await _browser.FetchAsync(pageUrl, IsListingPage, ct);
+            // A later page that meets a check is not worth four attempts: the
+            // first page already delivered the search's cheapest results, and a
+            // long wait on page 2 is the stall the owner reported. One try.
+            var fetch = await _browser.FetchAsync(pageUrl, IsListingPage, ct, attempts: pageNo == 1 ? 4 : 1);
             if (!fetch.Ok)
             {
                 // A check nobody cleared, or a refusal: the rest of this search
                 // would meet the same page, so the search ends here and the
-                // service pauses the store. Anything else is a page problem.
-                result.Blocked = fetch.Blocked || IsChallengeError(fetch.Error);
+                // service pauses the store. A later page that fails after an
+                // earlier page delivered is a partial search, not a store block.
+                result.Blocked = result.PagesFetched == 0 && (fetch.Blocked || IsChallengeError(fetch.Error));
                 result.BlockedKind = fetch.Kind;
                 result.Errors.Add($"Newegg {label} page {pageNo}: {fetch.Error}");
                 break;

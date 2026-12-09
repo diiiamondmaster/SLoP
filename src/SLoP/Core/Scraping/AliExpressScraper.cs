@@ -34,7 +34,7 @@ public sealed class AliExpressScraper
     /// <summary>Sorted by orders (best-selling first): the most reliable ordering
     /// AliExpress offers, and it needs no login.</summary>
     public const string SearchUrlFormat =
-        "https://www.aliexpress.com/wholesale?SearchText={0}&SortType=orders_desc&page={1}";
+        "https://www.aliexpress.com/wholesale?SearchText={0}&SortType=price_asc&page={1}";
 
     private static readonly StringComparison O = StringComparison.OrdinalIgnoreCase;
 
@@ -69,10 +69,13 @@ public sealed class AliExpressScraper
         {
             ct.ThrowIfCancellationRequested();
             _browser.SetActivity($"AliExpress - {query} - page {pageNo}");
-            var fetch = await _browser.FetchAsync(SearchUrl(query, pageNo), IsSearchPage, ct, scrollOnce: true);
+            // A later page that meets a check is not worth a long wait: the
+            // first page already delivered the search's cheapest results. One try.
+            var fetch = await _browser.FetchAsync(SearchUrl(query, pageNo), IsSearchPage, ct,
+                attempts: pageNo == 1 ? 3 : 1, scrollOnce: true);
             if (!fetch.Ok)
             {
-                result.Blocked = fetch.Blocked;
+                result.Blocked = result.PagesFetched == 0 && fetch.Blocked;
                 result.BlockedKind = fetch.Kind;
                 result.Errors.Add($"AliExpress search \"{query}\" page {pageNo}: {fetch.Error}");
                 break;

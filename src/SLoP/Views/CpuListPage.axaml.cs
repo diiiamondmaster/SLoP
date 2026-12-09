@@ -147,10 +147,10 @@ public partial class CpuListPage : UserControl
         {
             var rows = await Task.Run(() =>
             {
-                var byModel = AppServices.Database.LatestPoints()
+                var byModel = AppServices.Database.LatestPoints(null)
                     .Where(p => ids.Contains(p.ModelId))
                     .ToDictionary(p => p.ModelId, p => p);
-                var weekAgo = AppServices.Database.PointsAtOrBefore(ids, DateTime.UtcNow.AddDays(-7));
+                var weekAgo = AppServices.Database.PointsAtOrBefore(ids, DateTime.UtcNow.AddDays(-7), null);
                 var snaps = AppServices.Database.LatestSnapshotsBatch(ids, 10);
                 var soon = DateTime.UtcNow.AddMinutes(5);
                 return _catalog.Select(m =>
