@@ -184,8 +184,6 @@ public sealed class WizardRequest
     public int GameStorageTb { get; set; }
     public bool GameStorageAllowSsd { get; set; } = true;
     public bool GameStorageAllowHdd { get; set; } = true;
-    [Obsolete("Use GameStorageAllowSsd/AllowHdd instead.")]
-    public string GameStorageTypes { get; set; } = "both";
     /// <summary>Maximum number of drives the game-storage fill may split into
     /// (capped at 4 - what any reasonable motherboard offers).</summary>
     public int GameStorageMaxDrives { get; set; } = 4;

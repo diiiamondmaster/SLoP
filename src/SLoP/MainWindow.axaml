@@ -160,7 +160,7 @@
             <Button x:Name="NavAccessories" Classes="nav">
               <StackPanel Orientation="Horizontal" Spacing="11">
                 <Path Classes="ticon" Data="{StaticResource Icon.Box}" Stroke="{Binding $parent[Button].Foreground}" Width="16" Height="16"/>
-                <TextBlock Text="Wi-Fi &amp; fans"/>
+                <TextBlock Text="Small parts"/>
               </StackPanel>
             </Button>
 

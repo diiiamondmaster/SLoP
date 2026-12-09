@@ -74,8 +74,6 @@ public sealed class AppSettings
     public bool ScanChargers { get; set; } = true;
     public bool ScanCpus { get; set; } = true;
     public bool ScanMotherboards { get; set; } = true;
-    /// <summary>v7.4: local-store accessories (Wi-Fi adapters, case fans).</summary>
-    public bool ScanAccessories { get; set; } = true;
     // (v1.7: RamInclude4StickKits was removed - max-sticks is now a per-view filter
     // on the RAM list page, so every kit size stays in the scan and the database.)
 

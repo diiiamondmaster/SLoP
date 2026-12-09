@@ -2051,7 +2051,7 @@ public sealed class Db : IDisposable
         var result = new List<(DateTime, double)>();
         if (ids.Count == 0) return result;
         var since = DateTime.UtcNow.AddDays(-Math.Max(7, days));
-        var points = History(ids, since, "ebay");
+        var points = History(ids, since, null);
         var byId = ids.ToDictionary(id => id, id => points.Where(p => p.ModelId == id).OrderBy(p => p.Ts).ToList());
         var start = since.Date;
         var end = DateTime.UtcNow.Date;

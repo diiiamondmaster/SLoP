@@ -430,7 +430,7 @@ public partial class PartsListPage : UserControl
             : monitor ? "Search 27, 1440p, 165Hz, OLED..."
             : laptop ? "Search Legion, Nitro, Katana, 3060..."
             : charger ? "Search 180W, Dell, USB-C, slim tip..."
-            : accessory ? "Search Wi-Fi 6, PCIe, 120mm, 140mm..."
+            : accessory ? "Search Wi-Fi, fans, paste, ties, extensions, heatsinks, ARGB..."
             : "Search NVMe, 1TB, Samsung...";
 
         ComboType.Items.Clear();
@@ -438,8 +438,16 @@ public partial class PartsListPage : UserControl
             TypePanel.IsVisible = false;
         else if (accessory)
         {
+            // v7.8: the category picker names the family too, so the new scrape
+            // categories (paste, ties, cable extensions, heatsinks, controllers)
+            // are visible as categories instead of hiding behind one "accessory" list.
+            // "All accessory types" is the default so every family is visible at once.
+            ComboType.Items.Add(new ComboBoxItem { Content = "All accessory types", Tag = "" });
             foreach (var t in Core.PartsCatalog.AccessorySeries)
-                ComboType.Items.Add(new ComboBoxItem { Content = t.Name, Tag = t.Id });
+                ComboType.Items.Add(new ComboBoxItem
+                {
+                    Content = $"{Core.PartsCatalog.AccessoryFamily(t)} - {t.Name}", Tag = t.Id,
+                });
             ComboType.SelectedIndex = 0;
         }
         else if (kind == PartKind.Psu)

@@ -81,7 +81,14 @@ public sealed class CpuCatalog
     private static Regex[] Compile(string[] patterns) =>
         patterns.Select(p => new Regex(p, O)).ToArray();
 
-    public static CpuCatalog LoadDefault()
+    private static CpuCatalog? _default;
+
+    /// <summary>The catalog is immutable and deserializing the embedded JSON is
+    /// non-trivial, so the default catalog is built once per process. Callers that
+    /// need a separate instance (tests that mutate models) use the constructor.</summary>
+    public static CpuCatalog LoadDefault() => _default ??= LoadDefaultCore();
+
+    private static CpuCatalog LoadDefaultCore()
     {
         var asm = Assembly.GetExecutingAssembly();
         var resName = asm.GetManifestResourceNames()

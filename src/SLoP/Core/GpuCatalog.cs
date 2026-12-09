@@ -31,7 +31,14 @@ public sealed class GpuCatalog
     private static Regex[] Compile(string[] patterns) =>
         patterns.Select(p => new Regex(p, RxOpts)).ToArray();
 
-    public static GpuCatalog LoadDefault()
+    private static GpuCatalog? _default;
+
+    /// <summary>The catalog is immutable and deserializing the embedded JSON is
+    /// non-trivial, so the default catalog is built once per process. Callers that
+    /// need a separate instance (tests that mutate models) use the constructor.</summary>
+    public static GpuCatalog LoadDefault() => _default ??= LoadDefaultCore();
+
+    private static GpuCatalog LoadDefaultCore()
     {
         var asm = Assembly.GetExecutingAssembly();
         var resName = asm.GetManifestResourceNames()

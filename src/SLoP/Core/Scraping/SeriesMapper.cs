@@ -153,7 +153,6 @@ public static class SeriesMapper
         @"|\bextension\s+cords?\b|\bpower\s+strips?\b|\bdata\s+lines?\b|\bcharg(?:er|ing)\b|\bhifi\b", O);
     private static readonly Regex CableStripRx = new(@"\bstrips?\b|\blight\s*bars?\b|\bled\s*tape\b|\brope\b", O);
     private static readonly Regex ExtensionCableRx = new(@"extensions?\s+cables?|cable\s+extensions?|extension\s+kits?", O);
-    private static readonly Regex CableSolidRx = new(@"\d+\s*awg\b|\bsleeved\b|\bbraided\b|\bsilicone\b", O);
     private static readonly Regex CablePinsRx = new(@"\b(?:24|16|12|8|6|4)\s*-?\s*pin\b|\b12vhpwr\b|\b6\s*\+\s*2\b|\b4\s*\+\s*4\b|\b12\s*\+\s*4\b", O);
 
     // ---- RAM heatsinks ----

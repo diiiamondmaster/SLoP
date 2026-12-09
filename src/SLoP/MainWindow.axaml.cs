@@ -96,7 +96,7 @@ public partial class MainWindow : Window
             (LaptopHistoryPage, NavLaptops, "Laptop price history"),
             (ChargerListPage, NavChargers, "Laptop chargers"),
             (ChargerHistoryPage, NavChargers, "Charger price history"),
-            (AccessoryListPage, NavAccessories, "Wi-Fi adapters & case fans"),
+            (AccessoryListPage, NavAccessories, "Small parts & accessories"),
             (ScanPage, NavScan, "Scan & activity"),
             (WizardPage, NavWizard, "Build wizard"),
             (SettingsPage, NavSettings, "Settings"),
@@ -410,6 +410,8 @@ public partial class MainWindow : Window
             PageSubtitle.Text = LaptopListPage.SummaryText();
         else if (ReferenceEquals(_activePage, LaptopHistoryPage))
             PageSubtitle.Text = "Average of the 3 lowest clean gaming laptops per GPU family, shipping included";
+        else if (ReferenceEquals(_activePage, AccessoryListPage))
+            PageSubtitle.Text = "Wi-Fi adapters, case fans, thermal paste, zip ties, cable extensions, RAM heatsinks and ARGB controllers";
         else if (ReferenceEquals(_activePage, ScanPage))
             PageSubtitle.Text = "Manual runs, the automatic schedule and the activity log";
         else if (ReferenceEquals(_activePage, WizardPage))

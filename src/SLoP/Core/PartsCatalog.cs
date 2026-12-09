@@ -872,6 +872,22 @@ public static class PartsCatalog
     /// filter them and the wizard can later add them as slots.</summary>
     public static IEnumerable<PartSeries> AccessorySeries => All.Where(s => s.Kind == PartKind.Accessory);
 
+    /// <summary>The family an accessory series belongs to, for the Small parts
+    /// page's category picker: Wi-Fi, fans, thermal paste, zip ties, cable
+    /// extensions, RAM heatsinks, ARGB controllers. New accessory series fall into
+    /// one of these buckets automatically by their TypeId prefix.</summary>
+    public static string AccessoryFamily(PartSeries s) => s.TypeId switch
+    {
+        "wifi-usb" or "wifi-pcie" => "Wi-Fi",
+        "fan-120" or "fan-140" or "fan-120-argb" or "fan-140-argb" => "Fans",
+        "argb-controller" => "ARGB controllers",
+        "zip-ties" => "Zip ties",
+        "cable-ext" or "cable-ext-argb" => "Cable extensions",
+        "ram-heatsink" or "ram-heatsink-argb" => "RAM heatsinks",
+        _ when s.TypeId.StartsWith("paste-", StringComparison.Ordinal) => "Thermal paste",
+        _ => "Other",
+    };
+
     public static PartSeries? Find(string id) => All.FirstOrDefault(s => s.Id == id);
 
     public static RamTypeDef? RamType(string typeId) => RamTypes.FirstOrDefault(t => t.Id == typeId);

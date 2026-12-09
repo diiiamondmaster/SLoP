@@ -48,7 +48,6 @@ public partial class PartsHistoryPage : UserControl
         new() { Interval = TimeSpan.FromMilliseconds(300), IsEnabled = false };
     private readonly List<ComboBox> _filterCombos = new();
     private readonly List<TextBox> _filterBoxes = new();
-    private ComboBox? _maxSticksCombo;
     /// <summary>v3.2: the drives chart's PCIe-generation combo (any/Gen3/4/5).</summary>
     private ComboBox? _genCombo;
 
@@ -308,7 +307,6 @@ public partial class PartsHistoryPage : UserControl
         FilterPanel.Children.Clear();
         _filterCombos.Clear();
         _filterBoxes.Clear();
-        _maxSticksCombo = null;
         FilterPanel.IsVisible = kind != PartKind.Motherboard;
         if (kind == PartKind.Motherboard) return;
 

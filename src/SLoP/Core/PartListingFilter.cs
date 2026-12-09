@@ -326,33 +326,6 @@ public sealed partial class PartListingFilter
     /// v5.0 database replay fix.</summary>
     // ---------------- v6.0: coolers, cases, monitors ----------------
 
-    /// <summary>Cooler junk: the accessory trade is enormous (brackets, screws,
-    /// fans alone, spare parts).</summary>
-    private static readonly Regex[] CoolerJunk =
-    {
-        Rx(@"\bbracket|\bscrews?\b|\bstandoffs?\b|\bbackplate\b|\bmount(ing)?\s+kit\b|\bspare"),
-        Rx(@"\bfans?\s+only\b|\bfan\s+3[-\s]?pack\b|\bcase\s+fan"),
-        Rx(@"\bthermal\s+(?:pad|paste)\b|\bpaste\b|\bpad[s]?\b"),
-        Rx(@"\bblock\b|\bpump\b|\breservoir\b|\bradiator\b(?!.*cooler)|\btubing\b|\bo-?ring\b|\bfitting\b"),
-    };
-
-    /// <summary>Case junk: fans, panels, I/O boards and the drive/PSU accessories.</summary>
-    private static readonly Regex[] CaseJunk =
-    {
-        Rx(@"\bfans?\b|\bpanel\b|\bi/o\b|\bio\s+board\b|\bswitch\b|\bcable\b|\badapter\b|\bbracket\b|\briser\b"),
-        Rx(@"\bhdd\b|\bssd\b|\bpsu\b|\bpower\s+supply\b|\benclosure\b|\bdocking\b|\bcover\b|\bthumbscrews?\b|\bscrews?\b"),
-        Rx(@"\bstand\b|\bdoll\b|\bmini\s+itx\s+board\b|\bmotherboard\b(?!.*case)"),
-    };
-
-    /// <summary>Monitor junk: stands, mounts, cables, controllers and dead screens.</summary>
-    private static readonly Regex[] MonitorJunk =
-    {
-        Rx(@"\bstand\b|\bmount\b|\barm\b|\bbase\b(?!.{0,20}monitor)|\bcable\b|\badapter\b|\bpower\s+(?:cord|supply|brick)\b"),
-        Rx(@"\bprotector\b|\bprotetor\b|\bglass\b|\bcontroller\b|\bboard\b|\bkit\b"),
-        Rx(@"\bbroken\b|\bcracked\b|\bline[s]?\s+on\b|\bno\s+display\b|\bdead\s+screen\b|\bfor\s+parts\b"),
-    }
-
-    ;
     private static readonly Regex OemPullMarkerRx =
         new(@"\b(?:u|so|r|lr)?dimm\b|\bpc[345]l?-?\d{4,5}\b|\d+\s*mt/?s\b|\b(?:m471|m425|hmcg|mtc|cms[ox]|kf5\d{2}s)[a-z0-9]*",
             RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -365,11 +338,6 @@ public sealed partial class PartListingFilter
         (Rx(@"renewed|refurbished|recertified"), "refurbished/renewed wording"),
         (Rx(@"read description|see description|check description"), "asks to read description"),
         (Rx(@"\bgrade [abc]\b|\bheavy use\b|\bwell used\b"), "cosmetic grade wording"),
-        // v5.0 (database replay): OEM pulls legitimately end with a compatibility
-        // suffix - "Samsung 8GB DDR5 4800 UDIMM Non-ECC PC5-4800B-U for DELL HP
-        // Lenovo". Only flag the phrase when the title has no memory-form marker
-        // (DIMM / UDIMM / SODIMM / RDIMM / a PCx speed code / MT/s), which is the
-        // shape of an actual accessory listing ("8GB RAM for Dell OptiPlex").
         (Rx(@"\bfor\s+(?:dell|hp|lenovo|asus|acer|msi|toshiba|imac)"), "'for <system>' upgrade phrasing"),
     };
 

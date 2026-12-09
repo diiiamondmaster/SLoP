@@ -221,3 +221,44 @@ public class V76IntegrationTests
         finally { try { File.Delete(path); } catch { } }
     }
 }
+
+public class V78CategoryTests
+{
+    [Fact]
+    public void Every_Accessory_Series_Belongs_To_A_Named_Category()
+    {
+        var families = PartsCatalog.AccessorySeries.Select(PartsCatalog.AccessoryFamily).Distinct().OrderBy(x => x).ToList();
+        Assert.Contains("Wi-Fi", families);
+        Assert.Contains("Fans", families);
+        Assert.Contains("Thermal paste", families);
+        Assert.Contains("Zip ties", families);
+        Assert.Contains("Cable extensions", families);
+        Assert.Contains("RAM heatsinks", families);
+        Assert.Contains("ARGB controllers", families);
+        Assert.DoesNotContain("Other", families);
+    }
+
+    [Fact]
+    public void Build_Cost_History_Uses_Store_Points_Too()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "slop-v78-hist-" + Guid.NewGuid().ToString("N") + ".db");
+        try
+        {
+            using var db = new Db(path);
+            var run = db.BeginRun("web");
+            var ts = DateTime.UtcNow;
+            db.InsertSnapshots(run, "case-atx", ts, new[]
+            {
+                new ListingSnapshotRow { Rank = 1, ItemId = "newegg:int-1", Title = "Store Case", Price = 40, Ship = 0, Total = 40, Source = "newegg", Url = "https://www.newegg.com/p/int-1" },
+            });
+            db.InsertPricePoint(run, new PricePoint
+            {
+                RunId = run, ModelId = "case-atx", Ts = ts, Source = "newegg",
+                AvgLow3 = 40, Low1Price = 40, Low1Ship = 0, Low1Total = 40, Low1ItemId = "newegg:int-1", Low1Title = "Store Case", Low1Url = "https://www.newegg.com/p/int-1",
+            });
+            var history = db.BuildCostHistory(new[] { "case-atx" }, 7);
+            Assert.Contains(history, h => Math.Abs(h.Total - 40) < 0.01);
+        }
+        finally { try { File.Delete(path); } catch { } }
+    }
+}
