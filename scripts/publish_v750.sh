@@ -87,7 +87,7 @@ PYEOF
 )
 echo "release id: $RELEASE_ID"
 curl -sL -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/zip" \
-  --data-binary @"$ZIP" "$API/releases/$RELEASE_ID/assets?name=SLoP-v7.5.0-win-x64.zip" \
+  --data-binary @"$ZIP" "https://uploads.github.com/repos/diiiamondmaster/SLoP/releases/$RELEASE_ID/assets?name=SLoP-v7.5.0-win-x64.zip" \
   | python3 -c "import json,sys; a=json.load(sys.stdin); print('asset:', a.get('name'), a.get('size'), a.get('state'))"
 
 echo "== verify: re-download the shipped asset and prove it is the same zip =="
