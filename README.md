@@ -67,6 +67,30 @@ Want to kick the tires first? Run `SLoP.exe --demo` for a fully populated demo
 database with 3 weeks of synthetic market data (clearly marked, stored separately from
 your real data).
 
+## New in v7.7.0 - lowest-price searches, all-source prices, no verification stalls
+
+- **Lowest price first.** Newegg searches use `Order=1` (Newegg's Lowest Price
+  sort); AliExpress uses `SortType=price_asc`; every listing is then sorted
+  locally by **item price + shipping**. Broad searches read two pages so the
+  cheapest entries are not missed.
+- **Unknown shipping never wins.** A store quote with no readable shipping cost is
+  flagged "shipping cost unknown", goes to the review queue, and is sorted after
+  every listing with a known total - it can no longer become a best price, a
+  price point or a wizard pick.
+- **No AliExpress storage or GPUs.** The AliExpress plan is limited to cases,
+  monitors, motherboards, CPU coolers, PSUs, chargers and the small goods; drives,
+  RAM and GPUs stay Newegg-only.
+- **Store prices are integrated everywhere.** The parts lists, deals page, CPU
+  list, price-history charts and the build wizard read all sources, not only
+  eBay; a store listing can be the cheapest live part in a build.
+- **No more verification stalls.** Cloudflare's turnstile is clicked
+  automatically every two seconds for a short grace period; a check that still
+  stands holds the search over and the pass carries on instead of waiting five
+  minutes. A challenge on a later page is not a store block.
+
+[Full v7.7.0 release notes](docs/release_notes_v7.7.0.md) |
+[Local scraping guide](docs/SCRAPING.md)
+
 ## New in v7.6.0 - web stores on their own clock, recovery, live preview, manual AliExpress
 
 - **Separate schedule for the web stores.** Newegg and AliExpress are read by

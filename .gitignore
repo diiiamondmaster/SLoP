@@ -29,3 +29,6 @@ GPUScout-v*.zip
 __pycache__/
 *.pyc
 ai-eval-results/
+
+# runtime browser profile (dev run)
+SLoP/

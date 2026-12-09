@@ -1,8 +1,17 @@
-# Local store scraping (v7.6)
+# Local store scraping (v7.7)
 
 SLoP reads **Newegg** and **AliExpress** with its own built-in browser and feeds
 the listings into the same series, price history, deals and build wizard as the
 eBay scan. There is no paid API and no key of any kind.
+
+## Lowest price first
+
+Newegg searches use `Order=1` (the site's Lowest Price sort) and AliExpress uses
+`SortType=price_asc`, so the cheapest listings are on the first page. The final
+order is still decided locally: every listing is ranked by **item price +
+shipping**, packs are compared per piece, and unknown shipping is sorted after
+every listing with a known total. Broad searches read two pages so a cheap
+listing beyond the first page is not missed.
 
 ## What is scraped, and from where
 
@@ -71,8 +80,9 @@ the one for your region. Each stored row keeps the zip code it was quoted for
 (`ship_zip`), which is the ground work for region-based shipping lists.
 
 A listing whose shipping cannot be read is stored with an **unknown** shipping
-cost: it is shown with "?ship", sorted after listings with a known total, and
-never used as a series' best price. AliExpress cards quote free shipping or a
+cost: it is flagged "shipping cost unknown", shown with "?ship", sorted after
+listings with a known total, and never used as a series' best price, a price
+point or a build-wizard pick. AliExpress cards quote free shipping or a
 price for the United States; the product pages that would give a zip-level
 quote sit behind a CAPTCHA and are not read.
 
@@ -125,6 +135,9 @@ fan size, lighting, conductivity, Wi-Fi standard and speed, and so on).
 - `Core/Scraping/AliExpressScraper.cs` - AliExpress search pages.
 - `Core/Scraping/SeriesMapper.cs` - category-driven mapping onto tracked series.
 - `Core/Scraping/LocalScrapeService.cs` - one store pass: searches, detail
-  fetch, shipping, ranking, database rows and price points.
+  fetch, shipping, ranking, database rows and price points. Store price points
+  and snapshots are read by the parts lists, the history charts and the build
+  wizard through the all-source queries (`LatestPoints(null)`,
+  `PointsAtOrBefore(..., null)`).
 - `Core/Scraping/LocalScrapeScheduler.cs` - the time-based schedule.
 - `Core/Scraping/ScrapedListing.cs` - the source-agnostic listing record.
