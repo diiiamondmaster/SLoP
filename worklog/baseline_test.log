@@ -1,0 +1,33 @@
+/home/z/my-project/work/SLoP/src/SLoP/Core/Scraping/SeriesMapper.cs(741,97): warning CS8629: Nullable value type may be null. [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/src/SLoP/DemoDataSeeder.cs(75,49): warning CS8629: Nullable value type may be null. [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/src/SLoP/Core/BuildWizard.cs(699,32): warning CS8604: Possible null reference argument for parameter 'item' in 'void List<BuildCandidate>.Add(BuildCandidate item)'. [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/src/SLoP/Core/ListingFilter.cs(487,24): warning CS8602: Dereference of a possibly null reference. [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/src/SLoP/Core/BuildWizard.cs(1125,42): warning CS8601: Possible null reference assignment. [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/src/SLoP/Core/BuildWizard.cs(1135,40): warning CS8601: Possible null reference assignment. [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/src/SLoP/Core/BuildWizard.cs(1142,43): warning CS8601: Possible null reference assignment. [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/src/SLoP/DemoDataSeeder.cs(740,28): warning CS8629: Nullable value type may be null. [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/src/SLoP/DemoDataSeeder.cs(753,49): warning CS8629: Nullable value type may be null. [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/src/SLoP/Core/AutoStart.cs(31,29): warning CA1416: This call site is reachable on all platforms. 'RegistryKey.CreateSubKey(string)' is only supported on: 'windows'. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416) [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/src/SLoP/Core/AutoStart.cs(47,17): warning CA1416: This call site is reachable on all platforms. 'RegistryKey.DeleteValue(string, bool)' is only supported on: 'windows'. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416) [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/src/SLoP/Core/AutoStart.cs(31,29): warning CA1416: This call site is reachable on all platforms. 'Registry.CurrentUser' is only supported on: 'windows'. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416) [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/src/SLoP/Core/AutoStart.cs(43,17): warning CA1416: This call site is reachable on all platforms. 'RegistryKey.SetValue(string?, object)' is only supported on: 'windows'. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416) [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/src/SLoP/Core/AutoStart.cs(19,29): warning CA1416: This call site is reachable on all platforms. 'RegistryKey.OpenSubKey(string)' is only supported on: 'windows'. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416) [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/src/SLoP/Core/AutoStart.cs(19,29): warning CA1416: This call site is reachable on all platforms. 'Registry.CurrentUser' is only supported on: 'windows'. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416) [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/src/SLoP/Core/AutoStart.cs(20,24): warning CA1416: This call site is reachable on all platforms. 'RegistryKey.GetValue(string?)' is only supported on: 'windows'. (https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca1416) [/home/z/my-project/work/SLoP/src/SLoP/SLoP.csproj]
+/home/z/my-project/work/SLoP/tests/SLoP.Tests/PriorityScanTests.cs(88,25): warning CS8604: Possible null reference argument for parameter 'collection' in 'void Assert.Contains<RamScanGroup>(IEnumerable<RamScanGroup> collection, Predicate<RamScanGroup> filter)'. [/home/z/my-project/work/SLoP/tests/SLoP.Tests/SLoP.Tests.csproj]
+/home/z/my-project/work/SLoP/tests/SLoP.Tests/PriorityScanTests.cs(89,25): warning CS8604: Possible null reference argument for parameter 'collection' in 'void Assert.Contains<DriveScanGroup>(IEnumerable<DriveScanGroup> collection, Predicate<DriveScanGroup> filter)'. [/home/z/my-project/work/SLoP/tests/SLoP.Tests/SLoP.Tests.csproj]
+/home/z/my-project/work/SLoP/tests/SLoP.Tests/V75ScraperTests.cs(216,39): warning CS8602: Dereference of a possibly null reference. [/home/z/my-project/work/SLoP/tests/SLoP.Tests/SLoP.Tests.csproj]
+/home/z/my-project/work/SLoP/tests/SLoP.Tests/PartsTests.cs(45,13): warning xUnit2009: Do not use Assert.True() to check for substrings. Use Assert.Contains instead. (https://xunit.net/xunit.analyzers/rules/xUnit2009) [/home/z/my-project/work/SLoP/tests/SLoP.Tests/SLoP.Tests.csproj]
+/home/z/my-project/work/SLoP/tests/SLoP.Tests/V71AiModelPickerTests.cs(47,13): warning xUnit2009: Do not use Assert.True() to check for substrings. Use Assert.StartsWith instead. (https://xunit.net/xunit.analyzers/rules/xUnit2009) [/home/z/my-project/work/SLoP/tests/SLoP.Tests/SLoP.Tests.csproj]
+/home/z/my-project/work/SLoP/tests/SLoP.Tests/V612WizardFixTests.cs(178,9): warning xUnit2013: Do not use Assert.Equal() to check for collection size. Use Assert.Single instead. (https://xunit.net/xunit.analyzers/rules/xUnit2013) [/home/z/my-project/work/SLoP/tests/SLoP.Tests/SLoP.Tests.csproj]
+Test run for /home/z/my-project/work/SLoP/tests/SLoP.Tests/bin/Release/net8.0/SLoP.Tests.dll (.NETCoreApp,Version=v8.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:20.05]     SLoP.Tests.PartPipelineTests.MultiVariation_Listing_Is_Rejected_Not_Expanded [FAIL]
+
+Failed!  - Failed:     1, Passed:  2024, Skipped:     0, Total:  2025, Duration: 3 m 51 s - SLoP.Tests.dll (net8.0)
+VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.
+
+real	4m16.195s
+user	2m40.784s
+sys	0m5.032s
+exit=1
