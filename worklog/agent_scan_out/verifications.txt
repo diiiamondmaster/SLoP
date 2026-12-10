@@ -1,0 +1,122 @@
+== 1. part_verifications: category reasons (ok, reason, rows)
+  ok=0 n=  294 verified category: PC Laptops & Netbooks
+  ok=0 n=   66 verified category: Monitors
+  ok=0 n=   24 verified category: Laptop Power Adapters/Chargers
+  ok=0 n=   21 verified category: Water Cooling
+  ok=0 n=    9 verified category: Computer Cases
+  ok=0 n=    6 verified category: CPU Fans & Heat Sinks
+  ok=0 n=    1 verified category: Network Cards
+  ok=0 n=    1 verified category: Other Home Networking
+  ok=0 n=    1 verified category: USB Wi-Fi Adapters/Dongles
+  total rows: 1205  ok=1: 781
+
+== 1b. other ok = 0 reasons (top 15)
+  n=  294 verified category: PC Laptops & Netbooks
+  n=   66 verified category: Monitors
+  n=   24 verified category: Laptop Power Adapters/Chargers
+  n=   21 verified category: Water Cooling
+  n=    9 verified category: Computer Cases
+  n=    6 verified category: CPU Fans & Heat Sinks
+  n=    1 verified category: USB Wi-Fi Adapters/Dongles
+  n=    1 verified category: Other Home Networking
+  n=    1 verified category: Network Cards
+  n=    1 local pickup only - no shipping (verified)
+
+== 2. series the wrongly rejected items were seen under (model_id -> rows)
+  -- verified category: PC Laptops & Netbooks
+        1 items  laptop-generic-rtx-4050                  ebay       flag='state: noos'
+        1 items  laptop-generic-rtx-2070                  ebay       flag='state: nodrive, nobattery'
+        1 items  laptop-generic-rtx-2060                  ebay       flag='state: nodrive'
+        1 items  laptop-generic-rtx-3070                  ebay       flag='state: nodrive'
+        1 items  laptop-generic-rtx-2070                  ebay       flag='state: nobattery'
+        1 items  laptop-acer-nitro-17-rtx4050             ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+        1 items  laptop-acer-nitro-5-15-rtx3060           ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+        2 items  laptop-asus-rog-zephyrus-g14-rtx3060     ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+        4 items  laptop-generic-gtx-1660-ti               ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+        2 items  laptop-generic-rtx-2060                  ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+        4 items  laptop-generic-rtx-2070                  ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+        2 items  laptop-generic-rtx-2080                  ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+     (+176 rows whose item is in no stored snapshot - rejected listings are not stored)
+  -- verified category: Monitors
+        1 items  mon-24-1080p                             ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+        1 items  mon-24-1440p                             ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+        2 items  mon-24-4k                                ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+        2 items  mon-27-1440p-oled                        ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+        1 items  mon-27-4k                                ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+        3 items  mon-32-1080p                             ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+        2 items  mon-32-1440p                             ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+        2 items  mon-32-4k                                ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+        2 items  mon-32-4k-oled                           ebay       flag='shipping cost unknown (calculated shipping) - visible but no'
+        1 items  mon-32-4k                                ebay       flag='seller asks to read the description; price 127.47 = 39% of m'
+        1 items  mon-32-4k                                ebay       flag='seller asks to read the description; price 127.47 = 38% of m'
+        1 items  mon-32-1440p                             ebay       flag='price 167.79 = 33% of market median'
+     (+34 rows whose item is in no stored snapshot - rejected listings are not stored)
+  -- verified category: Laptop Power Adapters/Chargers
+        1 items  charger-150w                             ebay       flag="'for <system>' upgrade phrasing"
+        2 items  charger-170w                             ebay       flag=''
+        1 items  charger-280w                             ebay       flag=''
+     (+20 rows whose item is in no stored snapshot - rejected listings are not stored)
+  -- verified category: Motherboards
+     (+0 rows whose item is in no stored snapshot - rejected listings are not stored)
+  -- verified category: Power Supplies
+     (+0 rows whose item is in no stored snapshot - rejected listings are not stored)
+  -- verified category: Computer Cases
+        3 items  case-atx                                 ebay       flag=''
+        3 items  case-matx                                ebay       flag=''
+     (+3 rows whose item is in no stored snapshot - rejected listings are not stored)
+
+== 3. series id prefixes in listing_snapshots (rows, clean rows, distinct items)
+  cpu          rows= 17044 clean= 12055 series= 167
+  ram          rows=  7096 clean=  5633 series=  41
+  laptop       rows=  5672 clean=  3583 series=  46
+  drv          rows=  4701 clean=  3824 series=  24
+  rx           rows=  3782 clean=  2330 series=  35
+  psu          rows=  3093 clean=  1846 series=  10
+  charger      rows=  3040 clean=  1928 series=   9
+  rtx          rows=  3007 clean=  2378 series=  37
+  mobo         rows=  2904 clean=  2546 series=  13
+  mon          rows=  2553 clean=  1572 series=  15
+  gtx          rows=  1196 clean=  1042 series=  14
+  cooler       rows=  1074 clean=   905 series=   4
+  case         rows=   899 clean=   873 series=   6
+  paste        rows=   346 clean=   250 series=  31
+  titan        rows=   321 clean=   240 series=   3
+  arc          rows=   186 clean=   142 series=   7
+  wifi         rows=   181 clean=   175 series=   2
+  fan          rows=   163 clean=   163 series=   2
+  radeon       rows=   160 clean=    80 series=   1
+  gt           rows=   102 clean=    85 series=   1
+  cable        rows=    96 clean=    96 series=   2
+  zip          rows=    57 clean=    57 series=   1
+  argb         rows=    24 clean=    24 series=   1
+
+== 3b. laptop / monitor / charger series: snapshot rows and clean rows
+  laptop   rows=  5672 clean=  3583 series=46
+  monitor  rows=     0 clean=     0 series=0
+  charger  rows=  3040 clean=  1928 series=9
+  mobo     rows=  2904 clean=  2546 series=13
+  psu      rows=  3093 clean=  1846 series=10
+  case     rows=   899 clean=   873 series=6
+  cooler   rows=  1074 clean=   905 series=4
+  ram      rows=  7096 clean=  5633 series=41
+  drive    rows=     0 clean=     0 series=0
+
+== 4. cpu_verifications / item_verifications category reasons
+  -- cpu_verifications
+     ok=1 n= 1621 
+  -- item_verifications
+     ok=1 n= 1357 
+     ok=0 n=    1 local pickup only - no shipping (verified)
+
+== 5. example items (laptops): title, price, series, verified reason
+  v1|900035880355|0 $299.99 [laptop-generic-gtx-1650] Asus TUF Gaming 17.3" Ryzen 5 3550H 2.1GHz 4GB RAM 256GB SSD GeForce G | verified category: PC Laptops & Netbooks
+  v1|377623861209|0 $319.99 [laptop-generic-gtx-1650] Dell XPS 15 7590 Core i7-9750H, 8GB RAM, 256GB SSD, GTX 1650, Win11 Pr | verified category: PC Laptops & Netbooks
+  v1|377623861209|0 $319.99 [laptop-generic-gtx-1650] Dell XPS 15 7590 Core i7-9750H, 8GB RAM, 256GB SSD, GTX 1650, Win11 Pr | verified category: PC Laptops & Netbooks
+  v1|336923773861|0 $319.99 [laptop-generic-gtx-1650] Dell XPS 15 7590 15.6” Laptop i7-9750H 16GB 256GB SSD GTX 1650 Win11 R | verified category: PC Laptops & Netbooks
+  v1|377623861209|0 $319.99 [laptop-generic-gtx-1650] Dell XPS 15 7590 Core i7-9750H, 8GB RAM, 256GB SSD, GTX 1650, Win11 Pr | verified category: PC Laptops & Netbooks
+  v1|336923773861|0 $319.99 [laptop-generic-gtx-1650] Dell XPS 15 7590 15.6” Laptop i7-9750H 16GB 256GB SSD GTX 1650 Win11 R | verified category: PC Laptops & Netbooks
+  v1|336923773861|0 $319.99 [laptop-generic-gtx-1650] Dell XPS 15 7590 15.6” Laptop i7-9750H 16GB 256GB SSD GTX 1650 Win11 R | verified category: PC Laptops & Netbooks
+  v1|900035880355|0 $324.99 [laptop-generic-gtx-1650] Asus TUF Gaming 17.3" Ryzen 5 3550H 2.1GHz 4GB RAM 256GB SSD GeForce G | verified category: PC Laptops & Netbooks
+
+== 6. clean laptop snapshots that are ALSO cached as rejected
+  clean snapshots whose item has an ok=0 verdict: 933

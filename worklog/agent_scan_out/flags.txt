@@ -1,0 +1,56 @@
+distinct flag strings: 133; rows with a flag: 15870
+clauses per flagged row: {1: 15669, 2: 199, 3: 2}
+distinct clause shapes: 43
+ 10931  shipping cost unknown (calculated shipping) - visible but not counted
+  1404  'for <system>' upgrade phrasing
+   610  seller asks to read the description
+   457  seller feedback <n>% positive
+   440  cosmetic grade wording
+   247  'for <model>' accessory phrasing
+   201  brand not on the reliability list - see the eBay list for the makes to prefer
+   200  mentions PC/system
+   169  brand not stated - verify connector compatibility
+   147  no stand included - VESA arm or a separate stand needed
+   121  mass-listed clone wording
+   114  <n>-inch laptop-size HDD - <n>-inch series
+   107  price <n> = <n>% of market median
+    96  multi-size listing - the shown price is for <n> g, the smallest size
+    82  Mac-flashed card
+    81  stated health <n>%
+    77  refurbished/renewed wording
+    69  store condition: refurbished
+    61  state: nobattery
+    50  state: nodrive
+    49  universal/multi-brand charger - verify the tip fits your model
+    45  watercooled build
+    43  mentions cooler
+    42  state: noos
+    32  mentions GeForce GTX <n>
+    28  state: nocharger
+    27  $<n> = <n>% of market median
+    21  listed as refurbished or used
+    16  includes a power supply (the build avoids a duplicate)
+    16  sold as-is
+    15  asks to read description
+    11  state: nodrive, nobattery
+     9  store condition: open box
+     8  bracket mention
+     8  untested
+     6  board size taken from the search - the listing does not state it
+     6  mining history wording
+     5  mentions Radeon RX <n> <n>GB
+     5  resolution taken from the search - the listing does not state it
+     5  state: nodrive, noos
+     4  $/GB <n> = <n>% of market median
+     4  board size not stated - verify it fits your motherboard
+     4  screen size taken from the search - the listing does not state it
+
+-- ai_verdicts: models, verdict shapes
+   218  SmolLM3 3B
+   214  local
+   133  qwen2.5-1.5b-instruct
+   201  IsThePart=True Confidence=0.95
+   128  IsThePart=True Confidence=0.9
+   111  IsThePart=False Confidence=0
+   109  IsThePart=False Confidence=0.49
+    16  IsThePart=True Confidence=1

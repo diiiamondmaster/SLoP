@@ -1,0 +1,850 @@
+ai_recheck_log ['id', 'item_id', 'title_hash', 'action', 'reason', 'ts_utc']
+ai_verdicts ['item_id', 'title_hash', 'verdict', 'model', 'created_at']
+api_call_log ['ts_utc', 'calls', 'kind']
+cpu_verifications ['item_id', 'ok', 'reason', 'verified_at', 'shipping_cost', 'variation_group']
+deal_alerts ['id', 'model_id', 'series_name', 'title', 'url', 'thumb_url', 'item_id', 'total', 'baseline', 'pct_below', 'ts_utc']
+item_verifications ['item_id', 'ok', 'reason', 'verified_at', 'shipping_cost', 'variation_group']
+listing_snapshots ['id', 'run_id', 'model_id', 'ts', 'rank', 'item_id', 'title', 'price', 'ship', 'total', 'seller', 'url', 'condition', 'end_time', 'lot_count', 'flag', 'form_factor', 'pcie_gen', 'modular_type', 'drive_era', 'capacity_gb', 'sticks', 'speed_mt', 'per_gb', 'adj_per_gb', 'attrs', 'thumb_url', 'source', 'ship_zip', 'ship_country', 'specs']
+migration_log ['name', 'applied_at']
+part_verifications ['item_id', 'ok', 'reason', 'verified_at', 'shipping_cost', 'variation_group']
+price_points ['id', 'run_id', 'model_id', 'ts', 'avg_low3', 'low1_price', 'low1_ship', 'low1_total', 'low1_item_id', 'low1_title', 'low1_url', 'low1_seller', 'low1_condition', 'low1_end', 'low1_lot', 'listings_found', 'listings_valid', 'low1_per_gb', 'avg_low3_total', 'source']
+scan_runs ['id', 'started_at', 'finished_at', 'trigger_kind', 'models_ok', 'models_err', 'models_empty', 'note', 'api_calls', 'is_partial']
+scrape_specs ['source', 'item_id', 'specs', 'fetched_utc']
+sqlite_sequence ['name', 'seq']
+target_stats ['target_id', 'kind', 'scans', 'calls', 'changes', 'last_scan_utc', 'last_change_utc']
+watch_state ['model_id', 'last_best', 'last_item', 'updated_at']
+
+======== PRICE POINTS PER KIND ========
+price_points columns: ['id', 'run_id', 'model_id', 'ts', 'avg_low3', 'low1_price', 'low1_ship', 'low1_total', 'low1_item_id', 'low1_title', 'low1_url', 'low1_seller', 'low1_condition', 'low1_end', 'low1_lot', 'listings_found', 'listings_valid', 'low1_per_gb', 'avg_low3_total', 'source']
+[('?', 6172)]
+
+======== LOWEST PRICE POINTS (parts): id, avg-low-3, low1 total, low1 title ========
+
+======== SNAPSHOT VERDICTS ========
+listing_snapshots columns: ['id', 'run_id', 'model_id', 'ts', 'rank', 'item_id', 'title', 'price', 'ship', 'total', 'seller', 'url', 'condition', 'end_time', 'lot_count', 'flag', 'form_factor', 'pcie_gen', 'modular_type', 'drive_era', 'capacity_gb', 'sticks', 'speed_mt', 'per_gb', 'adj_per_gb', 'attrs', 'thumb_url', 'source', 'ship_zip', 'ship_country', 'specs']
+verdict col: None
+
+======== CLEAN SNAPSHOTS PER SERIES (parts) - lowest 3 titles each ========
+series with clean snapshots: 161
+
+argb-controller: 24 clean
+    {'title': '8-Port 2-in-1 PWM & ARGB Controller Hub, 12V 4Pin Fan + 5V 3Pin AURA RGB Hub with IR Remote, PMMA Case & Magnetic Standoff', 'total': 11.54, 'price': 11.54, 'attrs': 'argb=1;remote=1', 'specs': 'ports=8 ports;power=5V;search=argb controller remote;was_price=14.21', 'source': 'newegg'}
+    {'title': 'SATA Pin ARGB Controller Power Supply Desktop Chassis 5V Fan LED Remote Control for Household Electricity Accessories', 'total': 11.99, 'price': 11.99, 'attrs': 'argb=1;remote=1', 'specs': 'power=SATA;search=argb controller remote', 'source': 'newegg'}
+    {'title': 'WRIARICH 8-Port 2-in-1 PWM & ARGB Controller Hub, 12V 4Pin Fan + 5V 3Pin AURA RGB Hub with IR Remote, PMMA Case & Magnetic Standoff', 'total': 13.29, 'price': 13.29, 'attrs': 'argb=1;remote=1', 'specs': 'ports=8 ports;power=5V;search=argb controller remote', 'source': 'newegg'}
+
+cable-ext: 49 clean
+    {'title': '2 /3 /4 Way 4-Pin PWM Fan Splitter Cable Sleeved Braided Adapter Computer PC Fan Power Extension Cable Converter 0.25m 0.6m 0.8m', 'total': 1.58, 'price': 1.58, 'specs': 'chips=Power cable · Gaming;connectors=4-pin;lighting=none;rating=4.9;search=sleeved cable extension kit;sold=236', 'source': 'aliexpress'}
+    {'title': 'JEYI PSU Extension Cable Kit-24Pin ATX + 8Pin EPS + 6+2Pin PCIe 18AWG Copper Wire Premium Sleeved with Cable Combs', 'total': 2.33, 'price': 2.33, 'specs': 'connectors=24pin, 8pin;delivery=7 days;gauge=18AWG;lighting=none;price_tags=Save $6.84;rating=4.9;search=sleeved cable extension kit;services=Fastest delivery in 7 days;sold=7000', 'source': 'aliexpress'}
+    {'title': '4 Pin Pwm Fan Cable 1 To 2/3/4 Ways Splitter Black Sleeved PWM Extension Cables 27cm Extension Cable Connector', 'total': 3.48, 'price': 3.48, 'specs': 'connectors=4pin;lighting=none;new_shopper_price=$1.09;price_tags=New shoppers - $2.39 | Save $2.39;search=sleeved cable extension kit;services=Free shipping;sold=249;was_price=$3.48', 'source': 'aliexpress'}
+
+cable-ext-argb: 47 clean
+    {'title': 'ARGB PSU Cable Extension PC RGB Light Strip Suitable for PSU Cable PC RGB GPU Cable 5V 3Pin ARGB Sync PC Extension Cable for 6Pin 8Pin 12Pin 16Pin 24Pin', 'total': 10.91, 'price': 10.91, 'attrs': 'argb=1', 'specs': 'chips=Gaming · Gaming;lighting=ARGB;new_shopper_price=$2.21;price_tags=New shoppers - $8.7 | Save $8.7;rating=4.8;search=argb psu cable extension;services=Free shipping;sold=160;was_price=$10.91', 'source': 'aliexpress'}
+    {'title': '5V 3Pin ARGB Sync PC Cable 8/24PIN Motherboard Power Extension Cable Flexible LED Strip Light DIY Kit for Computer Power Supply', 'total': 11.07, 'price': 11.07, 'attrs': 'argb=1', 'specs': 'chips=Gaming · Gaming;connectors=24pin;lighting=ARGB;new_shopper_price=$2.83;price_tags=New shoppers - $8.24 | Save $8.24;rating=4.8;search=argb psu cable extension;services=Free shipping;sold=130;was_price=$11.07', 'source': 'aliexpress'}
+    {'title': '91AA PSU Power Extension Cable 24 Pin Motherboard 5V ARGB Power Cable For PC Case', 'total': 12.85, 'price': 12.85, 'attrs': 'argb=1', 'specs': 'connectors=24pin;lighting=ARGB;search=argb psu cable extension;sold=1', 'source': 'aliexpress'}
+
+case-atx: 475 clean
+    {'title': 'Mini Desktop Mid Tower Gaming PC Case, High-end ATX Computer Chassis for CPU Assembly, Premium Desktop Game Cabinet', 'total': 21.49, 'price': 21.49, 'attrs': 'form=ATX', 'specs': 'board_fit=ATX;price_tags=Save $14.93 | Extra 5%25 off with coins;search=ATX mid tower case;search_form=ATX', 'source': 'aliexpress'}
+    {'title': 'Case Carrying Case for Monitor Compatible with iMac 21.5"/24" Padded PC Screen Protective Cover Travelling Bag With Adjustable Strap', 'total': 31.49, 'price': 31.49, 'specs': 'price_tags=Save $1.3 | $25.22 each, ≥ 3 pieces | Extra 2%25 off with coins;search=computer case;services=Free shipping', 'source': 'aliexpress'}
+    {'title': 'glass side panel case supports dual X79 X99 CPU motherboards, E-ATX blackComputer case Desktop dual channel chassis', 'total': 33.19, 'price': 33.19, 'attrs': 'form=ATX;glass=1;side=glass', 'specs': 'board_fit=ATX;price_tags=Save $18.67;search=E-ATX case;search_form=E-ATX;side_panel=window', 'source': 'aliexpress'}
+
+case-atx-solid: 25 clean
+    {'title': 'DIYPC DIY-V3-ATX Black USB3.0 ATX Mid Tower Computer Case w/ 1 x 120mm Fan x Rear (Pre-Installed)', 'total': 33.97, 'price': 33.97, 'attrs': 'form=ATX;bays35=1;bays25=1;side=solid;gpulen=295;cpuheight=158;fans=2', 'specs': 'additional info features=MB Compatibility: ATX / Micro ATX / ITXFront mounted IO ports - 1 x USB 3.0 / 2 x USB2.0 for up-to-date high speed data transfer3 fans capability Advanced cable management design Magnetic dust filter at top - easy cleanSupport up to 158mm CPU coolerSupport up to 295mm VGA card;additional information first listed on newegg=September 09, 2026;best seller ranking=#60 in Computer Cases;board_fit=ATX;brand=DIYPC;color=Black;cooling system 120mm fans=1;cooling system fan options=2 x 120mm fans x front (Optional);cooling system pre-installed fans=1 x 120mm Fan x Rear (Pre-installed);details case material=Steel;details color=Black;details dust filters dust filters=Top;details motherboard compatibility motherboard compatibility=ATX / ITX / Micro ATX;details psu mount psu mount=Top;details side panel side panel=no;details type type=ATX Mid Tower;details with power supply=No;dimensions & weight dimensions=13.4" x 7.32" x 16.4" inch;dimensions & weight max cpu cooler height=158 mm;dimensions & weight max gpu length=295 mm;dimensions & weight max psu length=140 mm;dimensions & weight weight=8.1lbs;expansion internal 2.5" drive bays=1;expansion internal 3.5" drive bays=1;expansion slots expansion slots=7;fans_included=2;features=ATX / ITX / Micro ATX | 1 x USB 3.0 / 2 x USB2.0/ Audio In & Out (HD) | 1 | Top;front panel ports front ports=1 x USB 3.0 / 2 x USB2.0/ Audio In & Out (HD);model brand=DIYPC;model part number=DIY-V3-ATX;model=DIY-V3-ATX;ratings=149;search=ATX mid tower case;search_form=ATX;side_panel=no window;was_price=59.99', 'source': 'newegg'}
+    {'title': 'DIYPC DIY-S05-BK Black USB3.0 Steel ATX Mid Tower Computer Case, 3 x120mm Black Fan (2 x front, 1x Rear Pre-Installed)', 'total': 35.99, 'price': 35.99, 'attrs': 'form=ATX;bays35=2;bays25=2;side=solid;gpulen=370;cpuheight=166;fans=5', 'specs': 'additional information first listed on newegg=April 23, 2025;best seller ranking=#29 in Computer Cases;board_fit=ATX;brand=DIYPC;color=Black;cooling system fan options=Front: 2 x 120mm Black Fan (Pre-installed)Side: 2 x 120mm Fan (Optional)Rear: 1 x 120mm Black Fan (Pre-Installed);cooling system pre-installed fans=Front - 2 x 120mm / Rear - 1 x 120mm;details case material=Steel;details color=Black;details led led=No;details motherboard compatibility motherboard compatibility=ATX / Micro ATX / Mini ITX;details psu mount psu mount=Top;details side panel side panel=without Side Window;details type type=ATX Mid Tower;details with power supply=No;dimensions & weight dimensions=16.26” x 7.87” x 16.6”;dimensions & weight max cpu cooler height=166 mm;dimensions & weight max gpu length=370 mm;dimensions & weight max psu length=180 mm;expansion internal 2.5" drive bays=2;expansion internal 3.5" drive bays=2;expansion slots expansion slots=7;fans_included=5;features=ATX / Micro ATX / Mini ITX | 1 x USB3.0, 2 x USB2.0. HD Audio | Top | DIYPC;front panel ports front ports=1 x USB3.0, 2 x USB2.0. HD Audio;model brand=DIYPC;model=DIY-S05-BK;ratings=149;search=ATX mid tower case;search_form=ATX;side_panel=no window;was_price=59.99', 'source': 'newegg'}
+    {'title': 'Rosewill Helium Air Mid Tower E-ATX Gaming Case, Mesh Panel, Tool-less, High-Airflow, Cable Management system, USB 3.1, included 1x 140mm PWM Fan, White', 'total': 49.99, 'price': 49.99, 'attrs': 'form=ATX;bays35=3;bays25=4;side=solid;rad=360;gpulen=390;cpuheight=183;fans=15', 'specs': 'additional information first listed on newegg=February 26, 2025;board_fit=ATX;brand=Rosewill;color=White;cooling system 120mm fans=7;cooling system 140mm fans=6;cooling system fan options=Front: 3 x 120mm, 3 x 140mm, 2 x 160mmTop: 3 x 120mm, 2 x 140mmRear: 1x 120mm, 1 x 140mm;cooling system pre-installed fans=Rear - 1 x 140mm;cooling system radiator options=Front: 360mm / 240mmTop: 360mm / 280mm / 240mmRear: 120mm;details case material=Steel / Plastic;details color=White;details dust filters dust filters=Yes;details motherboard compatibility motherboard compatibility=ATX / E-ATX / ITX / Micro ATX;details psu mount psu mount=Bottom;details side panel side panel=Mesh;details type type=ATX Mid Tower;details with power supply=No;dimensions & weight max cpu cooler height=183 mm;dimensions & weight max gpu length=390 mm;dimensions & weight max psu length=220 mm;expansion internal 2.5" drive bays=4;expansion internal 3.5" drive bays=3;expansion slots expansion slots=7;fans_included=15;features=ATX / E-ATX / ITX / Micro ATX | 1 x USB 3.1 Type-C / 2 x USB 3.0 / Audio | 7 | Bottom;front panel ports front ports=1 x USB 3.1 Type-C / 2 x USB 3.0 / Audio;model brand=Rosewill;model=Helium Air White;options=More options from $49.99 - $129.99;ratings=15;search=ATX mid tower case;search_form=ATX;side_panel=no window', 'source': 'newegg'}
+
+case-itx: 70 clean
+    {'title': 'SS30 SS31 40 Mini ITX Case, Transparent Portable Small Form Factor SFF Chassis with Acrylic Side Panel for SFX PSU', 'total': 24.99, 'price': 24.99, 'attrs': 'form=ITX;glass=1;side=glass', 'specs': 'board_fit=ITX;search=computer case no window;side_panel=window', 'source': 'aliexpress'}
+    {'title': 'MINI-ITX 2.6L chassis Core display chassisportable stainless steel ultra small computer PC case', 'total': 26.39, 'price': 26.39, 'attrs': 'form=ITX', 'specs': 'board_fit=ITX;chips=Mini-ITX · Steel · Desktop · SFX · Gaming;price_tags=Save $2.29;search=pc case steel side panel;sold=3', 'source': 'aliexpress'}
+    {'title': 'New Arrival RGEEK M09 ITX Computer Case HTPC Chassis Mini ITX Case DC Power Supply Case With Stand', 'total': 31.69, 'price': 31.69, 'attrs': 'form=ITX', 'specs': 'board_fit=ITX;chips=Mini-ITX · Iron · HTPC · ATX · Gaming;new_shopper_price=$19.66;price_tags=New shoppers - $12.03 | Save $12.03 | Lowest price in 90 days;rating=4.7;search=HTPC case;search_form=ITX;services=Free shipping;sold=138;was_price=$31.69', 'source': 'aliexpress'}
+
+case-itx-solid: 16 clean
+    {'title': 'Morex 557 Universal Mini-ITX Case, Fan-less, Compact (Case only)', 'total': 59.95, 'price': 59.95, 'attrs': 'form=ITX;side=solid', 'specs': "additional information first listed on newegg=April 12, 2019;board_fit=ITX;color=Black;details color=Black;details motherboard compatibility motherboard compatibility=Mini ITX;details side panel side panel=without Side Window;details type type=Mini-ITX;dimensions & weight dimensions=7.7' x 7.5' x 2.6';features=Mini ITX | USB 2.0 | Black | Mini-ITX;front panel ports front ports=USB 2.0;model=557;ratings=1;search=Mini ITX case;search_form=ITX;side_panel=no window", 'source': 'newegg'}
+    {'title': 'SilverStone SG13WB-Q Black / White Plastic front panel with faux aluminum finish, steel body Mini-ITX Computer Case Compatible with standard ATX12V/EPS12V Power Supply', 'total': 71.99, 'price': 71.99, 'attrs': 'form=ITX;bays35=3;bays25=1;side=solid;rad=140;gpulen=266;fans=1', 'specs': 'additional info features=Support standard-length expansion cards (10.5 inches)Mini-DTX / Mini-ITX motherboard & ATX PSU compatibleSupport 120mm or 140mm single fan All-in-One Liquid CoolerSupport 2.5” and 3.5” hard drivesElevated standoff for motherboard back side components;additional information first listed on newegg=October 07, 2015;board_fit=ITX;color=Black / White;cooling system 120mm fans=Front: 1 x 120mm/140mm fan slot compatible with radiator(option);cooling system fan options=Front - 1 x 120mm / 140mm;cooling system radiator options=Front - Up to 140mm;details case material=Plastic front panel with faux aluminum finish, steel body;details color=Black / White;details motherboard compatibility motherboard compatibility=Mini DTX / Mini ITX;details power supply=Compatible with standard ATX12V/EPS12V Power Supply;details side panel side panel=without Side Window;details type type=Mini-ITX;details with power supply=No;dimensions & weight dimensions=7.13" x 8.74" x 11.22";dimensions & weight max cpu cooler height=61 mm;dimensions & weight max gpu length=266 mm;dimensions & weight max psu length=150 mm;dimensions & weight weight=5.45 lbs.;expansion internal 2.5" drive bays=1;expansion internal 3.5" drive bays=3.5" x 1 or 2.5" x 2;expansion slots expansion slots=2;fans_included=1;features=Mini DTX / Mini ITX | 2 x USB 3.0, Audio | Front: 1 x 120mm/140mm fan slot compatible with radiator(option) | SilverStone;front panel ports front ports=2 x USB 3.0, Audio;model brand=SilverStone;model part number=SST-SG13WB-Q;model=SG13WB-Q;options=More options from $71.99 - $80.61;ratings=7;search=Mini ITX case;search_form=ITX;side_panel=no window', 'source': 'newegg'}
+    {'title': 'PCCOOLER CPS K101 MESH PC Case, Portable Desktop Mini ITX Case, Four-side SPCC Mesh Panel, 3 x 12015 Fans Pre-installed, Clip-on Quick Release Side Panel, Gery (PCIe Riser Cable Not Included)', 'total': 75.99, 'price': 75.99, 'attrs': 'form=ITX;bays35=1;bays25=4;side=solid;gpulen=340;fans=1', 'specs': 'additional information first listed on newegg=April 17, 2025;board_fit=ITX;brand=PCCOOLER;color=Grey;cooling system fan options=Top: 12015mm x 2Bottom: 12015mm x 1;details case material=SPCC / Steel;details color=Grey;details dust filters dust filters=Bottom;details motherboard compatibility motherboard compatibility=Mini ITX;details type type=Mini-ITX;details with power supply=No;dimensions & weight dimensions=348 x 160 x 215 mm;dimensions & weight max cpu cooler height=68 mm;dimensions & weight max gpu length=340 mm;dimensions & weight max psu length=125 mm;dimensions & weight weight=2.74 kg;expansion external 2.5" drive bays=4;expansion external 3.5" drive bays=1;expansion slots expansion slots=3;fans_included=1;features=Mini ITX | 1 x Type-C 2 x USB 3.0 Type-A 1 x Power Button | PCCOOLER | K101;front panel ports front ports=1 x Type-C2 x USB 3.0 Type-A1 x Power Button;model brand=PCCOOLER;model part number=C5-K101GYP300-GL;model series=K101;model=K101 MESH GY 3F;ratings=6;search=Mini ITX case;search_form=ITX;side_panel=no window;was_price=91.18', 'source': 'newegg'}
+
+case-matx: 303 clean
+    {'title': 'Portable Handle Mini ITX Micro ATX PC Case, Compact Desktop Computer Chassis, Small Form Factor for Gaming & Office Build', 'total': 14.19, 'price': 14.19, 'attrs': 'form=mATX', 'specs': 'board_fit=mATX;price_tags=Save $33.11 | Extra 5%25 off with coins;search=computer case no window', 'source': 'aliexpress'}
+    {'title': 'JMZ- Mini Sea View Room Glass Side Transparent Gaming Case Supports M-ATX Air Cooling Water Cooling Computer', 'total': 26.49, 'price': 26.49, 'attrs': 'form=mATX', 'specs': 'board_fit=mATX;chips=MicroATX · ATX;price_tags=Save $1.1;search=micro ATX case;search_form=mATX;sold=2', 'source': 'aliexpress'}
+    {'title': 'Micro ATX case, Mini itx case with USB3.0, USB2.0 I/O Port,&Standard ATX PSUs, matx case Side Panel Ventilated Airflow DesignWith Dust Mesh FilterBlack', 'total': 26.99, 'price': 26.99, 'attrs': 'form=mATX', 'specs': 'additional information first listed on newegg=December 29, 2025;board_fit=mATX;model=T1;ratings=1;search=pc case steel side panel;was_price=29.99', 'source': 'newegg'}
+
+case-matx-solid: 10 clean
+    {'title': 'Zalman T6 MINI M-ATX Micro-ATX PC Case with 80mm Fan, ITX DTX SFF SFX HTPC Small Form Factor Compact Desktop Computer Chassis, USB 3.0, Fits ATX PSU, Space Saving Mini Tower Office Workstation Build', 'total': 33.94, 'price': 28.95, 'attrs': 'form=mATX;bays35=2;bays25=5;side=solid;gpulen=250;cpuheight=147;fans=1', 'specs': 'additional information first listed on newegg=April 10, 2025;board_fit=mATX;color=Black;cooling system 80mm fans=1;cooling system fan options=Bottom - 1 x 80mm;details case material=Steel / Plastic;details color=Black;details motherboard compatibility motherboard compatibility=Micro ATX / Mini-ITX;details psu mount psu mount=Top;details side panel side panel=without Side Window;details type type=Micro ATX Mini Tower;details with power supply=No;dimensions & weight dimensions=350 x 180 x 295 mm;dimensions & weight max cpu cooler height=147 mm;dimensions & weight max gpu length=250 mm;dimensions & weight max psu length=160 mm;dimensions & weight weight=1.5 kg;expansion internal 2.5" drive bays=5;expansion internal 3.5" drive bays=2;expansion slots expansion slots=4;fans_included=1;features=Micro ATX / Mini-ITX | USB 2.0 / USB 3.0 / Audio | Top | ZALMAN;front panel ports front ports=USB 2.0 / USB 3.0 / Audio;model brand=ZALMAN;model=T6 MINI;ratings=2;search=HTPC case;search_form=ITX;side_panel=no window;was_price=29.99', 'source': 'newegg'}
+    {'title': 'Zalman CUBIX Compact Micro-ATX PC Case, MATX MINI ITX DTX SFF SFX HTPC Small Form Factor Computer Chassis, Heavy-Duty 0.8T Steel, Fits Standard ATX Power Supply, USB 3.0, Black', 'total': 33.98, 'price': 33.98, 'attrs': 'form=mATX;bays35=1;bays25=1;side=solid;gpulen=260;cpuheight=135;fans=2', 'specs': 'additional information first listed on newegg=February 03, 2025;best seller ranking=#79 in Computer Cases;board_fit=mATX;color=Black;cooling system 80mm fans=1;cooling system fan options=Front - 1 x 120mmRear - 1 x 80mm;cooling system radiator options=N/A;details case material=Steel;details color=Black;details motherboard compatibility motherboard compatibility=Micro ATX;details psu mount psu mount=Top;details side panel side panel=without Side Window;details type type=Micro ATX;details with power supply=No;dimensions & weight dimensions=352 x 160 x 304mm;dimensions & weight max cpu cooler height=135 mm;dimensions & weight max gpu length=260 mm;dimensions & weight max psu length=140 mm;dimensions & weight weight=2.6 kg;expansion internal 2.5" drive bays=1;expansion internal 3.5" drive bays=1;fans_included=2;features=Micro ATX | Top | ZALMAN | Cubix;model brand=ZALMAN;model part number=CUBIX-BK;model series=Cubix;model=Cubix;ratings=12;search=micro ATX case;search_form=mATX;side_panel=no window;was_price=39.58', 'source': 'newegg'}
+    {'title': 'Zalman Pylon Micro-ATX PC Case, Front RGB Light Strip, USB 3.0 & Type-C Ready, 120mm Fan Pre-installed, Fit Standard ATX PSU, Compact mATX Mini Tower Desktop Computer Case, Black', 'total': 38.99, 'price': 38.99, 'attrs': 'form=mATX;bays35=2;bays25=2;side=solid;fans=1;fanargb=1', 'specs': 'additional information first listed on newegg=November 10, 2026;board_fit=mATX;color=Black;cooling system 120mm fans=1;details case material=ABS / Aluminum / Steel;details color=Black;details motherboard compatibility motherboard compatibility=Micro ATX;details psu mount psu mount=Top;details side panel side panel=without Side Window;details type type=Micro ATX Mini Tower;details with power supply=No;expansion internal 2.5" drive bays=2;expansion internal 3.5" drive bays=2;fans_included=1;features=Micro ATX | USB 3.1 Gen 1 / USB 3.1 Type-C / Audio | 1 | Top;front panel ports front ports=USB 3.1 Gen 1 / USB 3.1 Type-C / Audio;model brand=ZALMAN;model=Pylon-BK;search=computer case;side_panel=no window;sponsored=yes;was_price=47.98', 'source': 'newegg'}
+
+charger-120w: 332 clean
+    {'title': 'USB C 120W Gan Super Fast PD Charger For Laptop Tablets iPhone 15 iPad Macbook OPPO Samsung Xiaomi USB Quick Charging Adapter', 'total': 6.34, 'price': 6.34, 'attrs': 'cbrand=MACBOOK;cconn=USB-C', 'specs': 'connector=USB-C;made_for=Macbook;new_shopper_price=$1.09;price_tags=New shoppers - $5.25 | Save $5.25 | Lowest price in 90 days;rating=4.4;search=120W laptop charger;services=Free shipping;sold=116;was_price=$6.34;wattage=120 W', 'source': 'aliexpress'}
+    {'title': '120W Super Fast Charge Type C USB Phone Charger With Telescopic Retractable USB C Cable For Iphone 16 15 Samsung Laptop', 'total': 9.19, 'price': 9.19, 'attrs': 'cbrand=SAMSUNG;cconn=USB-C', 'specs': 'connector=USB-C;delivery=7 days;made_for=Samsung;price_tags=$8.75 each, ≥ 2 pieces | Save $9.19 | Extra 1%25 off with coins;rating=3.9;search=120W laptop charger;services=Fastest delivery in 7 days | Free shipping;sold=89;wattage=120 W', 'source': 'aliexpress'}
+    {'title': 'ASUS 120W 20V 6A Laptop Charger AC Adapter 6.0x3.7mm Tip ADP-120CH B', 'total': 12.99, 'price': 12.99, 'attrs': 'cbrand=ASUS;cconn=barrel 6.0mm', 'source': 'ebay'}
+
+charger-150w: 343 clean
+    {'title': '150W GaN USB C Fast Charger 4 Ports PD 3.0 QC 3.0 Wall Adapter for iPhone 15 Pro Samsung Xiaomi Laptop MacBook Travel Plug EU/US', 'total': 9.9, 'price': 9.9, 'attrs': 'cbrand=SAMSUNG;cconn=USB-C', 'specs': 'connector=USB-C;delivery=7 days;made_for=Samsung;new_shopper_price=$1.09;price_tags=New shoppers - $8.81 | Save $8.81 | Extra 1%25 off with coins;search=150W laptop charger;services=Fastest delivery in 7 days | Free shipping;sold=11;was_price=$9.90;wattage=150 W', 'source': 'aliexpress'}
+    {'title': 'HP 150W Power Adapter Charger for HP Laptop Black L48757-003 917649-850', 'total': 15.0, 'price': 15.0, 'attrs': 'cbrand=HP', 'source': 'ebay'}
+    {'title': 'HP 150W Power Adapter Charger for HP Laptop Black L48757-003 917649-850', 'total': 15.0, 'price': 15.0, 'attrs': 'cbrand=HP', 'source': 'ebay'}
+
+charger-170w: 350 clean
+    {'title': 'Genuine Lenovo 170W 20V Charger 45N0114 for ThinkPad L530 L430 L520 L420 Laptop', 'total': 14.99, 'price': 14.99, 'attrs': 'cbrand=LENOVO', 'source': 'ebay'}
+    {'title': 'OEM Lenovo 20V 8.5A 170W Charger 45N0113 45N0114 for ThinkPad W530 W520 Laptop', 'total': 14.99, 'price': 14.99, 'attrs': 'cbrand=LENOVO', 'source': 'ebay'}
+    {'title': '170W 20V Lenovo AC Adapter Charger ThinkPad W520 W530 Laptop Power Supply Cable', 'total': 14.99, 'price': 14.99, 'attrs': 'cbrand=LENOVO', 'source': 'ebay'}
+
+charger-180w: 344 clean
+    {'title': 'Dell 180W laptop AC Charger Power Adapter Alienware Precision DW5G3 WW4XY 47RW6', 'total': 16.98, 'price': 16.98, 'attrs': 'cbrand=DELL', 'source': 'ebay'}
+    {'title': 'Genuine Dell 180W Laptop AC Adapter Charger HA180PM180 19.5V 9.23A 7.4mm Tip', 'total': 17.99, 'price': 17.99, 'attrs': 'cbrand=DELL;cconn=barrel 7.4mm', 'source': 'ebay'}
+    {'title': 'Genuine Dell 180W Laptop AC Adapter Charger HA180PM180 19.5V 9.23A 7.4mm Tip', 'total': 17.99, 'price': 17.99, 'attrs': 'cbrand=DELL;cconn=barrel 7.4mm', 'source': 'ebay'}
+
+charger-230w: 350 clean
+    {'title': 'HP HSTNN-DA12 Laptop Charger AC Power Adapter 19.5V 11.8A 230W', 'total': 21.79, 'price': 21.79, 'attrs': 'cbrand=HP', 'source': 'ebay'}
+    {'title': 'HP HSTNN-DA12 Laptop Charger AC Power Adapter 19.5V 11.8A 230W', 'total': 21.79, 'price': 21.79, 'attrs': 'cbrand=HP', 'source': 'ebay'}
+    {'title': 'HP HSTNN-DA12 Laptop Charger AC Power Adapter 19.5V 11.8A 230W', 'total': 21.79, 'price': 21.79, 'attrs': 'cbrand=HP', 'source': 'ebay'}
+
+charger-280w: 333 clean
+    {'title': '280W AC Adapter For ASUS ROG Zephyrus Duo 16 TUF Gaming A16 FA617 Scar 8 7 6 Laptop Charger', 'total': 35.49, 'price': 35.49, 'attrs': 'cbrand=ASUS', 'specs': 'chips=4 A · 20 V · Universal · Power Adapter;made_for=Asus;search=280W laptop charger;wattage=280 W', 'source': 'aliexpress'}
+    {'title': 'LKXBBO Square Tip 280W AC Adapter for MSI Gaming Laptop, 20V 14A Charger Comp...', 'total': 39.99, 'price': 39.99, 'attrs': 'cbrand=MSI', 'source': 'ebay'}
+    {'title': 'LKXBBO Square Tip 280W AC Adapter for MSI Gaming Laptop, 20V 14A Charger Comp...', 'total': 39.99, 'price': 39.99, 'attrs': 'cbrand=MSI', 'source': 'ebay'}
+
+charger-330w: 329 clean
+    {'title': '330W for HP Laptop Charger, Compatible with OMEN 16 17 17-ck1000 ZBook Fury |...', 'total': 40.0, 'price': 30.0, 'attrs': 'cbrand=HP', 'source': 'ebay'}
+    {'title': '330W for HP Laptop Charger, Compatible with OMEN 16 17 17-ck1000 ZBook Fury |...', 'total': 40.0, 'price': 30.0, 'attrs': 'cbrand=HP', 'source': 'ebay'}
+    {'title': '330W for HP Laptop Charger, Compatible with OMEN 16 17 17-ck1000 ZBook Fury |...', 'total': 40.0, 'price': 30.0, 'attrs': 'cbrand=HP', 'source': 'ebay'}
+
+charger-65w: 334 clean
+    {'title': '19.5V 3.33A 65W 4.5*3.0mm Adapter Laptop Charger For HP Envy17-j010us Pavilion 15-j000 Chromebook 11 G4 G5 EE 14 G3 246 Q129 248', 'total': 7.33, 'price': 7.33, 'attrs': 'cbrand=HP', 'specs': 'chips=EU · 3.33 A · 19.5 V · HP · Power Adapter;delivery=7 days;made_for=Hp;price_tags=Save $15.35;rating=4.9;search=65W laptop charger;services=Fastest delivery in 7 days;sold=3000;wattage=65 W', 'source': 'aliexpress'}
+    {'title': 'Laptop Charger USB-C Laptop Charger 65W 20V 3.25A Adapter For Lenovo ThinkPad,HP,Chromebook,Yoga,Dell, ASUS,Acer Type C Fast Power Adapter', 'total': 7.47, 'price': 7.47, 'attrs': 'cbrand=LENOVO;cconn=USB-C', 'specs': 'connector=USB-C;delivery=7 days;made_for=Lenovo;price_tags=Save $16.08;rating=4.8;search=150W laptop charger;services=Fastest delivery in 7 days;sold=487;wattage=65 W', 'source': 'aliexpress'}
+    {'title': 'AC Adapter Charger for Acer Aspire V5 V3 E1 Series Laptop Power Supply Cord 65W', 'total': 7.49, 'price': 7.49, 'attrs': 'cbrand=ACER', 'source': 'ebay'}
+
+charger-90w: 325 clean
+    {'title': 'AC Adapter Charger For Lenovo Yoga 720-15IKB 80X7001TUS Laptop 90W Power Supply', 'total': 9.49, 'price': 9.49, 'attrs': 'cbrand=LENOVO', 'source': 'ebay'}
+    {'title': 'AC Adapter Charger For Lenovo Yoga 720-15IKB 80X7001TUS Laptop 90W Power Supply', 'total': 9.49, 'price': 9.49, 'attrs': 'cbrand=LENOVO', 'source': 'ebay'}
+    {'title': 'AC Adapter Charger For Lenovo Yoga 720-15IKB 80X7001TUS Laptop 90W Power Supply', 'total': 9.49, 'price': 9.49, 'attrs': 'cbrand=LENOVO', 'source': 'ebay'}
+
+cooler-aio-240: 237 clean
+    {'title': 'Cooler Master MLWD24MA18PAR1 MasterLiquid Core II 240mm AIO CPU Liquid Cooler', 'total': 29.99, 'price': 29.99, 'source': 'ebay'}
+    {'title': 'Cooler Master MLWD24MA18PAR1 MasterLiquid Core II 240mm AIO CPU Liquid Cooler', 'total': 29.99, 'price': 29.99, 'source': 'ebay'}
+    {'title': 'Cooler Master MLWD24MA18PAR1 MasterLiquid Core II 240mm AIO CPU Liquid Cooler', 'total': 29.99, 'price': 29.99, 'source': 'ebay'}
+
+cooler-aio-280: 257 clean
+    {'title': 'NZXT Kraken X62 280mm Liquid Cooler RL-KRX62-02 "READ"', 'total': 29.99, 'price': 29.99, 'source': 'ebay'}
+    {'title': 'NZXT Kraken X62 280mm Liquid Cooler RL-KRX62-02 "READ"', 'total': 29.99, 'price': 29.99, 'source': 'ebay'}
+    {'title': 'NZXT Kraken X62 280mm Liquid Cooler RL-KRX62-02 "READ"', 'total': 29.99, 'price': 29.99, 'source': 'ebay'}
+
+cooler-aio-360: 298 clean
+    {'title': 'MSI 360 mm AIO With Extra Fan', 'total': 34.99, 'price': 34.99, 'source': 'ebay'}
+    {'title': 'MSI 360 mm AIO With Extra Fan', 'total': 34.99, 'price': 34.99, 'source': 'ebay'}
+    {'title': 'DeepCool Captain 360 EX 360mm AIO (PLEASE READ)', 'total': 37.62, 'price': 18.58, 'source': 'ebay'}
+
+cooler-air: 282 clean
+    {'title': 'CPU Air Cooler X79 X99 3Pin/4Pin PWM Processor Cooling Fan For Intel LGA 1366 1151 1155 1200 1700 2011 AMD AM3 AM4 AM5', 'total': 6.35, 'price': 6.35, 'attrs': 'sockets=LGA1151,LGA1155,LGA1200,LGA1700,LGA2011,AM3,AM4,AM5', 'specs': 'chips=Socket FM2 · 4 PIN · Fixed Color · Gaming · Tower;delivery=7 days;price_tags=Save $14.96;rating=4.9;search=cpu air cooler;services=Fastest delivery in 7 days;sockets=LGA1151,LGA1155,LGA1200,LGA1700,LGA2011,AM3,AM4,AM5;sold=7000', 'source': 'aliexpress'}
+    {'title': 'universal updated no led cpu cooler Desktop Computer PC cooler Aluminum Heatsink cpu Fan for LGA 1150 1155 1156 1366 1700', 'total': 7.14, 'price': 7.14, 'attrs': 'sockets=LGA1150,LGA1155,LGA1156,LGA1700', 'specs': 'chips=Socket AM2+ · White · 3 PIN · No RGB · Gaming;new_shopper_price=$1.09;price_tags=New shoppers - $6.05 | Extra 3%25 off with coins;search=low profile cpu cooler;services=Free shipping;sockets=LGA1150,LGA1155,LGA1156,LGA1700;sold=5;was_price=$7.14', 'source': 'aliexpress'}
+    {'title': 'TOSHIBA SATELLITE C855D-S5116 HEATSINK / CPU COOLING FAN V000270070 V000270030', 'total': 8.19, 'price': 8.19, 'source': 'ebay'}
+
+drv-hdd-1tb: 127 clean
+    {'title': '(C) Seagate Barracuda 7200.12 1TB 3.5" Internal SATA Hard Drive ST31000528AS', 'total': 19.54, 'price': 19.54, 'source': 'ebay'}
+    {'title': '(C) Seagate Barracuda 7200.12 1TB 3.5" Internal SATA Hard Drive ST31000528AS', 'total': 19.54, 'price': 19.54, 'source': 'ebay'}
+    {'title': '(C) Seagate Barracuda 7200.12 1TB 3.5" Internal SATA Hard Drive ST31000528AS', 'total': 19.54, 'price': 19.54, 'source': 'ebay'}
+
+drv-hdd-2tb: 184 clean
+    {'title': 'Seagate 2TB SATA 7200RPM 128MB HDD Hard Drive, Tested', 'total': 29.99, 'price': 29.99, 'source': 'ebay'}
+    {'title': 'Seagate 2TB 7200RPM SATA 3.5" Hard Drive ST2000DM001 1ER164-300 Works', 'total': 34.98, 'price': 29.99, 'source': 'ebay'}
+    {'title': 'Seagate 2TB 7200RPM SATA 3.5" Hard Drive ST2000DM001 1ER164-300 Works', 'total': 34.98, 'price': 29.99, 'source': 'ebay'}
+
+drv-hdd-3tb: 212 clean
+    {'title': 'Toshiba DT01ABA300 3TB SATA 3.5" HDD Hard Drive #3382', 'total': 47.98, 'price': 39.99, 'source': 'ebay'}
+    {'title': 'Toshiba DT01ABA300 3TB SATA 3.5" HDD Hard Drive #3382', 'total': 47.98, 'price': 39.99, 'source': 'ebay'}
+    {'title': 'Toshiba DT01ABA300 3TB SATA 3.5" HDD Hard Drive #3382', 'total': 47.98, 'price': 39.99, 'source': 'ebay'}
+
+drv-hdd-4tb: 190 clean
+    {'title': 'Seagate SkyHawk ST4000VX007 4TB 3.5" SATA Surveillance Hard Drive', 'total': 77.49, 'price': 77.49, 'source': 'ebay'}
+    {'title': 'Seagate 4TB ST4000DM005 3.5" SATA Internal Desktop Hard Drive HDD', 'total': 79.99, 'price': 79.99, 'source': 'ebay'}
+    {'title': 'Seagate 4TB ST4000DM005 3.5" SATA Internal Desktop Hard Drive HDD', 'total': 79.99, 'price': 79.99, 'source': 'ebay'}
+
+drv-hdd-500gb: 281 clean
+    {'title': 'Toshiba MQ01ABF050 Thin 500GB SATA Internal Hard Drive, 2.5" HDD', 'total': 12.95, 'price': 9.95, 'source': 'ebay'}
+    {'title': 'Toshiba MQ01ABF050 Thin 500GB SATA Internal Hard Drive, 2.5" HDD', 'total': 12.95, 'price': 9.95, 'source': 'ebay'}
+    {'title': 'Toshiba MQ01ABF050 Thin 500GB SATA Internal Hard Drive, 2.5" HDD', 'total': 12.95, 'price': 9.95, 'source': 'ebay'}
+
+drv-hdd-6tb: 212 clean
+    {'title': 'Seagate SkyHawk 6TB ST6000VX001 SATA 3.5" Surveillance Hard Drive', 'total': 104.99, 'price': 104.99, 'source': 'ebay'}
+    {'title': 'Seagate SkyHawk 6TB ST6000VX001 SATA 3.5" Surveillance Hard Drive', 'total': 104.99, 'price': 104.99, 'source': 'ebay'}
+    {'title': 'Seagate SkyHawk 6TB ST6000VX001 SATA 3.5" Surveillance Hard Drive', 'total': 104.99, 'price': 104.99, 'source': 'ebay'}
+
+drv-m2-sata-1tb: 293 clean
+    {'title': 'Team Group | TM8PS7001T |  1TB M.2 SATA SSD  6Gb/s Internal Solid State Drive', 'total': 85.0, 'price': 85.0, 'source': 'ebay'}
+    {'title': 'Team Group | TM8PS7001T |  1TB M.2 SATA SSD  6Gb/s Internal Solid State Drive', 'total': 85.0, 'price': 85.0, 'source': 'ebay'}
+    {'title': 'Team Group | TM8PS7001T |  1TB M.2 SATA SSD  6Gb/s Internal Solid State Drive', 'total': 85.0, 'price': 85.0, 'source': 'ebay'}
+
+drv-m2-sata-256gb: 212 clean
+    {'title': 'DELL Micron MTFDDAV256TBN 0PHY2P 256GB M.2 2280 6G SATA III Opal 2 SSD TESTED', 'total': 24.64, 'price': 24.64, 'source': 'ebay'}
+    {'title': 'DELL Micron MTFDDAV256TBN 0PHY2P 256GB M.2 2280 6G SATA III Opal 2 SSD TESTED', 'total': 24.64, 'price': 24.64, 'source': 'ebay'}
+    {'title': 'DELL Micron MTFDDAV256TBN 0PHY2P 256GB M.2 2280 6G SATA III Opal 2 SSD TESTED', 'total': 24.64, 'price': 24.64, 'source': 'ebay'}
+
+drv-m2-sata-2tb: 86 clean
+    {'title': 'Fanxiang 2TB M.2 2280 SATA SSD IS380C02TBM1Y09QW', 'total': 226.91, 'price': 226.91, 'source': 'ebay'}
+    {'title': 'Fanxiang 2TB M.2 2280 SATA SSD IS380C02TBM1Y09QW', 'total': 226.91, 'price': 226.91, 'source': 'ebay'}
+    {'title': 'Fanxiang 2TB M.2 2280 SATA SSD IS380C02TBM1Y09QW', 'total': 226.91, 'price': 226.91, 'source': 'ebay'}
+
+drv-m2-sata-512gb: 309 clean
+    {'title': 'Samsung PM871a 512GB M.2 2280 SATA III SSD MZNLN512HMJP-000D1 Pre-owned', 'total': 37.99, 'price': 37.99, 'source': 'ebay'}
+    {'title': 'Samsung PM871a 512GB M.2 2280 SATA III SSD MZNLN512HMJP-000D1 Pre-owned', 'total': 37.99, 'price': 37.99, 'source': 'ebay'}
+    {'title': 'Samsung PM871a 512GB M.2 2280 SATA III SSD MZNLN512HMJP-000D1 Pre-owned', 'total': 37.99, 'price': 37.99, 'source': 'ebay'}
+
+drv-nvme3-1tb: 214 clean
+    {'title': 'Crucial P1 1TB M.2 2280 NVMe PCIe Gen3 x4 Internal SSD CT1000P1SSD8 Health GOOD', 'total': 84.98, 'price': 79.99, 'source': 'ebay'}
+    {'title': 'Hajaan 2280mm HS1TB NVME: 1TB SSD HS1TBNVME 96% Health ~ FREE SHIPPING!', 'total': 94.95, 'price': 94.95, 'source': 'ebay'}
+    {'title': 'Hajaan 2280mm HS1TB NVME: 1TB SSD HS1TBNVME 96% Health ~ FREE SHIPPING!', 'total': 94.95, 'price': 94.95, 'source': 'ebay'}
+
+drv-nvme3-256gb: 216 clean
+    {'title': 'SK Hynix BC711 256GB NVMe M.2 2230 SSD PCIe HFM256GD3GX013N Solid State WT045', 'total': 23.48, 'price': 19.98, 'source': 'ebay'}
+    {'title': 'SK Hynix BC711 256GB NVMe M.2 2230 SSD PCIe HFM256GD3GX013N Solid State WT045', 'total': 23.48, 'price': 19.98, 'source': 'ebay'}
+    {'title': 'SSSTC CL1-3D256-Q11 256GB M.2 2230 NVMe PCIe Gen3x4 SSD Solid State Drive', 'total': 23.99, 'price': 23.99, 'source': 'ebay'}
+
+drv-nvme3-2tb: 215 clean
+    {'title': 'Intel 670p 2TB M.2 2280 NVMe PCIe 3.0 SSD SSDPEKNU020TZ - 100% Health', 'total': 174.47, 'price': 169.0, 'source': 'ebay'}
+    {'title': 'INTEL 660p SERIES 2TB M.2 NVMe 2280 SSD SSDPEKNW020T8 99% HEALTH', 'total': 174.99, 'price': 174.99, 'source': 'ebay'}
+    {'title': 'INTEL 660p SERIES 2TB M.2 NVMe 2280 SSD SSDPEKNW020T8 99% HEALTH', 'total': 174.99, 'price': 174.99, 'source': 'ebay'}
+
+drv-nvme3-512gb: 232 clean
+    {'title': 'KIOXIA KBG50ZNS512G 512GB NVMe M.2 Internal SSD Green FREE SHIPPING', 'total': 43.0, 'price': 43.0, 'source': 'ebay'}
+    {'title': 'KIOXIA KBG50ZNS512G 512GB NVMe M.2 Internal SSD Green FREE SHIPPING', 'total': 43.0, 'price': 43.0, 'source': 'ebay'}
+    {'title': 'KIOXIA KBG50ZNS512G 512GB NVMe M.2 Internal SSD Green FREE SHIPPING', 'total': 43.0, 'price': 43.0, 'source': 'ebay'}
+
+drv-nvme4-1tb: 220 clean
+    {'title': 'Crucial 2280mm E100 1TB M.2 NVMe Gen 4.0 x 4 SSD CT1000E100SSD8', 'total': 99.99, 'price': 99.99, 'source': 'ebay'}
+    {'title': 'Crucial 2280mm E100 1TB M.2 NVMe Gen 4.0 x 4 SSD CT1000E100SSD8', 'total': 99.99, 'price': 99.99, 'source': 'ebay'}
+    {'title': 'Crucial 2280mm E100 1TB M.2 NVMe Gen 4.0 x 4 SSD CT1000E100SSD8', 'total': 99.99, 'price': 99.99, 'source': 'ebay'}
+
+drv-nvme4-256gb: 144 clean
+    {'title': 'Union Memory AM6A0 256GB M.2 NVMe PCIe Gen4  OPAL Internal SSD P/N SSSOY86525', 'total': 22.0, 'price': 22.0, 'source': 'ebay'}
+    {'title': 'Union Memory AM6A0 256GB M.2 NVMe PCIe Gen4  OPAL Internal SSD P/N SSSOY86525', 'total': 22.0, 'price': 22.0, 'source': 'ebay'}
+    {'title': 'Union Memory AM6A0 256GB M.2 NVMe PCIe Gen4  OPAL Internal SSD P/N SSSOY86525', 'total': 22.0, 'price': 22.0, 'source': 'ebay'}
+
+drv-nvme4-2tb: 243 clean
+    {'title': 'Acer N7000 2TB NVMe M.2 2280 PCIe 4.0 Gen4 SSD N7000CN-2TB', 'total': 180.0, 'price': 180.0, 'source': 'ebay'}
+    {'title': 'Acer N7000 2TB NVMe M.2 2280 PCIe 4.0 Gen4 SSD N7000CN-2TB', 'total': 180.0, 'price': 180.0, 'source': 'ebay'}
+    {'title': 'ADATA Legend 860 2TB PCIe Gen4 x4 NVMe M.2 2280 SSD -S58', 'total': 190.0, 'price': 190.0, 'source': 'ebay'}
+
+drv-nvme4-512gb: 153 clean
+    {'title': 'OSCOO ON1000B 512GB M.2 2242 NVMe PCIe Gen4 x4 Internal SSD  97% health', 'total': 50.0, 'price': 45.0, 'source': 'ebay'}
+    {'title': 'OSCOO ON1000B 512GB M.2 2242 NVMe PCIe Gen4 x4 Internal SSD  97% health', 'total': 50.0, 'price': 45.0, 'source': 'ebay'}
+    {'title': 'OSCOO ON1000B 512GB M.2 2242 NVMe PCIe Gen4 x4 Internal SSD  97% health', 'total': 50.0, 'price': 45.0, 'source': 'ebay'}
+
+drv-nvme5-1tb: 25 clean
+    {'title': 'Samsung 990 EVO Plus 1TB PCIe 5.0 NVMe M.2 SSD - 100% Health - 0GB Written', 'total': 199.99, 'price': 199.99, 'source': 'ebay'}
+    {'title': 'Samsung 990 EVO Plus 1TB PCIe 5.0 NVMe M.2 SSD - 100% Health - 0GB Written', 'total': 199.99, 'price': 199.99, 'source': 'ebay'}
+    {'title': 'Samsung 990 EVO Plus 1TB PCIe 5.0 NVMe M.2 SSD - 100% Health - 0GB Written', 'total': 199.99, 'price': 199.99, 'source': 'ebay'}
+
+drv-nvme5-2tb: 104 clean
+    {'title': 'Crucial P510 2TB PCIe Gen5 NVMe M.2 2280 SSD CT2000P510SSD8 100% Health', 'total': 249.0, 'price': 249.0, 'source': 'ebay'}
+    {'title': 'Crucial P510 2TB PCIe Gen5 NVMe M.2 2280 SSD CT2000P510SSD8 100% Health', 'total': 249.0, 'price': 249.0, 'source': 'ebay'}
+    {'title': 'Crucial P510 2TB PCIe Gen5 NVMe M.2 2280 SSD CT2000P510SSD8 100% Health', 'total': 249.0, 'price': 249.0, 'source': 'ebay'}
+
+drv-sata-ssd-1tb: 167 clean
+    {'title': 'Samsung 2.5" 850 PRO 1TB SATA III 6Gbps SSD MZ-7KE1T0', 'total': 79.95, 'price': 79.95, 'source': 'ebay'}
+    {'title': 'Samsung 2.5" 850 PRO 1TB SATA III 6Gbps SSD MZ-7KE1T0', 'total': 79.95, 'price': 79.95, 'source': 'ebay'}
+    {'title': 'PNY CS900 1TB Internal SSD 2.5 Inch SATA III Solid State Drive SSD7CS900-1TB-RB', 'total': 79.99, 'price': 79.99, 'source': 'ebay'}
+
+drv-sata-ssd-256gb: 222 clean
+    {'title': 'SAMSUNG SM871 256GB 2.5" SATA SSD MZ-7KN256D, Grade A, SKU 13795', 'total': 19.47, 'price': 19.47, 'source': 'ebay'}
+    {'title': 'SAMSUNG SM871 256GB 2.5" SATA SSD MZ-7KN256D, Grade A, SKU 13795', 'total': 19.47, 'price': 19.47, 'source': 'ebay'}
+    {'title': 'Lite-On | LCH-256V2S-11 2_5 7mm 256GB | 256 GB SSD | SATA III | 2.5', 'total': 22.0, 'price': 16.0, 'source': 'ebay'}
+
+drv-sata-ssd-2tb: 253 clean
+    {'title': 'Crucial BX500 2.5" 2TB SATA SSD', 'total': 140.0, 'price': 140.0, 'source': 'ebay'}
+    {'title': 'Fanxiang S101 2TB SATA SSD - Black', 'total': 140.36, 'price': 140.36, 'source': 'ebay'}
+    {'title': 'TeamGroup AX2 2TB SATA SSD', 'total': 140.47, 'price': 135.0, 'source': 'ebay'}
+
+drv-sata-ssd-512gb: 187 clean
+    {'title': 'Silicon Power A55 512GB 2.5" SATA III SSD 3D NAND Solid State Drive Wiped', 'total': 36.99, 'price': 36.99, 'source': 'ebay'}
+    {'title': '512GB Toshiba THNSNJ512GCSU SATA 2.5" SSD | Tested', 'total': 39.95, 'price': 39.95, 'source': 'ebay'}
+    {'title': 'Lite-On LCH-512V2S-11 512GB 2.5" SATA Internal SSD Silver DP/N 04CC0R', 'total': 39.99, 'price': 39.99, 'source': 'ebay'}
+
+fan-120: 127 clean
+    {'title': 'ARCTIC P12 PWM PST CO - Pressure-optimised 120 mm Fan with PWM and PST (PWM Sharing Technology) for Continuous Operation', 'total': 9.99, 'price': 9.99, 'source': 'newegg'}
+    {'title': 'ARCTIC P12 PWM PST CO - Pressure-optimised 120 mm Fan with PWM and PST (PWM Sharing Technology) for Continuous Operation', 'total': 9.99, 'price': 9.99, 'source': 'newegg'}
+    {'title': 'ARCTIC P12 PWM PST CO - Pressure-optimised 120 mm Fan with PWM and PST (PWM Sharing Technology) for Continuous Operation', 'total': 9.99, 'price': 9.99, 'source': 'newegg'}
+
+fan-140: 36 clean
+    {'title': 'be quiet! Pure Wings 3 140mm PWM Case Fan, 1200 RPM, 21.9 dBA, 57.4 CFM, 4-Pin PWM, Rifle Bearing, Black, BL108', 'total': 14.89, 'price': 13.9, 'source': 'newegg'}
+    {'title': 'be quiet! Pure Wings 3 140mm PWM Case Fan, 1200 RPM, 21.9 dBA, 57.4 CFM, 4-Pin PWM, Rifle Bearing, Black, BL108', 'total': 14.89, 'price': 13.9, 'source': 'newegg'}
+    {'title': 'be quiet! Pure Wings 3 140mm PWM Case Fan, 1200 RPM, 21.9 dBA, 57.4 CFM, 4-Pin PWM, Rifle Bearing, Black, BL108', 'total': 14.89, 'price': 13.9, 'source': 'newegg'}
+
+mobo-am4: 269 clean
+    {'title': 'used for MSI A320M mATX PC Motherboard AM4 DDR4 Without M.2 Slot Computer Mainboard', 'total': 39.89, 'price': 39.89, 'specs': 'chips=Phenom II X2 · DDR4 · 4 GB · SATA · Industrial Computer;form_factor=MicroATX;price_tags=Save $3.47;search=AM4 motherboard', 'source': 'aliexpress'}
+    {'title': 'A320M-HDV Micro ATX Motherboard AM4 Socket With M.2 HDMI Port Support AMD Series Processor DDR4 RAM Desktop Mainboard for ASRock', 'total': 41.69, 'price': 41.69, 'specs': 'chips=AMD Ryzen 4000 Series-R3 · C206 · Enthusiast & Overclocking · DDR4 · 8 GB;form_factor=MicroATX;search=AM4 motherboard;sold=2', 'source': 'aliexpress'}
+    {'title': 'GIGABYTE A520M DS3H AC MicroATX AMD AM4 DDR4 4-Slot Motherboard I/O', 'total': 50.0, 'price': 50.0, 'attrs': 'ramslots=4', 'source': 'ebay'}
+
+mobo-am5: 268 clean
+    {'title': 'Gigabyte A620AM C AM5 microATX AMD DDR5 Motherboard', 'total': 61.99, 'price': 61.99, 'source': 'ebay'}
+    {'title': 'Gigabyte A620AM C AM5 microATX AMD DDR5 Motherboard', 'total': 61.99, 'price': 61.99, 'source': 'ebay'}
+    {'title': 'Gigabyte A620AM C AM5 microATX AMD DDR5 Motherboard', 'total': 61.99, 'price': 61.99, 'source': 'ebay'}
+
+mobo-lga-1150: 186 clean
+    {'title': 'Samsung H81S1 Intel Socket LGA1150 DDR3 MicroATX Motherboard *I/O SHIELD*', 'total': 29.99, 'price': 29.99, 'source': 'ebay'}
+    {'title': 'Asus B85-PLUS LGA 1150 ATX Intel DDR3 Motherboard', 'total': 30.99, 'price': 30.99, 'source': 'ebay'}
+    {'title': 'Asus B85-PLUS LGA 1150 ATX Intel DDR3 Motherboard', 'total': 30.99, 'price': 30.99, 'source': 'ebay'}
+
+mobo-lga-1151-v1: 33 clean
+    {'title': 'Biostar TB250-BTC LGA 1151 ATX Intel DDR4 Motherboard', 'total': 37.99, 'price': 37.99, 'source': 'ebay'}
+    {'title': 'Biostar TB250-BTC LGA 1151 ATX Intel DDR4 Motherboard', 'total': 37.99, 'price': 37.99, 'source': 'ebay'}
+    {'title': 'Biostar TB250-BTC LGA 1151 ATX Intel DDR4 Motherboard', 'total': 37.99, 'price': 37.99, 'source': 'ebay'}
+
+mobo-lga-1151-v2: 85 clean
+    {'title': 'Used For Gigabyte Z390 GAMING X LGA1151 ATX Motherboard Z390 DDR4 M.2 Support 8th 9th Gen Intel CPU', 'total': 67.39, 'price': 67.39, 'specs': 'chips=Intel Core · Intel Z390 · Office · DDR4 · 32 GB;form_factor=ATX;price_tags=Extra 5%25 off with coins;search=Z390 motherboard;sold=1', 'source': 'aliexpress'}
+    {'title': 'Used for Gigabyte B365M AORUS ELITE LGA1151 mATX Motherboard B365 DDR4 M.2 Support 8th 9th Gen Intel CPU', 'total': 67.69, 'price': 67.69, 'specs': 'chips=AMD Ryzen 4000 Series-R3 · Intel B365 · Office · DDR4 · 32 GB;form_factor=MicroATX;price_tags=Extra 5%25 off with coins;search=LGA 1151 motherboard', 'source': 'aliexpress'}
+    {'title': 'Used - Like New Gigabyte Intel B360M HD3 Socket LGA 1151 DDR4 Micro ATX Motherboard (B360M HD3)', 'total': 69.99, 'price': 69.99, 'specs': 'brand=GIGABYTE;features=GIGABYTE | LGA 1151 | Intel B360 | Micro ATX;form_factor=MicroATX;model=B360M HD3;options=More options from $69.99 - $86.00;search=LGA 3647 motherboard', 'source': 'newegg'}
+
+mobo-lga-1155: 189 clean
+    {'title': 'TT GA-Z77-D3H Z77 Motherboard LGA 1155 DDR3 ATX 32GB Support 100 Percent Tested Desktop PC Mainboard', 'total': 16.75, 'price': 16.75, 'specs': 'form_factor=ATX;price_tags=Save $1.86 | Extra 5%25 off with coins;search=LGA 1155 motherboard', 'source': 'aliexpress'}
+    {'title': 'Intel DH61BE G14062-210 LGA 1155 Socket Desktop mATX MicroATX Motherboard USB3.0', 'total': 28.99, 'price': 28.99, 'source': 'ebay'}
+    {'title': 'Intel DH61BE G14062-210 LGA 1155 Socket Desktop mATX MicroATX Motherboard USB3.0', 'total': 28.99, 'price': 28.99, 'source': 'ebay'}
+
+mobo-lga-1200: 223 clean
+    {'title': 'Supermicro Socket H4 LGA1151 E3-1200 v5/v6 & 6th/7th M.2 Motherboard X11SSW-4TF', 'total': 39.99, 'price': 39.99, 'source': 'ebay'}
+    {'title': 'Supermicro Socket H4 LGA1151 E3-1200 v5/v6 & 6th/7th M.2 Motherboard X11SSW-4TF', 'total': 39.99, 'price': 39.99, 'source': 'ebay'}
+    {'title': 'Supermicro Socket H4 LGA1151 E3-1200 v5/v6 & 6th/7th M.2 Motherboard X11SSW-4TF', 'total': 39.99, 'price': 39.99, 'source': 'ebay'}
+
+mobo-lga-1700: 246 clean
+    {'title': 'MSi PRO B760-VC WIFI BULK LGA 1700 ATX Intel DDR5 Motherboard', 'total': 45.99, 'price': 45.99, 'source': 'ebay'}
+    {'title': 'MSi PRO B760-VC WIFI BULK LGA 1700 ATX Intel DDR5 Motherboard', 'total': 45.99, 'price': 45.99, 'source': 'ebay'}
+    {'title': 'MSi PRO B760-VC WIFI BULK LGA 1700 ATX Intel DDR5 Motherboard', 'total': 45.99, 'price': 45.99, 'source': 'ebay'}
+
+mobo-lga-1851: 340 clean
+    {'title': '[MOBO ONLY] GIGABYTE B860M DS3H Intel LGA 1851 microATX DDR5 Desktop Motherboard', 'total': 75.0, 'price': 75.0, 'attrs': 'ramslots=4', 'source': 'ebay'}
+    {'title': 'GIGABYTE B860M DS3H WIFI6E Intel LGA 1851 Micro ATX DDR5 motherboard', 'total': 79.99, 'price': 79.99, 'source': 'ebay'}
+    {'title': 'GIGABYTE B860 DS3H WIFI6E Intel Socket LGA 1851  ATX DDR5 motherboard', 'total': 79.99, 'price': 79.99, 'source': 'ebay'}
+
+mobo-lga-2011: 326 clean
+    {'title': 'X79 Motherboard With For LGA2011 E5 2670V2 CPU', 'total': 42.99, 'price': 42.99, 'specs': 'chips=Intel Xeon E Series · Intel X79 · Workstation · DDR3 · 128 GB;search=X79 motherboard', 'source': 'aliexpress'}
+    {'title': 'X79 Motherboard LGA2011 Socket DDR3 Mainboard Replacement for E5 2660v2', 'total': 47.89, 'price': 47.89, 'specs': 'chips=AMD Ryzen 4000 Series-R3 · Intel X79 · Server · DDR3 · 64 GB;price_tags=Save $46.01;search=X79 motherboard', 'source': 'aliexpress'}
+    {'title': 'X79 Motherboard LGA2011 Support Xeon E5 2650 2660 2670 2680 V2 CPU 4 DDR3 REG Memory NVME NGFF M.2 placa mae x79 190mm*190mm', 'total': 56.87, 'price': 56.87, 'specs': 'chips=Intel Xeon · Intel Others · Video Production · DDR3 · 64 GB;price_tags=Save $30.63;search=X79 motherboard;services=Free shipping', 'source': 'aliexpress'}
+
+mobo-lga-2011-3: 231 clean
+    {'title': 'JAENFONG X99 PR9 Motherboard LGA 2011-3 Supports 4X DDR4 RAM Gigabit LAN SATA/NVME M.2 Supports E5 26XX V3 CPU', 'total': 54.33, 'price': 54.33, 'specs': 'model=jk-42;search=X99 motherboard', 'source': 'newegg'}
+    {'title': 'MACHINIST X99 LGA 2011-3 Motherboard Support Xeon E5 V3 V4 DDR4 PS/2 SATA 3.0', 'total': 64.79, 'price': 64.79, 'attrs': 'ramslots=4', 'source': 'ebay'}
+    {'title': 'MACHINIST X99 LGA 2011-3 Motherboard Support Xeon E5 V3 V4 DDR4 PS/2 SATA 3.0', 'total': 64.79, 'price': 64.79, 'attrs': 'ramslots=4', 'source': 'ebay'}
+
+mobo-lga-3647: 180 clean
+    {'title': '73-17637-09 Cisco UCS B200 M5 Blade Dual LGA 3647 Server Motherboard **Pulled**', 'total': 99.0, 'price': 99.0, 'source': 'ebay'}
+    {'title': '73-17637-09 Cisco UCS B200 M5 Blade Dual LGA 3647 Server Motherboard **Pulled**', 'total': 99.0, 'price': 99.0, 'source': 'ebay'}
+    {'title': '73-17637-09 Cisco UCS B200 M5 Blade Dual LGA 3647 Server Motherboard **Pulled**', 'total': 99.0, 'price': 99.0, 'source': 'ebay'}
+
+mobo-str4: 328 clean
+    {'title': 'ASUS ROG STRIX X399-E Gaming Motherboard Support AMD Threadripper 1920x CPU', 'total': 348.0, 'price': 330.0, 'source': 'ebay'}
+    {'title': 'ASUS ROG STRIX X399-E Gaming Motherboard Support AMD Threadripper 1920x CPU', 'total': 348.0, 'price': 330.0, 'source': 'ebay'}
+    {'title': 'ASUS ROG STRIX X399-E Gaming Motherboard Support AMD Threadripper 1920x CPU', 'total': 348.0, 'price': 330.0, 'source': 'ebay'}
+
+mon-24-1080p: 356 clean
+    {'title': '24 Inch Full HD 1920x1080 IPS Computer Monitor for Home Office and Desktop Work', 'total': 54.29, 'price': 54.29, 'attrs': 'inches=24;res=1080p;panel=IPS', 'specs': 'chips=1920x1080 · 300 CD/M · US Plug · HDR10 · LED;panel_type=IPS;screen_size=24";search=24 inch 1080p monitor;search_res=1080p;search_size=24;sold=3', 'source': 'aliexpress'}
+    {'title': 'Sceptre 24 Inch Monitor 1080p 75Hz', 'total': 55.0, 'price': 55.0, 'attrs': 'inches=24;res=1080p;hz=75', 'source': 'ebay'}
+    {'title': 'Sceptre 24 Inch Monitor 1080p 75Hz', 'total': 55.0, 'price': 55.0, 'attrs': 'inches=24;res=1080p;hz=75', 'source': 'ebay'}
+
+mon-24-1080p-defect: 98 clean
+    {'title': 'HP Z24f G3 23.8" FHD 1920x1080 60Hz LCD Display Monitor - Scratch, VESA mount', 'total': 85.0, 'price': 85.0, 'attrs': 'inches=24;res=1080p;hz=60;damage=1;defect=1', 'source': 'ebay'}
+    {'title': 'HP Z24f G3 23.8" FHD 1920x1080 60Hz LCD Display Monitor - Scratch, VESA mount', 'total': 85.0, 'price': 85.0, 'attrs': 'inches=24;res=1080p;hz=60;damage=1;defect=1', 'source': 'ebay'}
+    {'title': 'HP Z24f G3 23.8" FHD 1920x1080 60Hz LCD Display Monitor - Scratch, VESA mount', 'total': 85.0, 'price': 85.0, 'attrs': 'inches=24;res=1080p;hz=60;damage=1;defect=1', 'source': 'ebay'}
+
+mon-24-1440p: 68 clean
+    {'title': '24 inch 144hz monitor 27 ultra-thin high definition curved desktop computer gaming 2K monitoring screen', 'total': 66.39, 'price': 66.39, 'attrs': 'inches=24;res=1440p;hz=144', 'specs': 'price_tags=Extra 5%25 off with coins;refresh_hz=144;screen_size=24";search=24 inch 1440p monitor;search_res=1440p;search_size=24;sold=2', 'source': 'aliexpress'}
+    {'title': 'Dell P2423D 24-inch Monitor 23.8" QHD 2560x1440, 60Hz WORKING', 'total': 70.0, 'price': 70.0, 'attrs': 'inches=24;res=1440p;hz=60', 'source': 'ebay'}
+    {'title': 'Dell P2423D 24-inch Monitor 23.8" QHD 2560x1440, 60Hz WORKING', 'total': 70.0, 'price': 70.0, 'attrs': 'inches=24;res=1440p;hz=60', 'source': 'ebay'}
+
+mon-24-4k: 46 clean
+    {'title': '24 inch lg 4k monitor', 'total': 130.0, 'price': 130.0, 'attrs': 'inches=24;res=4K', 'source': 'ebay'}
+    {'title': '24 inch lg 4k monitor', 'total': 130.0, 'price': 130.0, 'attrs': 'inches=24;res=4K', 'source': 'ebay'}
+    {'title': '24 inch lg 4k monitor', 'total': 130.0, 'price': 130.0, 'attrs': 'inches=24;res=4K', 'source': 'ebay'}
+
+mon-27-1080p: 358 clean
+    {'title': 'ASUS VA27EHEY 27-Inch FHD 1080p IPS Eye Care Monitor 75Hz HDMI VGA', 'total': 71.25, 'price': 71.25, 'attrs': 'inches=27;res=1080p;hz=75;panel=IPS', 'source': 'ebay'}
+    {'title': 'ASUS VA27EHEY 27-Inch FHD 1080p IPS Eye Care Monitor 75Hz HDMI VGA', 'total': 71.25, 'price': 71.25, 'attrs': 'inches=27;res=1080p;hz=75;panel=IPS', 'source': 'ebay'}
+    {'title': 'ASUS VA27EHEY 27-Inch FHD 1080p IPS Eye Care Monitor 75Hz HDMI VGA', 'total': 71.25, 'price': 71.25, 'attrs': 'inches=27;res=1080p;hz=75;panel=IPS', 'source': 'ebay'}
+
+mon-27-1080p-defect: 28 clean
+    {'title': 'LG UltraGear 27GP750-B 27" FHD IPS 240Hz 1ms Gaming Monitor - Screen Scratch', 'total': 109.99, 'price': 109.99, 'attrs': 'inches=27;res=1080p;hz=240;panel=IPS;damage=1;defect=1', 'source': 'ebay'}
+    {'title': 'LG UltraGear 27GP750-B 27" FHD IPS 240Hz 1ms Gaming Monitor - Screen Scratch', 'total': 109.99, 'price': 109.99, 'attrs': 'inches=27;res=1080p;hz=240;panel=IPS;damage=1;defect=1', 'source': 'ebay'}
+    {'title': 'LG UltraGear 27GP750-B 27" FHD IPS 240Hz 1ms Gaming Monitor - Screen Scratch', 'total': 109.99, 'price': 109.99, 'attrs': 'inches=27;res=1080p;hz=240;panel=IPS;damage=1;defect=1', 'source': 'ebay'}
+
+mon-27-1440p: 306 clean
+    {'title': 'Original 27 Inch LCD Screen LM270WQ4-SSA1 LM270WQ4-SSC1 LM270WQ4-SSE1 LM270WQ4-SSH1 LCD Screen 2560x1440', 'total': 93.28, 'price': 93.28, 'attrs': 'inches=27;res=1440p', 'specs': 'chips=2560x1440 · LCD · Gaming;screen_size=27";search=27 inch 1440p monitor;search_res=1440p;search_size=27;sold=2', 'source': 'aliexpress'}
+    {'title': 'Dell Ultrasharp U2711B 27-Inch QHD IPS Monitor 2560 x 1440 NO STAND READ Descrip', 'total': 94.99, 'price': 94.99, 'attrs': 'inches=27;res=1440p;panel=IPS;nostand=1', 'source': 'ebay'}
+    {'title': 'Dell Ultrasharp U2711B 27-Inch QHD IPS Monitor 2560 x 1440 NO STAND READ Descrip', 'total': 94.99, 'price': 94.99, 'attrs': 'inches=27;res=1440p;panel=IPS;nostand=1', 'source': 'ebay'}
+
+mon-27-1440p-oled: 76 clean
+    {'title': 'MSI 27 inch QHD 2K 1440P 144Hz AMD FreeSync &amp; G-SYNC Compatible 0.03ms PIP/PBP OLED USB-C Computer Monitor with Height Adjustable, Swivel, Pivot &amp; Tilt Stand PRO MAX 271QPX14G', 'total': 319.99, 'price': 319.99, 'attrs': 'inches=27;res=1440p;hz=144;panel=OLED', 'specs': 'brand=MSI;display colors=16.7 Million;model #=PRO MAX 271QPX14G;monitor pixel density=0.2292mm;options=More options from $319.99 - $499.99;panel_type=OLED;ratings=1;refresh rate=144Hz;refresh_hz=144;resolution=2560 x 1440;screen_size=27";was_price=369.99', 'source': 'newegg'}
+    {'title': 'MSI 27 inch QHD 2K 1440P 144Hz AMD FreeSync &amp; G-SYNC Compatible 0.03ms PIP/PBP OLED USB-C Computer Monitor with Height Adjustable, Swivel, Pivot &amp; Tilt Stand PRO MAX 271QPX14G', 'total': 319.99, 'price': 319.99, 'attrs': 'inches=27;res=1440p;hz=144;panel=OLED', 'specs': 'brand=MSI;display colors=16.7 Million;model #=PRO MAX 271QPX14G;monitor pixel density=0.2292mm;options=More options from $319.99 - $499.99;panel_type=OLED;ratings=1;refresh rate=144Hz;refresh_hz=144;resolution=2560 x 1440;screen_size=27";was_price=369.99', 'source': 'newegg'}
+    {'title': 'MSI 27 inch QHD 2K 1440P 144Hz AMD FreeSync &amp; G-SYNC Compatible 0.03ms PIP/PBP OLED USB-C Computer Monitor with Height Adjustable, Swivel, Pivot &amp; Tilt Stand PRO MAX 271QPX14G', 'total': 319.99, 'price': 319.99, 'attrs': 'inches=27;res=1440p;hz=144;panel=OLED', 'specs': 'brand=MSI;display colors=16.7 Million;model #=PRO MAX 271QPX14G;monitor pixel density=0.2292mm;options=More options from $319.99 - $499.99;panel_type=OLED;ratings=1;refresh rate=144Hz;refresh_hz=144;resolution=2560 x 1440;screen_size=27";was_price=369.99', 'source': 'newegg'}
+
+mon-27-4k: 336 clean
+    {'title': 'Dell P2715Qt  27-Inch 4K UHD IPS Monitor 3840 x 2160 W-LED 0V7WP9 With Stand', 'total': 102.96, 'price': 67.96, 'attrs': 'inches=27;res=4K;panel=IPS', 'source': 'ebay'}
+    {'title': 'Dell P2715Qt  27-Inch 4K UHD IPS Monitor 3840 x 2160 W-LED 0V7WP9 With Stand', 'total': 102.96, 'price': 67.96, 'attrs': 'inches=27;res=4K;panel=IPS', 'source': 'ebay'}
+    {'title': 'Dell P2721Q 27 Inch 4K UHD IPS Monitor Display Only Tested Working Grade C', 'total': 109.99, 'price': 109.99, 'attrs': 'inches=27;res=4K;panel=IPS', 'source': 'ebay'}
+
+mon-27-4k-defect: 42 clean
+    {'title': 'Lenovo ThinkVision P27u-20 27" Monitor 3840x2160 IPS 450nits(Heavy Scratch&Dent)', 'total': 219.99, 'price': 219.99, 'attrs': 'inches=27;res=4K;panel=IPS;damage=1;defect=1', 'source': 'ebay'}
+    {'title': 'Lenovo ThinkVision P27u-20 27" Monitor 3840x2160 IPS 450nits(Heavy Scratch&Dent)', 'total': 229.99, 'price': 229.99, 'attrs': 'inches=27;res=4K;panel=IPS;damage=1;defect=1', 'source': 'ebay'}
+    {'title': 'Lenovo ThinkVision P27u-20 27" Monitor 3840x2160 IPS 450nits(Heavy Scratch&Dent)', 'total': 229.99, 'price': 229.99, 'attrs': 'inches=27;res=4K;panel=IPS;damage=1;defect=1', 'source': 'ebay'}
+
+mon-27-4k-oled: 19 clean
+    {'title': 'Alienware 27 4K QD-OLED AW2725Q Gaming Monitor - 26.7-inch 4K Ultra HD (3840x2160) 0.03ms up to 240Hz Display, 99% DCI-P3, G-SYNC/AMD Free Sync Premium Pro', 'total': 599.99, 'price': 599.99, 'attrs': 'inches=27;res=4K;hz=240;panel=OLED', 'specs': 'brand=DELL;features=26.7" (Viewable) | 240Hz | 3840 x 2160 (4K);options=More options from $599.99 - $1,129.99;panel_type=OLED;refresh_hz=240;screen_size=27";search=27 inch 4K monitor;search_res=4K;search_size=27;was_price=899.99', 'source': 'newegg'}
+    {'title': 'GIGABYTE 27" UHD 4K 240Hz with AMD FreeSync Premium Pro &, G-SYNC Compatible HDR400 USB-C KVM OLED Gaming Computer Monitor with Height adjustable, pivot, tilt and swivel stand MO27U2', 'total': 649.99, 'price': 649.99, 'attrs': 'inches=27;res=4K;hz=240;panel=OLED', 'specs': 'brand=GIGABYTE;features=27" | 240Hz | 3840 x 2160 (4K);options=More options from $649.99 - $1,577.00;panel_type=OLED;ratings=21;refresh_hz=240;screen_size=27";search=27 inch 4K monitor;search_res=4K;search_size=27;was_price=999.99', 'source': 'newegg'}
+    {'title': 'MSI 27 inch UHD 4K 120Hz AMD FreeSync Premium Pro 0.03ms HDR400 USB-C Tandem OLED Built-in Speakers White Gaming Computer Monitor with Height Adjustable, Swivel, Pivot &amp; Tilt Stand PRO MAX 271UPXW12G', 'total': 679.99, 'price': 679.99, 'attrs': 'inches=27;res=4K;hz=120;panel=OLED', 'source': 'newegg'}
+
+mon-32-1080p: 218 clean
+    {'title': 'Gawfolk 32 Inch Curved Gaming Monitor 240Hz, 1800R PC Monitor Full HD 1080P', 'total': 95.0, 'price': 95.0, 'attrs': 'inches=32;res=1080p;hz=240', 'source': 'ebay'}
+    {'title': 'Gawfolk 32 Inch Curved Gaming Monitor 240Hz, 1800R PC Monitor Full HD 1080P', 'total': 95.0, 'price': 95.0, 'attrs': 'inches=32;res=1080p;hz=240', 'source': 'ebay'}
+    {'title': 'ViewSonic Vx3276-mhd 32 inch 1080p Widescreen IPS Monitor', 'total': 100.0, 'price': 100.0, 'attrs': 'inches=32;res=1080p;panel=IPS', 'source': 'ebay'}
+
+mon-32-1440p: 208 clean
+    {'title': 'LG 32gn600 32 Inch Gaming Monitor QHD (2560 x 1440) 144-165 hz HDR 10 1ms', 'total': 100.0, 'price': 100.0, 'attrs': 'inches=32;res=1440p;hz=165', 'source': 'ebay'}
+    {'title': 'LG 32gn600 32 Inch Gaming Monitor QHD (2560 x 1440) 144-165 hz HDR 10 1ms', 'total': 100.0, 'price': 100.0, 'attrs': 'inches=32;res=1440p;hz=165', 'source': 'ebay'}
+    {'title': 'LG 32gn600 32 Inch Gaming Monitor QHD (2560 x 1440) 144-165 hz HDR 10 1ms', 'total': 100.0, 'price': 100.0, 'attrs': 'inches=32;res=1440p;hz=165', 'source': 'ebay'}
+
+mon-32-4k: 319 clean
+    {'title': 'SAMSUNG 32-Inch ViewFinity S7 (S70D) 4K UHD Monitor - READ', 'total': 127.47, 'price': 97.47, 'attrs': 'inches=32;res=4K', 'source': 'ebay'}
+    {'title': 'SAMSUNG 32-Inch ViewFinity S7 (S70D) 4K UHD Monitor - READ', 'total': 127.47, 'price': 97.47, 'attrs': 'inches=32;res=4K', 'source': 'ebay'}
+    {'title': 'SAMSUNG 32-Inch ViewFinity S7 (S70D) 4K UHD Monitor - READ', 'total': 127.47, 'price': 97.47, 'attrs': 'inches=32;res=4K', 'source': 'ebay'}
+
+mon-32-4k-oled: 75 clean
+    {'title': 'Open Box ASUS ROG Strix 32 inch Dual Mode 3840 x 2160 240Hz Full HD 480Hz AMD FreeSync Premium Pro & G-SYNC Compatible USB-C OLED Gaming Computer Monitor XG32UQWMS', 'total': 643.54, 'price': 629.99, 'attrs': 'inches=32;res=4K;hz=240;panel=OLED', 'specs': 'brand=ASUS;features=31.5" | 3840 x 2160;panel_type=OLED;refresh_hz=240;screen_size=32";search=32 inch 4K monitor;search_res=4K;search_size=32;was_price=899.99', 'source': 'newegg'}
+    {'title': 'Alienware 32 Inch Oled Curved Monitor 4k 244hz', 'total': 650.0, 'price': 650.0, 'attrs': 'inches=32;res=4K;hz=244;panel=OLED', 'source': 'ebay'}
+    {'title': 'Alienware 32 Inch Oled Curved Monitor 4k 244hz', 'total': 650.0, 'price': 650.0, 'attrs': 'inches=32;res=4K;hz=244;panel=OLED', 'source': 'ebay'}
+
+paste-0g-high: 3 clean
+    {'title': 'Thermal Paste 18.2W/mK Coxbyte TG-50 Thermal Putty Conductive Silicone Grease Phase Change Thermal Paste Material For CPU GPU Laptops', 'total': 16.42, 'price': 16.42, 'attrs': 'wmk=18.2', 'specs': "chips=Gaming · Men's gear;conductivity=18.2 W/mK;new_shopper_price=$6.29;price_tags=New shoppers - $10.13 | Save $10.13 | Extra 7%25 off with coins;rating=4.7;search=thermal paste 2g;services=Free shipping;sold=96;was_price=$16.42", 'source': 'aliexpress'}
+    {'title': 'Thermal Paste Coxbyte Thermal Paste 18.2W/mk for CPU Cooler AMD Intel Processor Computer Cooling Fan VGA GPU Compound Heatsink Plaster', 'total': 24.3, 'price': 24.3, 'attrs': 'wmk=18.2', 'specs': 'conductivity=18.2 W/mK;new_shopper_price=$16.07;price_tags=New shoppers - $8.23 | Save $8.23 | Extra 7%25 off with coins;rating=4.9;search=thermal paste 15g;services=Free shipping;sold=47;was_price=$24.30', 'source': 'aliexpress'}
+    {'title': 'Thermal Paste Coxbyte TG-50 18.2W/mk Thermal Compound Paste High Performance Heatsink Paste For GPU CPU Graphics Card Cooling', 'total': 57.6, 'price': 57.6, 'attrs': 'wmk=18.2', 'specs': 'conductivity=18.2 W/mK;new_shopper_price=$35.05;price_tags=New shoppers - $22.55 | Save $22.55 | Extra 6%25 off with coins;rating=5;search=low thermal conductivity paste;services=Free shipping;sold=96;was_price=$57.60', 'source': 'aliexpress'}
+
+paste-0g-liquid-metal: 6 clean
+    {'title': 'MJ-TECH LM-8 Liquid Metal Thermal Paste 86 W/mk High Thermal Conductivity For PS5 CPU GPU Laptop Replace Thermal grease', 'total': 7.79, 'price': 7.79, 'attrs': 'type=liquid metal;wmk=86', 'specs': 'conductivity=86 W/mK;delivery=7 days;price_tags=Save $9.43 | Extra 1%25 off with coins | 5 pcs,$1.56/pc;search=liquid metal thermal compound;services=Fastest delivery in 7 days | Free shipping;sold=23', 'source': 'aliexpress'}
+    {'title': 'LK-128 Liquid Metal Thermal Paste For CPU GPU Graphics Card Cpu Laptop Heat Dissipation Ps5 Liquid Metal Thermal Paste', 'total': 14.11, 'price': 14.11, 'attrs': 'type=liquid metal', 'specs': 'delivery=7 days;new_shopper_price=$1.09;price_tags=New shoppers - $13.02 | $1.04 each, ≥ 2 pieces | Save $13.02;rating=4.8;search=liquid metal thermal compound;services=Fastest delivery in 7 days | Free shipping;sold=5000;was_price=$14.11', 'source': 'aliexpress'}
+    {'title': 'High Thermal Conductivity Liquid Metal Thermal Paste for Cooling The CPU GPU Thermal Grizzly Conductonaut 73W/mk', 'total': 21.57, 'price': 21.57, 'attrs': 'type=liquid metal;wmk=73', 'specs': 'conductivity=73 W/mK;delivery=7 days;new_shopper_price=$2.98;price_tags=New shoppers - $18.59 | Save $18.59 | Extra 2%25 off with coins;rating=4.9;search=liquid metal thermal compound;services=Fastest delivery in 7 days | Free shipping;sold=5000;was_price=$21.57', 'source': 'aliexpress'}
+
+paste-0g-low: 1 clean
+    {'title': 'GD900-1 Thermal Grease Compound Conductive 6.0 W/mk Pasta termica Plaster Heat Sink for CPU GPU Chipset Notebook Cooling Coolers', 'total': 2.45, 'price': 2.45, 'attrs': 'wmk=6', 'specs': 'conductivity=6 W/mK;new_shopper_price=$1.09;price_tags=New shoppers - $1.36 | Extra 1%25 off with coins;search=liquid metal thermal compound;services=Free shipping;sold=48;was_price=$2.45', 'source': 'aliexpress'}
+
+paste-0g-standard: 35 clean
+    {'title': 'PTM7950 0.2mm Thermal Pad 8.5 W/mk Phase Change Silicone Pad Laptop CPU GPU Thermal Conductive Paste Grease', 'total': 1.29, 'price': 1.29, 'attrs': 'wmk=8.5', 'specs': 'conductivity=8.5 W/mK;search=PTM7950', 'source': 'aliexpress'}
+    {'title': 'Honeywell PTM7950 8.5W/mK Phase Change Thermal Pad Heat Dissipation Sheet For Laptop Desktop GPU CPU SSD PTM Thermal Pads', 'total': 2.31, 'price': 2.31, 'attrs': 'wmk=8.5', 'specs': 'conductivity=8.5 W/mK;new_shopper_price=$1.09;price_tags=New shoppers - $1.22 | Save $1.22 | Extra 5%25 off with coins;rating=4.8;search=PTM7950;services=Free shipping;sold=7000;was_price=$2.31', 'source': 'aliexpress'}
+    {'title': 'Honeywell PTM7950 Phase Change Pad 8.5W/mk Thermal Grease Material Laptop/CPU/GPU Heatsink Cooling Thermal Conductive Paste Pad', 'total': 2.33, 'price': 2.33, 'attrs': 'wmk=8.5', 'specs': 'conductivity=8.5 W/mK;delivery=7 days;price_tags=Save $10.07 | 9 combos,$0.26/combo;rating=4.9;search=PTM7950;services=Fastest delivery in 7 days;sold=7000', 'source': 'aliexpress'}
+
+paste-0g-unrated: 26 clean
+    {'title': 'HY204 CPU Thermal Paste Heatsink Thermal Compound Paste Silicone Grease Insulation Cooling CPU Heatsink Accessories', 'total': 3.25, 'price': 3.25, 'specs': 'delivery=7 days;price_tags=$3.09 each, ≥ 2 pieces | Save $3.25 | Extra 1%25 off with coins;search=low thermal conductivity paste;services=Fastest delivery in 7 days | Free shipping;sold=21', 'source': 'aliexpress'}
+    {'title': 'KAFUTER K-5203 K-5204 K-5205 K-5207 Thermal Paste Thermally Conductive Silicone Rubber High Temperature Resistant', 'total': 3.39, 'price': 3.39, 'specs': 'price_tags=Save $3.53;search=low thermal conductivity paste;sold=48', 'source': 'aliexpress'}
+    {'title': 'Thermal Paste TEUCER AM5 Copper Armor Thermal Paste Guard, Pure Copper CPU Thermal Grease Anti-Spill Bracket for AMD Ryzen 7000 Series', 'total': 3.9, 'price': 3.9, 'specs': 'chips=Copper · Gaming;new_shopper_price=$1.09;price_tags=New shoppers - $2.81 | Save $2.81;search=thermal paste 1g;services=Free shipping;sold=8;was_price=$3.90', 'source': 'aliexpress'}
+
+paste-15g-high: 2 clean
+    {'title': 'Coxbyte TG-30 thermal paste with ultra-high thermal conductivity of 17.5W/mK, Premium Performance Thermal Paste for all processors, Canned 20g', 'total': 23.99, 'price': 23.99, 'attrs': 'size=20g;wmk=17.5', 'specs': 'conductivity=17.5 W/mK;features=20g | 17.5 W/mK | -50 to 250 C;search=thermal paste 1g;size=20 g', 'source': 'newegg'}
+    {'title': 'TF8 13.8 W / m.k high-end thermal grease non-conductivity and high heat transfer for CPU GPU cooler 12.8g', 'total': 42.01, 'price': 42.01, 'attrs': 'size=12.8g;wmk=13.8', 'specs': 'conductivity=13.8 W/mK;search=thermal paste 8g;size=12.8 g', 'source': 'newegg'}
+
+paste-15g-unrated: 8 clean
+    {'title': 'HY610 20g Silicone Compound Thermal Paste Conductive Grease Heatsink For CPU GPU Chipset Notebook Golden Cooling', 'total': 3.53, 'price': 3.53, 'attrs': 'size=20g', 'specs': 'new_shopper_price=$1.09;price_tags=New shoppers - $2.44;search=liquid metal thermal compound;services=Free shipping;size=20 g;sold=9;was_price=$3.53', 'source': 'aliexpress'}
+    {'title': 'HY510 20g Grey Silicone Compound Thermal Paste Conductive Grease Heatsink For CPU GPU Chipset Notebook Cooling with Scraper', 'total': 9.0, 'price': 9.0, 'attrs': 'size=20g', 'specs': 'features=1.93 W/mK;search=low thermal conductivity paste;size=20 g;sponsored=yes;was_price=10.59', 'source': 'newegg'}
+    {'title': '10PCS TISHRIC Thermal Grease GD900 15g High Performance CPU Cooler Thermal Paste Silicone Plaster Heat Sink Thermal Compound', 'total': 21.64, 'price': 21.64, 'attrs': 'size=15g', 'specs': 'chips=No RGB · Gaming;pack=10 pcs;price_tags=Save $1.88 | Extra 2%25 off with coins;search=thermal paste 15g;size=15 g;sold=12', 'source': 'aliexpress'}
+
+paste-1g-high: 13 clean
+    {'title': 'New High Performance Thermal Grease M12 Thermal Paste Plaster Pasta Termica 12.4W/mK 1/4/8/15/30g For CPU/PS5/LED/Desktop PC', 'total': 1.09, 'price': 1.09, 'attrs': 'size=1g;wmk=12.4', 'specs': "chips=No RGB · Gaming · Men's gear;conductivity=12.4 W/mK;rating=4.8;search=thermal paste 30g;size=1 g;sizes=1 g, 4 g, 8 g, 15 g, 30 g - smallest is the listed price;sold=566", 'source': 'aliexpress'}
+    {'title': 'LDPCSJ 12.4W/mK Thermal Grease Paste - High Performance CPU/GPU Cooling for PS5 Game PC (1/4/8/15/30g)', 'total': 4.86, 'price': 4.86, 'attrs': 'size=1g;wmk=12.4', 'specs': 'conductivity=12.4 W/mK;delivery=7 days;new_shopper_price=$1.09;price_tags=New shoppers - $3.77 | $1.02 each, ≥ 2 pieces | Save $3.77;rating=4.7;search=thermal paste 15g;services=Fastest delivery in 7 days | Free shipping;size=1 g;sizes=1 g, 4 g, 8 g, 15 g, 30 g - smallest is the listed price;sold=463;was_price=$4.86', 'source': 'aliexpress'}
+    {'title': '1g/2g/4g Thermal Paste 12.8W/mk Thermal Compound Conductive Silicone Grease Heat Sink for CPU GPU Chipset Notebook Cooling', 'total': 5.27, 'price': 5.27, 'attrs': 'size=1g;wmk=12.8', 'specs': 'conductivity=12.8 W/mK;new_shopper_price=$1.09;price_tags=New shoppers - $4.18 | Save $4.18;rating=4.7;search=thermal paste 2g;services=Free shipping;size=1 g;sizes=1 g, 2 g, 4 g - smallest is the listed price;sold=68;was_price=$5.27', 'source': 'aliexpress'}
+
+paste-1g-liquid-metal: 21 clean
+    {'title': 'GD900-1 1/3/7/15/30g Thermal Paste Gd900 Thermal Grease Heatsink Plaster For Cpu Liquid Metal Water Cooling Cooler', 'total': 2.64, 'price': 2.64, 'attrs': 'size=1g;type=liquid metal', 'specs': 'new_shopper_price=$1.09;price_tags=New shoppers - $1.55 | Save $1.55 | Lowest price in 90 days;rating=4.8;search=thermal paste 1g;services=Free shipping;size=1 g;sizes=1 g, 3 g, 7 g, 15 g, 30 g - smallest is the listed price;sold=95;was_price=$2.64', 'source': 'aliexpress'}
+    {'title': '1g/3g LK-128 Liquid Metal Thermal Paste CPU GPU Graphics Card CPU Laptop Cooling Conductive Silicone Grease Sheet', 'total': 3.3, 'price': 3.3, 'attrs': 'size=1g;type=liquid metal', 'specs': 'price_tags=Lowest price in 90 days | Extra 3%25 off with coins;rating=4.5;search=thermal paste 1g;size=1 g;sizes=1 g, 3 g - smallest is the listed price;sold=281', 'source': 'aliexpress'}
+    {'title': 'CPU GPU Liquid Metal Thermal Paste 1g 3g 5g MY-138 High Conductivity Grease for Laptop Cooling Overclockers WorkshopHot', 'total': 6.39, 'price': 6.39, 'attrs': 'size=1g;type=liquid metal', 'specs': 'delivery=7 days;price_tags=Save $6.39 | Extra 1%25 off with coins;search=liquid metal thermal compound;services=Fastest delivery in 7 days | Free shipping;size=1 g;sizes=1 g, 3 g, 5 g - smallest is the listed price;sold=39', 'source': 'aliexpress'}
+
+paste-1g-low: 3 clean
+    {'title': 'GD-2 Thermal Paste Processor Grease Compound Silicone 1/3/7/15/30 g 7.5 W/M-K For CPU GPU Printer Heat Sink Cooling Cooler SY30', 'total': 3.4, 'price': 3.4, 'attrs': 'size=1g;wmk=7.5', 'specs': 'conductivity=7.5 W/mK;new_shopper_price=$1.09;price_tags=New shoppers - $2.31 | Save $2.31 | Extra 1%25 off with coins;rating=4.7;search=thermal paste 30g;services=Free shipping;size=1 g;sizes=1 g, 3 g, 7 g, 15 g, 30 g - smallest is the listed price;sold=180;was_price=$3.40', 'source': 'aliexpress'}
+    {'title': 'GD-W63 Thermal Paste Conductive Grease Heat Sink Compound Plaster 6.3 W/M-K For Game PC PS5 CPU GPU Cooling Cooler 1/3/7/15/30 g', 'total': 4.89, 'price': 4.89, 'attrs': 'size=1g;wmk=6.3', 'specs': 'conductivity=6.3 W/mK;new_shopper_price=$1.09;price_tags=New shoppers - $3.8 | Save $3.8 | Extra 1%25 off with coins;search=thermal paste 15g;services=Free shipping;size=1 g;sizes=1 g, 3 g, 7 g, 15 g, 30 g - smallest is the listed price;sold=1;was_price=$4.89', 'source': 'aliexpress'}
+    {'title': 'Shin-Etsu X-23-7921-5 Thermal Conductive Paste 6.0W/mK Stable Heat Transfer For CPU GPU IC Heatsink Repair 1g 2g 5g 10g', 'total': 8.31, 'price': 8.31, 'attrs': 'size=1g;wmk=6', 'specs': 'conductivity=6 W/mK;new_shopper_price=$1.09;price_tags=New shoppers - $7.22;search=low thermal conductivity paste;services=Free shipping;size=1 g;sizes=1 g, 2 g, 5 g, 10 g - smallest is the listed price;sold=1;was_price=$8.31', 'source': 'aliexpress'}
+
+paste-1g-standard: 4 clean
+    {'title': 'GELID GC-Extreme 1g/2g/3.5g/10g Heat Dissipation Silicone Grease Thermal Grease CPU Graphics Card Silicone Grease 8.5W/MK', 'total': 4.34, 'price': 4.34, 'attrs': 'size=1g;wmk=8.5', 'specs': 'conductivity=8.5 W/mK;new_shopper_price=$1.09;price_tags=New shoppers - $3.25 | Save $3.25;search=thermal paste 2g;services=Free shipping;size=1 g;sizes=1 g, 2 g, 3.5 g, 10 g - smallest is the listed price;sold=38;was_price=$4.34', 'source': 'aliexpress'}
+    {'title': 'Thermalright TF4 1g Thermal Paste 9.5 W/mK CPU Cooling Paste Notebook Silicone Grease Graphics Card Silicone Grease with Tool', 'total': 7.83, 'price': 7.83, 'attrs': 'size=1g;wmk=9.5', 'specs': 'conductivity=9.5 W/mK;ratings=6;search=thermal paste 1g;size=1 g', 'source': 'newegg'}
+    {'title': 'Honeywell PTM7950-SP 8.5W/mk Thermal Grease CPU GPU Cooling Paste 1g~8g Thermal Compound with Repair Tools', 'total': 8.87, 'price': 8.87, 'attrs': 'size=1g;wmk=8.5', 'specs': 'conductivity=8.5 W/mK;new_shopper_price=$1.19;price_tags=New shoppers - $7.68 | Save $7.68 | Extra 5%25 off with coins;search=thermal paste 1g;services=Free shipping;size=1 g;sizes=1 g, 8 g - smallest is the listed price;sold=2;was_price=$8.87', 'source': 'aliexpress'}
+
+paste-1g-unrated: 26 clean
+    {'title': 'GD007 Thermal Grease Paste Plaster Heat Sink Compound Cooling Net Weight 0.5/1/3/7/15/30/150 Grams for CPU SSY ST CB CN MB BA BR', 'total': 2.37, 'price': 2.37, 'attrs': 'size=0.5g', 'specs': 'new_shopper_price=$1.09;price_tags=New shoppers - $1.28 | Save $1.28 | Extra 1%25 off with coins;rating=4.7;search=thermal paste 15g;services=Free shipping;size=0.5 g;sizes=0.5 g, 1 g, 3 g, 7 g, 15 g, 30 g, 150 g - smallest is the listed price;sold=141;was_price=$2.37', 'source': 'aliexpress'}
+    {'title': 'GD900 Thermal Grease Paste Conductive 1g 7g 15g 30G Silicone Plaster Heat Sink Compound High Performance Cooler for CPU GPU', 'total': 2.59, 'price': 2.59, 'attrs': 'size=1g', 'specs': 'delivery=7 days;price_tags=Save $3.01 | Extra 2%25 off with coins;rating=4.9;search=thermal grease;services=Fastest delivery in 7 days | Free shipping;size=1 g;sizes=1 g, 7 g, 15 g, 30 g - smallest is the listed price;sold=4000', 'source': 'aliexpress'}
+    {'title': '1g Thermal Grizzly Kryonaut Extreme KE Thermal Paste Silicone for CPU/GPU Cooler Large Capacity Compound Cooling Grease', 'total': 2.65, 'price': 2.65, 'attrs': 'size=1g', 'specs': 'search=thermal paste 1g;size=1 g', 'source': 'aliexpress'}
+
+paste-2g-high: 17 clean
+    {'title': 'Thermalright TF7 Thermal Paste 12.8W/m.k for Computer Notebook CPU Heat Dissipation 2g Non-conductive Cooling Silicone Grease', 'total': 3.39, 'price': 3.39, 'attrs': 'size=2g;wmk=12.8', 'specs': 'conductivity=12.8 W/mK;delivery=7 days;price_tags=$3.25 each, ≥ 2 pieces | Save $6.58 | Extra 1%25 off with coins;rating=4;search=thermal paste 2g;services=Fastest delivery in 7 days | Free shipping;size=2 g;sold=137', 'source': 'aliexpress'}
+    {'title': 'Thermal Paste 18W/mk Thermal Compound Conductive 2g/4g Silicone Grease Heat Sink for CPU GPU Chipset Notebook Cooling Coolers', 'total': 5.55, 'price': 5.55, 'attrs': 'size=2g;wmk=18', 'specs': 'conductivity=18 W/mK;delivery=7 days;price_tags=$5.29 each, ≥ 2 pieces | Save $9.87 | Extra 1%25 off with coins;search=thermal paste 2g;services=Fastest delivery in 7 days | Free shipping;size=2 g;sizes=2 g, 4 g - smallest is the listed price;sold=6', 'source': 'aliexpress'}
+    {'title': 'Thermalright PX7 PX9 Thermal Paste Grease Paste 12.9 W/m-k 2.5/4.5/6.5/8.5g CPU GPU Heatsink Cooling Thermal Grease with Spatula', 'total': 5.75, 'price': 5.75, 'attrs': 'size=2.5g;wmk=12.9', 'specs': "chips=Thermalright · No RGB · Men's gear;conductivity=12.9 W/mK;new_shopper_price=$1.09;price_tags=New shoppers - $4.66 | Save $4.66 | Extra 2%25 off with coins;rating=4.8;search=thermal grease;services=Free shipping;size=2.5 g;sizes=2.5 g, 4.5 g, 6.5 g, 8.5 g - smallest is the listed price;sold=202;was_price=$5.75", 'source': 'aliexpress'}
+
+paste-2g-liquid-metal: 5 clean
+    {'title': 'NEW 2g 10g LK-128 Liquid Metal Thermal Paste For CPU GPU Graphics Card Cpu Laptop Heat Dissipation Liquid Metal Thermal Paste', 'total': 6.09, 'price': 6.09, 'attrs': 'size=2g;type=liquid metal', 'specs': 'search=thermal paste 2g;size=2 g;sizes=2 g, 10 g - smallest is the listed price;sold=2', 'source': 'aliexpress'}
+    {'title': '2g 10g LK-128 Liquid Metal Thermal Paste Easy to Apply for CPU GPU Laptop Graphics Card PC Maintenance Upgrade', 'total': 6.15, 'price': 6.15, 'attrs': 'size=2g;type=liquid metal', 'specs': 'search=thermal paste 2g;size=2 g;sizes=2 g, 10 g - smallest is the listed price;sold=10', 'source': 'aliexpress'}
+    {'title': 'LT-100 Liquid metal thermal conductive paste Grease for CPU GPU Cooling liquid ultra 128W/mK 1.5g 3g Compound grease for cooling', 'total': 7.99, 'price': 7.99, 'attrs': 'size=1.5g;type=liquid metal;wmk=128', 'specs': 'conductivity=128 W/mK;rating=4.9;search=liquid metal thermal compound;size=1.5 g;sizes=1.5 g, 3 g - smallest is the listed price;sold=242', 'source': 'aliexpress'}
+
+paste-2g-standard: 2 clean
+    {'title': 'Zalman STC8 Thermal Paste, High Performance CPU / GPU Thermal Compound, High-Density Superconducting Micro-Filler Technology (8.3 W/m-k, 350-480 Pa.s), 1.5g', 'total': 7.39, 'price': 7.39, 'attrs': 'size=1.5g;wmk=8.3', 'specs': 'conductivity=8.3 W/mK;ratings=17;search=thermal grease;size=1.5 g;sponsored=yes;was_price=9.99', 'source': 'newegg'}
+    {'title': 'ARCTIC COOLING MX-5 8.5 W/mK Paste Cooler Grease Heatsink Paste CPU for Desktop Laptop Heatsink/GPU/CPU/LED Cooler Material High Performance Thermal Paste Needle Tube Design-2g', 'total': 15.99, 'price': 15.99, 'attrs': 'size=2g;wmk=8.5', 'specs': 'conductivity=8.5 W/mK;features=2.0g | 8.5 W/mK | -40~180°C;ratings=16;search=thermal paste 2g;size=2 g', 'source': 'newegg'}
+
+paste-2g-unrated: 41 clean
+    {'title': 'HY810-2g HY883-3g/5g Silicone Thermal Paste Heat Transfer Grease Heat Sink CPU GPU Chipset Notebook Computer Cooling Syringe', 'total': 3.28, 'price': 3.28, 'attrs': 'size=2g', 'specs': 'new_shopper_price=$1.09;price_tags=New shoppers - $2.19;search=thermal paste 2g;services=Free shipping;size=2 g;sizes=2 g, 3 g, 5 g - smallest is the listed price;sold=24;was_price=$3.28', 'source': 'aliexpress'}
+    {'title': 'UPSIREN UTG-Z 2g/4g/8g/30g Thermal Silicone Grease Gel For PC Desktop Laptop Notebook CPU GPU VGA Card Thermal Conductive Paste', 'total': 4.12, 'price': 4.12, 'attrs': 'size=2g', 'specs': 'new_shopper_price=$1.09;price_tags=New shoppers - $3.03 | Save $3.03 | Lowest price in 90 days;rating=4.9;search=thermal paste 2g;services=Free shipping;size=2 g;sizes=2 g, 4 g, 8 g, 30 g - smallest is the listed price;sold=64;was_price=$4.12', 'source': 'aliexpress'}
+    {'title': 'UPSIREN UTG-Z Thermal Silicone Grease Gel For PC Desktop Laptop Notebook CPU GPU VGA Card Thermal Conductive Paste 2g/4g/8g/30g', 'total': 4.22, 'price': 4.22, 'attrs': 'size=2g', 'specs': 'price_tags=Save $0.14 | $4.1 each, ≥ 10 pieces;search=thermal paste 2g;services=Free shipping;size=2 g;sizes=2 g, 4 g, 8 g, 30 g - smallest is the listed price;sold=12', 'source': 'aliexpress'}
+
+paste-30g-basic: 2 clean
+    {'title': '10PCS HY510 Thermal Grease 30g Gray CPU GPU Chip Heatsink Thermal Paste, High Thermal Conductivity 1.93W/m·K Low Thermal Resistance for PC Processor VGA Chipset Cooling', 'total': 12.89, 'price': 12.89, 'attrs': 'size=30g;wmk=1.93', 'specs': 'conductivity=1.93 W/mK;pack=10 pcs;price_tags=Save $34.85;search=thermal paste 30g;services=Free shipping;size=30 g;sold=3', 'source': 'aliexpress'}
+    {'title': 'HY510-74g (37g*2) HY510 Thermal Paste Kit, Thermal Conductivity: >1.93W/m-k,Premium Performance Thermal Compound Paste Grease Heatsink for CPU, Processor,Computer, PS4, 74 Gram 1Pcs Black Scraper', 'total': 15.99, 'price': 15.99, 'attrs': 'size=37g;wmk=1.93', 'specs': 'conductivity=1.93 W/mK;search=thermal grease;size=37 g;sizes=37 g, 74 g - smallest is the listed price;was_price=20.38', 'source': 'newegg'}
+
+paste-30g-low: 1 clean
+    {'title': 'ARCTIC COOLING Carbon-Based Thermal Compound MX-2 30g 2019 Edition Paste Cooler Grease 5.6W/mK Water Cooling Conductive Heatsink Plaster Cooler High Performance Thermal Past', 'total': 38.9, 'price': 38.9, 'attrs': 'size=30g;wmk=5.6', 'specs': 'conductivity=5.6 W/mK;features=30g | 5.6 W/mK | -50 °C / 230°C;options=More options from $38.90;search=thermal paste 30g;size=30 g', 'source': 'newegg'}
+
+paste-30g-unrated: 17 clean
+    {'title': '30-1PCS 30g HY510 Thermal Conductive Compound Silicone Grease Paste for GPU CPU Chipset Cooling Grey', 'total': 3.65, 'price': 3.65, 'attrs': 'size=30g', 'specs': 'new_shopper_price=$1.09;price_tags=New shoppers - $2.56;search=thermal paste 30g;services=Free shipping;size=30 g;sold=4;was_price=$3.65', 'source': 'aliexpress'}
+    {'title': '25g Thermal Paste Thermal Conductive Compound Grease Thermal Paste Kit Premium Performance Thermal Paste for CPU GPU PC PS4 Xbox', 'total': 6.78, 'price': 6.78, 'attrs': 'size=25g', 'specs': 'delivery=7 days;new_shopper_price=$1.09;price_tags=New shoppers - $5.69 | $1.04 each, ≥ 2 pieces | Save $5.69;search=thermal grease;services=Fastest delivery in 7 days | Free shipping;size=25 g;sold=15;was_price=$6.78', 'source': 'aliexpress'}
+    {'title': 'Teucer PT-M28 Processor Heat-dissipating Thermal Grease PC Computer CPU GPU Compound Cooling Paste 25g Bottled with Scraper', 'total': 9.0, 'price': 9.0, 'attrs': 'size=25g', 'specs': 'features=Non-solidifying formula%3B includes a spreading spatula%3B does not crack or dry after long-time use.;search=thermal grease;size=25 g;was_price=10.59', 'source': 'newegg'}
+
+paste-4g-high: 11 clean
+    {'title': 'AICICE M6 Thermal Grease 16W/mK High Performance Thermal Compound, Non-Conductive CPU GPU Laptop Cooling Silicone Paste1.5/4/8g', 'total': 5.43, 'price': 5.43, 'attrs': 'size=4g;wmk=16', 'specs': 'conductivity=16 W/mK;new_shopper_price=$1.09;price_tags=New shoppers - $4.34 | Save $4.34 | Extra 5%25 off with coins;rating=4.6;search=thermal paste 8g;services=Free shipping;size=4 g;sizes=4 g, 8 g - smallest is the listed price;sold=84;was_price=$5.43', 'source': 'aliexpress'}
+    {'title': 'Maxtor Thermal CTG9EL 13.5W/mk thermal paste,Gaming grade CPU/GPU/cooling fan overclocking thermal grease,High TDP device cooling solution 4 g', 'total': 8.99, 'price': 8.99, 'attrs': 'size=4g;wmk=13.5', 'specs': 'conductivity=13.5 W/mK;features=9EL | 2.0g | 13.5 W/mK;search=thermal paste 4g;size=4 g', 'source': 'newegg'}
+    {'title': 'PANO-MOUNTS 3g Thermal Paste (18W/m·K) - High-Performance CPU/GPU Thermal Grease Compound for PC, Laptop, PS5, Graphics Cards - Heat Sink Compound & Thermal Paste for Processors', 'total': 10.99, 'price': 10.99, 'attrs': 'size=3g;wmk=18', 'specs': 'conductivity=18 W/mK;ratings=34;search=thermal paste 1g;size=3 g;was_price=15.99', 'source': 'newegg'}
+
+paste-4g-liquid-metal: 1 clean
+    {'title': 'Thermal Grizzly Conductonaut 5g PC Graphics card CPU GPU Cooling liquid metal Thermal Compound Cooler fan Thermal Grease/paste', 'total': 49.77, 'price': 49.77, 'attrs': 'size=5g;type=liquid metal', 'specs': 'features=5.0g | 12.5 W/mK | -10 c/+140 C;ratings=8;search=liquid metal thermal compound;size=5 g', 'source': 'newegg'}
+
+paste-4g-low: 8 clean
+    {'title': 'High Performance Thermal Grease Syringe Thermal Grease Paste GD900 Heatsink Compound Grease For CPU CN30 3/5/7/15/30g 4.8W/M-K', 'total': 1.77, 'price': 1.77, 'attrs': 'size=3g;wmk=4.8', 'specs': 'conductivity=4.8 W/mK;new_shopper_price=$1.09;price_tags=New shoppers - $0.68 | Save $0.68 | Lowest price in 90 days;rating=4.7;search=thermal paste 15g;services=Free shipping;size=3 g;sizes=3 g, 5 g, 7 g, 15 g, 30 g - smallest is the listed price;sold=1000;was_price=$1.77', 'source': 'aliexpress'}
+    {'title': '3/5/7/15/30g 4.8W/M-K High Performance Thermal Grease Syringe Thermal Grease Paste GD900 Heatsink Compound Grease For CPU CN30', 'total': 5.06, 'price': 5.06, 'attrs': 'size=3g;wmk=4.8', 'specs': 'conductivity=4.8 W/mK;delivery=7 days;new_shopper_price=$1.09;price_tags=New shoppers - $3.97 | Save $3.97 | Extra 2%25 off with coins;rating=4.9;search=thermal paste 15g;services=Fastest delivery in 7 days | Free shipping;size=3 g;sizes=3 g, 5 g, 7 g, 15 g, 30 g - smallest is the listed price;sold=4000;was_price=$5.06', 'source': 'aliexpress'}
+    {'title': 'CORSAIR TM30 Performance Thermal Paste, 3.5g, 3.8 W/mK, CT-9010001-WW', 'total': 7.0, 'price': 7.0, 'attrs': 'size=3.5g;wmk=3.8', 'specs': 'brand=Corsair;conductivity=3.8 W/mK;features=3.5g | 3.8 W/mK;options=More options from $7.00 - $25.26;ratings=647;search=thermal paste 1g;size=3.5 g;was_price=9.99', 'source': 'newegg'}
+
+paste-4g-standard: 3 clean
+    {'title': 'MJ-TECH M8 8W/mK Thermal Grease 4g/35g CPU GPU Cooling Thermal Paste for Laptops & Game Consoles', 'total': 2.78, 'price': 2.78, 'attrs': 'size=4g;wmk=8', 'specs': 'conductivity=8 W/mK;new_shopper_price=$1.09;price_tags=New shoppers - $1.69 | Save $1.69 | Extra 5%25 off with coins;rating=4.8;search=thermal paste 4g;services=Free shipping;size=4 g;sizes=4 g, 35 g - smallest is the listed price;sold=382;was_price=$2.78', 'source': 'aliexpress'}
+    {'title': 'High Conductivity Thermal Compound Paste for CPU GPU 8.5W/mk 4g 8g Cooling Heatsink Grease', 'total': 5.4, 'price': 5.4, 'attrs': 'size=4g;wmk=8.5', 'specs': 'conductivity=8.5 W/mK;new_shopper_price=$1.09;price_tags=New shoppers - $4.31;rating=4.8;search=thermal paste 4g;services=Free shipping;size=4 g;sizes=4 g, 8 g - smallest is the listed price;sold=166;was_price=$5.40', 'source': 'aliexpress'}
+    {'title': 'Zalman STC9 Thermal Paste, High Performance CPU / GPU Thermal Compound, High-Density Superconducting Micro-Filler Technology (9.1 W/m-k), 4g', 'total': 8.79, 'price': 8.79, 'attrs': 'size=4g;wmk=9.1', 'specs': 'conductivity=9.1 W/mK;ratings=17;search=thermal paste 4g;size=4 g;was_price=15.99', 'source': 'newegg'}
+
+paste-4g-unrated: 55 clean
+    {'title': '5g Thermal Conductive Silicone Grease Adhesive Strong Bonding Gel for Heat Sink Tools STARS-922', 'total': 2.36, 'price': 2.36, 'attrs': 'size=5g', 'specs': 'delivery=7 days;price_tags=Save $2.46 | Extra 1%25 off with coins;search=thermal grease;services=Fastest delivery in 7 days | Free shipping;size=5 g', 'source': 'aliexpress'}
+    {'title': 'GD900 Thermal Conductive Grease Paste Net Weight 3 Grams Silicone Thermal Paste Heat-dissipating Silicone Paste for Computer CPU', 'total': 3.68, 'price': 3.68, 'attrs': 'size=3g', 'specs': 'new_shopper_price=$1.09;price_tags=New shoppers - $2.59;search=low thermal conductivity paste;services=Free shipping;size=3 g;sold=3;was_price=$3.68', 'source': 'aliexpress'}
+    {'title': 'ARCTIC MX-4 4G 8G Thermal Paste for All Processors CPU GPU Long Durability Safe Application Premium Performance Non-Conductive', 'total': 5.88, 'price': 5.88, 'attrs': 'size=4g', 'specs': "chips=No RGB · Gaming · Men's gear;new_shopper_price=$1.09;price_tags=New shoppers - $4.79 | Save $4.79 | Extra 2%25 off with coins;rating=4.6;search=thermal paste 4g;services=Free shipping;size=4 g;sizes=4 g, 8 g - smallest is the listed price;sold=2000;was_price=$5.88", 'source': 'aliexpress'}
+
+paste-60g-high: 1 clean
+    {'title': 'Thermal Paste PC/PS4 Maxtor 12W/m.k Thermal Paste 150g/300g Bulk Size, Factory Direct CPU GPU Thermal Compound for PC/PS4 Repair Shops', 'total': 82.9, 'price': 82.9, 'attrs': 'size=150g;wmk=12', 'specs': "chips=Gaming · Men's gear;conductivity=12 W/mK;new_shopper_price=$42.58;price_tags=New shoppers - $40.32 | Lowest price in 90 days | Extra 8%25 off with coins;rating=4.8;search=thermal paste 30g;services=Free shipping;size=150 g;sizes=150 g, 300 g - smallest is the listed price;sold=166;was_price=$82.90", 'source': 'aliexpress'}
+
+paste-60g-standard: 1 clean
+    {'title': 'Maxtor Thermal GLE Thermal Paste 10.5W/mk 50g - Multi-Device Thermal Grease for PC/CPU/PS4 Cooling, Game Consoles, MCU & Computer Heatsink Maintenance', 'total': 16.99, 'price': 16.99, 'attrs': 'size=50g;wmk=10.5', 'specs': 'conductivity=10.5 W/mK;features=50g | 10.5W/mK | -50 to 250 C;search=thermal grease;size=50 g', 'source': 'newegg'}
+
+paste-60g-unrated: 3 clean
+    {'title': 'Thermal Paste GD100 Thermal Conductive Paste Grease Net Weight 150 Grams White Plaster Heat Sink Compound for CPU GPU LED Power Module CN150', 'total': 11.89, 'price': 11.89, 'attrs': 'size=150g', 'specs': 'delivery=4 days;price_tags=Save $35.37;search=low thermal conductivity paste;services=Fastest delivery in 4 days | Free shipping;size=150 g;sold=6', 'source': 'aliexpress'}
+    {'title': 'Arctic Silver ArctiClean 60ml Kit Thermal Grease Remover & Purifier', 'total': 17.96, 'price': 17.96, 'attrs': 'size=60g', 'specs': 'features=ARCTIC COOLING | ACN-60ML | ACN-60ml;ratings=6;search=thermal grease;size=60 g;was_price=18.16', 'source': 'newegg'}
+    {'title': 'ARCTIC MX-4 (45 g) - Premium Performance Thermal Paste for all processors (CPU, GPU - PC, PS4, XBOX), very high thermal conductivity, long durability, safe application, non-conductive, non-capacitive', 'total': 90.0, 'price': 90.0, 'attrs': 'size=45g', 'specs': 'ratings=1;search=low thermal conductivity paste;size=45 g', 'source': 'newegg'}
+
+paste-8g-high: 2 clean
+    {'title': 'Thermalright AT7 CPU Thermal Paste 6.5g, 12.9W/mK | Smooth Easy-to-Spread, Non-Conductive, for PC Builds and Repasting, with Spatula', 'total': 13.9, 'price': 13.9, 'attrs': 'size=6.5g;wmk=12.9', 'specs': 'conductivity=12.9 W/mK;features=Thermalright | 6.5g, 1, Thermalright | 6.5g;search=thermal paste 1g;size=6.5 g', 'source': 'newegg'}
+    {'title': 'Maxtor Thermal CTG9EL 13.5W/mk thermal paste,Gaming grade CPU/GPU/cooling fan overclocking thermal grease,High TDP device cooling solution 8 g', 'total': 15.99, 'price': 15.99, 'attrs': 'size=8g;wmk=13.5', 'specs': 'conductivity=13.5 W/mK;features=9EL | 2.0g | 13.5 W/mK;search=thermal paste 8g;size=8 g', 'source': 'newegg'}
+
+paste-8g-low: 1 clean
+    {'title': 'HY810 10g 4.63W/m-k Gray Thermal Grease For Graphics Card CPU Radiator Processor Cooler Cooling Fan Heatsink Paste With Scraper', 'total': 3.08, 'price': 3.08, 'attrs': 'size=10g;wmk=4.63', 'specs': 'conductivity=4.63 W/mK;search=low thermal conductivity paste;size=10 g;sold=220', 'source': 'aliexpress'}
+
+paste-8g-standard: 2 clean
+    {'title': '8g Premium Performance Thermal Paste CPU GPU Thermal Paste Compound High Conductivity 8.5W/mk Desktop Laptop Cooling Grease', 'total': 11.36, 'price': 11.36, 'attrs': 'size=8g;wmk=8.5', 'specs': 'conductivity=8.5 W/mK;delivery=7 days;new_shopper_price=$1.09;price_tags=New shoppers - $10.27 | Save $10.27 | Extra 1%25 off with coins;search=thermal paste 8g;services=Fastest delivery in 7 days | Free shipping;size=8 g;sold=1;was_price=$11.36', 'source': 'aliexpress'}
+    {'title': 'ARCTIC COOLING MX-4 8g 2019 Edition Paste Cooler Grease 8.5W/mK Water Cooling Conductive Heatsink Plaster Cooler High Performance Thermal Paste-8.0 Gram', 'total': 14.41, 'price': 14.41, 'attrs': 'size=8g;wmk=8.5', 'specs': 'conductivity=8.5 W/mK;features=8.0g | 8.5 W/mK | -50 °C / +230 °C;ratings=10;search=thermal paste 8g;size=8 g', 'source': 'newegg'}
+
+paste-8g-unrated: 25 clean
+    {'title': 'GD900 Thermal Conductive Paste Grease 7g/15g/30g Silicone Plaster HeatSink Compound High Performance Cooler for CPU GPU', 'total': 2.6, 'price': 2.6, 'attrs': 'size=7g', 'specs': 'new_shopper_price=$1.09;price_tags=New shoppers - $1.51 | Save $1.51;rating=4.5;search=thermal paste 15g;services=Free shipping;size=7 g;sizes=7 g, 15 g, 30 g - smallest is the listed price;sold=322;was_price=$2.60', 'source': 'aliexpress'}
+    {'title': 'Thermal Grease Conductive GD900 Thermal Conductive Grease Silicone Thermal Paste 7g 15g 30g GD900 GD-2 Heatsink Thermal Compound For PC/CPU/GPU/LED/VGA', 'total': 2.98, 'price': 2.98, 'attrs': 'size=7g', 'specs': 'new_shopper_price=$1.09;price_tags=New shoppers - $1.89 | Save $1.89 | Extra 5%25 off with coins;rating=4.4;search=thermal grease;services=Free shipping;size=7 g;sizes=7 g, 15 g, 30 g - smallest is the listed price;sold=678;was_price=$2.98', 'source': 'aliexpress'}
+    {'title': 'GD-2 7g/15g/30g Thermal Compound Conductive Grease GD900 Silicone Paste Heat Sink Processor CPU GPU Cooler Cooling Fan Plaster', 'total': 2.99, 'price': 2.99, 'attrs': 'size=7g', 'specs': 'delivery=7 days;price_tags=Save $3.16 | Lowest price in 90 days | Extra 2%25 off with coins;rating=4.9;search=thermal grease;services=Fastest delivery in 7 days | Free shipping;size=7 g;sizes=7 g, 15 g, 30 g - smallest is the listed price;sold=3000', 'source': 'aliexpress'}
+
+psu-1000w: 321 clean
+    {'title': 'EVGA 1000 GQ 1000W 80 Plus Gold ATX Power Supply, Black 20+4 Pin', 'total': 40.0, 'price': 40.0, 'source': 'ebay'}
+    {'title': 'EVGA 1000 GQ 1000W 80 Plus Gold ATX Power Supply, Black 20+4 Pin', 'total': 40.0, 'price': 40.0, 'source': 'ebay'}
+    {'title': 'EVGA 1000 GQ 1000W 80 Plus Gold ATX Power Supply, Black 20+4 Pin', 'total': 40.0, 'price': 40.0, 'source': 'ebay'}
+
+psu-1200w: 323 clean
+    {'title': 'FSP 1200W ATX Power Supply', 'total': 56.14, 'price': 56.14, 'source': 'ebay'}
+    {'title': 'FSP 1200W ATX Power Supply', 'total': 56.14, 'price': 56.14, 'source': 'ebay'}
+    {'title': 'FSP 1200W ATX Power Supply', 'total': 56.21, 'price': 56.21, 'source': 'ebay'}
+
+psu-400w: 295 clean
+    {'title': 'Rosewill  400W ATX Power Supply PCIe RD400-2-DB SL-8400BTX', 'total': 19.95, 'price': 19.95, 'source': 'ebay'}
+    {'title': 'Rosewill  400W ATX Power Supply PCIe RD400-2-DB SL-8400BTX', 'total': 19.95, 'price': 19.95, 'source': 'ebay'}
+    {'title': 'Rosewill  400W ATX Power Supply PCIe RD400-2-DB SL-8400BTX', 'total': 19.95, 'price': 19.95, 'source': 'ebay'}
+
+psu-450w: 294 clean
+    {'title': 'Rosewill RD450-2SB ATX Power Supply 450W', 'total': 15.0, 'price': 15.0, 'source': 'ebay'}
+    {'title': 'Rosewill RD450-2SB ATX Power Supply 450W', 'total': 15.0, 'price': 15.0, 'source': 'ebay'}
+    {'title': 'Rosewill RD450-2SB ATX Power Supply 450W', 'total': 15.0, 'price': 15.0, 'source': 'ebay'}
+
+psu-500w: 320 clean
+    {'title': 'ThermalTake TR2-500NL2NC 500W ATX Power Supply PSU 12v 2.3', 'total': 15.11, 'price': 15.11, 'source': 'ebay'}
+    {'title': 'ThermalTake TR2-500NL2NC 500W ATX Power Supply PSU 12v 2.3', 'total': 15.11, 'price': 15.11, 'source': 'ebay'}
+    {'title': 'Antec EarthWatts EA-500 500W 80 PLUS ATX Power Supply PSU Tested Working', 'total': 17.48, 'price': 17.48, 'source': 'ebay'}
+
+psu-550w: 310 clean
+    {'title': 'EVGA 550 B5 550W 80 PLUS Bronze ATX Power Supply Black 100-240V Fan', 'total': 20.0, 'price': 20.0, 'source': 'ebay'}
+    {'title': 'EVGA 550 B5 550W 80 PLUS Bronze ATX Power Supply Black 100-240V Fan', 'total': 20.0, 'price': 20.0, 'source': 'ebay'}
+    {'title': 'EVGA 550 B5 550W 80 PLUS Bronze ATX Power Supply Black 100-240V Fan', 'total': 20.0, 'price': 20.0, 'source': 'ebay'}
+
+psu-600w: 298 clean
+    {'title': 'Thermaltake Toughpower GX2 600W 80 Plus Gold ATX Power Supply PSU Non-Modular', 'total': 19.99, 'price': 19.99, 'source': 'ebay'}
+    {'title': 'Thermaltake Toughpower GX2 600W 80 Plus Gold ATX Power Supply PSU Non-Modular', 'total': 19.99, 'price': 19.99, 'source': 'ebay'}
+    {'title': 'Thermaltake Toughpower GX2 600W 80 Plus Gold ATX Power Supply PSU Non-Modular', 'total': 19.99, 'price': 19.99, 'source': 'ebay'}
+
+psu-650w: 340 clean
+    {'title': 'Gigabyte P650B 650 W ATX Non-Modular Power Supply - Black', 'total': 20.0, 'price': 20.0, 'source': 'ebay'}
+    {'title': 'Gigabyte P650B 650 W ATX Non-Modular Power Supply - Black', 'total': 20.0, 'price': 20.0, 'source': 'ebay'}
+    {'title': 'Gigabyte P650B 650 W ATX Non-Modular Power Supply - Black', 'total': 20.0, 'price': 20.0, 'source': 'ebay'}
+
+psu-750w: 251 clean
+    {'title': 'MSI MAG A750BE, Semi-Modular Compact 750W ATX Power Supply', 'total': 33.71, 'price': 33.71, 'source': 'ebay'}
+    {'title': 'MSI MAG A750BE, Semi-Modular Compact 750W ATX Power Supply', 'total': 33.71, 'price': 33.71, 'source': 'ebay'}
+    {'title': 'MSI MAG A750BE, Semi-Modular Compact 750W ATX Power Supply', 'total': 33.71, 'price': 33.71, 'source': 'ebay'}
+
+psu-850w: 341 clean
+    {'title': 'Corsair CS850M 850W ATX Semi-Modular Power Supply PSU Black CP-9020086', 'total': 30.0, 'price': 30.0, 'source': 'ebay'}
+    {'title': 'Corsair CS850M 850W ATX Semi-Modular Power Supply PSU Black CP-9020086', 'total': 30.0, 'price': 30.0, 'source': 'ebay'}
+    {'title': 'Corsair CS850M 850W ATX Semi-Modular Power Supply PSU Black CP-9020086', 'total': 30.0, 'price': 30.0, 'source': 'ebay'}
+
+ram-ddr3-16gb: 189 clean
+    {'title': 'NANYA 16GB (4x4GB) 1Rx8 PC3L-12800U-11-12-A1 DDR3l Memory RAM NT4GC64C88B1NS-D1', 'total': 15.99, 'price': 15.99, 'source': 'ebay'}
+    {'title': 'NANYA 16GB (4x4GB) 1Rx8 PC3L-12800U-11-12-A1 DDR3l Memory RAM NT4GC64C88B1NS-D1', 'total': 15.99, 'price': 15.99, 'source': 'ebay'}
+    {'title': 'NANYA 16GB (4x4GB) 1Rx8 PC3L-12800U-11-12-A1 DDR3l Memory RAM NT4GC64C88B1NS-D1', 'total': 15.99, 'price': 15.99, 'source': 'ebay'}
+
+ram-ddr3-32gb: 12 clean
+    {'title': 'Timetec 32GB KIT(4x8GB) DDR3 1600MHz (DDR3-1600) PC3-12800 (PC3-12800U) Non-ECC Unbuffered 1.5V CL11 2Rx8 Dual Rank 240 Pin UDIMM Desktop PC Computer Memory RAM(SDRAM) Module Upgrade', 'total': 74.99, 'price': 74.99, 'specs': 'brand=Timetec;capacity=32 GB;features=Green PCB;memory=DDR3;ratings=21;search=DDR3 32GB RAM;speed=1600 MT/s;sticks=4 x 8 GB', 'source': 'newegg'}
+    {'title': 'A-Tech 32GB (4x8GB) DDR3 1600MHz DIMM PC3-12800 UDIMM Non-ECC 2Rx8 Dual Rank 1.5V CL11 240-Pin Desktop Computer RAM Memory Upgrade Kit', 'total': 84.32, 'price': 84.32, 'specs': 'capacity=32 GB;features=1.50V | Quad Channel Kit | A-Tech;memory=DDR3;ratings=13;search=DDR3 32GB RAM;speed=1600 MT/s;sticks=4 x 8 GB', 'source': 'newegg'}
+    {'title': 'NEMIX RAM 32GB (4X8GB) DDR3 1600MHZ PC3-12800 2Rx8 1.35V 240-PIN Non-ECC UDIMM Unbuffered Desktop Memory KIT', 'total': 87.89, 'price': 87.89, 'specs': 'capacity=32 GB;features=CL11 | 1.35V | Major OEM Samsung, Micron, Hynix;memory=DDR3;ratings=22;search=DDR3 32GB RAM;speed=1600 MT/s;sticks=4 x 8 GB', 'source': 'newegg'}
+
+ram-ddr3-4gb: 253 clean
+    {'title': '4GB DDR3-1600 DIMM Ramaxel RMR5030MN68F9F-1600  Desktop Memory RAM', 'total': 4.99, 'price': 4.99, 'source': 'ebay'}
+    {'title': 'Hynix HMT351U6CFR8C-PB PC3-12800U DDR3 4GB RAM Memory', 'total': 4.99, 'price': 4.99, 'source': 'ebay'}
+    {'title': '4GB Samsung DDR3 RAM PC3-12800U-11-12-A1 1600MHz CL11 1Rx8 DIMM M378B5173QH0-CK0', 'total': 4.99, 'price': 4.99, 'source': 'ebay'}
+
+ram-ddr3-64gb: 17 clean
+    {'title': '64GB Corsair Vengeance DDR3 1600MHz Desktop RAM Memory DIMM (2) 32GB (4x8GB)', 'total': 115.0, 'price': 100.0, 'source': 'ebay'}
+    {'title': '64GB Corsair Vengeance DDR3 1600MHz Desktop RAM Memory DIMM (2) 32GB (4x8GB)', 'total': 115.0, 'price': 100.0, 'source': 'ebay'}
+    {'title': '64GB Corsair Vengeance DDR3 1600MHz Desktop RAM Memory DIMM (2) 32GB (4x8GB)', 'total': 115.0, 'price': 100.0, 'source': 'ebay'}
+
+ram-ddr3-8gb: 55 clean
+    {'title': '2x 4gb DDR3 Ram', 'total': 9.0, 'price': 9.0, 'source': 'ebay'}
+    {'title': '2x 4gb DDR3 Ram', 'total': 9.0, 'price': 9.0, 'source': 'ebay'}
+    {'title': '2x 4gb DDR3 Ram', 'total': 9.0, 'price': 9.0, 'source': 'ebay'}
+
+ram-ddr3-reg-16gb: 111 clean
+    {'title': 'Kingston KVR13LR9D4/16HM 16GB DDR3 ECC Registered RDIMM PC3-10600R Server RAM', 'total': 14.49, 'price': 14.49, 'source': 'ebay'}
+    {'title': 'Kingston KVR13LR9D4/16HM 16GB DDR3 ECC Registered RDIMM PC3-10600R Server RAM', 'total': 14.49, 'price': 14.49, 'source': 'ebay'}
+    {'title': 'Kingston KVR13LR9D4/16HM 16GB DDR3 ECC Registered RDIMM PC3-10600R Server RAM', 'total': 14.49, 'price': 14.49, 'source': 'ebay'}
+
+ram-ddr3-reg-32gb: 201 clean
+    {'title': 'L@@K | Samsung 32GB (4x8GB) DDR3L PC3L-12800R ECC Registered 240-Pin DIMM', 'total': 49.99, 'price': 49.99, 'source': 'ebay'}
+    {'title': 'L@@K | Samsung 32GB (4x8GB) DDR3L PC3L-12800R ECC Registered 240-Pin DIMM', 'total': 49.99, 'price': 49.99, 'source': 'ebay'}
+    {'title': 'L@@K | Samsung 32GB (4x8GB) DDR3L PC3L-12800R ECC Registered 240-Pin DIMM', 'total': 49.99, 'price': 49.99, 'source': 'ebay'}
+
+ram-ddr3-reg-4gb: 180 clean
+    {'title': 'SERVER  MEMORY  4GB PC3-10600R DDR3 1333mhz ECC REG Registered 240-pin RAM 1RX4', 'total': 9.95, 'price': 9.95, 'source': 'ebay'}
+    {'title': 'SERVER  MEMORY  4GB PC3-10600R DDR3 1333mhz ECC REG Registered 240-pin RAM 1RX4', 'total': 9.95, 'price': 9.95, 'source': 'ebay'}
+    {'title': 'SERVER  MEMORY  4GB PC3-10600R DDR3 1333mhz ECC REG Registered 240-pin RAM 1RX4', 'total': 9.95, 'price': 9.95, 'source': 'ebay'}
+
+ram-ddr3-reg-64gb: 52 clean
+    {'title': 'Micron MT152KLS8G72MZ-1G6E2B60A 64GB DDR3-1600MHz ECC Registered CDIM', 'total': 43.99, 'price': 40.0, 'source': 'ebay'}
+    {'title': 'Micron MT152KLS8G72MZ-1G6E2B60A 64GB DDR3-1600MHz ECC Registered CDIM', 'total': 43.99, 'price': 40.0, 'source': 'ebay'}
+    {'title': 'Micron MT152KLS8G72MZ-1G6E2B60A 64GB DDR3-1600MHz ECC Registered CDIM', 'total': 43.99, 'price': 40.0, 'source': 'ebay'}
+
+ram-ddr3-reg-8gb: 181 clean
+    {'title': '1 * Ventura D3-60MM104SV-999 8GB DDR3-1333 ECC Registered RDIMM Used', 'total': 7.2, 'price': 7.2, 'source': 'ebay'}
+    {'title': '1 * Ventura D3-60MM104SV-999 8GB DDR3-1333 ECC Registered RDIMM Used', 'total': 7.2, 'price': 7.2, 'source': 'ebay'}
+    {'title': '1 * Ventura D3-60MM104SV-999 8GB DDR3-1333 ECC Registered RDIMM Used', 'total': 7.2, 'price': 7.2, 'source': 'ebay'}
+
+ram-ddr4-128gb: 139 clean
+    {'title': 'G.Skill Trident Z NEO 128GB 4x32gb DDR4-3600 Intel XMP F4-3600C18D-64GTZN RAM', 'total': 721.59, 'price': 721.59, 'source': 'ebay'}
+    {'title': 'G.Skill Trident Z NEO 128GB 4x32gb DDR4-3600 Intel XMP F4-3600C18D-64GTZN RAM', 'total': 721.59, 'price': 721.59, 'source': 'ebay'}
+    {'title': 'G.Skill Trident Z NEO 128GB 4x32gb DDR4-3600 Intel XMP F4-3600C18D-64GTZN RAM', 'total': 721.59, 'price': 721.59, 'source': 'ebay'}
+
+ram-ddr4-16gb: 256 clean
+    {'title': '16GB (2 x 8GB) DDR4 Ram 2400 MHz DIMM', 'total': 49.99, 'price': 49.99, 'source': 'ebay'}
+    {'title': '16GB (2 x 8GB) DDR4 Ram 2400 MHz DIMM', 'total': 49.99, 'price': 49.99, 'source': 'ebay'}
+    {'title': '16GB (2 x 8GB) DDR4 Ram 2400 MHz DIMM', 'total': 49.99, 'price': 49.99, 'source': 'ebay'}
+
+ram-ddr4-32gb: 334 clean
+    {'title': '32GB DDR4 Desktop RAM Bundle – HyperX Fury 2x4GB + Crucial 16GB + Micron 8GB', 'total': 95.58, 'price': 90.0, 'source': 'ebay'}
+    {'title': '32GB DDR4 Desktop RAM Bundle – HyperX Fury 2x4GB + Crucial 16GB + Micron 8GB', 'total': 95.58, 'price': 90.0, 'source': 'ebay'}
+    {'title': '32GB DDR4 Desktop RAM Bundle – HyperX Fury 2x4GB + Crucial 16GB + Micron 8GB', 'total': 95.58, 'price': 90.0, 'source': 'ebay'}
+
+ram-ddr4-4gb: 210 clean
+    {'title': 'SK Hynix 4GB DDR4 PC4 2133MHz Desktop RAM Memory | HMA451U6AFR8N-TF | Tested!', 'total': 11.43, 'price': 11.43, 'source': 'ebay'}
+    {'title': 'SK Hynix 4GB DDR4 PC4 2133MHz Desktop RAM Memory | HMA451U6AFR8N-TF | Tested!', 'total': 11.43, 'price': 11.43, 'source': 'ebay'}
+    {'title': 'SK Hynix 4GB DDR4 PC4 2133MHz Desktop RAM Memory | HMA451U6AFR8N-TF | Tested!', 'total': 11.43, 'price': 11.43, 'source': 'ebay'}
+
+ram-ddr4-64gb: 300 clean
+    {'title': 'GeIL EVO FORZA 64GB 4x16GB DDR4-2133 PC4-17000 CL15 Desktop RAM 288-Pin DIMM Red', 'total': 265.99, 'price': 265.99, 'source': 'ebay'}
+    {'title': 'GeIL EVO FORZA 64GB 4x16GB DDR4-2133 PC4-17000 CL15 Desktop RAM 288-Pin DIMM Red', 'total': 265.99, 'price': 265.99, 'source': 'ebay'}
+    {'title': 'GeIL EVO FORZA 64GB 4x16GB DDR4-2133 PC4-17000 CL15 Desktop RAM 288-Pin DIMM Red', 'total': 265.99, 'price': 265.99, 'source': 'ebay'}
+
+ram-ddr4-8gb: 210 clean
+    {'title': 'Super Talent 8GB (2x4GB) 2133MHz F21UA4GS DDR4 PC4-2133 Desktop U-DIMM RAM', 'total': 24.95, 'price': 24.95, 'source': 'ebay'}
+    {'title': 'Super Talent 8GB (2x4GB) 2133MHz F21UA4GS DDR4 PC4-2133 Desktop U-DIMM RAM', 'total': 24.95, 'price': 24.95, 'source': 'ebay'}
+    {'title': 'Super Talent 8GB (2x4GB) 2133MHz F21UA4GS DDR4 PC4-2133 Desktop U-DIMM RAM', 'total': 24.95, 'price': 24.95, 'source': 'ebay'}
+
+ram-ddr4-reg-128gb: 25 clean
+    {'title': 'NEMIX RAM 128GB (2X64GB) DDR4 2666MHZ PC4-21300 4Rx4 1.2V 288-PIN ECC LRDIMM Load Reduced Server Memory KIT Compatible with EMC Dell PowerEdge XR2 Server', 'total': 849.49, 'price': 849.49, 'specs': 'capacity=128 GB;features=Major OEM Samsung, Micron, Hynix | CL19 | 1.35V;memory=DDR4;search=DDR4 ECC 128GB RAM;speed=2666 MT/s;sticks=2 x 64 GB', 'source': 'newegg'}
+    {'title': 'NEMIX RAM 128GB (1X128GB) DDR4 2666MHZ PC4-21300 8Rx4 1.2V 288-PIN ECC LRDIMM Compatible with Hynix HMABAGL7A4R4N-VN Load Reduced Server Memory', 'total': 888.0, 'price': 888.0, 'specs': 'capacity=128 GB;features=Major OEM Samsung, Micron, Hynix | CL19 | 1.20V;memory=DDR4;search=DDR4 ECC 128GB RAM;speed=2666 MT/s', 'source': 'newegg'}
+    {'title': 'NEMIX RAM 128GB (1X128GB) DDR4 2666MHZ PC4-21300 8Rx4 1.2V 288-PIN ECC LRDIMM Compatible with Hynix HMABAGL7M4R4N-VN Load Reduced Server Memory', 'total': 888.0, 'price': 888.0, 'specs': 'capacity=128 GB;features=Major OEM Samsung, Micron, Hynix | CL19 | 1.20V;memory=DDR4;search=DDR4 ECC 128GB RAM;speed=2666 MT/s', 'source': 'newegg'}
+
+ram-ddr4-reg-16gb: 194 clean
+    {'title': 'SK hynix 16GB (2x8GB) DDR4-2133 ECC Registered RDIMM HMA41GR7MFR4N-TF Server RAM', 'total': 59.0, 'price': 59.0, 'source': 'ebay'}
+    {'title': 'SK hynix 16GB (2x8GB) DDR4-2133 ECC Registered RDIMM HMA41GR7MFR4N-TF Server RAM', 'total': 59.0, 'price': 59.0, 'source': 'ebay'}
+    {'title': 'SK hynix 16GB DDR4 DIMM PC4-2133P ECC Registered RAM HMA42GR7MFR4N-TF', 'total': 59.7, 'price': 59.7, 'source': 'ebay'}
+
+ram-ddr4-reg-32gb: 201 clean
+    {'title': 'Micron 32GB (4x8) 1Rx8 PC4-2666V-RD1-11 DDR4-2666 Registered ECC RDIMM DDR4 RAM ', 'total': 118.04, 'price': 105.14, 'source': 'ebay'}
+    {'title': 'Micron 32GB (4x8) 1Rx8 PC4-2666V-RD1-11 DDR4-2666 Registered ECC RDIMM DDR4 RAM ', 'total': 118.04, 'price': 105.14, 'source': 'ebay'}
+    {'title': 'Micron 32GB (4x8) 1Rx8 PC4-2666V-RD1-11 DDR4-2666 Registered ECC RDIMM DDR4 RAM ', 'total': 118.06, 'price': 105.16, 'source': 'ebay'}
+
+ram-ddr4-reg-64gb: 300 clean
+    {'title': 'SK hynix 64GB 2Rx4 PC4-2933Y DDR4 ECC Registered RDIMM HMAA8GR7AJR4N-WM', 'total': 294.99, 'price': 294.99, 'source': 'ebay'}
+    {'title': 'SK hynix 64GB 2Rx4 PC4-2933Y DDR4 ECC Registered RDIMM HMAA8GR7AJR4N-WM', 'total': 294.99, 'price': 294.99, 'source': 'ebay'}
+    {'title': 'SK hynix 64GB 2Rx4 PC4-2933Y DDR4 ECC Registered RDIMM HMAA8GR7AJR4N-WM', 'total': 294.99, 'price': 294.99, 'source': 'ebay'}
+
+ram-ddr4-reg-8gb: 180 clean
+    {'title': 'Kingston KSM32RS8/8MRR 8GB DDR4-3200 ECC RDIMM Registered Server RAM 1Rx8', 'total': 25.0, 'price': 20.0, 'source': 'ebay'}
+    {'title': 'Kingston KSM32RS8/8MRR 8GB DDR4-3200 ECC RDIMM Registered Server RAM 1Rx8', 'total': 25.0, 'price': 20.0, 'source': 'ebay'}
+    {'title': 'Kingston KSM32RS8/8MRR 8GB DDR4-3200 ECC RDIMM Registered Server RAM 1Rx8', 'total': 25.0, 'price': 20.0, 'source': 'ebay'}
+
+ram-ddr4-sodimm-16gb: 201 clean
+    {'title': 'Timetec Premium 16GB (2x8GB) DDR4-2400MHz SODIMM Laptop Memory Kit', 'total': 46.0, 'price': 46.0, 'source': 'ebay'}
+    {'title': 'Crucial 16GB DDR4-2666 SODIMM Laptop RAM CT16G4SFRA266.C16FJ', 'total': 48.74, 'price': 48.74, 'source': 'ebay'}
+    {'title': 'Micron 16GB 2x8GB MTA8ATF1G64HZ-2G3B2 PC4-2400 DDR4 SoDIMM Memory', 'total': 49.8, 'price': 49.8, 'source': 'ebay'}
+
+ram-ddr4-sodimm-32gb: 231 clean
+    {'title': '32GB (4 x 8GB) SK Hynix DDR4 1Rx8 PC4-2133P-SA0-10 SODIMM Samsung RAM Memory EX', 'total': 106.0, 'price': 106.0, 'source': 'ebay'}
+    {'title': '32GB (4 x 8GB) SK Hynix DDR4 1Rx8 PC4-2133P-SA0-10 SODIMM Samsung RAM Memory EX', 'total': 106.0, 'price': 106.0, 'source': 'ebay'}
+    {'title': '32GB (4 x 8GB) SK Hynix DDR4 1Rx8 PC4-2133P-SA0-10 SODIMM Samsung RAM Memory EX', 'total': 106.0, 'price': 106.0, 'source': 'ebay'}
+
+ram-ddr4-sodimm-4gb: 226 clean
+    {'title': 'SK hynix 4GB DDR4 SODIMM Laptop RAM 1Rx16 HP 820569-001 HMA851S6AFR PC4', 'total': 11.99, 'price': 11.99, 'source': 'ebay'}
+    {'title': 'SK hynix 4GB DDR4 SODIMM Laptop RAM 1Rx16 HP 820569-001 HMA851S6AFR PC4', 'total': 11.99, 'price': 11.99, 'source': 'ebay'}
+    {'title': 'SK hynix 4GB DDR4 SODIMM Laptop RAM 1Rx16 HP 820569-001 HMA851S6AFR PC4', 'total': 11.99, 'price': 11.99, 'source': 'ebay'}
+
+ram-ddr4-sodimm-64gb: 312 clean
+    {'title': 'Samsung (8GBx8) DDR4 2666V 1Rx8 SODIMM Laptop Memory RAM 64GB Total', 'total': 165.49, 'price': 160.0, 'source': 'ebay'}
+    {'title': 'Samsung (8GBx8) DDR4 2666V 1Rx8 SODIMM Laptop Memory RAM 64GB Total', 'total': 165.49, 'price': 160.0, 'source': 'ebay'}
+    {'title': 'Samsung (8GBx8) DDR4 2666V 1Rx8 SODIMM Laptop Memory RAM 64GB Total', 'total': 165.49, 'price': 160.0, 'source': 'ebay'}
+
+ram-ddr4-sodimm-8gb: 215 clean
+    {'title': 'Samsung 8GB (2x4GB) DDR4 2133MHz SODIMM Laptop RAM M471A5143DB0-CPB Pulled', 'total': 22.99, 'price': 22.99, 'source': 'ebay'}
+    {'title': 'Samsung 8GB (2x4GB) DDR4 2133MHz SODIMM Laptop RAM M471A5143DB0-CPB Pulled', 'total': 22.99, 'price': 22.99, 'source': 'ebay'}
+    {'title': 'Samsung 8GB (2x4GB) DDR4 2133MHz SODIMM Laptop RAM M471A5143DB0-CPB Pulled', 'total': 22.99, 'price': 22.99, 'source': 'ebay'}
+
+ram-ddr5-128gb: 30 clean
+    {'title': 'Kingston FURY Beast 128GB (4x32GB) DDR5-5200 CL40 White RAM KF552C40BWK4-128', 'total': 1920.0, 'price': 1900.0, 'source': 'ebay'}
+    {'title': 'Kingston FURY Beast 128GB (4x32GB) DDR5-5200 CL40 White RAM KF552C40BWK4-128', 'total': 1920.0, 'price': 1900.0, 'source': 'ebay'}
+    {'title': 'Kingston FURY Beast 128GB (4x32GB) DDR5-5200 CL40 White RAM KF552C40BWK4-128', 'total': 1920.0, 'price': 1900.0, 'source': 'ebay'}
+
+ram-ddr5-16gb: 284 clean
+    {'title': 'TeamGroup T-Force Delta RGB 16GB DDR5 5200 288-Pin DIMM RAM FF4D516G5200HC40CBK', 'total': 176.73, 'price': 170.0, 'source': 'ebay'}
+    {'title': 'TeamGroup T-Force Delta RGB 16GB DDR5 5200 288-Pin DIMM RAM FF4D516G5200HC40CBK', 'total': 176.73, 'price': 170.0, 'source': 'ebay'}
+    {'title': 'TeamGroup T-Force Delta RGB 16GB DDR5 5200 288-Pin DIMM RAM FF4D516G5200HC40CBK', 'total': 176.73, 'price': 170.0, 'source': 'ebay'}
+
+ram-ddr5-192gb: 11 clean
+    {'title': 'Corsair Vengeance RGB 192GB (4x48GB) DDR5 5200MHz CL38 Memory RAM Black', 'total': 3250.0, 'price': 3250.0, 'source': 'ebay'}
+    {'title': 'Corsair Vengeance RGB 192GB (4x48GB) DDR5 5200MHz CL38 Memory RAM Black', 'total': 3250.0, 'price': 3250.0, 'source': 'ebay'}
+    {'title': 'Corsair Vengeance RGB 192GB (4x48GB) DDR5 5200MHz CL38 Memory RAM Black', 'total': 3250.0, 'price': 3250.0, 'source': 'ebay'}
+
+ram-ddr5-32gb: 317 clean
+    {'title': 'GeIL ORION V DDR5 32 GB 5200 RAM', 'total': 260.96, 'price': 250.0, 'source': 'ebay'}
+    {'title': 'Kingston FURY Beast RGB 32GB DDR5-5200 CL40 Desktop RAM – Single Stick', 'total': 349.99, 'price': 349.99, 'source': 'ebay'}
+    {'title': 'A-Tech 32GB DDR5 4800MHz PC5-38400 UDIMM Desktop RAM 1x32GB 2Rx8 Tested', 'total': 350.0, 'price': 350.0, 'source': 'ebay'}
+
+ram-ddr5-48gb: 152 clean
+    {'title': 'G.SKILL Flare X5 Series DDR5 RAM (AMD EXPO) 48GB (2x24GB) 5200MT/s *Tested*', 'total': 529.99, 'price': 529.99, 'source': 'ebay'}
+    {'title': 'G.SKILL Flare X5 Series DDR5 RAM (AMD EXPO) 48GB (2x24GB) 5200MT/s *Tested*', 'total': 529.99, 'price': 529.99, 'source': 'ebay'}
+    {'title': 'G.SKILL Flare X5 Series DDR5 RAM (AMD EXPO) 48GB (2x24GB) 5200MT/s *Tested*', 'total': 529.99, 'price': 529.99, 'source': 'ebay'}
+
+ram-ddr5-64gb: 304 clean
+    {'title': 'Corsair Vengeance RGB DDR5 64GB (2x32GB) 6000MHz DIMM 288-Pin RAM', 'total': 675.0, 'price': 675.0, 'source': 'ebay'}
+    {'title': 'Corsair Vengeance 64GB (2x32GB) RAM DDR5 5200MHz CMK64GX5M2B5200C40 Memory Kit', 'total': 700.0, 'price': 700.0, 'source': 'ebay'}
+    {'title': 'Corsair Vengeance 64GB (2x32GB) RAM DDR5 5200MHz CMK64GX5M2B5200C40 Memory Kit', 'total': 700.0, 'price': 700.0, 'source': 'ebay'}
+
+ram-ddr5-8gb: 113 clean
+    {'title': '8GB DDR5 PC5-38400 DIMM Micron MTC4C10163S1UC48BA1 Memory RAM', 'total': 102.49, 'price': 102.49, 'source': 'ebay'}
+    {'title': '8GB DDR5 PC5-38400 DIMM Micron MTC4C10163S1UC48BA1 Memory RAM', 'total': 102.49, 'price': 102.49, 'source': 'ebay'}
+    {'title': '8GB DDR5 PC5-38400 DIMM Micron MTC4C10163S1UC48BA1 Memory RAM', 'total': 102.49, 'price': 102.49, 'source': 'ebay'}
+
+ram-ddr5-96gb: 36 clean
+    {'title': 'Corsair Vengeance DDR5 96GB (2x48GB) 5600MHz CL40 Desktop RAM CMK96GX5M2B5600C40', 'total': 1135.1, 'price': 1135.1, 'source': 'ebay'}
+    {'title': 'Corsair Vengeance DDR5 96GB (2x48GB) 5600MHz CL40 Desktop RAM CMK96GX5M2B5600C40', 'total': 1135.1, 'price': 1135.1, 'source': 'ebay'}
+    {'title': 'Corsair Vengeance DDR5 96GB (2x48GB) 5600MHz CL40 Desktop RAM CMK96GX5M2B5600C40', 'total': 1135.1, 'price': 1135.1, 'source': 'ebay'}
+
+ram-ddr5-reg-128gb: 14 clean
+    {'title': 'SK hynix 128GB PC5-4800B ECC Registered 288-Pin DDR5 RDIMM HMCT04MEERA131N', 'total': 2750.0, 'price': 2750.0, 'source': 'ebay'}
+    {'title': 'SK hynix 128GB PC5-4800B ECC Registered 288-Pin DDR5 RDIMM HMCT04MEERA131N', 'total': 2750.0, 'price': 2750.0, 'source': 'ebay'}
+    {'title': 'SK hynix 128GB PC5-4800B ECC Registered 288-Pin DDR5 RDIMM HMCT04MEERA131N', 'total': 2750.0, 'price': 2750.0, 'source': 'ebay'}
+
+ram-ddr5-sodimm-16gb: 223 clean
+    {'title': 'SK hynix 16GB DDR5-4800 SODIMM 1Rx8 PC5-4800B Laptop RAM HMCG78MEBSA095N BA', 'total': 154.99, 'price': 154.99, 'source': 'ebay'}
+    {'title': 'SK hynix 16GB DDR5-4800 SODIMM 1Rx8 PC5-4800B Laptop RAM HMCG78MEBSA095N BA', 'total': 154.99, 'price': 154.99, 'source': 'ebay'}
+    {'title': 'Samsung 16GB (2x8GB) DDR5-5600 SODIMM Laptop RAM M425R1GB4PB0-CWMOD PC5-5600B', 'total': 154.99, 'price': 154.99, 'source': 'ebay'}
+
+ram-ddr5-sodimm-32gb: 313 clean
+    {'title': 'Mixed Brand 32GB DDR5 RAM (2x8GB And 1x16GB) 4800B Laptop RAM Sodimm', 'total': 280.0, 'price': 280.0, 'source': 'ebay'}
+    {'title': 'SK hynix 32GB (2x16GB) DDR5 SODIMM 1Rx8 PC5-4800B-SA0-1010-XT HMCG78MEBSA092N AA', 'total': 299.99, 'price': 299.99, 'source': 'ebay'}
+    {'title': 'SK hynix 32GB (2x16GB) DDR5 SODIMM 1Rx8 PC5-4800B-SA0-1010-XT HMCG78MEBSA092N AA', 'total': 299.99, 'price': 299.99, 'source': 'ebay'}
+
+ram-ddr5-sodimm-64gb: 314 clean
+    {'title': 'Samsung 64GB (4x16GB) DDR5-5600B SODIMM M425R2GA3EB0', 'total': 200.0, 'price': 200.0, 'source': 'ebay'}
+    {'title': 'Samsung 64GB (4x16GB) DDR5-5600B SODIMM M425R2GA3EB0', 'total': 200.0, 'price': 200.0, 'source': 'ebay'}
+    {'title': 'Samsung 64GB (4x16GB) DDR5-5600B SODIMM M425R2GA3EB0', 'total': 215.0, 'price': 215.0, 'source': 'ebay'}
+
+ram-ddr5-sodimm-8gb: 181 clean
+    {'title': 'Samsung 8GB DDR5-5600 SODIMM 1Rx16 M425R1GB4PB0-CWM0L/CWM0D Laptop RAM', 'total': 69.99, 'price': 69.99, 'source': 'ebay'}
+    {'title': 'Apacer 8GB 1x8GB DDR5 4800 CL40 SODIMM Laptop Memory RAM', 'total': 75.0, 'price': 75.0, 'source': 'ebay'}
+    {'title': 'Apacer 8GB 1x8GB DDR5 4800 CL40 SODIMM Laptop Memory RAM', 'total': 75.0, 'price': 75.0, 'source': 'ebay'}
+
+ram-heatsink: 6 clean
+    {'title': "Ruth's sister 2Pcs Pure Copper RAM Heatsink Radiator For Ram Memory Cooler Cooling Heat Sink Desktop Memory Radiator DDR2 DDR3 DDR4", 'total': 15.99, 'price': 15.99, 'attrs': 'units=2', 'specs': 'lighting=none;memory=DDR2/DDR3/DDR4;pack=2 pcs;search=argb ram heatsink', 'source': 'newegg'}
+    {'title': 'For 1Set 2pipes Computer RAM Memory Heatsink Cooler with Thermal Conductive Pad for Desktop PC Memory DDR2/DDR3/DDR4/DDR5', 'total': 27.38, 'price': 27.38, 'specs': 'lighting=none;memory=DDR2/DDR3/DDR4/DDR5;search=ddr5 ram heatsink', 'source': 'newegg'}
+    {'title': 'Computer Memory Cooler Aluminum Alloy PC RAM Heat Sink DDR5 Memory Vest White - 2 Pcs', 'total': 28.99, 'price': 28.99, 'attrs': 'units=2', 'specs': 'lighting=none;memory=DDR5;pack=2 pcs;search=ddr5 ram heatsink', 'source': 'newegg'}
+
+ram-heatsink-argb: 13 clean
+    {'title': 'Universal Memory Heat Sink 5V 3PIN ARGB AURA Sync Memory Module Cooler DDR3 DDR4 DDR5 RAM Computer Accessories Black', 'total': 18.59, 'price': 18.59, 'attrs': 'argb=1', 'specs': 'lighting=ARGB;memory=DDR3/DDR4/DDR5;search=ddr5 ram heatsink', 'source': 'newegg'}
+    {'title': 'Computer DDR4 DDR5 5V ARGB Sync Memory Radiator PC RGB Colorful RAM Heatsink Cooler Cooling Shim Armor Black-AB01', 'total': 19.44, 'price': 19.44, 'attrs': 'argb=1', 'specs': 'lighting=ARGB;memory=DDR4/DDR5;search=ddr5 ram heatsink', 'source': 'newegg'}
+    {'title': 'Computer Memory Heatsink RAM Cooling Vest 5V-3PIN ARGB RAM Memory Heatsink for Desktop PC Memory DDR3 DDR4 DDR5 DDR2', 'total': 20.36, 'price': 20.36, 'attrs': 'argb=1', 'specs': 'lighting=ARGB;memory=DDR3/DDR4/DDR5/DDR2;search=ddr5 ram heatsink', 'source': 'newegg'}
+
+wifi-pcie: 82 clean
+    {'title': 'Intel 7265NGW Dual Band WiFi 2 Port MPCIe WiFi Adapter 0K57GX', 'total': 10.5, 'price': 10.5, 'source': 'ebay'}
+    {'title': 'ASRock 802.11ac Dual-Band PCI-Express Wi-Fi Adapter P/N: 80-MCA010-1A01 Tested', 'total': 10.5, 'price': 10.5, 'source': 'ebay'}
+    {'title': 'HP 915622-001 915623-001 Realtek RTL8822BE WiFi BT PCIe m.2 NGFF Combo Adapter', 'total': 10.53, 'price': 10.53, 'source': 'ebay'}
+
+wifi-usb: 99 clean
+    {'title': 'NEW Dell USB WiFi Adapter Dongle WL-7200 75.8QN08G001', 'total': 8.99, 'price': 8.99, 'source': 'ebay'}
+    {'title': 'New OEM ViKosmo VK-100USBg USB 54M Wireless WIFI 802.11 B/G Adapter Net Card', 'total': 8.99, 'price': 8.99, 'source': 'ebay'}
+    {'title': 'New OEM ViKosmo VK-100USBg USB 54M Wireless WIFI 802.11 B/G Adapter Net Card', 'total': 9.0, 'price': 9.0, 'source': 'ebay'}
+
+zip-ties: 57 clean
+    {'title': '100 PCS Self-locking Plastic Nylon Tie Black Fastening Strap Cable-Tie-Set Cable Zip Tie Fastening Ring Zip Wraps Strap Tie', 'total': 1.33, 'price': 1.33, 'attrs': 'units=100', 'specs': 'color=black;delivery=7 days;pack=100 pcs;rating=4.9;search=nylon cable ties;services=Fastest delivery in 7 days;sold=40000', 'source': 'aliexpress'}
+    {'title': '100Pcs White Self-Locking Nylon Industrial Cable Tie 1.99mm X 80/100/120/150/200 mm 2.7mm X 300 mm Fasten Cable Organiser Wire C', 'total': 1.77, 'price': 1.77, 'attrs': 'length=300 mm;units=100', 'specs': 'color=white;delivery=7 days;length=300 mm;pack=100 pcs;price_tags=Save $1.76 | Extra 2%25 off with coins | 100 pcs,$0.02/pc;rating=4.9;search=zip ties;services=Fastest delivery in 7 days | Free shipping;sold=7000;width=2.7mm', 'source': 'aliexpress'}
+    {'title': 'Nylon Cable Ties Adjustable 500/200/100Pcs Plastic Nylon Cable Ties Self-locking 1.9/2.7mm Cord Straps Adjustable Fastening Loop Home Office Wire Zip Garden', 'total': 2.16, 'price': 2.16, 'attrs': 'units=100', 'specs': 'new_shopper_price=$1.09;pack=100 pcs;price_tags=New shoppers - $1.07 | Save $1.07 | Lowest price in 90 days;rating=4.7;search=nylon cable ties;services=Free shipping;sold=3000;was_price=$2.16;width=2.7mm', 'source': 'aliexpress'}
+
+======== FLAG REASONS (parts) ========
+
+======== REJECT REASONS (parts) ========
+
+======== GPU FLAGS / REJECTS ========
+
+======== KICKED LIST ========
+kicked_listings ['item_id', 'model_id', 'model_name', 'category', 'title', 'url', 'price', 'ship', 'total', 'seller', 'condition', 'end_time', 'lot_count', 'flag', 'capacity_gb', 'sticks', 'speed_mt', 'per_gb', 'form_factor', 'kick_reason', 'kicked_at_utc', 'app_version', 'restore_json'] 25
+   {'item_id': 'v1|285514627170|0', 'model_id': 'cpu-i9-9900k', 'title': 'Intel Core i9-9900K Processor - Box Only', 'price': 49.5, 'total': 49.5}
+   {'item_id': 'v1|227633018948|0', 'model_id': 'cooler-aio-360', 'title': 'OCOCOO 360mm PC Water Cooling Radiator Aluminum CPU Liquid Cooler Heat Sink N8', 'price': 30.4, 'total': 30.4}
+   {'item_id': 'v1|227493138863|0', 'model_id': 'cooler-aio-360', 'title': '360mm Aluminum Radiator Water Cooling 12 Channel 8 Port Barb PC Liquid Cooler', 'price': 32.17, 'total': 32.17}
+   {'item_id': 'v1|236686431764|537185929045', 'model_id': 'cooler-aio-360', 'title': 'JUMPEAK 5V ARGB LED Neon Tube Sleeve Cover for AIO CPU Water Cooler 120-360mm', 'price': 35.26, 'total': 35.26}
+   {'item_id': 'v1|147683857326|445912906685', 'model_id': 'cooler-aio-360', 'title': 'JUMPEAK 5V ARGB LED Neon Tube Sleeve Cover for AIO CPU Water Cooler 120-360mm', 'price': 39.9, 'total': 39.9}
+   {'item_id': 'v1|800928611260|657721877502', 'model_id': 'cooler-aio-360', 'title': '5V ARGB LED Neon Tube Sleeve Cover for AIO CPU Water Cooler 120-360mm RGB PC Mod', 'price': 39.99, 'total': 39.99}
+   {'item_id': 'v1|397797971318|0', 'model_id': 'cooler-aio-240', 'title': 'NZXT Kraken Plus 240mm CPU Liquid Cooler 2x120mm Fans 1.54" LCD Black', 'price': 29.19, 'total': 29.19}
+   {'item_id': 'v1|256899374505|0', 'model_id': 'rtx-2080-ti', 'title': 'NVIDIA GeForce RTX 2080 Ti XC HYBRID GAMING VIDEO CARD (2B)', 'price': 299.99, 'total': 299.99}
+   {'item_id': 'v1|800682080770|0', 'model_id': 'drv-sata-ssd-256gb', 'title': 'SK Hynix PC311 256GB SATA SSD HFS256G39TNF-N2A0A 99% Health #3264', 'price': 19.99, 'total': 25.98}
+   {'item_id': 'v1|366859729978|0', 'model_id': 'rtx-2070-super', 'title': 'RTX 2070 SUPER 8 GB', 'price': 154.58, 'total': 154.58}
+   {'item_id': 'v1|116064040550|0', 'model_id': 'cpu-ryzen-7-3800x', 'title': 'Lot of AMD Ryzen EMPTY Boxes w/ Inserts for Ryzen 5-2600X, 7-3800X, 9-3900XT', 'price': 36.12, 'total': 36.12}
+   {'item_id': 'v1|295084377999|0', 'model_id': 'cpu-ryzen-5-3600', 'title': 'AMD Ryzen 5 3600 empty box', 'price': 29.0, 'total': 39.0}
+   {'item_id': 'v1|880185480443|0', 'model_id': 'rtx-4090', 'title': 'GALAX GeForce RTX 4090 SG GDDR6X 24GB RGB 384 Bit Graphics Card GPU Complete', 'price': 698.55, 'total': 698.55}
+   {'item_id': 'v1|198076730354|0', 'model_id': 'laptop-generic-gtx-1660-ti', 'title': 'AORUS 17 SA YA RX7 MOTHERBOARD GA-RX7Y9 X7Y9 I7-9750H GEFORCE GTX 1660 TI +', 'price': 154.49, 'total': 167.48}
+   {'item_id': 'v1|287316708169|0', 'model_id': 'laptop-generic-rtx-2070', 'title': 'MSI GS75 i7-9750H NVIDIA RTX 2070 Max-Q 16GB DDR4 17.3" FHD 144Hz 1TB SSD - USED', 'price': 499.99, 'total': 519.98}
+   {'item_id': 'v1|267561649442|0', 'model_id': 'case-matx', 'title': 'Versatile Black Alloy Steel Gaming Case for ATX/Micro/ITX Motherboards 305mm', 'price': 32.29, 'total': 32.29}
+   {'item_id': 'v1|267850532264|0', 'model_id': 'rtx-5090', 'title': 'ZOTAC RTX 5090 White RGB Fan Display Decor USB Powered', 'price': 204.53, 'total': 229.53}
+   {'item_id': 'v1|137934176404|0', 'model_id': 'cooler-air', 'title': 'Securely Mount Your CPU Cooler with 2 Black Brackets for AM4/AM5 Motherboards', 'price': 9.44, 'total': 9.44}
+   {'item_id': 'v1|137862864324|0', 'model_id': 'cooler-air', 'title': 'CPU Cooler Fan 92mm PWM Silent Cooling Fan 2700RPM Desktop Case Black', 'price': 9.89, 'total': 9.89}
+   {'item_id': 'v1|800983833275|0', 'model_id': 'cooler-air', 'title': 'AMD OEM NEW 65W CPU Cooler Heatsink Fan AM2 AM3 AM4 AM5 FM1 FM2 FM2+ 4-Pin PWM', 'price': 9.89, 'total': 9.89}
+   {'item_id': 'v1|314231784815|0', 'model_id': 'cooler-air', 'title': 'Delta AFB0712HHB DC12V 0.45A AMD CPU Cooler 4-pin PWM ball fan', 'price': 9.9, 'total': 9.9}
+   {'item_id': 'v1|366810159282|0', 'model_id': 'cooler-air', 'title': 'AMD Stealth Cooler CPU Fan 712-000071', 'price': 9.99, 'total': 9.99}
+   {'item_id': 'v1|167962475439|0', 'model_id': 'cooler-air', 'title': 'Cooler Master A7015-30RB-3AN-F1 70mm x 15mm 3-Pin Computer CPU Cooling Fan', 'price': 9.99, 'total': 9.99}
+   {'item_id': 'v1|165961734413|0', 'model_id': 'cooler-air', 'title': 'Cooler Master NMB 2806GL-04W-B39 70mm x 15mm 3-Pin Computer CPU Cooling Fan ', 'price': 9.99, 'total': 9.99}
+   {'item_id': 'v1|398023470053|0', 'model_id': 'cooler-air', 'title': 'LG Gram 16T90Q-K 16" CPU Cooling Cooler Fan DTADQ5D577', 'price': 9.99, 'total': 9.99}

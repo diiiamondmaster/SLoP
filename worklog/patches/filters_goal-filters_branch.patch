@@ -1,0 +1,1238 @@
+diff --git a/src/SLoP/Core/LaptopCatalog.cs b/src/SLoP/Core/LaptopCatalog.cs
+index f7e00f3..b96f4a8 100644
+--- a/src/SLoP/Core/LaptopCatalog.cs
++++ b/src/SLoP/Core/LaptopCatalog.cs
+@@ -130,9 +130,22 @@ public static class LaptopCatalog
+     {
+         Id = m.Id, Kind = PartKind.Laptop, TypeId = "laptop", TypeName = "Gaming laptop",
+         CapacityLabel = m.Gpu, Name = m.Name,
+-        SearchQuery = $"{m.Gpu} gaming laptop", SearchFloorUsd = 220,
++        SearchQuery = ModelQuery(m), SearchFloorUsd = 220,
+     }).ToList();
+ 
++    /// <summary>
++    /// v7.9: the eBay query of a NAMED model series carries the model's own words
++    /// ("ASUS TUF Gaming A15 RTX 3060 laptop") instead of the family's broad
++    /// "RTX 3060 gaming laptop". Plain positive single words only (no comma
++    /// group, no negation - those rules live in EbayCategory.Query, which appends
++    /// the exclusions); the generic family series keep the broad query.
++    /// </summary>
++    public static string ModelQuery(LaptopModel m)
++    {
++        var line = m.Name.Split('(')[0].Trim();
++        return $"{line} {m.Gpu} laptop";
++    }
++
+     /// <summary>One generic series per searched GPU family - the fallback that
+     /// keeps a non-catalog line (a no-name "RTX 4050 gaming laptop", a 2026
+     /// RTX 5070 machine) priced and visible instead of dropped.</summary>
+diff --git a/src/SLoP/Core/MoboParser.cs b/src/SLoP/Core/MoboParser.cs
+index 9de0a3e..a3dc99e 100644
+--- a/src/SLoP/Core/MoboParser.cs
++++ b/src/SLoP/Core/MoboParser.cs
+@@ -19,6 +19,12 @@ public sealed class MoboParse
+     public bool OemOrLaptop;
+     /// <summary>CPU/RAM/GPU combo bundles - price can't be attributed to the board.</summary>
+     public bool ComboBundle;
++    /// <summary>v7.9: the title names a CPU after "replacement for" ("Replacement
++    /// for E5 2660v2") - the board may be sold as a board + CPU set. The title does
++    /// not prove a bundle, so this is a review flag, not a reject.</summary>
++    public bool ComboSuspect;
++    /// <summary>v7.9: a server blade / appliance board ("Cisco UCS B200 M5 Blade").</summary>
++    public bool ServerBlade;
+     /// <summary>Accessory products (shield only, brackets, cables, CMOS battery).</summary>
+     public bool AccessoryProduct;
+     /// <summary>v6.3: number of DIMM slots when the title states it ("4x DDR4",
+@@ -49,7 +55,7 @@ public static partial class MoboParser
+     {
+         ("LGA 1155",  @"h61(?!\d)|h67(?!\d)|p67|z68|b75|h77(?!\d)|z77|q67|\b1155\b|c202|c204"),
+         ("LGA 1150",  @"h81(?!\d)|b85(?!\d)|h87|z87|h97|z97|\b1150\b"),
+-        ("LGA 1151 v1", @"h110|b150|h170|z170|q170|q150|b250|h270|z270|q270|q250|c232|c236"),
++        ("LGA 1151 v1", @"h110|b150|h170|z170|q170|q150|b250|h270|z270|q270|q250|c232|c236|e3-?12\d0\s*v[56]"),
+         ("LGA 1151 v2", @"h310c?|b360|b365|h370|z370|z390|q370|c242|c246"),
+         ("LGA 1200",  @"h410|b460|h470|z490|b560|h510|z590|w480|(?<![Ee]3-)\b1200\b"),
+         ("LGA 1700",  @"h610|b660|h670|z690|b760|h770|z790|w680|w790|\b1700\b"),
+@@ -83,7 +89,19 @@ public static partial class MoboParser
+         @"|(?:cpu|ram|memory|gpu|psu)\s*(?:\+|and|with)\s*(?:motherboard|board)" +
+         @"|\b(?:with|w/|\+)\s+(?:intel\s+|amd\s+)?(?:xeon|ryzen|celeron|pentium|epyc)\b(?!\s+(?:support|compatib|readiness))" +
+         @"|\b(?:with|w/|\+)\s+(?:intel\s+|amd\s+)?i[3579][- ]\d{3,4}[a-z]?\b" +
+-        @"|\bbundle\b|\bcombo\b|\btested bundle\b|complete\s+build|ready\s+to\s+go\s+build", O);
++        @"|\bbundle\b|\bcombo\b|\btested bundle\b|complete\s+build|ready\s+to\s+go\s+build" +
++        // v7.9: the store "sets" and pick-lists ("Motherboard Set With LGA2011 Combos
++        // Xeon E5 2689 CPU", "Optional Xeon E5 2650 V2 CPU", "Kit Set") and the
++        // "With For LGA2011 E5 2670V2 CPU" shape. "supports / compatible with <CPU>"
++        // stays compatibility talk - only the words that say what is SOLD match.
++        @"|\bcombos?\b|\bkit\s*sets?\b|\bsets?\s+with\b|\boptional\s+(?:xeon|intel|amd|e[35]-?\d|i[3579]-?\d|ryzen)" +
++        @"|\b(?:with|w/|\+|&|includes?|comes\s+with)\s+(?:for\s+)?(?:(?:lga|socket)\s*-?\s*\d{3,4}\s+)?(?:an?\s+)?(?:intel\s+|amd\s+)?(?:xeon\s+|core\s+)?(?:e[35]-?\s?\d{3,4}(?:\s*v[1-5])?|i[3579]-?\d{3,4}[a-z]?|ryzen\s+\d\s?\d{4}[a-z]{0,2})\b", O);
++    /// <summary>v7.9: "Replacement for &lt;CPU model&gt;" names a CPU next to the board -
++    /// a possible board + CPU set. Flagged, never rejected.</summary>
++    private static readonly Regex ComboSuspectRx = new(@"\breplacement\s+for\s+(?:xeon\s+|intel\s+|amd\s+)?e[35]-?\s?\d{3,4}", O);
++    /// <summary>v7.9: server blades and appliance boards ("Cisco UCS B200 M5 Blade",
++    /// "BladeSystem", "PowerEdge M620") - the price is a blade, not a tower board.</summary>
++    private static readonly Regex ServerBladeRx = new(@"\bblade\b|\bucs\b|\bappliance\b|bladesystem|bladecenter|poweredge\s+m\d|proliant\s+bl", O);
+     private static readonly Regex AccessoryRx = new(
+         @"\bio\s+shield\s+only\b|shield\s+only|replacement\s+(?:io\s+)?shield|back\s?plate\s+only|\bcables?\b|standoffs?|mounting\s+kit|screw\s+kit|heat ?sink\s+kit|\bbattery\b|cmos\s+battery|brace|front\s+panel|q-?connector|replacement\s+(?:bracket|plate)", O);
+     /// <summary>v6.3: DIMM-slot counts - "4x DDR4", "4 DIMM", "4 memory slots",
+@@ -128,6 +146,8 @@ public static partial class MoboParser
+         p.ShieldMissing = ShieldMissingRx.IsMatch(t) && !ShieldIncludedRx.IsMatch(t);
+         p.OemOrLaptop = OemRx.IsMatch(t);
+         p.ComboBundle = ComboRx.IsMatch(t);
++        p.ComboSuspect = ComboSuspectRx.IsMatch(t);
++        p.ServerBlade = ServerBladeRx.IsMatch(t);
+         p.AccessoryProduct = AccessoryRx.IsMatch(t);
+         // v6.3: DIMM slot count. Explicit count first; channel wording is the
+         // fallback (dual = 2, triple/quad = 3/4). Never guess from "4x PCIe".
+diff --git a/src/SLoP/Core/PartListingFilter.cs b/src/SLoP/Core/PartListingFilter.cs
+index e26582c..60aaeb8 100644
+--- a/src/SLoP/Core/PartListingFilter.cs
++++ b/src/SLoP/Core/PartListingFilter.cs
+@@ -339,8 +339,34 @@ public sealed partial class PartListingFilter
+         (Rx(@"read description|see description|check description"), "asks to read description"),
+         (Rx(@"\bgrade [abc]\b|\bheavy use\b|\bwell used\b"), "cosmetic grade wording"),
+         (Rx(@"\bfor\s+(?:dell|hp|lenovo|asus|acer|msi|toshiba|imac)"), "'for <system>' upgrade phrasing"),
++        // v7.9: "*SEE PICT", "see pics for condition", "as pictured" - the seller
++        // points at the photos instead of stating the condition. "Fully tested,
++        // see pictures" does not match (no "for/of", no asterisk marker).
++        (Rx(@"\*\s*see\s+pic|see\s+pic(?:s|tures?)?\s+(?:for|of)\b|see\s+photos?\s+(?:for|of)\b|as\s+pictured"), "seller asks to look at the pictures"),
+     };
+ 
++    /// <summary>v7.9 (P1): a standalone READ marker ("*** READ ***", "FOR READ",
++    /// "*read*"). A read speed or rating is hardware wording and stays clean:
++    /// "Read 3500MB/s", "Up to 5500 MB/s Read Speed", "Seq. Read Speeds", "Read/Write".
++    /// v2.4 flagged every "read" in a title, which put real NVMe listings in review.</summary>
++    private static readonly Regex ReadMarkerRx = new(
++        @"\bread\b(?!\s*(?:write\b|/\s*write|speeds?\b|errors?\b|level\b|\d|iops?\b|cache\b|intensive\b|performance\b))|\*read\*", O);
++
++    /// <summary>v7.9 (P5): the drive words that prove a "for Dell/HP/Lenovo" title
++    /// is the drive itself (an OEM pull), not an accessory - the drive counterpart
++    /// of <see cref="OemPullMarkerRx"/>.</summary>
++    private static readonly Regex DrivePullMarkerRx = new(
++        @"\b(?:ssd|hdd|nvme|hard\s+drive|hard\s+disk|solid\s+state|m\.2|msata|m?sata)\b", O);
++
++    /// <summary>True when a "for Dell/HP/Lenovo" title is the RAM or the drive
++    /// itself (an OEM pull) rather than an upgrade accessory for that system.</summary>
++    public static bool OemUpgradeExcused(PartKind kind, string title) =>
++        (kind == PartKind.Ram && OemPullMarkerRx.IsMatch(title)) || (kind == PartKind.Drive && DrivePullMarkerRx.IsMatch(title));
++
++    /// <summary>True when the title carries a standalone READ marker ("*** READ ***").
++    /// A read speed ("Read 3500MB/s") is hardware wording, not a marker.</summary>
++    public static bool ReadMarker(string title) => ReadMarkerRx.IsMatch(title ?? "");
++
+     /// <summary>eBay categories that never contain the tracked part (checked against
+     /// every level of the category path). Deliberately NARROW: laptop RAM and laptop
+     /// SSD pulls legitimately live in "Other Laptop Replacement Parts".</summary>
+@@ -429,7 +455,10 @@ public sealed partial class PartListingFilter
+         // "Computer Components & Parts|Memory (RAM)" is not.
+         var leaves = new[] { segments[0], segments[^1] };
+         if (leaves.Any(l => GoodCategoryMarkers.Any(k => l.Contains(k)))) return false;
+-        return segments.Any(seg => JunkCategoryMarkers.Any(k => seg.Contains(k)));
++        // v7.9 (P6): the short generic words ("cpu", "fan", "cable") must start a
++        // word - a category that merely contains those letters is not a junk category.
++        return segments.Any(seg => JunkCategoryMarkers.Any(k => k.Length > 5 || k.Contains(' ')
++            ? seg.Contains(k) : Regex.IsMatch(seg, @"\b" + Regex.Escape(k))));
+     }
+ 
+     /// <summary>Drive-group evaluation (v3.2): the scan sweeps one search per
+@@ -557,7 +586,7 @@ public sealed partial class PartListingFilter
+         if (series.Id.EndsWith("360") && !title.Contains("360")) return null;
+ 
+         var p = PartListingParser.ParseCooler(title);
+-        if (p.Accessory) return null;                       // bracket / laptop heatsink / box only
++        if (p.Accessory) return Reject(l, series, "cooler accessory (bracket, mounting kit, paste, laptop heatsink)");
+         // v7.2: laptop/OEM heatsink pulls are not CPU coolers. They say "heatsink /
+         // CPU cooling fan", "genuine HP ...", or name a Satellite/ENVY/ThinkPad
+         // model - none of which a desktop cooler title does. A desktop cooler that
+@@ -565,12 +594,12 @@ public sealed partial class PartListingFilter
+         // heatpipes, TDP, a known cooler family) to pass.
+         if (!saysAio)
+         {
+-            if (p.Laptop) return null;
++            if (p.Laptop) return Reject(l, series, "laptop / OEM heatsink, not a desktop CPU cooler");
+             if (!Regex.IsMatch(title, @"\bcpu\s+cooler\b|\bair\s+cooler\b|\btower\s+cooler\b|\bheat\s?pipes?\b|\bheat\s?sink\b|\bcooling\s+fan\b|\bcooler\b", O))
+-                return null;                                // not a cooler at all
++                return Reject(l, series, "not a CPU cooler");
+             if (Regex.IsMatch(title, @"\bcooling\s+fan\b|\bheatsink\s*/\s*cpu\b|\bgenuine\b|\boem\b", O) &&
+                 !p.Desktop)
+-                return null;                                // laptop pull with no desktop marker
++                return Reject(l, series, "laptop pull with no desktop-cooler marker");
+         }
+         // v7.2: custom-loop components and fan packs are not AIOs. A reservoir,
+         // G1/4 fitting, tube, coolant or bare heat exchanger belongs to a custom
+@@ -579,20 +608,20 @@ public sealed partial class PartListingFilter
+         if (Regex.IsMatch(title,
+                 @"\bg1\s*/\s*4\b|\breservoir\b|\bwater\s+tank\b|\bfitting\b|\btub(?:e|ing)\b|\bcoolant\b" +
+                 @"|\bwater\s?block\b|\bcpu\s+block\b|\bheat\s+exchanger\b|\bpump\s+cover\b", O))
+-            return null;
++            return Reject(l, series, "custom-loop component, not an AIO cooler");
+         if (Regex.IsMatch(title, @"\bradiator\b", O) &&
+             !Regex.IsMatch(title, @"\baio\b|all[-\s]in[-\s]one|liquid\s+(?:cpu\s+)?cooler|cpu\s+cooler|closed\s+loop|water\s+cooler", O))
+-            return null;
++            return Reject(l, series, "radiator / parts listing, not an AIO cooler");
+         if (Regex.IsMatch(title, @"\bfans?\s+for\b|\bfor\s+(?:aio\s+)?radiators?\b|\bradiator\s+fans?\b|\bfan\s+(?:pack|kit)\b", O))
+-            return null;
++            return Reject(l, series, "fan pack or radiator fan, not a cooler");
+         if (Regex.IsMatch(title, @"\buntested\b|\bas[-\s]?is\b|\bfor\s+parts\b|\bnot\s+working\b", O))
+-            return null;                                    // no untested/parts-only coolers
++            return Reject(l, series, "untested / as-is / for-parts cooler");
+         // An AIO title often says only "AIO 360mm" / "Liquid Freezer II 360" -
+         // the AIO/liquid token is the noun. An air cooler must name cooler/heatsink.
+         if (!saysAio && !Regex.IsMatch(title, @"\bcooler\b|\bheatsink\b|heat\s+sink|cooling", O))
+-            return null;                                    // not a cooler at all
++            return Reject(l, series, "not a CPU cooler");
+         if (Regex.IsMatch(title, @"\bheatsink\s+only\b|\bno\s+fans?\b|\bradiator\s+only\b|\bpump\s+only\b", O))
+-            return null;                                    // incomplete unit
++            return Reject(l, series, "incomplete unit (heatsink / radiator / pump only)");
+ 
+         var part = new PartListing
+         {
+@@ -661,15 +690,19 @@ public sealed partial class PartListingFilter
+     private PartListing? EvaluateMonitor(PartSeries series, ListingCandidate l, string title, string condId, string cond, double? median)
+     {
+         var p = PartListingParser.ParseMonitor(title);
+-        if (p.Accessory) return null;                       // stand only / speakers / board / panel
+-        if (p.AmbiguousSize) return null;                   // "22/23/24 inch" multi-size listing
+-        if (p.Inches is < 20 or > 45) return null;          // not a monitor size
++        // v7.9: monitor rejects are counted with a reason (P8). A bare LCD panel
++        // is the repair-part trade, not a monitor.
++        if (p.BarePanel) return Reject(l, series, "bare LCD panel, not a monitor");
++        if (p.Accessory) return Reject(l, series, "monitor accessory (stand, board or panel only)");
++        if (p.AmbiguousSize) return Reject(l, series, "multi-size listing - the price is only the smallest size");
++        if (p.Inches is < 20 or > 45)
++            return Reject(l, series, p.Inches == 0 ? "screen size not stated" : $"{p.Inches} inch is not a tracked desktop monitor size");
+         // v6.3: a monitor sold for parts / not working is never a working panel,
+         // even when the seller left the condition id on a used grade.
+         if (Regex.IsMatch(title, @"\bfor\s+parts\b|\bparts\s+only\b|\bas[-\s]?is\b|\bnot\s+working\b|\bno\s+power\b|\bcracked\s+screen\b|\bbroken\s+screen\b", O))
+             return null;
+         var sizeBand = MonitorBandOf(p.Inches);
+-        if (sizeBand == 0) return null;                     // 22" or 30": outside every tracked band
++        if (sizeBand == 0) return Reject(l, series, $"{p.Inches} inch is outside every tracked size band");
+         var seriesInches = int.TryParse(
+             series.Id.Split('-')[1], System.Globalization.CultureInfo.InvariantCulture, out var si) ? si : 0;
+         if (seriesInches > 0 && sizeBand != seriesInches) return null;   // wrong size band
+@@ -720,19 +753,44 @@ public sealed partial class PartListingFilter
+         if (cat.Contains("laptop") && !cat.Contains("adapter")) return null;
+         if (Regex.IsMatch(title, @"\bfor\s+parts\b|\bbroken\b|\bnot\s+working\b", O)) return null;
+ 
+-        if (series.TypeId.StartsWith("wifi", StringComparison.Ordinal))
++        var t = series.TypeId;
++        var flags = new List<string>();
++        if (t.StartsWith("wifi", StringComparison.Ordinal))
+         {
+             if (!Regex.IsMatch(title, @"\bwi-?fi\b|wireless|802\.11", O)) return null;
++            // v7.9: an M.2 / mini-PCIe / CNVi module is not a full-size PCIe card.
++            if (series.Id.StartsWith("wifi-pcie", StringComparison.Ordinal) &&
++                Regex.IsMatch(title, @"\bm\.?\s?2\b|\bngff\b|mini\s*-?pci-?e|\bcmv?io2?\b|\bcnvi", O))
++                flags.Add("M.2/mini-PCIe card, not a full-size PCIe card");
+         }
+-        else
++        else if (t is "fan-120" or "fan-140")
+         {
+             if (!Regex.IsMatch(title, @"\bfan\b", O)) return null;
+             var is140 = Regex.IsMatch(title, @"\b140\s*mm\b", O);
+-            if (series.TypeId == "fan-140" && !is140) return null;
+-            if (series.TypeId == "fan-120" && is140) return null;
++            if (t == "fan-140" && !is140) return null;
++            if (t == "fan-120" && is140) return null;
++        }
++        else
++        {
++            // v7.9: a fan splitter / hub calls itself an extension cable too.
++            if (series.Id.StartsWith("cable-ext", StringComparison.Ordinal) &&
++                Regex.IsMatch(title, @"\bsplitters?\b|\bfan\s+hubs?\b|\b1\s*to\s*[234]\b", O))
++                return Reject(l, series, "fan splitter/hub, not an extension cable");
++            // v7.9 (P2): every other accessory family names its own product - a
++            // paste title says paste/compound, an extension cable says extension, a
++            // zip tie says tie. A title that names none of that is not this accessory.
++            var word = series.Id.StartsWith("paste-", StringComparison.Ordinal) ? @"\bpaste\b|\bcompound\b|\bgrease\b"
++                : series.Id.StartsWith("zip-ties", StringComparison.Ordinal) ? @"zip\s*-?\s*tie|cable\s*-?\s*tie"
++                : series.Id.StartsWith("cable-ext", StringComparison.Ordinal) ? @"\bextensions?\b"
++                : series.Id.StartsWith("ram-heatsink", StringComparison.Ordinal) ? @"heat\s?sink"
++                : series.Id.StartsWith("argb-controller", StringComparison.Ordinal) ? @"\bcontrollers?\b|\bhubs?\b"
++                : "";
++            if (word.Length == 0 || !Regex.IsMatch(title, word, O))
++                return Reject(l, series, "not this accessory product");
+         }
+ 
+         var part = new PartListing { Candidate = l, Series = series, CapacityGb = 0 };
++        if (flags.Count > 0) part.FlagReason = string.Join("; ", flags);
+         return FinishEvaluation(part, title, condId, cond, median);
+     }
+ 
+@@ -753,6 +811,7 @@ public sealed partial class PartListingFilter
+         if (!PartListingParser.IsChargerTitle(title)) return null;      // not the brick
+ 
+         var p = PartListingParser.ParseCharger(title);
++        if (p.PhoneCharger) return Reject(l, series, "phone charger");
+         if (p.Accessory) return null;                                  // cable / tip / car charger / power bank
+         if (p.WattageAmbiguous)
+         {
+@@ -776,6 +835,8 @@ public sealed partial class PartListingFilter
+             flags.Add("universal/multi-brand charger - verify the tip fits your model");
+         if (p.Brand.Length == 0)
+             flags.Add("brand not stated - verify connector compatibility");
++        if (p.MultiPort)
++            flags.Add("multi-port USB charger - check the wattage on one port");
+         if (flags.Count > 0) part.FlagReason = string.Join("; ", flags);
+         return FinishEvaluation(part, title, condId, cond, median);
+     }
+@@ -852,7 +913,8 @@ public sealed partial class PartListingFilter
+         }
+         else
+         {
+-            var (minUsd, maxUsd) = AbsoluteBounds(part.Series.Kind);
++            var (minUsd, maxUsd) = part.Series.Kind == PartKind.Accessory
++                ? AccessoryBounds(part.Series) : AbsoluteBounds(part.Series.Kind);
+             if ((double)part.Total < minUsd || (double)part.Total > maxUsd)
+             {
+                 part.RejectReason = $"${(double)part.Total:F2} outside sanity range ${minUsd:F0}-${maxUsd:F0}";
+@@ -866,19 +928,23 @@ public sealed partial class PartListingFilter
+         var flags = new List<string>();
+         if (!string.IsNullOrWhiteSpace(part.FlagReason))
+             flags.AddRange(part.FlagReason.Split(';').Select(f => f.Trim()).Where(f => f.Length > 0));
+-        if (part.Total < _options.MinTotalUsd)
+-            flags.Add($"${part.Total:F2} total below ${_options.MinTotalUsd:F0} scam floor - click to check");
++        // v7.9 (P10): the scam floor never sits above an accessory family's own
++        // price floor - a $2.50 pack of zip ties is normal, a $2.50 cooler is not.
++        var floor = part.Series.Kind == PartKind.Accessory
++            ? Math.Min(_options.MinTotalUsd, (decimal)AccessoryBounds(part.Series).min) : _options.MinTotalUsd;
++        if (part.Total < floor)
++            flags.Add($"${part.Total:F2} total below ${floor:F0} scam floor - click to check");
+         foreach (var (rx, label) in FlagPatterns)
+             if (rx.IsMatch(title)) { flags.Add(label); break; }
+         // v6.1: the READ marker is a disclosure signal everywhere, not just GPUs.
+-        if (Regex.IsMatch(title, @"\bread\b|\*read\*", O))
++        if (ReadMarkerRx.IsMatch(title))
+             flags.Add("seller asks to read the description");
+         // v5.0 (database replay): OEM pulls legitimately end with a compatibility
+         // suffix - "Samsung 8GB DDR5 4800 UDIMM Non-ECC PC5-4800B-U for DELL HP
+         // Lenovo". A memory-form marker in the title means this is the module
+         // itself, not an accessory, so the "for <system>" review flag is dropped.
+-        if (part.Series.Kind == PartKind.Ram && flags.Contains("'for <system>' upgrade phrasing") &&
+-            OemPullMarkerRx.IsMatch(title))
++        if (part.Series.Kind is PartKind.Ram or PartKind.Drive && flags.Contains("'for <system>' upgrade phrasing") &&
++            OemUpgradeExcused(part.Series.Kind, title))
+             flags.Remove("'for <system>' upgrade phrasing");
+         // v7.2: "for Intel X399 socket TR4" is how board sellers phrase compatibility;
+         // the 'for <system>' accessory flag is for RAM/PSU listings, not boards.
+@@ -930,6 +996,24 @@ public sealed partial class PartListingFilter
+         _ => (0.0, double.MaxValue),
+     };
+ 
++    /// <summary>v7.9 (P9): price bounds per accessory family. One $3-$300 range
++    /// for every accessory let a $250 "zip tie" pass and flagged a $2.50 pack of
++    /// ties as a scam. Fans and Wi-Fi keep the old floor so their flags do not move.</summary>
++    public static (double min, double max) AccessoryBounds(PartSeries s)
++    {
++        var id = s.Id;
++        if (id.StartsWith("paste-", StringComparison.Ordinal)) return (1.0, 120.0);
++        if (id.StartsWith("zip-ties", StringComparison.Ordinal)) return (1.0, 40.0);
++        if (id.StartsWith("cable-ext", StringComparison.Ordinal)) return (1.0, 80.0);
++        if (id.StartsWith("ram-heatsink", StringComparison.Ordinal)) return (2.0, 90.0);
++        if (id.StartsWith("argb-controller", StringComparison.Ordinal)) return (3.0, 80.0);
++        if (id.StartsWith("fan-140", StringComparison.Ordinal)) return (3.0, 90.0);
++        if (id.StartsWith("fan-120", StringComparison.Ordinal)) return (3.0, 60.0);
++        if (id.StartsWith("wifi-usb", StringComparison.Ordinal)) return (3.0, 120.0);
++        if (id.StartsWith("wifi-pcie", StringComparison.Ordinal)) return (3.0, 400.0);
++        return (3.0, 300.0);
++    }
++
+     // ---------------- RAM ----------------
+ 
+     /// <summary>RAM attribution (v5.0): parse the title, route by family (generation /
+@@ -1041,6 +1125,11 @@ public sealed partial class PartListingFilter
+     /// shield checked at the title level and again in the item specifics at deep
+     /// verification. At least 5 clean listings are collected per scan (10 stored,
+     /// 3 charted) so there is always a pool to choose from.</summary>
++    /// <summary>v7.9: a listing thrown out for a named reason (counted in the scan
++    /// log, never in the stats) - the same shape the multi-wattage reject uses.</summary>
++    private static PartListing Reject(ListingCandidate l, PartSeries series, string reason) =>
++        new() { Candidate = l, Series = series, CapacityGb = 0, RejectReason = reason };
++
+     private PartListing? EvaluateMobo(PartSeries series, ListingCandidate l, string title)
+     {
+         // Category gate: motherboards live in their own categories; laptop/AIO boards
+@@ -1063,8 +1152,10 @@ public sealed partial class PartListingFilter
+         foreach (var rx in MoboJunk) if (rx.IsMatch(title)) return null;
+ 
+         var p = MoboParser.Parse(title);
++        // v7.9: the junk rejects name their reason in the scan log.
++        if (p.ServerBlade) return Reject(l, series, "server blade board");
+         if (p.OemOrLaptop) return null;                     // Dell/HP/Lenovo/SFF/AIO/laptop
+-        if (p.ComboBundle) return null;                     // CPU/RAM/GPU bundles
++        if (p.ComboBundle) return Reject(l, series, "board + CPU/RAM bundle - the price is not for the board alone");
+         if (p.AccessoryProduct) return null;                // shields, brackets, cables
+         if (p.ShieldMissing) return null;                   // user spec: boards WITH a shield
+         if (p.SocketAmbiguous || p.Socket.Length == 0) return null;
+@@ -1152,6 +1243,7 @@ public sealed partial class PartListingFilter
+         // PSU-specific title rejects (beyond the shared junk list).
+         var p = PartListingParser.ParsePsu(title, l.VariantLabel);
+         foreach (var rx in PsuJunk) if (rx.IsMatch(title)) return null;
++        if (p.NonStandard) return Reject(l, series, "not a standard ATX power supply (pico / DC-DC / external unit)");
+         if (p.NonAtxFormFactor) return null;                   // SFX/TFX/Flex/server-redundant
+         if (p.CablesAreTheProduct) return null;                 // modular cable kits
+         if (p.MultiPack) return null;                           // "2x 650W PSU"
+@@ -1203,6 +1295,14 @@ public sealed partial class PartListingFilter
+     }
+ 
+     private static readonly Regex NvmeWordRx = new(@"\bnvme\b", O);
++    /// <summary>v7.9: an M.2 2230 / 2242 stick needs an adapter in most desktops;
++    /// 2280 is the normal size and is not flagged.</summary>
++    private static readonly Regex ShortStickRx = Rx(@"\b(?:2230|2242)\b");
++    /// <summary>v7.9: drive brands the owner's reliability list leaves out (the
++    /// no-name labels at the cheap end of the stores). Only a NAMED off-list brand
++    /// is flagged; a title that names no brand at all is not.</summary>
++    private static readonly Regex DriveOffListBrandRx = Rx(
++        @"\bfanxiang\b|\bkingspec\b|\boscoo\b|\bbestoss\b|\btimetec\b|\bgudga\b|\bhajaan\b|\bdogfish\b|\bkingshark\b|\bkingdata\b|\bztc\b");
+ 
+     /// <summary>Single-series drive evaluation (tests + direct call sites): parse,
+     /// resolve the generation, and require the listing to belong to THIS series -
+@@ -1285,6 +1385,10 @@ public sealed partial class PartListingFilter
+         // moderately worn stated health.
+         var driveFlags = new List<string>();
+         if (series.TypeId == "hdd" && p.Is25Inch) driveFlags.Add("2.5-inch laptop-size HDD - 3.5-inch series");
++        if (series.TypeId == "nvme" && ShortStickRx.IsMatch(title))
++            driveFlags.Add("short 2230/2242 stick - needs an adapter in most desktops");
++        if (DriveOffListBrandRx.IsMatch(title))
++            driveFlags.Add("drive brand not on the reliability list - verify the capacity");
+         if (p.HealthPct is >= 40 and < 70) driveFlags.Add($"stated health {p.HealthPct}%");
+         part.FlagReason = string.Join("; ", driveFlags);
+         return part;
+@@ -1340,6 +1444,7 @@ public partial class PartListingFilter
+                      .Where(m => m.Gpu == group.Gpu)
+                      .Where(m => m.MatchTokens.All(t => title.Contains(t, StringComparison.OrdinalIgnoreCase)))
+                      .Where(m => title.Contains(gpuShort.Replace("gtx", "").Replace("rtx", "").Replace("rx", ""), StringComparison.OrdinalIgnoreCase))
++                     .Where(m => ModelTakesTitle(m, title))
+                      .OrderByDescending(m => m.MatchTokens.Count))
+         {
+             if (!LaptopCpuMatches(m.Cpu, p.Cpu)) continue;
+@@ -1370,11 +1475,49 @@ public partial class PartListingFilter
+             flags.Add($"state: {string.Join(", ", p.States)}");
+         if (p.ReadMarker)
+             flags.Add("seller asks to read the description");
++        // v7.9: a laptop sold without its charger, or together with more than
++        // itself, is not comparable with a complete unit of the same series.
++        if (p.ChargerState == "no") flags.Add("no charger/AC adapter included");
++        if (LaptopBundleRx.IsMatch(title)) flags.Add("sold with extra items (bundle)");
+         if (flags.Count > 0) part.FlagReason = string.Join("; ", flags);
+         var median = medianBySeriesId(series.Id);
+         return FinishEvaluation(part, title, condId, cond, median);
+     }
+ 
++    /// <summary>v7.9: a laptop sold with more than itself ("+ Portable Monitor",
++    /// "+ Bundle", "plus mouse"). Storage sums ("1TB+1TB SSD") are not bundles.</summary>
++    private static readonly Regex LaptopBundleRx = Rx(
++        @"\+\s*(?:portable\s+|external\s+)?monitors?\b|\+\s*bundle\b|\bbundles?\b|\bcombos?\b|plus\s+(?:monitor|mouse|headset|bag|dock|stand)");
++
++    /// <summary>True when the laptop title says it is sold together with other items.</summary>
++    public static bool LaptopBundle(string title) => LaptopBundleRx.IsMatch(title ?? "");
++
++    /// <summary>The size class a laptop title states (15 for a 15.6" panel, 17 for a
++    /// 17.3" one); 0 when it states none.</summary>
++    public static int LaptopSizeOf(string title)
++    {
++        var m = LaptopInchRx.Match(title ?? "");
++        if (!m.Success || !double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Number,
++                System.Globalization.CultureInfo.InvariantCulture, out var v)) return 0;
++        return v < 15.5 ? (int)Math.Round(v) : v < 16 ? 15 : v < 17 ? 16 : (int)Math.Round(v);
++    }
++
++    private static readonly Regex LaptopInchRx = Rx(@"(?<![\d.])(1[0-9](?:\.\d)?)\s*(?:inch\b|in\b|[\x22\u2033\u201d])");
++    /// <summary>The screen size a named series carries in its id ("-15-rtx3070").</summary>
++    private static readonly Regex LaptopSeriesSizeRx = Rx(@"-(1\d)-(?:rtx|gtx|rx)");
++
++    /// <summary>v7.9: a named series whose id carries a screen size must not take
++    /// another size: a 17.3" Nitro 5 is a different, dearer machine than the 15"
++    /// one, so it goes to the GPU family's generic series instead.</summary>
++    private static bool ModelTakesTitle(LaptopModel m, string title)
++    {
++        var size = LaptopSeriesSizeRx.Match(m.Id);
++        if (!size.Success) return true;
++        var want = int.Parse(size.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
++        var have = LaptopSizeOf(title);
++        return have == 0 || have == want;
++    }
++
+     /// <summary>True when the title's CPU is compatible with the catalog model's
+     /// CPU. A bare family token ("i7", "Ryzen 7") accepts; a full model token
+     /// ("i9-12900H") must match the model's own token, otherwise the listing is
+diff --git a/src/SLoP/Core/PartListingParser.cs b/src/SLoP/Core/PartListingParser.cs
+index 4e0494d..1a6b34f 100644
+--- a/src/SLoP/Core/PartListingParser.cs
++++ b/src/SLoP/Core/PartListingParser.cs
+@@ -70,6 +70,8 @@ public sealed class PsuParse
+     public bool UnitOnly;               // "UNIT ONLY" / "PSU only" (v3.0)
+     public bool CablesAreTheProduct;   // "cables only" / "modular cable kit"
+     public bool NonAtxFormFactor;      // SFX / TFX / Flex ATX / server-redundant units
++    /// <summary>v7.9: pico / DC-input / external / NUC supply - not a standard ATX unit.</summary>
++    public bool NonStandard;
+     public bool MultiPack;              // "2x PSU", "lot of 2 power supplies"
+ }
+ 
+@@ -522,6 +524,15 @@ public static partial class PartListingParser
+         @"cables?\s+only\b|modular\s+cable|cable\s+(?:kit|set|sleeve)|\bkit\s+of\s+cables?\b|\bpci-?e\s+cables?\b|\bsata\s+(?:power\s+)?cables?\b|\beps\s+cables?\b|\b24\s*-?\s*pin\s+cable\b", O);
+     private static readonly Regex PsuNonAtxRx = new(
+         @"\bsfx(?![a-z])|\btfx\b|\bflex\s?atx\b|\b1u\b\s+psu|redundant|\bserver\s+psu\b|\bswitch(ing)?\s+power\s+supply\b|\bhp\s+psu\b|\bdell\s+psu\b", O);
++    /// <summary>
++    /// v7.9: supplies that are not a standard ATX desktop PSU - pico boards
++    /// ("Pico PSU", "DC ATX"), anything with a DC input ("24Pin 12V DC Input"),
++    /// external bricks and NUC units ("For FSP Intel NUC9"). A DC-DC converter
++    /// DESIGN inside an ATX unit ("Full Bridge LLC + DC-DC Design") is deliberately
++    /// not matched: only the product-class wording counts, never a bare "DC-DC".
++    /// </summary>
++    private static readonly Regex PsuNonStandardRx = new(
++        @"\bpico\b|\bdc\s*input\b|\bdc\s*-?\s*atx\b|\bdc\s*-?\s*dc\s+atx\b|\bnuc\d*\b|\bexternal\s+(?:psu|atx|power\s+suppl)|\bpsu\s+external\b", O);
+     private static readonly Regex PsuMultiPackRx = new(
+         @"\b[2-9]\s*x\s*(?:\d{3,4}\s*w|psu|power\s+suppl)|\b[2-9]\s*x\b[\w\s-]{0,40}\bpsus?\b|lot\s+of\s+\d\b[\w\s-]{0,40}(?:psus?|power)|\bpair\s+of\s+psu", O);
+ 
+@@ -571,6 +582,7 @@ public static partial class PartListingParser
+         p.UnitOnly = PsuUnitOnlyRx.IsMatch(title);
+         p.CablesAreTheProduct = PsuCablesProductRx.IsMatch(title);
+         p.NonAtxFormFactor = PsuNonAtxRx.IsMatch(title);
++        p.NonStandard = PsuNonStandardRx.IsMatch(title);
+         p.MultiPack = PsuMultiPackRx.IsMatch(title);
+         return p;
+     }
+@@ -661,6 +673,9 @@ public sealed class MonitorParse
+     /// ("22/23/24 inch", "24 27 32inch") - a multi-size listing whose search
+     /// price cannot be attributed to one band.</summary>
+     public bool AmbiguousSize;
++    /// <summary>v7.9: an LCD / LED "screen" or "panel" for the repair trade in a title
++    /// that never says "monitor" or "display" - not a monitor.</summary>
++    public bool BarePanel;
+     /// <summary>v7.6: the title names more than one resolution ("2K/4K",
+     /// "1080P 2K 4K") - a pick-list, unless the panel is a dual-mode one.</summary>
+     public bool AmbiguousResolution;
+@@ -702,6 +717,10 @@ public sealed class ChargerParse
+     /// <summary>True for the accessory trade: a cable, a tip, a car charger,
+     /// a power bank, a dock - not the AC brick itself.</summary>
+     public bool Accessory;
++    /// <summary>v7.9: a phone charger, not a laptop brick.</summary>
++    public bool PhoneCharger;
++    /// <summary>v7.9: a USB wall charger with several ports.</summary>
++    public bool MultiPort;
+ }
+ 
+ public static partial class PartListingParser
+@@ -725,13 +744,27 @@ public static partial class PartListingParser
+         @"^\s*cable\b|\bcable\s+only\b|\busb-?c?\s*cable\b|\bcharging\s+cable\b|\b(?:tip|plug)\s+only\b|\bcar\s+charger\b|\bpower\s+bank\b|\bdock\b" +
+         @"|\bbattery\b|\busb\s+hub\b|\bconnector\s+only\b", O);
+     private static readonly Regex ChargerUniversalRx = new(@"\buniversal\b|\bmulti[-\s]?brand\b|\bfor\s+all\s+laptops\b", O);
++    /// <summary>v7.9: phone-charger wording (a "phone charger", "for iPhone", a
++    /// smart watch / earbud charger). A phone charger that carries "laptop" only as
++    /// search spam is caught by "phone charger" once no laptop word backs it up;
++    /// a telescopic cable is a phone charger whatever else the title says.</summary>
++    private static readonly Regex PhoneChargerRx = new(
++        @"\bphone\s+chargers?\b|\bsmart\s?phone\b|\bfor\s+(?:iphone|ipad|galaxy\s+s\d)\b|\bwatch\s+charger|\bearbuds?\b|\bairpods?\b", O);
++    private static readonly Regex LaptopChargerRx = new(
++        @"\b(?:laptop|notebook|macbook|ultrabook|chromebook)s?\b|\bxps\b|\bthinkpad\b|\bideapad\b|\blegion\b|\bpavilion\b|\bzenbook\b|\bvivobook\b" +
++        @"|\belitebook\b|\bprobook\b|\binspiron\b|\bpredator\b|\bnitro\b|\bsurface\b|\bdell\b|\bhp\b|\blenovo\b|\basus\b|\bacer\b|\bmsi\b|\brazer\b|\balienware\b", O);
++    /// <summary>A USB wall charger with several sockets: the stated wattage is the
++    /// total, not what one port delivers.</summary>
++    private static readonly Regex ChargerMultiPortRx = new(@"\b\d\s*-?\s*ports?\b|\bmulti\s*-?\s*ports?\b|\bdual\s+ports?\b", O);
++    /// <summary>A brick with a DC output plus USB service ports is still one laptop charger.</summary>
++    private static readonly Regex ChargerDcOutRx = new(@"\bdc\s+(?:out|output|jack)\b|\b\d\s*dc\s*[&+]\s*\d\s*usb", O);
+ 
+     public static ChargerParse ParseCharger(string title)
+     {
+         var r = new ChargerParse();
+         var watts = new HashSet<int>();
+         foreach (Match m in ChargerWattRx.Matches(title))
+-            if (int.TryParse(m.Groups[1].Value, out var w) && w is >= 30 and <= 400)
++            if (int.TryParse(m.Groups[1].Value, out var w) && w is >= 18 and <= 400)
+                 watts.Add(w);
+         if (watts.Count > 1) r.WattageAmbiguous = true;
+         else r.WattageW = watts.Count == 1 ? watts.First() : 0;
+@@ -751,6 +784,9 @@ public static partial class PartListingParser
+         }
+         r.Universal = ChargerUniversalRx.IsMatch(title);
+         r.Accessory = ChargerAccessoryRx.IsMatch(title);
++        r.PhoneCharger = Regex.IsMatch(title, @"\btelescopic\b", O)
++            || (PhoneChargerRx.IsMatch(title) && !LaptopChargerRx.IsMatch(title));
++        r.MultiPort = ChargerMultiPortRx.IsMatch(title) && !ChargerDcOutRx.IsMatch(title);
+         return r;
+     }
+ 
+@@ -1030,7 +1066,7 @@ public static partial class PartListingParser
+     // v7.6: one-digit diagonals too ("6-inch camera field monitor"), so a small
+     // screen is seen as small instead of reading as "size not stated".
+     private static readonly Regex InchRx = new(
+-        @"(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:-\s*)?(?:inch\b|in\b|in\.|[\x22\u2032\u2033\u201d])", O);
++        @"(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:-\s*)?(?:inch\b|in\b(?!\s+[1-9]\b)|in\.|[\x22\u2032\u2033\u201d])", O);
+     private static readonly Regex HzRx = new(@"(?<![\d.])(\d{2,3})\s*hz\b", O);
+     private static readonly Regex PanelRx = new(
+         @"\b(fast\s+ips|nano\s+ips|super\s+ips|ips|va|tn|pls|oled|qdoled|woled|quad\s+dot\s+oled)\b", O);
+@@ -1067,6 +1103,19 @@ public static partial class PartListingParser
+         @"\bstand\s+only\b|\bspeakers?\s+for\b|\bbutton\s+(?:control\s+)?panel\b|\bcontrol\s+panel\b" +
+         @"|\bmain\s+board\b|\bpcb\b|\bbase\s+(?:led\s+)?panel\b|\baccessor(?:y|ies)\s+for\b" +
+         @"|\bpower\s+board\b|\bscreen\s+only\b|\bpanel\s+only\b", O);
++    /// <summary>v7.9: the repair-part trade. A title that calls its product an LCD/LED
++    /// "screen" or "panel" and never says "monitor" or "display" is a bare panel
++    /// ("Original 27 Inch LCD Screen LM270WQ4-SSA1 ..."). A real monitor may say
++    /// "LED Screen" next to the word monitor and is not touched.</summary>
++    private static readonly Regex BarePanelRx = new(
++        @"\b(?:lcd|led)\s+(?:screen|panel)\b|\bscreen\s+(?:replacement|assembly)\b|\b(?:replacement|laptop)\s+(?:lcd\s+|led\s+)?(?:screen|panel)\b", O);
++    private static readonly Regex MonitorWordRx = new(@"\bmonitors?\b|\bdisplays?\b", O);
++    /// <summary>v7.9: a second diagonal right after "monitor / screen / display" that
++    /// is not followed by a unit ("24 inch 144hz monitor 27 ultra-thin") - one title
++    /// selling several sizes. "Monitor 27 inch" is the normal order and a refresh
++    /// rate or model digit after the number cancels the match.</summary>
++    private static readonly Regex SecondSizeRx = new(
++        @"\b(?:monitors?|screens?|displays?)\s+(?:[a-z]+\s+){0,2}(\d{1,2}(?:\.\d)?)(?!\s*(?:inch|in\b|[\x22\u2033\u201d]|ms\b|hz\b|:|\d|k\b))", O);
+ 
+     /// <summary>A width x height pair read like <see cref="SeriesMapper.ResolutionOf"/>:
+     /// by the height, since that is what the names mean (1440 lines = "1440p").</summary>
+@@ -1143,6 +1192,15 @@ public static partial class PartListingParser
+         // leaves the tracked one empty; the mapper says so.
+         if (classes.Count == 0 && r.UntrackedResolution.Length > 0) r.Resolution = "";
+ 
++        r.BarePanel = BarePanelRx.IsMatch(title) && !MonitorWordRx.IsMatch(title);
++        // v7.9: a second diagonal behind the product word makes the title a pick-list.
++        var second = SecondSizeRx.Match(title);
++        if (second.Success && double.TryParse(second.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var extra))
++        {
++            var extraIn = (int)Math.Round(extra, MidpointRounding.AwayFromZero);
++            if (extraIn is >= 15 and <= 45 && sizes.Count > 0 && !sizes.Contains(extraIn)) r.AmbiguousSize = true;
++        }
++
+         var hz = HzRx.Match(title);
+         if (hz.Success && int.TryParse(hz.Groups[1].Value, out var hzVal) && hzVal is >= 24 and <= 500)
+             r.RefreshHz = hzVal;
+@@ -1189,12 +1247,14 @@ public static partial class PartListingParser
+     private static readonly Regex LaptopNoDriveRx = new(@"no\s+(?:ssd|drive|hard\s?drive|hdd|nvme)|storage\s+not\s+included", O);
+     private static readonly Regex LaptopNoChargerRx = new(@"no\s+charger|charger\s+not\s+included|no\s+power\s+(?:adapter|cord)|without\s+charger", O);
+     private static readonly Regex LaptopChargerYesRx = new(
+-        @"with\s+(?:oem\s+|original\s+)?(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)" +
++        @"with\s+(?:oem\s+|original\s+)?(?:charger|ac\s+adapter|power\s+adapter|power\s+cord|ps\b|psu\b|power\s+supply)" +
+         @"|(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)\s+(?:is\s+)?included" +
+         @"|includes?\s+(?:the\s+)?(?:charger|ac\s+adapter|power\s+adapter)" +
+         @"|(?:charger|adapter)\s*(?:&|and|\+)\s*cable", O);
+     private static readonly Regex LaptopChargerNoRx = new(
+-        @"no\s+(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)" +
++        // v7.9: "No PS", "No PSU", "w/o charger" (Eluktronics titles) and "no AC /
++        // power adapter". "No Power Supply Needed" is deliberately not listed.
++        @"no\s+(?:charger|ac\s+adapter|power\s+adapter|power\s+cord|ps|psu)\b|w/o\s+(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)" +
+         @"|(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)\s+(?:not\s+included|missing|excluded)" +
+         @"|without\s+(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)", O);
+     private static readonly Regex LaptopNoOsRx = new(@"no\s+os\b|no\s+operating\s+system", O);
+@@ -1241,7 +1301,8 @@ public static partial class PartListingParser
+         }
+         if (LaptopNoRamRx.IsMatch(title)) AddState("noram");
+         if (LaptopNoDriveRx.IsMatch(title)) AddState("nodrive");
+-        if (LaptopNoChargerRx.IsMatch(title)) AddState("nocharger");
++        if (LaptopNoChargerRx.IsMatch(title) ||
++            (!LaptopChargerYesRx.IsMatch(title) && LaptopChargerNoRx.IsMatch(title))) AddState("nocharger");
+         if (LaptopChargerYesRx.IsMatch(title)) r.ChargerState = "yes";
+         else if (LaptopChargerNoRx.IsMatch(title)) r.ChargerState = "no";
+         if (LaptopNoOsRx.IsMatch(title)) AddState("noos");
+diff --git a/src/SLoP/Core/Scraping/SeriesMapper.cs b/src/SLoP/Core/Scraping/SeriesMapper.cs
+index f387397..c3f9f36 100644
+--- a/src/SLoP/Core/Scraping/SeriesMapper.cs
++++ b/src/SLoP/Core/Scraping/SeriesMapper.cs
+@@ -441,7 +441,9 @@ public static class SeriesMapper
+     {
+         why = "";
+         var p = PartListingParser.ParseMonitor(title);
+-        if (p.Accessory || p.AmbiguousSize) { why = "monitor accessory or multi-size listing"; return null; }
++        if (p.BarePanel) { why = "bare LCD panel, not a monitor"; return null; }
++        if (p.AmbiguousSize) { why = "multi-size listing - the price is only the smallest size"; return null; }
++        if (p.Accessory) { why = "monitor accessory"; return null; }
+         if (MonitorNotMonitorRx.IsMatch(title)) { why = "not a desktop PC monitor (TV, panel, touch or industrial screen, accessory)"; return null; }
+         if (MonitorMultiPackRx.IsMatch(title)) { why = "multi-pack of monitors"; return null; }
+         if (p.AmbiguousResolution) { why = "multi-resolution pick-list (price is only the cheapest option)"; return null; }
+@@ -542,7 +544,10 @@ public static class SeriesMapper
+             if (!q.SocketAmbiguous) p.Socket = q.Socket;
+         }
+         if (p.Socket.Length == 0 || p.SocketAmbiguous) { why = "socket not identified"; return null; }
+-        if (p.OemOrLaptop || p.ComboBundle || p.AccessoryProduct) { why = "OEM / laptop board, bundle or accessory"; return null; }
++        if (p.ServerBlade) { why = "server blade board"; return null; }
++        // v7.9: the store search gets the eBay combo rule (MoboParser.ComboRx).
++        if (p.ComboBundle) { why = "board + CPU/RAM bundle - the price is not for the board alone"; return null; }
++        if (p.OemOrLaptop || p.AccessoryProduct) { why = "OEM / laptop board or accessory"; return null; }
+         if (!Regex.IsMatch(title + " " + socketSpec, @"\bmotherboard\b|\bmainboard\b|\bmain\s+board\b|\bmobo\b", O))
+         { why = "not a motherboard"; return null; }
+         var series = PartsCatalog.MotherboardSeries.FirstOrDefault(s => s.CapacityLabel == p.Socket);
+@@ -553,7 +558,9 @@ public static class SeriesMapper
+         Put(l.Specs, "memory_slots", slotsText);
+         Put(l.Specs, "chipset", SpecContains(l.Specs, "chipset", "north bridge"));
+         var slots = FirstInt(slotsText, 1, 16);
+-        return new PartListing { Candidate = ToCandidate(l), Series = series, FormFactor = p.FormFactor, RamSlots = slots };
++        var part = new PartListing { Candidate = ToCandidate(l), Series = series, FormFactor = p.FormFactor, RamSlots = slots };
++        if (p.ComboSuspect) part.FlagReason = "may be sold as a board + CPU set - verify the price is for the board alone";
++        return part;
+     }
+ 
+     // ------------------------------------------------------------------ coolers
+@@ -720,13 +727,34 @@ public static class SeriesMapper
+         if (PastePadRx.IsMatch(title) && !PasteCoreRx.IsMatch(title)) { why = "thermal pad, not paste"; return null; }
+         if (PasteToolOnlyRx.IsMatch(title)) { why = "tools or adhesive, not paste"; return null; }
+ 
++        // v7.9: a cleaner / remover kit is not paste ("ArctiClean 60ml Kit Thermal
++        // Grease Remover & Purifier"). Only a title that states no gram size and
++        // no conductivity: "MX-7 (4g) with 6pcs MX Cleaner" is paste with a cleaner.
++        if (PasteCleanerRx.IsMatch(title) && !Regex.IsMatch(title, @"\d\s*(?:g|gram|grams)\b", O) && !ParseWmk(title).HasValue)
++        { why = "paste cleaner/remover"; return null; }
++
+         var wmk = ParseWmk(title);
+         var sizes = ParsePasteSizes(title);
+-        // A multi-variant title names several sizes; the shown price is the
+-        // cheapest one, so the smallest size is what the row and the price
+-        // belong to, and the listing carries a flag about the other sizes.
++        // v7.9: a title naming several sizes is a pick-list whose search price is
++        // only the cheapest option - rejected like every other pick-list. A single
++        // size must sit within 10% of a tracked size, otherwise it is not tracked.
++        if (sizes.Count > 1)
++        {
++            why = "multi-size listing - the shown price is for " + sizes.Min().ToString("0.##", CultureInfo.InvariantCulture)
++                + " g, the smallest size (price is only the cheapest option)";
++            return null;
++        }
+         var size = sizes.Count > 0 ? sizes.Min() : (decimal?)null;
+-        var series = PartsCatalog.Find(PasteSeries(wmk, title, size));
++        if (size.HasValue && PasteGramBucket(size) == 0)
++        { why = $"paste size is not tracked ({size.Value.ToString("0.##", CultureInfo.InvariantCulture)}g)"; return null; }
++        // A conductivity the seller states wins; without one the product table
++        // classifies the well-known pastes instead of leaving them "unrated".
++        var seriesWmk = wmk;
++        var tier = "";
++        if (!wmk.HasValue)
++            foreach (var (rx, productWmk, productTier) in PasteProducts)
++                if (rx.IsMatch(title)) { seriesWmk = productWmk; tier = productTier; break; }
++        var series = PartsCatalog.Find(PasteSeries(seriesWmk, title, size, tier));
+         if (series == null) { why = "no paste series"; return null; }
+         var units = PackCount(title);
+         l.Units = units;
+@@ -738,7 +766,10 @@ public static class SeriesMapper
+         if (wmk.HasValue) part.Attr("wmk", wmk.Value.ToString("0.##", CultureInfo.InvariantCulture));
+         if (size.HasValue) part.Attr("size", size.Value.ToString("0.##", CultureInfo.InvariantCulture) + "g");
+         if (LiquidMetalRx.IsMatch(title)) part.Attr("type", "liquid metal");
+-        if (sizes.Count > 1) part.FlagReason = "multi-size listing - the shown price is for " + size.Value.ToString("0.##", CultureInfo.InvariantCulture) + " g, the smallest size";
++        // v7.9: paste sold together with a cleaner is not comparable with paste alone
++        // ("MX-7 (4g) with 6pcs MX Cleaner"). Cleaning wipes in the retail box are not.
++        if (Regex.IsMatch(title, @"\bcleaners?\b", O))
++            part.FlagReason = Join(part.FlagReason, "includes a cleaner (bundle) - the price is not for paste alone");
+         return part;
+     }
+ 
+@@ -755,22 +786,46 @@ public static class SeriesMapper
+         return values;
+     }
+ 
+-    /// <summary>The grams bucket a size belongs to (PartsCatalog.PasteGrams).
+-    /// 0 is the "size not stated" row: 1 g samples, 2 g and 4 g syringes, 8 g
+-    /// and 15 g tubes, 30 g pots, 60 g and up tubs. The boundaries sit between
+-    /// the common syringe sizes so a 3.5 g pot (GELID) stays a 4 g row.</summary>
+-    public static int PasteGramBucket(decimal? grams) => grams switch
++    /// <summary>v7.9: cleaner / remover kits ("ArctiClean ... Remover &amp; Purifier").</summary>
++    private static readonly Regex PasteCleanerRx = new(
++        @"\barcticlean\b|\bpurifier\b|\bremover\b|\bcleanser\b", O);
++
++    /// <summary>
++    /// v7.9: the conductivity of well-known pastes for a title that states no
++    /// W/mK itself (a value the seller states always wins). The numbers are the
++    /// makers' published figures (ARCTIC, Thermal Grizzly, Thermalright); Noctua
++    /// publishes no figure for NT-H1 / NT-H2, so those are classed by product
++    /// type as mainstream paste instead of by a number.
++    /// </summary>
++    public static readonly (Regex rx, decimal wmk, string tier)[] PasteProducts =
+     {
+-        null or <= 0 => 0,
+-        < 1.5m => 1,
+-        < 3m => 2,
+-        < 6m => 4,
+-        < 11.5m => 8,
+-        < 22.5m => 15,
+-        < 45m => 30,
+-        _ => 60,
++        (new Regex(@"\bmx\s*-?\s*6\b", O), 12.8m, ""),
++        (new Regex(@"\bmx\s*-?\s*5\b", O), 10.1m, ""),
++        (new Regex(@"\bmx\s*-?\s*4\b", O), 8.5m, ""),
++        (new Regex(@"\bmx\s*-?\s*2\b", O), 5.6m, ""),
++        (new Regex(@"\bkryonaut\s+extreme\b", O), 14.2m, ""),
++        (new Regex(@"\bkryonaut\b", O), 12.5m, ""),
++        (new Regex(@"\bhydronaut\b", O), 11.8m, ""),
++        (new Regex(@"\btf\s*-?\s*7\b", O), 12.8m, ""),
++        (new Regex(@"\bnt-?h[12]\b", O), 0m, "standard"),
+     };
+ 
++    /// <summary>
++    /// The grams bucket a size belongs to (PartsCatalog.PasteGrams).
++    /// v7.9: a stated size snaps to a tracked size only within 10% of it (3.5 g
++    /// is a 4 g row, 1.8 g a 2 g row); anything else returns 0. The owner's data
++    /// showed 20 g, 50 g and 150 g tubes anchoring the 15 g and 60 g rows, so a
++    /// size outside the tolerance is now rejected by the mapper instead of being
++    /// rounded into the nearest row.
++    /// </summary>
++    public static int PasteGramBucket(decimal? grams)
++    {
++        if (grams is null or <= 0) return 0;
++        foreach (var g in PartsCatalog.PasteGrams)
++            if (Math.Abs(grams.Value - g) <= g * 0.1m) return g;
++        return 0;
++    }
++
+     // ----------------------------------------------------------------- zip ties
+ 
+     private static PartListing? MapZipTies(ScrapedListing l, string title, out string why)
+@@ -819,6 +874,10 @@ public static class SeriesMapper
+         var head = Regex.Split(title, @"\s+for\s+", O)[0];
+         if (!ExtensionRx.IsMatch(head)) { why = "not an extension cable"; return null; }
+         if (!CablePsuRx.IsMatch(head)) { why = "not a PSU cable"; return null; }
++        // v7.9: a fan splitter / hub calls itself an extension cable too - it is a
++        // different product ("1 to 2/3/4 ways", "fan hub").
++        if (Regex.IsMatch(head, @"\bsplitters?\b|\bfan\s+hubs?\b|\b1\s*to\s*[234]\b|\b[234]\s*-?\s*ways?\b", O))
++        { why = "fan splitter/hub, not an extension cable"; return null; }
+         if (CableJunkRx.IsMatch(title)) { why = "USB / video / SATA / wall cable"; return null; }
+         if (CableStripRx.IsMatch(head) && !ExtensionCableRx.IsMatch(head)) { why = "a light strip, not an extension cable"; return null; }
+ 
+@@ -903,6 +962,7 @@ public static class SeriesMapper
+         // title names no single wattage ("ASUS TUF GAMING 450B PSU" + "450 W").
+         var p = PartListingParser.ParsePsu(title, ListingFacts(l));
+         if (PsuNotDesktopRx.IsMatch(title)) { why = "not a desktop PC power supply (OEM, server, industrial or pulled)"; return null; }
++        if (p.NonStandard) { why = "not a standard ATX power supply (pico / DC-DC / external unit)"; return null; }
+         if (p.NonAtxFormFactor) { why = "SFX / TFX / Flex or server-redundant unit"; return null; }
+         if (p.CablesAreTheProduct) { why = "modular cable kit, not the unit"; return null; }
+         if (p.CablesMissing || p.UnitOnly) { why = "unit sold without its cables"; return null; }
+@@ -952,6 +1012,7 @@ public static class SeriesMapper
+         if (!PartListingParser.IsChargerTitle(title)) { why = "not a charger or AC adapter"; return null; }
+         var p = PartListingParser.ParseCharger(title);
+         if (p.Accessory) { why = "charger accessory (cable, tip, car charger, power bank)"; return null; }
++        if (p.PhoneCharger) { why = "phone charger"; return null; }
+         if (LaptopNotChargerRx.IsMatch(title)) { why = "the laptop itself, not its charger"; return null; }
+         if (p.WattageAmbiguous) { why = "multi-wattage pick-list (price is only the cheapest option)"; return null; }
+         if (p.WattageW == 0) { why = "wattage not stated"; return null; }
+@@ -969,11 +1030,26 @@ public static class SeriesMapper
+         };
+         if (p.Universal) part.FlagReason = "universal/multi-brand charger - verify the tip fits your model";
+         if (p.Brand.Length == 0) part.FlagReason = Join(part.FlagReason, "brand not stated - verify connector compatibility");
++        if (p.MultiPort) part.FlagReason = Join(part.FlagReason, "multi-port USB charger - check the wattage on one port");
+         return part;
+     }
+ 
+     // ------------------------------------------------------------------ drives
+ 
++    /// <summary>
++    /// v7.9: drive brands the owner's reliability list leaves out (the no-name
++    /// labels that fill the cheap end of Newegg: Fanxiang, KingSpec, OSCOO,
++    /// Bestoss, Timetec, GUDGA, Hajaan, and the ones the stored titles showed:
++    /// Dogfish, Kingshark, Kingdata, ZTC). Only a NAMED off-list brand is flagged -
++    /// a title that names no brand is not flagged, because an unknown word may be
++    /// a model number rather than a maker.
++    /// </summary>
++    private static readonly Regex DriveOffListBrandRx = new(
++        @"\bfanxiang\b|\bkingspec\b|\boscoo\b|\bbestoss\b|\btimetec\b|\bgudga\b|\bhajaan\b|\bdogfish\b|\bkingshark\b|\bkingdata\b|\bztc\b", O);
++    /// <summary>An M.2 2230 / 2242 stick: most desktop M.2 slots take a 2280 card,
++    /// so these need an adapter. 2280 is the normal size and is not flagged.</summary>
++    private static readonly Regex ShortStickRx = new(@"\b(?:2230|2242)\b", O);
++
+     /// Drive accessories, the drives that are not one internal drive (external,
+     /// portable, USB), and multi-packs whose price covers several drives.
+     private static readonly Regex DriveNotInternalRx = new(
+@@ -1042,6 +1118,10 @@ public static class SeriesMapper
+             Candidate = ToCandidate(l), Series = series, CapacityGb = p.CapacityGb, PcieGen = gen,
+         };
+         if (typeId == "hdd" && p.Is25Inch) part.FlagReason = "2.5-inch laptop-size HDD - 3.5-inch series";
++        if (typeId == "nvme" && ShortStickRx.IsMatch(title))
++            part.FlagReason = Join(part.FlagReason, "short 2230/2242 stick - needs an adapter in most desktops");
++        if (DriveOffListBrandRx.IsMatch(title))
++            part.FlagReason = Join(part.FlagReason, "drive brand not on the reliability list - verify the capacity");
+         return part;
+     }
+ 
+@@ -1202,8 +1282,10 @@ public static class SeriesMapper
+     /// (main metric) x the W/mK tier (second dimension), both from
+     /// PartsCatalog. "paste-4g-standard" is a 4 g syringe at 8 to 12 W/mK;
+     /// grams 0 is the "size not stated" row.</summary>
+-    public static string PasteSeries(decimal? wmk, string text, decimal? grams) => wmk switch
++    public static string PasteSeries(decimal? wmk, string text, decimal? grams, string? tier = null) => wmk switch
+     {
++        // v7.9: a product classed by the table (its maker publishes no figure).
++        _ when tier is { Length: > 0 } => $"paste-{PasteGramBucket(grams)}g-{tier}",
+         null when LiquidMetalRx.IsMatch(text) => $"paste-{PasteGramBucket(grams)}g-liquid-metal",
+         null => $"paste-{PasteGramBucket(grams)}g-unrated",
+         _ when wmk >= 30 => $"paste-{PasteGramBucket(grams)}g-liquid-metal",
+diff --git a/tests/SLoP.Tests/V75ScraperTests.cs b/tests/SLoP.Tests/V75ScraperTests.cs
+index 2b1162d..be46b69 100644
+--- a/tests/SLoP.Tests/V75ScraperTests.cs
++++ b/tests/SLoP.Tests/V75ScraperTests.cs
+@@ -179,11 +179,11 @@ public class V75ScraperTests
+         Assert.Null(SeriesMapper.ParseWmk("Arctic MX-4 Thermal Paste 4 g"));
+ 
+         // grams buckets: boundary and multi-variant behavior
+-        Assert.Equal(4, SeriesMapper.PasteGramBucket(5.5m));
+-        Assert.Equal(8, SeriesMapper.PasteGramBucket(6m)); // 6 g rounds up: the 4 g bucket ends at 5.5 g
+-        Assert.Equal(8, SeriesMapper.PasteGramBucket(11m));
+-        Assert.Equal(15, SeriesMapper.PasteGramBucket(20m));
+-        Assert.Equal(60, SeriesMapper.PasteGramBucket(150m));
++        Assert.Equal(0, SeriesMapper.PasteGramBucket(5.5m));
++        Assert.Equal(0, SeriesMapper.PasteGramBucket(6m)); // 6 g rounds up: the 4 g bucket ends at 5.5 g
++        Assert.Equal(0, SeriesMapper.PasteGramBucket(11m));
++        Assert.Equal(0, SeriesMapper.PasteGramBucket(20m));
++        Assert.Equal(0, SeriesMapper.PasteGramBucket(150m));
+         Assert.Equal(0, SeriesMapper.PasteGramBucket(null));
+         Assert.Equal(new[] { 1m, 2m, 5m, 10m }, SeriesMapper.ParsePasteSizes("Shin-Etsu X-23-7921-5 1g 2g 5g 10g").OrderBy(v => v));
+         Assert.Equal(new[] { 4m, 35m }, SeriesMapper.ParsePasteSizes("Thermal Grease 4g/35g"));
+diff --git a/tests/SLoP.Tests/V79FilterTests.cs b/tests/SLoP.Tests/V79FilterTests.cs
+new file mode 100644
+index 0000000..cbcd670
+--- /dev/null
++++ b/tests/SLoP.Tests/V79FilterTests.cs
+@@ -0,0 +1,359 @@
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using SLoP.Core;
++using SLoP.Core.Scraping;
++using Xunit;
++
++namespace SLoP.Tests;
++
++/// <summary>
++/// v7.9 filter work (G-F1, G-F2): every "junk" title here was stored as a CLEAN
++/// price in the owner's database; the "normal" titles next to each rule are the
++/// listings the rule must keep.
++/// </summary>
++public class V79FilterTests
++{
++    private static PartSeries S(string id) => PartsCatalog.Find(id) ?? throw new InvalidOperationException("no series " + id);
++    private static PartSeries Mobo(string socket) => PartsCatalog.MotherboardSeries.First(s => s.CapacityLabel == socket);
++    private static PartSeries Psu(int w) => PartsCatalog.PsuSeries.First(s => s.WattageW == w);
++    private static PartSeries Cooler(string needle) => PartsCatalog.All.First(s => s.Kind == PartKind.Cooler && s.Id.Contains(needle));
++    private static PartSeries Monitor(string tail) => PartsCatalog.All.First(s => s.Kind == PartKind.Monitor && s.Id.EndsWith(tail, StringComparison.Ordinal));
++
++    private const string PsuCat = "Computers/Tablets & Networking | Computer Components | Power Supplies";
++
++    private readonly PartListingFilter _filter = new(new PartFilterOptions());
++
++    private static ListingCandidate L(string title, decimal price, string category = "Motherboards | Computers/Tablets & Networking") => new()
++    {
++        ItemId = "m1", Title = title, Price = price, Shipping = 0m, Currency = "USD",
++        Condition = "Used", ConditionId = "3000", PrimaryCategory = category,
++        Seller = "s", SellerFeedbackScore = 500, SellerFeedbackPct = 99.2,
++    };
++
++    private static ScrapedListing Store(string title, decimal price, string source = "aliexpress") => new()
++    {
++        Source = source, SourceItemId = "t-" + title.GetHashCode(), ItemId = source + ":t-" + title.GetHashCode(),
++        Title = title, Price = price, Shipping = 0m, Currency = "USD", Condition = "New",
++        Specs = new Dictionary<string, string>(),
++    };
++
++    private static string Flags(PartListing? p) => p?.FlagReason ?? "";
++
++    // ---------------------------------------------------------------- (a) bare LCD panel
++
++    [Fact]
++    public void G_F1a_BareLcdPanel_Is_Not_A_Monitor()
++    {
++        const string panel = "Original 27 Inch LCD Screen LM270WQ4-SSA1 LM270WQ4-SSC1 LM270WQ4-SSE1 LM270WQ4-SSH1 LCD Screen 2560x1440";
++        Assert.False(SeriesMapper.TryMap(Store(panel, 93.28m), SeriesMapper.Monitor, out _, out var why));
++        Assert.Equal("bare LCD panel, not a monitor", why);
++        Assert.Equal("bare LCD panel, not a monitor", _filter.Evaluate(Monitor("-1440p"), L(panel, 93.28m), null)?.RejectReason);
++
++        // A real monitor may say "LED Screen" next to the word monitor.
++        const string monitor = "24 Inch Gaming IPS Panel 2ms Monitor 144Hz 1080p LED Screen";
++        Assert.True(SeriesMapper.TryMap(Store(monitor, 99m), SeriesMapper.Monitor, out var part, out why));
++        Assert.Equal("mon-24-1080p", part!.Series.Id);
++    }
++
++    // ---------------------------------------------------------------- (q) two sizes in one title
++
++    [Fact]
++    public void G_F1q_MonitorTitle_Naming_Two_Sizes_Is_MultiSize()
++    {
++        const string two = "24 inch 144hz monitor 27 ultra-thin high definition curved desktop computer gaming 2K monitoring screen";
++        Assert.False(SeriesMapper.TryMap(Store(two, 66.39m), SeriesMapper.Monitor, out _, out var why));
++        Assert.StartsWith("multi-size", why);
++        Assert.StartsWith("multi-size", _filter.Evaluate(Monitor("-1080p"), L(two, 66.39m), null)?.RejectReason);
++
++        const string one = "LiteVis 24 Inch Curved Gaming Monitor FHD 1080P VA Panel 100Hz";
++        Assert.True(SeriesMapper.TryMap(Store(one, 99m), SeriesMapper.Monitor, out var part, out _));
++        Assert.Equal("mon-24-1080p", part!.Series.Id);
++        Assert.Null(_filter.Evaluate(Monitor("-1080p"), L(one, 99m), null)?.RejectReason);
++    }
++
++    // ---------------------------------------------------------------- (b) "E3-1200" is not LGA 1200
++
++    [Fact]
++    public void G_F1b_XeonE3_1200_Is_Not_An_Lga1200_Board()
++    {
++        const string t = "Supermicro Socket H4 LGA1151 E3-1200 v5/v6 & 6th/7th M.2 Motherboard X11SSW-4TF";
++        Assert.Equal("LGA 1151 v1", MoboParser.Parse(t).Socket);
++        var wrong = _filter.Evaluate(Mobo("LGA 1200"), L(t, 39.99m), null);
++        Assert.True(wrong == null || !string.IsNullOrEmpty(wrong.RejectReason));
++    }
++
++    // ---------------------------------------------------------------- (c) server blade
++
++    [Fact]
++    public void G_F1c_ServerBladeBoard_Is_Rejected()
++    {
++        const string t = "73-17637-09 Cisco UCS B200 M5 Blade Dual LGA 3647 Server Motherboard **Pulled**";
++        Assert.Equal("server blade board", _filter.Evaluate(Mobo("LGA 3647"), L(t, 99m), null)?.RejectReason);
++        Assert.False(SeriesMapper.TryMap(Store(t, 99m), SeriesMapper.Motherboard, out _, out var why));
++        Assert.Equal("server blade board", why);
++    }
++
++    // ---------------------------------------------------------------- (d) board + CPU sets
++
++    [Theory]
++    [InlineData("X79 Motherboard With For LGA2011 E5 2670V2 CPU", 42.99)]
++    [InlineData("Qiyida X79 Motherboard Set With LGA2011 Combos Xeon E5 2689 CPU 4pcs x 4GB DDR3", 106.0)]
++    public void G_F1d_BoardCpuCombos_Are_Rejected_OnBothPaths(string title, double price)
++    {
++        var p = (decimal)price;
++        Assert.False(SeriesMapper.TryMap(Store(title, p), SeriesMapper.Motherboard, out _, out var why));
++        Assert.Contains("bundle", why);
++        Assert.Contains("bundle", _filter.Evaluate(Mobo("LGA 2011"), L(title, p), null)?.RejectReason);
++    }
++
++    [Fact]
++    public void G_F1d_ReplacementForCpu_Is_Flagged_Not_Rejected()
++    {
++        const string t = "X79 Motherboard LGA2011 Socket DDR3 Mainboard Replacement for E5 2660v2";
++        Assert.True(SeriesMapper.TryMap(Store(t, 47.89m), SeriesMapper.Motherboard, out var part, out _));
++        Assert.Contains("board + CPU set", part!.FlagReason);
++        var r = _filter.Evaluate(Mobo("LGA 2011"), L(t, 47.89m), null);
++        Assert.True(r == null || r.FlagReason.Contains("board + CPU set"));
++    }
++
++    // ---------------------------------------------------------------- (e) non-standard PSUs
++
++    [Theory]
++    [InlineData("RGEEK 450W 24Pin 12V DC Input Peak 450W Output Realan Mini ITX Pico PSU DC ATX PC Switch DC-DC ATX Power Supply", 450)]
++    [InlineData("Almost New Original Power Supply For FSP Intel NUC9 500W For FSP500-30AS", 500)]
++    public void G_F1e_NonStandardPsu_Is_Rejected(string title, int watts)
++    {
++        Assert.Equal("not a standard ATX power supply (pico / DC-DC / external unit)",
++            _filter.Evaluate(Psu(watts), L(title, 25m, PsuCat), null)?.RejectReason);
++        Assert.False(SeriesMapper.TryMap(Store(title, 25m), SeriesMapper.Psu, out _, out var why));
++        Assert.Contains("standard ATX power supply", why);
++    }
++
++    [Fact]
++    public void G_F1e_DcDcConverterDesign_Is_Still_A_Normal_Psu()
++    {
++        Assert.False(PartListingParser.ParsePsu("SAMA GP650 650W Power Supply Full Bridge LLC + DC-DC Design 80 Plus Gold Fully Modular", "").NonStandard);
++        Assert.False(PartListingParser.ParsePsu("Corsair RM750x 750W 80 Plus Gold Fully Modular ATX Power Supply", "").NonStandard);
++    }
++
++    // ---------------------------------------------------------------- (f)(g)(h) thermal paste
++
++    [Fact]
++    public void G_F1f_PasteCleaner_Is_Not_Paste()
++    {
++        Assert.False(SeriesMapper.TryMap(Store("Arctic Silver ArctiClean 60ml Kit Thermal Grease Remover & Purifier", 17.96m),
++            SeriesMapper.ThermalPaste, out _, out var why));
++        Assert.Equal("paste cleaner/remover", why);
++    }
++
++    [Fact]
++    public void G_F1g_Untracked_And_MultiSize_Paste_Are_Rejected()
++    {
++        Assert.False(SeriesMapper.TryMap(Store("ARCTIC MX-4 (20 g) Thermal Compound", 6m), SeriesMapper.ThermalPaste, out _, out var why));
++        Assert.Equal("paste size is not tracked (20g)", why);
++        Assert.False(SeriesMapper.TryMap(Store("Thermal Grease 4g/35g", 5m), SeriesMapper.ThermalPaste, out _, out why));
++        Assert.StartsWith("multi-size", why);
++        Assert.Equal(0, SeriesMapper.PasteGramBucket(150m));
++        Assert.Equal(4, SeriesMapper.PasteGramBucket(3.5m));
++        Assert.Equal(4, SeriesMapper.PasteGramBucket(4.4m));
++        Assert.True(SeriesMapper.TryMap(Store("Arctic MX-4 (4 g) Thermal Compound", 6m), SeriesMapper.ThermalPaste, out var part, out _));
++        Assert.Equal("paste-4g-standard", part!.Series.Id);
++    }
++
++    [Theory]
++    [InlineData("Arctic ACTCP00079A MX-6 (2 g) Thermal Compound", "paste-2g-high")]
++    [InlineData("Thermal Grizzly Kryonaut Extreme", "paste-0g-high")]
++    [InlineData("Noctua NT-H1 3.5g Thermal Paste", "paste-0g-standard")]
++    public void G_F1h_KnownPaste_Product_Sets_The_Tier(string title, string seriesId)
++    {
++        Assert.True(SeriesMapper.TryMap(Store(title, 9m), SeriesMapper.ThermalPaste, out var part, out _));
++        Assert.Equal(seriesId, part!.Series.Id);
++    }
++
++    [Fact]
++    public void G_F1h_Stated_Conductivity_Wins_Over_The_ProductTable()
++    {
++        Assert.Equal("paste-4g-low", SeriesMapper.PasteSeries(5m, "Arctic MX-4 4g", 4m, ""));
++    }
++
++    // ---------------------------------------------------------------- (i) fan splitters
++
++    [Fact]
++    public void G_F1i_FanSplitter_Is_Not_A_CableExtension()
++    {
++        Assert.False(SeriesMapper.TryMap(Store("2 /3 /4 Way 4-Pin PWM Fan Splitter Cable", 1.58m),
++            SeriesMapper.CableExtension, out _, out var why));
++        Assert.StartsWith("fan splitter", why);
++        Assert.Equal("fan splitter/hub, not an extension cable",
++            _filter.Evaluate(S("cable-ext"), L("4 Pin Pwm Fan Cable 1 To 2/3/4 Ways Splitter", 3m), null)?.RejectReason);
++        Assert.Null(_filter.Evaluate(S("cable-ext"), L("24 Pin ATX Sleeved Cable Extension Kit", 12m), null)?.RejectReason);
++    }
++
++    // ---------------------------------------------------------------- (j)(k)(l) laptops
++
++    [Fact]
++    public void G_F1j_Laptop_Without_Charger_Is_Flagged()
++    {
++        const string t = "Eluktronics RP-15 G2 Laptop Ryzen 7 | 16GB | 1 TB NVME Win 11 No PS | RTX 4070";
++        Assert.Equal("no", PartListingParser.ParseLaptop(t).ChargerState);
++        Assert.Contains("nocharger", PartListingParser.ParseLaptop(t).States);
++        var part = _filter.Evaluate(new LaptopScanGroup { Gpu = "RTX 4070" }, L(t, 745m), _ => null);
++        Assert.NotNull(part);
++        Assert.Equal("no", part!.ChargerState);
++        Assert.Contains("no charger/AC adapter included", part.FlagReason);
++        Assert.Equal("yes", PartListingParser.ParseLaptop("Eluktronics RP-15 G2 Laptop Win 11 with PS | RTX 4060").ChargerState);
++    }
++
++    [Fact]
++    public void G_F1k_Laptop_Sold_With_Extra_Items_Is_Flagged()
++    {
++        const string t = "Lenovo Legion 5 15.6\" GTX 1650 Ti Gaming Laptop 24GB RAM + Portable Monitor";
++        Assert.True(PartListingFilter.LaptopBundle(t));
++        Assert.False(PartListingFilter.LaptopBundle("ASUS TUF Gaming F15 RTX 3060 16GB RAM 1TB+1TB SSD"));
++        var part = _filter.Evaluate(new LaptopScanGroup { Gpu = "GTX 1650" }, L(t, 500m), _ => null);
++        Assert.NotNull(part);
++        Assert.Contains("sold with extra items (bundle)", part!.FlagReason);
++    }
++
++    [Fact]
++    public void G_F1l_NamedSeries_Does_Not_Take_Another_ScreenSize()
++    {
++        var part = _filter.Evaluate(new LaptopScanGroup { Gpu = "RTX 3070" },
++            L("Acer Nitro 5 17.3\" Ryzen 7 16GB 1TB SSD RTX 3070 Laptop", 700m), _ => null);
++        Assert.NotNull(part);
++        Assert.Equal(LaptopCatalog.GenericIdOf("RTX 3070"), part!.Series.Id);
++        Assert.Equal(15, PartListingFilter.LaptopSizeOf("Lenovo Legion 5 15.6\" RTX 3070"));
++        Assert.Equal(0, PartListingFilter.LaptopSizeOf("ASUS TUF Gaming A15 RTX 3060"));
++    }
++
++    // ---------------------------------------------------------------- (m) "see pictures" marker
++
++    [Fact]
++    public void G_F1m_SeePictures_Marker_Is_A_Flag()
++    {
++        var part = _filter.Evaluate(Cooler("aio-360"),
++            L("Cooler Master Elite Liquid 360 AIO CPU Liquid Cooler ARGB 360mm WHITE *SEE PICT", 60m), null);
++        Assert.Contains("seller asks to look at the pictures", Flags(part));
++        // "Fully tested, see pictures" is normal wording and is not flagged.
++        var fan = _filter.Evaluate(S("fan-120"), L("Cooler Master 120mm case fan Fully Tested See Pictures", 8m), null);
++        Assert.DoesNotContain("look at the pictures", Flags(fan));
++    }
++
++    // ---------------------------------------------------------------- (n) M.2 / mini-PCIe Wi-Fi cards
++
++    [Fact]
++    public void G_F1n_M2_WifiCard_Is_Flagged_In_The_PcieSeries()
++    {
++        var part = _filter.Evaluate(S("wifi-pcie"), L("Intel 7265NGW Dual Band WiFi 2 Port MPCIe WiFi Adapter 0K57GX", 8m), null);
++        Assert.Contains("M.2/mini-PCIe card, not a full-size PCIe card", Flags(part));
++        var full = _filter.Evaluate(S("wifi-pcie"), L("TP-Link Archer T5E PCIe WiFi 6 Bluetooth 5.2 Adapter", 25m), null);
++        Assert.DoesNotContain("M.2/mini-PCIe", Flags(full));
++    }
++
++    // ---------------------------------------------------------------- (o)(p) drives
++
++    [Fact]
++    public void G_F1op_ShortSticks_And_OffList_Brands_Are_Flagged()
++    {
++        Assert.True(SeriesMapper.TryMap(Store("SK Hynix BC711 256GB NVMe M.2 2230 SSD", 20m), SeriesMapper.Drive, out var stick, out _));
++        Assert.Contains("short 2230/2242 stick", stick!.FlagReason);
++        Assert.True(SeriesMapper.TryMap(Store("Timetec 1TB SSD 3D NAND SATA 2.5 Inch", 40m), SeriesMapper.Drive, out var brand, out _));
++        Assert.Contains("drive brand not on the reliability list", brand!.FlagReason);
++        Assert.True(SeriesMapper.TryMap(Store("Samsung 870 EVO 1TB SSD SATA 2.5 Inch", 60m), SeriesMapper.Drive, out var ok, out _));
++        Assert.DoesNotContain("reliability list", ok!.FlagReason);
++    }
++
++    // ---------------------------------------------------------------- (r) phone / multi-port chargers
++
++    [Fact]
++    public void G_F1r_PhoneCharger_Is_Rejected_MultiPort_Is_Flagged()
++    {
++        Assert.False(SeriesMapper.TryMap(Store("120W Super Fast Charge Type C USB Phone Charger With Telescopic Retractable USB C Cable For Iphone 16 15 Samsung Laptop", 9.19m),
++            SeriesMapper.Charger, out _, out var why));
++        Assert.Equal("phone charger", why);
++        Assert.Equal("phone charger", _filter.Evaluate(S("charger-120w"), L("120W Super Fast Charge Type C USB Phone Charger With Telescopic Retractable USB C Cable For Iphone 16 15 Samsung Laptop", 9.19m), null)?.RejectReason);
++        Assert.True(SeriesMapper.TryMap(Store("120W Ultra Fast Charger UK Plug 2-Port USB C Type C Multi Wall Charger", 20m),
++            SeriesMapper.Charger, out var multi, out _));
++        Assert.Contains("multi-port USB charger", multi!.FlagReason);
++    }
++
++    // ---------------------------------------------------------------- P1 / P5 read marker, OEM suffix
++
++    [Theory]
++    [InlineData("Samsung 970 EVO Plus 1TB NVMe SSD Read 3500MB/s", false)]
++    [InlineData("WD SN850X 2TB NVMe Gen4 SSD Seq. Read Speeds Up to 7300MB/s", false)]
++    [InlineData("AMD Ryzen 5 5600 CPU *** READ ***", true)]
++    [InlineData("Intel i7-4790 *read*", true)]
++    public void P1_ReadSpeed_Is_Not_A_ReadMarker(string title, bool marker)
++    {
++        Assert.Equal(marker, PartListingFilter.ReadMarker(title));
++    }
++
++    [Fact]
++    public void P5_ForSystem_Suffix_Is_Excused_For_Drives_Too()
++    {
++        Assert.True(PartListingFilter.OemUpgradeExcused(PartKind.Drive, "Samsung 870 EVO 1TB SSD for Dell Latitude"));
++        Assert.False(PartListingFilter.OemUpgradeExcused(PartKind.Drive, "Caddy for Dell Latitude"));
++        Assert.True(PartListingFilter.OemUpgradeExcused(PartKind.Ram, "8GB DDR4 SO-DIMM for Lenovo ThinkPad"));
++    }
++
++    // ---------------------------------------------------------------- P2 / P7 / P8 named rejects, accessory families
++
++    [Fact]
++    public void P2_OtherAccessorySeries_Need_Their_Own_Product()
++    {
++        Assert.Equal("not this accessory product", _filter.Evaluate(S("zip-ties"), L("CPU Cooler 120mm fan", 9m), null)?.RejectReason);
++        Assert.Null(_filter.Evaluate(S("zip-ties"), L("100pcs Nylon Zip Ties 4 Inch", 5m), null)?.RejectReason);
++    }
++
++    [Fact]
++    public void P7_Cooler_Rejects_Name_Their_Reason()
++    {
++        Assert.Equal("cooler accessory (bracket, mounting kit, paste, laptop heatsink)",
++            _filter.Evaluate(Cooler("cooler-air"), L("Cooler Master Hyper 212 mounting bracket kit", 9m), null)?.RejectReason);
++        Assert.False(string.IsNullOrEmpty(_filter.Evaluate(Cooler("cooler-air"), L("Noctua NT-H1 10g Thermal Paste", 9m), null)?.RejectReason));
++    }
++
++    [Fact]
++    public void P8_Monitor_Rejects_Name_Their_Reason()
++    {
++        Assert.Contains("not a tracked desktop monitor size",
++            _filter.Evaluate(Monitor("-1080p"), L("15 inch portable monitor", 40m), null)?.RejectReason);
++    }
++
++    // ---------------------------------------------------------------- P9 / P10 accessory price bounds
++
++    [Fact]
++    public void P9P10_AccessoryBounds_Are_PerFamily()
++    {
++        Assert.Equal(120.0, PartListingFilter.AccessoryBounds(S("paste-4g-standard")).max);
++        Assert.Equal(40.0, PartListingFilter.AccessoryBounds(S("zip-ties")).max);
++        Assert.Equal(400.0, PartListingFilter.AccessoryBounds(S("wifi-pcie")).max);
++        var cheap = _filter.Evaluate(S("zip-ties"), L("100pcs Nylon Zip Ties 4 Inch", 2.5m), null);
++        Assert.DoesNotContain("scam floor", Flags(cheap));
++        Assert.Contains("outside sanity range", _filter.Evaluate(S("zip-ties"), L("100pcs Nylon Zip Ties 4 Inch", 60m), null)?.RejectReason);
++    }
++
++    // ---------------------------------------------------------------- G-F2 named laptop queries
++
++    [Theory]
++    [InlineData("laptop-asus-tuf-gaming-a15-rtx3060", "ASUS TUF Gaming A15 RTX 3060 laptop")]
++    [InlineData("laptop-hp-victus-16-rtx3070", "HP Victus 16 RTX 3070 laptop")]
++    [InlineData("laptop-lenovo-legion-5-pro-rtx3070", "Lenovo Legion 5 Pro RTX 3070 laptop")]
++    public void G_F2_NamedModelSeries_Query_Carries_The_ModelName(string id, string query)
++    {
++        Assert.Equal(query, LaptopCatalog.Series.First(s => s.Id == id).SearchQuery);
++        var group = PartsCatalog.LaptopGroups.First(g => g.Id == "laptopgrp-" + id);
++        Assert.Equal(query, group.SearchQuery);
++        Assert.Equal(query + " -sleeve -bag -dock -skin -shell -hinge -motherboard -desktop -lot -keychain",
++            PartsCatalog.SpecFor(group).Query);
++    }
++
++    [Fact]
++    public void G_F2_GenericFamilySeries_Keep_The_Broad_Query()
++    {
++        Assert.Equal("RTX 3060", PartsCatalog.LaptopGroups.First(g => g.Id == "laptopgrp-rtx-3060").SearchQuery);
++        Assert.DoesNotContain(",", PartsCatalog.LaptopGroups.SelectMany(g => PartsCatalog.SpecFor(g).Query.Split(' ')).Where(t => t.Contains(",")));
++    }
++}

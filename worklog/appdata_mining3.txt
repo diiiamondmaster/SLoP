@@ -1,0 +1,213 @@
+
+######## 0. END TIME / TS SAMPLES
+('2026-12-09T20:37:45.9859710Z', '', 'aliexpress', 62.79, '')
+('2026-12-09T20:37:45.9859710Z', '', 'aliexpress', 42.52, '')
+('2026-12-09T20:37:45.9859710Z', '', 'aliexpress', 13.95, '')
+
+######## 1. SUSPICIOUS TITLES THAT WERE STORED AS CLEAN (since 2026-12-03)
+
+--- bare LCD panel: first matches
+cooler-aio-360 | 59.99 | newegg | end  | KurieTim 360mm AIO Cooler, CPU Liquid Cooling with 3x120mm ARGB PWM Fan 1800 RPM, 2700 RPM Pump, LCD Screen, Low Noise AIO Liquid CPU Cooler - Intel LGA 1700/1200 AMD AM5
+mon-27-1440p | 93.28 | aliexpress | end  | Original 27 Inch LCD Screen LM270WQ4-SSA1 LM270WQ4-SSC1 LM270WQ4-SSE1 LM270WQ4-SSH1 LCD Screen 2560x1440
+cooler-aio-360 | 95.9 | newegg | end  | Thermalright Frozen Warframe 360 SE ARGB BLACK V2 360mm AIO Liquid CPU Cooler, 2" LCD Screen 3000RPM Pump, 3×TL-M12Q 120mm PWM Daisy-Chain Fans, for AMD AM5/AM4 and Intel
+cooler-aio-280 | 109.99 | newegg | end  | Lian-Li Galahad II LCD TL Liquid CPU Cooler 280mm AIO - 2X 140 RGB TL Wireless Fans - 2.88 IPS LCD Screen - Black (GA2ALCD28TLW)
+cooler-aio-360 | 159.9 | newegg | end  | Lian Li Hydroshift II-C 360CL RGB Liquid CPU Cooler - 360mm AIO - 3X 120 RGB Fans - 2.1 IPS LCD Screen - 3 Control Mode - Flexible Tubes Clamp - LGA 1851/1700, AMD AM5/AM
+cooler-aio-360 | 169.79 | aliexpress | end  | Power Train GE360 AIO Liquid CPU Cooler With Custom LCD Screen 360mm Liquid Cooler for LGA1700 1851 115X 20XX AM5 AM4 Gaming PC
+
+--- E3-1200 in a board title: first matches
+mobo-lga-1200 | 39.99 | ebay | end  | Supermicro Socket H4 LGA1151 E3-1200 v5/v6 & 6th/7th M.2 Motherboard X11SSW-4TF
+mobo-lga-1200 | 39.99 | ebay | end  | Supermicro Socket H4 LGA1151 E3-1200 v5/v6 & 6th/7th M.2 Motherboard X11SSW-4TF
+mobo-lga-1200 | 39.99 | ebay | end  | Supermicro Socket H4 LGA1151 E3-1200 v5/v6 & 6th/7th M.2 Motherboard X11SSW-4TF
+mobo-lga-1200 | 39.99 | ebay | end  | Supermicro Socket H4 LGA1151 E3-1200 v5/v6 & 6th/7th M.2 Motherboard X11SSW-4TF
+mobo-lga-1200 | 39.99 | ebay | end  | Supermicro Socket H4 LGA1151 E3-1200 v5/v6 & 6th/7th M.2 Motherboard X11SSW-4TF
+mobo-lga-1200 | 39.99 | ebay | end  | Supermicro Socket H4 LGA1151 E3-1200 v5/v6 & 6th/7th M.2 Motherboard X11SSW-4TF
+
+--- pico / DC-DC / NUC power supply: first matches
+case-itx | 56.59 | aliexpress | end  | All Aluminum Chassis Small Desktop Computer Case PSU HTPC Mini ITX PC HTPC Mini-ITX Computer Chassis Support DC Pico PSU USB3.0
+charger-230w | 64.11 | newegg | end  | 230W Charger Fit for MSI GS66 GS75 GS76 Stealth, Intel NUC PC Kits, Eluktronics, Gigabyte Aorus 15 15G 15P 17 Aero 5 15 16 OLED X16 Laptop, Chicony A17-230P1A, FSP230-AJA
+case-itx | 90.0 | aliexpress | end  | RGEEK L65 All Aluminum Chassis Small Desktop Computer Case PSU HTPC Mini ITX PC Cases, Support PICO PSU External Power Supply
+psu-500w | 159.72 | aliexpress | end  | Almost New Original Power Supply For FSP Intel NUC9 500W For FSP500-30AS
+
+--- paste cleaner / remover: first matches
+paste-4g-unrated | 9.99 | newegg | end  | Arctic ACTCP00092A MX-7 (4g) with 6pcs MX Cleaner PREMIUM Performance Thermal Compound
+paste-60g-unrated | 17.96 | newegg | end  | Arctic Silver ArctiClean 60ml Kit Thermal Grease Remover & Purifier
+
+--- see pictures: first matches
+cpu-i7-4790 | 37.22 | ebay | end  | Intel i7-4790 CPU LGA1150 Fully Tested See Pictures
+cpu-i7-4790 | 37.22 | ebay | end  | Intel i7-4790 CPU LGA1150 Fully Tested See Pictures
+cooler-aio-360 | 41.99 | ebay | end  | Cooler Master Elite Liquid 360 AIO CPU Liquid Cooler ARGB 360mm WHITE *SEE PICT
+cooler-aio-360 | 41.99 | ebay | end  | Cooler Master Elite Liquid 360 AIO CPU Liquid Cooler ARGB 360mm WHITE *SEE PICT
+cooler-aio-360 | 41.99 | ebay | end  | Cooler Master Elite Liquid 360 AIO CPU Liquid Cooler ARGB 360mm WHITE *SEE PICT
+cooler-aio-360 | 41.99 | ebay | end  | Cooler Master Elite Liquid 360 AIO CPU Liquid Cooler ARGB 360mm WHITE *SEE PICT
+
+--- no power supply wording: first matches
+rx-6400 | 170.0 | ebay | end  | AMD Radeon RX 6400 Low Profile 4GB GDDR6 PCIe 4.0 Single Slot No Power
+rx-6400 | 170.0 | ebay | end  | AMD Radeon RX 6400 Low Profile 4GB GDDR6 PCIe 4.0 Single Slot No Power
+rx-6400 | 170.0 | ebay | end  | AMD Radeon RX 6400 Low Profile 4GB GDDR6 PCIe 4.0 Single Slot No Power
+rx-6400 | 170.0 | ebay | end  | AMD Radeon RX 6400 Low Profile 4GB GDDR6 PCIe 4.0 Single Slot No Power
+rx-6400 | 170.0 | ebay | end  | AMD Radeon RX 6400 Low Profile 4GB GDDR6 PCIe 4.0 Single Slot No Power
+rx-6400 | 170.0 | ebay | end  | AMD Radeon RX 6400 Low Profile 4GB GDDR6 PCIe 4.0 Single Slot No Power
+
+--- mini PCIe / M.2 card in wifi-pcie: first matches
+wifi-pcie | 10.5 | ebay | end  | Intel 7265NGW Dual Band WiFi 2 Port MPCIe WiFi Adapter 0K57GX
+wifi-pcie | 10.53 | ebay | end  | HP 915622-001 915623-001 Realtek RTL8822BE WiFi BT PCIe m.2 NGFF Combo Adapter
+paste-0g-standard | 11.39 | newegg | end  | PTM7950 40x40x0.2mm Phase Change Material Thermal Pad, 8.5W/mK High Conductivity Silicone Grease Thermal Paste for PS5 Steam Deck CPU GPU SSD M.2 Laptop
+paste-0g-standard | 11.39 | newegg | end  | PTM7950 31x50x0.2mm Phase Change Material Thermal Pad, 8.5W/mK High Conductivity Silicone Grease Thermal Paste for PS5 Steam Deck CPU GPU SSD M.2 Laptop
+paste-0g-standard | 12.99 | newegg | end  | PTM7950 40x40x0.2mm Phase Change GPU Thermal Pad, High Conductive Silicone Grease 8.5W/mK CPU Thermal Paste for PS5 Steam Deck CPU GPU SSD M.2 Laptop
+paste-0g-standard | 15.59 | newegg | end  | PTM7950 80x40x0.2mm Phase Change Material Thermal Pad, 8.5W/mK High Conductivity Silicone Grease Thermal Paste for PS5 Steam Deck CPU GPU SSD M.2 Laptop
+
+--- bundle wording: first matches
+cooler-air | 19.99 | newegg | end  | Vetroo V5 Black CPU Air Cooler w/ Addressable RGB Lights Sync 5 Heat Pipes 120mm FDB PWM Processor 200W TDP Cooler for Intel LGA 1851/1700/1200/115X AMD AM5/AM4
+cooler-air | 24.99 | newegg | end  | Vetroo V5 Pink CPU Air Cooler w/ w/Addressable RGB Lights Sync 5 Heat Pipes 120mm FDB PWM Processor 200W TDP Cooler for Intel LGA 1851/1700/1200/115X AMD AM5/AM4
+cooler-air | 24.99 | newegg | end  | Vetroo V5 White CPU Air Cooler w/ w/Addressable RGB Lights Sync 5 Heat Pipes 120mm FDB PWM Processor 200W TDP Cooler for Intel LGA 1851/1700/1200/115X AMD AM5/AM4
+cooler-aio-240 | 36.69 | ebay | end  | NZXT Kraken Plus 240mm AIO Liquid CPU Cooler  RL-KN240-B2 Black (1)
+cooler-aio-240 | 36.69 | ebay | end  | NZXT Kraken Plus 240mm AIO Liquid CPU Cooler  RL-KN240-B2 Black (1)
+cooler-aio-240 | 36.69 | ebay | end  | NZXT Kraken Plus 240mm AIO Liquid CPU Cooler  RL-KN240-B2 Black (1)
+
+--- blade / server appliance board: first matches
+ram-ddr3-reg-8gb | 8.99 | ebay | end  | Dell PowerEdge R815 - 8GB DDR3-1333 PC3-10600 ECC Registered
+ram-ddr3-reg-8gb | 8.99 | ebay | end  | Dell PowerEdge R910 - 8GB DDR3-1333 PC3-10600 ECC Registered
+ram-ddr3-reg-8gb | 8.99 | ebay | end  | Dell PowerEdge T310 - 8GB DDR3-1333 PC3-10600 ECC Registered
+ram-ddr3-reg-8gb | 8.99 | ebay | end  | Dell PowerEdge T610 11G - 8GB DDR3-1333 PC3-10600 ECC Registered
+ram-ddr3-reg-8gb | 8.99 | ebay | end  | Dell PowerEdge T610 - 8GB DDR3-1333 PC3-10600 ECC Registered
+ram-ddr3-reg-8gb | 8.99 | ebay | end  | Dell PowerEdge R715 - 8GB DDR3-1333 PC3-10600 ECC Registered
+
+--- board+CPU combo wording: first matches
+mobo-lga-2011 | 42.99 | aliexpress | end  | X79 Motherboard With For LGA2011 E5 2670V2 CPU
+
+--- multi-size paste: first matches
+paste-0g-unrated | 6.42 | aliexpress | end  | Thermal Conductive Grease Paste Silicone Plaster Heat Sink Compound For Cpu Computer GD007 GD2 Heat-Dissipating Silicone Paste
+charger-65w | 7.99 | ebay | end  | 65W Genuine HP ProBook 450 640 650 840 850 G1 G2 Laptop Charger AC Power Adapter
+charger-65w | 7.99 | ebay | end  | 65W Genuine HP ProBook 450 640 650 840 850 G1 G2 Laptop Charger AC Power Adapter
+charger-65w | 7.99 | ebay | end  | 65W Genuine HP ProBook 450 640 650 840 850 G1 G2 Laptop Charger AC Power Adapter
+charger-65w | 7.99 | ebay | end  | 65W Genuine HP ProBook 450 640 650 840 850 G1 G2 Laptop Charger AC Power Adapter
+charger-65w | 7.99 | ebay | end  | 65W Genuine HP ProBook 450 640 650 840 850 G1 G2 Laptop Charger AC Power Adapter
+
+--- splitter / hub in cable-ext: first matches
+cable-ext | 1.58 | aliexpress | end  | 2 /3 /4 Way 4-Pin PWM Fan Splitter Cable Sleeved Braided Adapter Computer PC Fan Power Extension Cable Converter 0.25m 0.6m 0.8m
+cable-ext | 3.48 | aliexpress | end  | 4 Pin Pwm Fan Cable 1 To 2/3/4 Ways Splitter Black Sleeved PWM Extension Cables 27cm Extension Cable Connector
+cable-ext | 4.77 | aliexpress | end  | Coolcirc 4Pin PWM Fan Cable 1 To 4/3/2/1 Ways Splitter Black Sleeved Extension Cable Connector Pwm Extension Cables
+cable-ext | 4.91 | aliexpress | end  | 3/4 Pin PWM Fan Cable 1 to 3 Ways Splitter Black Sleeved Extension Cable PMW Fan Connector Cord Lines Computer Wires
+cable-ext | 6.11 | aliexpress | end  | 3/4 Pin PWM Fan Cable 1 to 3 Ways Splitter Black Sleeved Extension Cable PMW Fan Connector Cord Lines Computer Wires
+argb-controller | 11.54 | newegg | end  | 8-Port 2-in-1 PWM & ARGB Controller Hub, 12V 4Pin Fan + 5V 3Pin AURA RGB Hub with IR Remote, PMMA Case & Magnetic Standoff
+
+--- mining board: first matches
+mobo-lga-1151-v1 | 37.99 | ebay | end  | Biostar TB250-BTC LGA 1151 ATX Intel DDR4 Motherboard
+mobo-lga-1151-v1 | 37.99 | ebay | end  | Biostar TB250-BTC LGA 1151 ATX Intel DDR4 Motherboard
+mobo-lga-1151-v1 | 37.99 | ebay | end  | Biostar TB250-BTC LGA 1151 ATX Intel DDR4 Motherboard
+mobo-lga-1151-v1 | 37.99 | ebay | end  | Biostar TB250-BTC LGA 1151 ATX Intel DDR4 Motherboard
+mobo-lga-1151-v1 | 37.99 | ebay | end  | Biostar TB250-BTC LGA 1151 ATX Intel DDR4 Motherboard
+mobo-lga-1151-v1 | 37.99 | ebay | end  | Biostar TB250-BTC LGA 1151 ATX Intel DDR4 Motherboard
+
+--- phone charger wording: first matches
+charger-120w | 6.34 | aliexpress | end  | USB C 120W Gan Super Fast PD Charger For Laptop Tablets iPhone 15 iPad Macbook OPPO Samsung Xiaomi USB Quick Charging Adapter
+charger-120w | 9.19 | aliexpress | end  | 120W Super Fast Charge Type C USB Phone Charger With Telescopic Retractable USB C Cable For Iphone 16 15 Samsung Laptop
+charger-150w | 9.9 | aliexpress | end  | 150W GaN USB C Fast Charger 4 Ports PD 3.0 QC 3.0 Wall Adapter for iPhone 15 Pro Samsung Xiaomi Laptop MacBook Travel Plug EU/US
+charger-120w | 14.0 | aliexpress | end  | 120W Ultra Fast Charger UK Plug 2-Port USB C Type C Multi Wall Charger Turbo Charging Power Adapter For iPhone Samsung Laptop
+paste-0g-unrated | 15.19 | aliexpress | end  | Thermal Grease Paste MaAnt Thermal Grease Paste Gel For Mobile Phone Motherboard CPU Graphics Card Heat Dissipation Conduction Rapid Cooling
+charger-120w | 23.79 | aliexpress | end  | 120W GaN USB C Fast Charger PD Type C Wall Charger Power Adapter Foldable US Plug Compact Laptop Charger Block for MacBook Pro Air Dell XPS HP Lenovo ThinkPad iPad Pro iP
+
+--- short M.2 stick: first matches
+drv-nvme3-256gb | 23.48 | ebay | end  | SK Hynix BC711 256GB NVMe M.2 2230 SSD PCIe HFM256GD3GX013N Solid State WT045
+drv-nvme3-256gb | 23.48 | ebay | end  | SK Hynix BC711 256GB NVMe M.2 2230 SSD PCIe HFM256GD3GX013N Solid State WT045
+drv-nvme3-256gb | 23.99 | ebay | end  | SSSTC CL1-3D256-Q11 256GB M.2 2230 NVMe PCIe Gen3x4 SSD Solid State Drive
+drv-nvme3-256gb | 23.99 | ebay | end  | SSSTC CL1-3D256-Q11 256GB M.2 2230 NVMe PCIe Gen3x4 SSD Solid State Drive
+drv-nvme3-256gb | 23.99 | ebay | end  | SSSTC CL1-3D256-Q11 256GB M.2 2230 NVMe PCIe Gen3x4 SSD Solid State Drive
+drv-nvme3-256gb | 23.99 | ebay | end  | SSSTC CL1-3D256-Q11 256GB M.2 2230 NVMe PCIe Gen3x4 SSD Solid State Drive
+
+--- unknown-brand SSD: first matches
+ram-ddr3-8gb | 19.99 | newegg | end  | Timetec 8GB DDR3 1600MHz(DDR3-1600) PC3-12800 Non-ECC Unbuffered 1.5V CL11 2Rx8 Dual Rank 240 Pin UDIMM Desktop PC Computer Memory RAM Module Upgrade
+drv-sata-ssd-256gb | 34.99 | newegg | end  | Timetec 256GB SSD 3D NAND SATA III 6Gb/s 2.5 Inch 7mm (0.28") Read Speed Up to 550 MB/s SLC Cache Performance Boost Internal Solid State Drive for PC Computer Desktop and
+drv-sata-ssd-256gb | 39.99 | newegg | end  | KingSpec P3 SSD 256GB Internal 2.5" Solid State Drive 2.5 Inch SATA III 3D NAND Flash Data Storage, Speed up to 560MB/s, laptop PC Desktop compatible, Black
+drv-sata-ssd-256gb | 39.99 | newegg | end  | GUDGA SSD Internal Solid State Drive 2.5 Inch 256GB SATA III 3D TLC NAND Flash 6Gbps Data Storage for PC Laptop Desktop Transfer
+drv-m2-sata-256gb | 39.99 | newegg | end  | GUDGA M.2 2280 256GB SSD NGFF M.2 SATA III 6Gb/s Internal Solid State Drive Hard Disk Data Storage for PC Desktop Laptop
+drv-m2-sata-256gb | 41.99 | newegg | end  | Bestoss M.2 SATA III 6Gb/s NGFF 256GB SSD 3D NAND Solid State Drive M2 2280, Dynamic SLC Cache, Read Speed up to 550MB/s, Compatible with Laptop and PC Desktop 256GB
+
+--- mixed brands RAM: first matches
+ram-ddr3-4gb | 8.75 | ebay | end  | 4GB DDR3 1600 MHz DIMM RAM Mixed Brands
+ram-ddr3-4gb | 8.75 | ebay | end  | 4GB DDR3 1600 MHz DIMM RAM Mixed Brands
+ram-ddr3-4gb | 8.75 | ebay | end  | 4GB DDR3 1600 MHz DIMM RAM Mixed Brands
+ram-ddr3-4gb | 8.75 | ebay | end  | 4GB DDR3 1600 MHz DIMM RAM Mixed Brands
+ram-ddr3-4gb | 8.75 | ebay | end  | 4GB DDR3 1600 MHz DIMM RAM Mixed Brands
+ram-ddr3-4gb | 8.75 | ebay | end  | 4GB DDR3 1600 MHz DIMM RAM Mixed Brands
+
+--- multi-size monitor: first matches
+zip-ties | 28.49 | newegg | end  | Reusable Zip Ties Assorted 6 8 10 Inch (200 Pack) Releasable Nylon Cable Zip Ties 50 Lbs Tensile Strength,Thick Reusable Wire Ties Outdoor Indoor Purpose
+zip-ties | 41.67 | newegg | end  | 14 Inch Black Zip Ties 100 Pack 50lb Strength UV Resistant Long Nylon Cable Ties Self-Locking 14 Tie Wraps
+zip-ties | 57.8 | newegg | end  | Zip Ties Heavy Duty 12 inch (1000 Pack) Double-sided Toothed 85 lb Delivering 1.7X Tensile Strength in the Same Specs Black Cable Ties
+zip-ties | 62.98 | newegg | end  | Zcpotizi White Zip Ties 12 Inch 2000 Pack Bulk 0.19" width Heavy Duty Cable Ties 50 lbs Tensile Strength UV Resistant Nylon Self Locking Wire Ties for Indoor Outdoor Indu
+mon-24-1440p | 66.39 | aliexpress | end  | 24 inch 144hz monitor 27 ultra-thin high definition curved desktop computer gaming 2K monitoring screen
+mon-24-1080p | 92.79 | newegg | end  | LiteVis 24 Inch 1500R Curved Gaming Monitor FHD 1080P VA Panel 100Hz Adaptive Sync 99% sRGB TÜV Eye Care HDMI VGA Tilt Adjustable for Immersive Gameplay
+
+--- GB in wrong place / capacity words: first matches
+wifi-usb | 9.98 | ebay | end  | NETGEAR WNA3100 N300 Wi-Fi USB Wireless Adapter Tested
+cpu-i5-2400 | 10.0 | ebay | end  | ✔️ Intel Core i5-2400 3.1GHz Quad-Core CPU Processor SR08Q Tested Good
+cpu-i5-2400 | 10.0 | ebay | end  | ✔️ Intel Core i5-2400 3.1GHz Quad-Core CPU Processor SR08Q Tested Good
+cpu-i5-2400 | 10.0 | ebay | end  | ✔️ Intel Core i5-2400 3.1GHz Quad-Core CPU Processor SR08Q Tested Good
+cpu-i5-2400 | 10.0 | ebay | end  | ✔️ Intel Core i5-2400 3.1GHz Quad-Core CPU Processor SR08Q Tested Good
+cpu-i5-2400 | 10.0 | ebay | end  | ✔️ Intel Core i5-2400 3.1GHz Quad-Core CPU Processor SR08Q Tested Good
+
+######## 2. LATEST PRICE POINT VS CHEAPEST LIVE CLEAN SNAPSHOT (all sources)
+series with a latest point: 465 | series where a LIVE clean snapshot from another source is >5% cheaper than the latest low: 2
+('ram-ddr3-64gb', 591.48, 'newegg', 195.0, 'ebay', 67)
+('ram-ddr5-32gb', 479.99, 'newegg', 405.0, 'ebay', 16)
+--- latest point source by kind
+[(('arc', 'ebay'), 5), (('argb', 'newegg'), 1), (('cable', 'aliexpress'), 2), (('case', 'newegg'), 6), (('charger', 'aliexpress'), 9), (('cooler', 'newegg'), 4), (('cpu', 'ebay'), 167), (('drv', 'newegg'), 23), (('drv', 'ebay'), 1), (('fan', 'ebay'), 2), (('gt', 'ebay'), 1), (('gtx', 'ebay'), 14), (('laptop', 'ebay'), 43), (('mobo', 'newegg'), 11), (('mobo', 'aliexpress'), 2), (('mon', 'newegg'), 12), (('mon', 'ebay'), 3), (('paste', 'aliexpress'), 25), (('paste', 'newegg'), 6), (('psu', 'aliexpress'), 10), (('radeon', 'ebay'), 1), (('ram', 'newegg'), 33), (('ram', 'ebay'), 6), (('rtx', 'ebay'), 37), (('rx', 'ebay'), 35), (('titan', 'ebay'), 3), (('wifi', 'ebay'), 2), (('zip', 'aliexpress'), 1)]
+
+######## 3. QUOTA BY CATEGORY (target_stats: kind -> targets, scans, calls)
+cpu [173, 4248, 6034]
+gpu [98, 2084, 3581]
+part [68, 1274, 1984]
+ram-group [25, 628, 1120]
+drive-group [18, 438, 811]
+laptop-group [17, 322, 618]
+
+######## 4. LAPTOP SEARCH YIELD (latest price points)
+43 laptop series: listings found 7896, valid 1164 (14.7%)
+--- all series: found vs valid by prefix
+laptop: series 43, found 7896, valid 1164
+cpu: series 167, found 13545, valid 7119
+rtx: series 37, found 4022, valid 1253
+rx: series 35, found 2281, valid 1064
+ram: series 39, found 1626, valid 876
+gtx: series 14, found 1302, valid 602
+drv: series 24, found 574, valid 407
+titan: series 3, found 230, valid 151
+mon: series 15, found 283, valid 245
+radeon: series 1, found 100, valid 67
+gt: series 1, found 100, valid 71
+arc: series 5, found 66, valid 37
+psu: series 10, found 80, valid 80
+mobo: series 13, found 398, valid 398
+cooler: series 4, found 201, valid 201
+case: series 6, found 317, valid 317
+charger: series 9, found 166, valid 166
+fan: series 2, found 32, valid 32
+wifi: series 2, found 30, valid 30
+paste: series 31, found 164, valid 164
+zip: series 1, found 28, valid 28
+cable: series 2, found 38, valid 38
+argb: series 1, found 24, valid 24
+
+######## 5. EBAY FLAGGED SHARE BY PREFIX
+radeon: flagged 80 of 160 (50%)
+mon: flagged 951 of 2131 (45%)
+charger: flagged 1048 of 2620 (40%)
+rx: flagged 1452 of 3782 (38%)
+psu: flagged 1046 of 2750 (38%)
+laptop: flagged 2089 of 5672 (37%)
+cpu: flagged 4989 of 17044 (29%)
+titan: flagged 81 of 321 (25%)
+wifi: flagged 6 of 25 (24%)
+arc: flagged 44 of 186 (24%)
+ram: flagged 1463 of 6631 (22%)
+cooler: flagged 167 of 772 (22%)
+rtx: flagged 629 of 3007 (21%)
+drv: flagged 873 of 4339 (20%)
+gt: flagged 17 of 102 (17%)
+mobo: flagged 301 of 2160 (14%)
+gtx: flagged 154 of 1196 (13%)
+case: flagged 0 of 318 (0%)
+
+######## 6. PRICE POINTS WITH avg_low3 NONE (fewer than 3 clean) by prefix
+[('cpu', 167), ('laptop', 43), ('rtx', 37), ('rx', 35), ('gtx', 14), ('arc', 5), ('titan', 3), ('mon', 3), ('fan', 2), ('wifi', 2), ('gt', 1), ('radeon', 1), ('drv', 1)]

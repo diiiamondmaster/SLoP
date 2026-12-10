@@ -1,0 +1,271 @@
+######## 1. FILES
+gpuscout-20261128.log: 145 records, 2026-11-28 21:13:14 .. 2026-11-28 21:25:52, levels {'WARN': 2, 'ERROR': 2, 'INFO': 141}
+gpuscout-20261129.log: 1417 records, 2026-11-29 05:12:26 .. 2026-11-29 23:18:18, levels {'INFO': 1404, 'ERROR': 13}
+gpuscout-20261130.log: 1346 records, 2026-11-30 00:00:13 .. 2026-11-30 23:59:57, levels {'INFO': 1072, 'ERROR': 274}
+gpuscout-20261201.log: 2453 records, 2026-12-01 00:00:00 .. 2026-12-01 20:01:14, levels {'INFO': 2375, 'ERROR': 78}
+gpuscout-20261202.log: 691 records, 2026-12-02 08:36:10 .. 2026-12-02 20:02:50, levels {'INFO': 691}
+gpuscout-20261203.log: 1891 records, 2026-12-03 00:40:45 .. 2026-12-03 20:09:26, levels {'INFO': 1765, 'ERROR': 126}
+gpuscout-20261204.log: 1345 records, 2026-12-04 01:03:59 .. 2026-12-04 22:55:25, levels {'INFO': 1345}
+gpuscout-20261205.log: 1293 records, 2026-12-05 00:12:30 .. 2026-12-05 17:43:16, levels {'INFO': 1275, 'ERROR': 18}
+slop-20261205.log: 611 records, 2026-12-05 18:34:07 .. 2026-12-05 23:12:15, levels {'INFO': 611}
+slop-20261206.log: 3416 records, 2026-12-06 13:08:43 .. 2026-12-06 23:59:58, levels {'INFO': 3415, 'ERROR': 1}
+slop-20261207.log: 6769 records, 2026-12-07 00:00:02 .. 2026-12-07 20:41:34, levels {'INFO': 6769}
+slop-20261208.log: 1442 records, 2026-12-08 14:41:14 .. 2026-12-08 21:00:47, levels {'INFO': 1442}
+slop-20261209.log: 34 records, 2026-12-09 13:32:55 .. 2026-12-09 20:07:01, levels {'INFO': 32, 'WARN': 2}
+update.log: 0 records, - .. -, levels {}
+total records: 22853
+
+######## 2. MOST COMMON MESSAGE SHAPES (count, distinct raw messages, per day)
+days: 2026-11-28, 2026-11-29, 2026-11-30, 2026-12-01, 2026-12-02, 2026-12-03, 2026-12-04, 2026-12-05, 2026-12-06, 2026-12-07, 2026-12-08, 2026-12-09
+  1. n=  2604 raw= 1166 levels={'INFO': 2604} |   <target>: avg(lowest <n>) $<n> | lowest $<n> | <n> flagged for review (<listing>)
+       days: 2026-11-28=67, 2026-11-29=655, 2026-11-30=198, 2026-12-01=256, 2026-12-02=66, 2026-12-03=168, 2026-12-04=148, 2026-12-05=200, 2026-12-06=291, 2026-12-07=446, 2026-12-08=109
+  2. n=  2419 raw=  539 levels={'INFO': 2419} |   <target>: avg(lowest <n>) $<n> | gaming <n>/work <n> = <n> pts/$ | <n> flagged (<listing>)
+       days: 2026-12-04=319, 2026-12-05=428, 2026-12-06=508, 2026-12-07=960, 2026-12-08=204
+  3. n=  1149 raw=  388 levels={'INFO': 1149} |   <target>: avg(lowest <n>) $<n> | lowest $<n> | <n> flagged
+       days: 2026-12-01=36, 2026-12-02=9, 2026-12-03=20, 2026-12-04=30, 2026-12-05=112, 2026-12-06=285, 2026-12-07=540, 2026-12-08=117
+  4. n=  1133 raw=  229 levels={'INFO': 1133} |   <target>: avg(lowest <n>) $<n> | gaming <n>/work <n> = <n> pts/$ (<listing>)
+       days: 2026-12-04=142, 2026-12-05=178, 2026-12-06=244, 2026-12-07=464, 2026-12-08=105
+  5. n=  1035 raw=  341 levels={'INFO': 1035} |   <target>: avg(lowest <n>) $<n> | lowest $<n> (<listing>)
+       days: 2026-11-28=2, 2026-11-29=21, 2026-11-30=7, 2026-12-01=41, 2026-12-02=10, 2026-12-03=78, 2026-12-04=111, 2026-12-05=135, 2026-12-06=179, 2026-12-07=366, 2026-12-08=85
+  6. n=   944 raw=  512 levels={'INFO': 944} |   <target>: avg(lowest <n>) $<n> | <n> PassMark = <n> pts/$ | <n> flagged (<listing>)
+       days: 2026-11-30=137, 2026-12-01=401, 2026-12-02=94, 2026-12-03=312
+  7. n=   924 raw=  368 levels={'INFO': 924} |   <target>: avg(lowest <n>) $<n>/GB | lowest $<n>/GB ($<n>) | <n> flagged
+       days: 2026-12-01=186, 2026-12-02=56, 2026-12-03=55, 2026-12-04=24, 2026-12-05=100, 2026-12-06=163, 2026-12-07=282, 2026-12-08=58
+  8. n=   909 raw=  306 levels={'INFO': 909} |   <target>: avg(lowest <n>) $<n>/GB | lowest $<n>/GB (<listing>)
+       days: 2026-12-01=187, 2026-12-02=59, 2026-12-03=194, 2026-12-04=100, 2026-12-05=74, 2026-12-06=79, 2026-12-07=180, 2026-12-08=36
+  9. n=   595 raw=  106 levels={'INFO': 595} |   <target>: avg(lowest <n>) $<n> | lowest $<n>
+       days: 2026-12-01=4, 2026-12-02=1, 2026-12-03=10, 2026-12-05=27, 2026-12-06=172, 2026-12-07=316, 2026-12-08=65
+ 10. n=   558 raw=  269 levels={'INFO': 558} |   <target>: avg(lowest <n>) $<n> | lowest $<n> ($<n>/GB) | <n> flagged
+       days: 2026-12-01=107, 2026-12-02=26, 2026-12-03=68, 2026-12-04=51, 2026-12-05=62, 2026-12-06=67, 2026-12-07=141, 2026-12-08=36
+ 11. n=   461 raw=   44 levels={'INFO': 461} |   <target>: no valid listings found.
+       days: 2026-11-28=2, 2026-11-29=19, 2026-11-30=9, 2026-12-01=12, 2026-12-02=5, 2026-12-03=14, 2026-12-04=21, 2026-12-05=57, 2026-12-06=100, 2026-12-07=182, 2026-12-08=40
+ 12. n=   384 raw=  273 levels={'ERROR': 384} |   <target>: eBay rate limit / server error (<n>); retrying.
+       days: 2026-11-29=13, 2026-11-30=273, 2026-12-01=78, 2026-12-03=20
+ 13. n=   258 raw=  108 levels={'INFO': 258} |   <target>: avg(lowest <n>) $<n> | lowest $<n> ($<n>/GB) | <n> flagged (<listing>)
+       days: 2026-11-28=16, 2026-11-29=195, 2026-11-30=47
+ 14. n=   246 raw=  127 levels={'INFO': 246} |   <target>: avg(lowest <n>) $<n> | <n> PassMark = <n> pts/$ (<listing>)
+       days: 2026-11-30=11, 2026-12-01=57, 2026-12-02=17, 2026-12-03=161
+ 15. n=   225 raw=   21 levels={'INFO': 225} | Quota pacing: daily budget spent (<n> of <n> target calls). Priority partials stay OFF until <n> whole scans are learned from (<n> so far) - waiting for reset.
+       days: 2026-12-07=225
+ 16. n=   167 raw=   60 levels={'INFO': 167} |   <target>: avg(lowest <n>) $<n>/GB | lowest $<n>/GB ($<n>) | <n> flagged (<listing>)
+       days: 2026-11-28=13, 2026-11-29=129, 2026-11-30=25
+ 17. n=   106 raw=  106 levels={'ERROR': 106} |   <target>: eBay rejected the search filter (HTTP <n>).
+       days: 2026-12-03=106
+ 18. n=    78 raw=    1 levels={'INFO': 78} |   <target>: Intel i<n>-<n>K <n>S i<n>-<n>T <n>K <n>TE i<n>-<n>T <n>K <n>T <n>T ...
+       days: 2026-12-03=6, 2026-12-04=9, 2026-12-05=12, 2026-12-06=15, 2026-12-07=30, 2026-12-08=6
+ 19. n=    66 raw=    6 levels={'INFO': 66} |   <target>: no valid used listings found.
+       days: 2026-11-28=3, 2026-11-29=30, 2026-11-30=11, 2026-12-01=12, 2026-12-02=3, 2026-12-07=4, 2026-12-08=3
+ 20. n=    55 raw=   37 levels={'INFO': 55} | Database: <n> price points across <n> scans.
+       days: 2026-11-29=15, 2026-11-30=5, 2026-12-01=2, 2026-12-02=1, 2026-12-03=6, 2026-12-04=5, 2026-12-05=5, 2026-12-06=5, 2026-12-07=6, 2026-12-08=2, 2026-12-09=3
+ 21. n=    50 raw=    1 levels={'INFO': 50} |   <target>: Intel XEON E<n>-<n>V<n> <n>V<n> <n>V<n> <n>V<n> <n>V<n> <n>AV<n> CPU LGA<n>-<n>...
+       days: 2026-12-03=4, 2026-12-04=6, 2026-12-05=8, 2026-12-06=10, 2026-12-07=18, 2026-12-08=4
+ 22. n=    50 raw=    1 levels={'INFO': 50} |   <target>: AMD Ryzen <n> <n>X R<n> <n>X R<n> <n>X R<n> <n>X Processor Socket AM<n> CPU
+       days: 2026-12-03=2, 2026-12-04=6, 2026-12-05=8, 2026-12-06=10, 2026-12-07=20, 2026-12-08=4
+ 23. n=    40 raw=    1 levels={'INFO': 40} |   <target>: Used for MSI GeForce GTX <n> <n>GB GDDR<n> Low Profile Video Card GTX <n>...
+       days: 2026-12-03=1, 2026-12-04=4, 2026-12-05=2, 2026-12-06=14, 2026-12-07=17, 2026-12-08=2
+ 24. n=    37 raw=    8 levels={'INFO': 37} |   <target>: avg(lowest <n>) $<n> | lowest $<n> | <n> flagged for review (Used XFX RX <n> XT Thicc II Pro <n>GB GDDR<n> Graphics Card (RX<n>XT<n>DFD<n>))
+       days: 2026-11-28=1, 2026-11-29=10, 2026-11-30=3, 2026-12-01=4, 2026-12-02=1, 2026-12-03=1, 2026-12-06=6, 2026-12-07=9, 2026-12-08=2
+ 25. n=    37 raw=   22 levels={'INFO': 37} | GPUScout v<n> started (live mode).
+       days: 2026-11-29=15, 2026-11-30=5, 2026-12-01=2, 2026-12-02=1, 2026-12-03=6, 2026-12-04=5, 2026-12-05=3
+ 26. n=    36 raw=   15 levels={'INFO': 36} | Scan started (manual)
+       days: 2026-11-28=1, 2026-11-29=7, 2026-11-30=3, 2026-12-01=4, 2026-12-02=1, 2026-12-03=4, 2026-12-04=3, 2026-12-05=4, 2026-12-06=6, 2026-12-08=3
+ 27. n=    34 raw=   34 levels={'INFO': 34} | Applying update to v<n> from <path> (progress: <path>)...
+       days: 2026-11-29=3, 2026-11-30=3, 2026-12-01=2, 2026-12-02=1, 2026-12-03=4, 2026-12-04=4, 2026-12-05=4, 2026-12-06=4, 2026-12-07=4, 2026-12-08=2, 2026-12-09=3
+ 28. n=    34 raw=    1 levels={'INFO': 34} |   <target>: Acer Nitro <n> Gaming Laptop Ryzen <n>GB RTX <n> Ti <n>"  (<listing>)
+       days: 2026-12-05=4, 2026-12-06=10, 2026-12-07=18, 2026-12-08=2
+ 29. n=    33 raw=   15 levels={'INFO': 33} |   <target>: avg(lowest <n>) $<n> | lowest $<n> | <n> flagged for review (PowerColor Radeon RX <n> XT <n>GB GDDR<n> Graphics Card (<listing>)
+       days: 2026-11-28=1, 2026-11-29=10, 2026-11-30=2, 2026-12-01=4, 2026-12-03=1, 2026-12-04=1, 2026-12-05=1, 2026-12-06=5, 2026-12-07=8
+ 30. n=    31 raw=   10 levels={'INFO': 31} | Kicked listings: <n> items on the permanent skip list (kicked.db).
+       days: 2026-12-03=6, 2026-12-04=5, 2026-12-05=5, 2026-12-06=4, 2026-12-07=6, 2026-12-08=2, 2026-12-09=3
+ 31. n=    30 raw=    1 levels={'INFO': 30} |   <target>: For MSI X<n>A-GD<n> Plus motherboard X<n> LGA<n> <n>*DDR<n> <n>G ATX Tested o... (<listing>)
+       days: 2026-11-30=2, 2026-12-01=8, 2026-12-02=2, 2026-12-03=12, 2026-12-04=6
+ 32. n=    30 raw=    1 levels={'INFO': 30} |   AI promote: Used Nvidia GeForce RTX <n> SUPER <n>GB GPU VRAM Graphics Card PC  Fast... (The title matches the requested series exactly, including model number and generation.)
+       days: 2026-12-06=8, 2026-12-07=18, 2026-12-08=4
+ 33. n=    28 raw=   28 levels={'INFO': 28} | Scan finished: <n> ok, <n> empty, <n> errors, <n> API calls (<n> searches, <n> item lookups, <n> group calls, <n> retries, <n> token).
+       days: 2026-12-03=2, 2026-12-04=3, 2026-12-05=4, 2026-12-06=6, 2026-12-07=10, 2026-12-08=3
+ 34. n=    28 raw=   28 levels={'INFO': 28} | Local checker this scan: <tally>
+       days: 2026-12-03=2, 2026-12-04=3, 2026-12-05=4, 2026-12-06=6, 2026-12-07=10, 2026-12-08=3
+ 35. n=    28 raw=   28 levels={'INFO': 28} | API usage today: <n>/<n> calls (<n>% of the daily limit; <n> searches, <n> item lookups, <n> group calls, <n> token).
+       days: 2026-12-03=2, 2026-12-04=3, 2026-12-05=4, 2026-12-06=6, 2026-12-07=10, 2026-12-08=3
+ 36. n=    28 raw=    1 levels={'INFO': 28} |   <target>: Acer Nitro V <n> ANV<n>-<n> <n>" Ryzen AI <n> <n> <n>GB RAM <n>TB SSD GeForce R... (<listing>)
+       days: 2026-12-06=8, 2026-12-07=18, 2026-12-08=2
+ 37. n=    28 raw=    1 levels={'INFO': 28} |   AI promote: Used XFX AMD Radeon RX <n> <n>GB <n>sp GDDR<n> Graphics Card Quality Assu... (The title matches the requested series exactly, including model number, generation, and capacity.)
+       days: 2026-12-06=4, 2026-12-07=20, 2026-12-08=4
+ 38. n=    27 raw=   13 levels={'INFO': 27} | Scan finished: <n> ok
+       days: 2026-12-03=1, 2026-12-04=3, 2026-12-05=4, 2026-12-06=6, 2026-12-07=10, 2026-12-08=3
+ 39. n=    26 raw=    1 levels={'INFO': 26} |   <target>: ASUS H<n>M-C/CSM Motherboard LGA <n> DDR<n> RAM USB <n> (<listing>)
+       days: 2026-11-30=4, 2026-12-01=8, 2026-12-02=2, 2026-12-03=8, 2026-12-04=4
+ 40. n=    26 raw=    1 levels={'INFO': 26} |   <target>: Intel Xeon E<n>-<n>V<n> E<n>-<n>V<n> E<n>-<n>V<n> E<n>-<n>V<n> E<n>-<n>V<n> CPU Proce...
+       days: 2026-12-03=2, 2026-12-04=3, 2026-12-05=4, 2026-12-06=5, 2026-12-07=10, 2026-12-08=2
+ 41. n=    26 raw=    1 levels={'INFO': 26} |   <target>: Intel i<n>-<n>K <n>S  i<n>-<n>T <n>K <n>TE i<n>-<n>T <n>K <n>T  <n>...
+       days: 2026-12-03=2, 2026-12-04=3, 2026-12-05=4, 2026-12-06=5, 2026-12-07=10, 2026-12-08=2
+ 42. n=    26 raw=    1 levels={'INFO': 26} |   <target>: Intel Xeon E<n>-<n>v<n> <n>v<n> <n>v<n> <n>v<n> <n>v<n> <n>v<n> <n>v<n> <n>v<n> ...
+       days: 2026-12-03=2, 2026-12-04=3, 2026-12-05=4, 2026-12-06=5, 2026-12-07=10, 2026-12-08=2
+ 43. n=    25 raw=   23 levels={'INFO': 25} |   <target>: <n> clean (<listing>)
+       days: 2026-12-02=12, 2026-12-03=13
+ 44. n=    25 raw=    1 levels={'INFO': 25} |   <target>: Intel Xeon E<n>-<n>V<n> E<n>-<n>V<n> E<n>-<n>V<n> E<n>-<n>V<n> E<n>-<n>V<n> LGA<n> C...
+       days: 2026-12-03=1, 2026-12-04=3, 2026-12-05=4, 2026-12-06=5, 2026-12-07=10, 2026-12-08=2
+ 45. n=    24 raw=    1 levels={'INFO': 24} |   <target>: Mixed Brand <n>/<n>/<n>/<n>GB SSD <n>" SATA III <n>GB/s Internal Solid S...
+       days: 2026-12-03=1, 2026-12-04=3, 2026-12-05=4, 2026-12-06=5, 2026-12-07=9, 2026-12-08=2
+ 46. n=    24 raw=    1 levels={'INFO': 24} |   <target>: WD Black SN<n> <n>TB NVMe PCIe<n> M.<n> <n> Internal SSD WDBRPG<n>BNC
+       days: 2026-12-03=1, 2026-12-04=3, 2026-12-05=4, 2026-12-06=5, 2026-12-07=9, 2026-12-08=2
+ 47. n=    24 raw=    1 levels={'INFO': 24} |   <target>: Intel Xeon E<n>-<n> E<n>-<n> E<n>-<n> E<n>-<n> E<n>-<n> E<n>-<n> CPU Process...
+       days: 2026-12-03=1, 2026-12-04=3, 2026-12-05=4, 2026-12-06=5, 2026-12-07=9, 2026-12-08=2
+ 48. n=    24 raw=    1 levels={'INFO': 24} |   <target>: avg(lowest <n>) $<n> | gaming <n>/work <n> = <n> pts/$ (Intel Xeon E<n>-<n> <n>GHz Eight Core (BX<n>E<n>) Processor)
+       days: 2026-12-04=3, 2026-12-05=4, 2026-12-06=5, 2026-12-07=10, 2026-12-08=2
+ 49. n=    24 raw=    1 levels={'INFO': 24} |   <target>: avg(lowest <n>) $<n> | gaming <n>/work <n> = <n> pts/$ (Intel Xeon <n> Core E<n>-<n> V<n> <n>M Cache <n>GHz Processor (SR<n>))
+       days: 2026-12-04=3, 2026-12-05=4, 2026-12-06=5, 2026-12-07=10, 2026-12-08=2
+ 50. n=    23 raw=   13 levels={'INFO': 23} |   <target>: avg(lowest <n>) $<n> | lowest $<n> ($<n>/GB) (<listing>)
+       days: 2026-11-28=1, 2026-11-29=9, 2026-11-30=13
+ 51. n=    23 raw=    9 levels={'INFO': 23} |   <target>: avg(lowest <n>) $<n> | lowest $<n> | <n> flagged for review (Sapphire NITRO+ Radeon RX <n> GRE <n>GB Graphics card Radeon RX (<listing>)
+       days: 2026-11-30=2, 2026-12-01=4, 2026-12-02=1, 2026-12-03=2, 2026-12-04=3, 2026-12-05=4, 2026-12-07=5, 2026-12-08=2
+ 52. n=    23 raw=    1 levels={'INFO': 23} |   <target>: PowerColor AMD Radeon RX Vega <n> <n>GB HBM<n> HDMI/DP GPU graphics card ga...
+       days: 2026-12-03=1, 2026-12-04=3, 2026-12-05=4, 2026-12-06=6, 2026-12-07=9
+ 53. n=    23 raw=    1 levels={'INFO': 23} |   <target>: avg(lowest <n>) $<n> | gaming <n>/work <n> = <n> pts/$ (Intel Xeon E<n>-<n> <n>GHz Processor (SR<n>KQ))
+       days: 2026-12-04=3, 2026-12-05=4, 2026-12-06=5, 2026-12-07=9, 2026-12-08=2
+ 54. n=    23 raw=    2 levels={'INFO': 23} |   <target>: avg(lowest <n>) $<n> | gaming <n>/work <n> = <n> pts/$ | <n> flagged (***LOT OF TWO (<n>)*** Intel Xeon E<n>-<n> V<n> <n>GHz <n>MB LGA<n>-<n> CPU P...)
+       days: 2026-12-04=3, 2026-12-05=4, 2026-12-06=5, 2026-12-07=9, 2026-12-08=2
+ 55. n=    21 raw=   21 levels={'INFO': 21} | Scan finished: <n> ok, <n> empty, <n> errors, <n> API calls.
+       days: 2026-11-28=1, 2026-11-29=10, 2026-11-30=2, 2026-12-01=5, 2026-12-02=1, 2026-12-03=2
+ 56. n=    20 raw=    5 levels={'INFO': 20} |   <target>: avg(lowest <n>) $<n> | lowest $<n> | <n> flagged for review (PowerColor Radeon RX <n> XT <n>GB GDDR<n> Graphics Card (OC Edition))
+       days: 2026-11-28=1, 2026-11-29=10, 2026-11-30=3, 2026-12-01=4, 2026-12-02=1, 2026-12-03=1
+ 57. n=    19 raw=    1 levels={'INFO': 19} |   <target>: Victus by HP gaming laptop <n> <n>th gen Intel Core i<n> processor <n>GB RA... (<listing>)
+       days: 2026-12-05=2, 2026-12-06=5, 2026-12-07=10, 2026-12-08=2
+ 58. n=    19 raw=    1 levels={'INFO': 19} |   <target>: ASUS TUF Gaming F<n> i<n>-<n>H <n>GB RAM <n>GB SSD RTX <n> Laptop Teste... (<listing>)
+       days: 2026-12-05=2, 2026-12-06=5, 2026-12-07=10, 2026-12-08=2
+ 59. n=    19 raw=    1 levels={'INFO': 19} |   <target>: Razer Blade Gaming Laptop <n> Ryzen <n> <n>GB RAM RTX <n> <n>Hz SSD Unuse (<listing>)
+       days: 2026-12-05=2, 2026-12-06=5, 2026-12-07=10, 2026-12-08=2
+ 60. n=    18 raw=    1 levels={'INFO': 18} |   <target>: TOSHIBA <n>TB <n>" SATA HDD <n> RPM HDETS<n>GCA<n>, GRADE C, SKU <n> (<listing>)
+       days: 2026-11-28=1, 2026-11-29=10, 2026-11-30=2, 2026-12-01=4, 2026-12-02=1
+ 61. n=    18 raw=    1 levels={'INFO': 18} |   <target>: (SLIGHTLY USED)Dell G<n> Gaming Laptop W/AMD Ryzen <n> AND  NVIDIA GeForc... (<listing>)
+       days: 2026-12-05=2, 2026-12-06=5, 2026-12-07=9, 2026-12-08=2
+ 62. n=    18 raw=    1 levels={'INFO': 18} |   <target>: HP Omen <n>-k<n>dx gaming laptop rtx <n> (<listing>)
+       days: 2026-12-05=2, 2026-12-06=5, 2026-12-07=9, 2026-12-08=2
+ 63. n=    18 raw=    1 levels={'INFO': 18} |   <target>: Lenovo Legion <n> Pro Gaming Laptop RTX <n> Ryzen <n> <n>H <n>GB RAM <n>G... (<listing>)
+       days: 2026-12-05=2, 2026-12-06=5, 2026-12-07=9, 2026-12-08=2
+ 64. n=    18 raw=    1 levels={'INFO': 18} |   <target>: ASUS TUF Dash F<n> <n>hz CORE i<n> <n>GB RAM NVIDIA RTX <n> GPU - Gaming ... (<listing>)
+       days: 2026-12-05=2, 2026-12-06=5, 2026-12-07=9, 2026-12-08=2
+ 65. n=    18 raw=    1 levels={'INFO': 18} |   <target>: ASUS TUF Gaming A<n> Laptop Ryzen <n> <n>H RTX <n> <n>GB <n>GB SSD Teste (<listing>)
+       days: 2026-12-05=2, 2026-12-06=5, 2026-12-07=9, 2026-12-08=2
+ 66. n=    18 raw=    1 levels={'INFO': 18} |   <target>: HP OMEN <n>" Gaming Laptop (Intel i<n>  NVIDIA GeForce RTX <n> <n>GB S... (<listing>)
+       days: 2026-12-05=2, 2026-12-06=5, 2026-12-07=9, 2026-12-08=2
+ 67. n=    18 raw=    1 levels={'INFO': 18} |   <target>: HP OMEN <n>" Gaming Laptop PC (Intel i<n> <n>GB RTX <n> <n>GB SSD) <n>-... (<listing>)
+       days: 2026-12-05=2, 2026-12-06=5, 2026-12-07=9, 2026-12-08=2
+ 68. n=    18 raw=    1 levels={'INFO': 18} |   <target>: Gaming Laptop HP Omen <n> Rtx <n>ti <n>tb SSD I<n> <n>h <n>hz Screen <n>k ... (<listing>)
+       days: 2026-12-05=2, 2026-12-06=5, 2026-12-07=9, 2026-12-08=2
+ 69. n=    18 raw=    1 levels={'INFO': 18} |   <target>: <n> Razer Blade <n> QHD <n>Hz gaming laptop RTX <n>Ti <n>GB RAM <n>TB ... (<listing>)
+       days: 2026-12-05=2, 2026-12-06=5, 2026-12-07=9, 2026-12-08=2
+ 70. n=    18 raw=    1 levels={'INFO': 18} |   <target>: MSI Cyborg <n>" FHD <n>Hz Gaming Laptop i<n>-<n>H RTX <n> <n>GB <n>TB B... (<listing>)
+       days: 2026-12-05=2, 2026-12-06=5, 2026-12-07=10, 2026-12-08=1
+
+distinct shapes: 1402
+
+######## 3. FAULT LINES (ERROR/WARN level or error|fail|warn|429|timeout|denied|exception)
+fault records: 567 in 13 shapes
+n=   384 raw= 273 levels={'ERROR': 384} |   <target>: eBay rate limit / server error (<n>); retrying.
+     days: 2026-11-29=13, 2026-11-30=273, 2026-12-01=78, 2026-12-03=20
+     e.g. gpuscout-20261129.log 2026-11-29 21:49:32 [ERROR]   NVMe Gen4 512GB: eBay rate limit / server error (429); retrying.
+n=   106 raw= 106 levels={'ERROR': 106} |   <target>: eBay rejected the search filter (HTTP <n>).
+     days: 2026-12-03=106
+     e.g. gpuscout-20261203.log 2026-12-03 00:41:59 [ERROR]   GeForce GT 1030: eBay rejected the search filter (HTTP 400).
+n=    28 raw=  28 levels={'INFO': 28} | Scan finished: <n> ok, <n> empty, <n> errors, <n> API calls (<n> searches, <n> item lookups, <n> group calls, <n> retries, <n> token).
+     days: 2026-12-03=2, 2026-12-04=3, 2026-12-05=4, 2026-12-06=6, 2026-12-07=10, 2026-12-08=3
+     e.g. gpuscout-20261203.log 2026-12-03 15:22:08 [INFO] Scan finished: 264 ok, 5 empty, 0 errors, 949 API calls (293 searches, 655 item lookups, 0 group calls, 0 retries, 1 token).
+n=    21 raw=  21 levels={'INFO': 21} | Scan finished: <n> ok, <n> empty, <n> errors, <n> API calls.
+     days: 2026-11-28=1, 2026-11-29=10, 2026-11-30=2, 2026-12-01=5, 2026-12-02=1, 2026-12-03=2
+     e.g. gpuscout-20261128.log 2026-11-28 21:25:52 [INFO] Scan finished: 125 ok, 5 empty, 0 errors, 1092 API calls.
+n=    13 raw=  13 levels={'ERROR': 13} |   <target>: Object reference not set to an instance of an object.
+     days: 2026-12-05=13
+     e.g. gpuscout-20261205.log 2026-12-05 02:01:53 [ERROR]   Gaming laptop RTX 4050: Object reference not set to an instance of an object.
+n=     5 raw=   1 levels={'ERROR': 5} | UNHANDLED crash (CLR is terminating: True): The type initializer for 'SkiaSharp.SKImageInfo' threw an exception.
+     days: 2026-12-05=5
+     e.g. gpuscout-20261205.log 2026-12-05 17:41:34 [ERROR] UNHANDLED crash (CLR is terminating: True): The type initializer for 'SkiaSharp.SKImageInfo' threw an exception.
+n=     2 raw=   1 levels={'WARN': 2} | Scan aborted: eBay API keys are not configured (see Settings).
+     days: 2026-11-28=2
+     e.g. gpuscout-20261128.log 2026-11-28 21:13:14 [WARN] Scan aborted: eBay API keys are not configured (see Settings).
+n=     2 raw=   1 levels={'ERROR': 2} | Scan crashed: eBay API keys are not configured. Open Settings and enter your App ID and Cert ID.
+     days: 2026-11-28=2
+     e.g. gpuscout-20261128.log 2026-11-28 21:13:14 [ERROR] Scan crashed: eBay API keys are not configured. Open Settings and enter your App ID and Cert ID.
+n=     2 raw=   1 levels={'WARN': 2} | [scrape] aliexpress.com wants a human check (slide the puzzle in the browser window) - the scan continues on its own once it is done (waiting up to <n> s).
+     days: 2026-12-09=2
+     e.g. slop-20261209.log 2026-12-09 13:37:09 [WARN] [scrape] aliexpress.com wants a human check (slide the puzzle in the browser window) - the scan continues on its own once it is done (waiting up to 300 s).
+n=     1 raw=   1 levels={'ERROR': 1} | Scan crashed: A task was canceled.
+     days: 2026-11-30=1
+     e.g. gpuscout-20261130.log 2026-11-30 23:42:00 [ERROR] Scan crashed: A task was canceled.
+n=     1 raw=   1 levels={'INFO': 1} |   <target>: avg(lowest <n>) $<n>/GB | lowest $<n>/GB ($<n>) | <n> flagged
+     days: 2026-12-02=1
+     e.g. gpuscout-20261202.log 2026-12-02 08:42:05 [INFO]   DDR4 4x4GB 3000: avg(lowest 3) $4.429/GB | lowest $3.92/GB ($62.72) | 7 flagged
+n=     1 raw=   1 levels={'ERROR': 1} | UNHANDLED crash (CLR is terminating: True): SQLite Error <n>: 'no such table: kicked_listings'.
+     days: 2026-12-06=1
+     e.g. slop-20261206.log 2026-12-06 18:28:41 [ERROR] UNHANDLED crash (CLR is terminating: True): SQLite Error 1: 'no such table: kicked_listings'.
+n=     1 raw=   1 levels={'INFO': 1} |   <target>: avg(lowest <n>) $<n> | lowest $<n> (<listing>)
+     days: 2026-12-08=1
+     e.g. slop-20261208.log 2026-12-08 20:52:37 [INFO]   GeForce RTX 5090: avg(lowest 3) $4299.50 | lowest $3909.50 (ASUS TUF GeForce RTX 5090 32GB GDDR7 Gaming OC Edition PCIe 5.0 Graphi...)
+
+######## 4. SCHEDULER / QUOTA LINES PER DAY
+budget_spent             2026-11-28:0  2026-11-29:0  2026-11-30:0  2026-12-01:0  2026-12-02:0  2026-12-03:0  2026-12-04:0  2026-12-05:0  2026-12-06:0  2026-12-07:225  2026-12-08:0  2026-12-09:0
+    2026-12-07: 225 lines, first 01:45:01 last 02:59:43, median gap 20.0s, min 20.0s, max 22.0s
+learning_wait            2026-11-28:0  2026-11-29:0  2026-11-30:0  2026-12-01:0  2026-12-02:0  2026-12-03:0  2026-12-04:0  2026-12-05:0  2026-12-06:0  2026-12-07:225  2026-12-08:0  2026-12-09:0
+switch_to_partials       2026-11-28:0  2026-11-29:0  2026-11-30:0  2026-12-01:0  2026-12-02:0  2026-12-03:0  2026-12-04:0  2026-12-05:0  2026-12-06:0  2026-12-07:1  2026-12-08:0  2026-12-09:0
+partial_triggered        2026-11-28:0  2026-11-29:0  2026-11-30:0  2026-12-01:0  2026-12-02:0  2026-12-03:0  2026-12-04:0  2026-12-05:0  2026-12-06:0  2026-12-07:1  2026-12-08:0  2026-12-09:0
+partial_skipped          2026-11-28:0  2026-11-29:0  2026-11-30:0  2026-12-01:0  2026-12-02:0  2026-12-03:0  2026-12-04:0  2026-12-05:0  2026-12-06:0  2026-12-07:0  2026-12-08:0  2026-12-09:0
+quota_scan_triggered     2026-11-28:0  2026-11-29:0  2026-11-30:0  2026-12-01:0  2026-12-02:0  2026-12-03:0  2026-12-04:0  2026-12-05:0  2026-12-06:1  2026-12-07:8  2026-12-08:0  2026-12-09:0
+scheduled_scan_skipped   2026-11-28:0  2026-11-29:0  2026-11-30:0  2026-12-01:0  2026-12-02:0  2026-12-03:0  2026-12-04:0  2026-12-05:0  2026-12-06:0  2026-12-07:0  2026-12-08:0  2026-12-09:0
+budget_exhausted_stop    2026-11-28:0  2026-11-29:0  2026-11-30:0  2026-12-01:0  2026-12-02:0  2026-12-03:0  2026-12-04:0  2026-12-05:0  2026-12-06:0  2026-12-07:0  2026-12-08:0  2026-12-09:0
+rate_limited_stop        2026-11-28:0  2026-11-29:0  2026-11-30:0  2026-12-01:0  2026-12-02:0  2026-12-03:0  2026-12-04:0  2026-12-05:0  2026-12-06:0  2026-12-07:0  2026-12-08:0  2026-12-09:0
+scan_started             2026-11-28:1  2026-11-29:11  2026-11-30:4  2026-12-01:4  2026-12-02:1  2026-12-03:4  2026-12-04:3  2026-12-05:4  2026-12-06:7  2026-12-07:9  2026-12-08:3  2026-12-09:0
+scan_finished            2026-11-28:1  2026-11-29:10  2026-11-30:2  2026-12-01:5  2026-12-02:1  2026-12-03:5  2026-12-04:6  2026-12-05:8  2026-12-06:12  2026-12-07:20  2026-12-08:6  2026-12-09:0
+api_usage_today          2026-11-28:0  2026-11-29:0  2026-11-30:0  2026-12-01:5  2026-12-02:1  2026-12-03:4  2026-12-04:3  2026-12-05:4  2026-12-06:6  2026-12-07:10  2026-12-08:3  2026-12-09:0
+budget_spent variants: learning (partials stay OFF)=225
+
+######## 4b. WEB-STORE LINES (CAPTCHA / rest / pass summaries)
+n=     6 | Web stores: <n> listings filed onto <n> series (<n> read, <n> rejected, <n> search pages, <n> product pages, <n>s)
+     days: 2026-12-08=4, 2026-12-09=2
+n=     4 | Web stores: newegg/case "computer case": <n> listings
+     days: 2026-12-08=4
+n=     4 | Web stores: Newegg ship-to ZIP: <n>
+     days: 2026-12-08=3, 2026-12-09=1
+n=     3 | Web stores: newegg/monitor "monitor": <n> listings
+     days: 2026-12-08=3
+n=     3 | Web stores: newegg/motherboard "motherboard": <n> listings
+     days: 2026-12-08=3
+n=     3 | Web stores: newegg/cooler "cpu cooler": <n> listings
+     days: 2026-12-08=3
+n=     2 | Web stores: aliexpress a CAPTCHA on the search \"<query>\" was not solved; it rests until <time> and then continues with that search
+     days: 2026-12-09=2
+n=     1 | Web stores: newegg/case: Newegg computer case page <n>: still on the security challenge after waiting
+     days: 2026-12-08=1
+n=     1 | Web stores: newegg blocked the browser after "computer case" - the rest of the store waits for the next pass
+     days: 2026-12-08=1
+n=     1 | Web stores: aliexpress/motherboard: AliExpress search "AM<n> motherboard" page <n>: The CAPTCHA was not cleared.
+     days: 2026-12-09=1
+n=     1 | Web stores: newegg: <n> of <n> searches run this pass, <n> listings found, <n> filed (<per-search counts>); every search of the plan is covered
+     days: 2026-12-09=1
+n=     1 | Web stores: aliexpress: <n> of <n> searches run this pass, <n> listings found, <n> filed (<per-search counts>); <n> searches wait until the store is asked again
+     days: 2026-12-09=1
+n=     1 | Web stores: aliexpress/ram-heatsink: AliExpress search "ddr<n> ram heatsink" page <n>: The CAPTCHA was not cleared.
+     days: 2026-12-09=1
+n=     1 | Web stores: newegg: <n> of <n> searches run this pass (<per-search counts>); every search of the plan is covered
+     days: 2026-12-09=1
+n=     1 | Web stores: aliexpress: <n> of <n> searches run this pass, <n> listings found, <n> filed (<n> motherboard searches, <n> listings, <n> psu searches, <n> listings, <n> charger searches, <n> listings, <n> thermal-paste searches, <n> listings, <n> zip-ties searches, <n> listings, <n> cable-ext searches, <n> listings, <n> ram-heatsink search, <n> listings); <n> searches wait until the store is asked again
+     days: 2026-12-09=1
+
+######## 5. AI REVIEW LINES
+n=    13 | Built-in AI text server ready at <url> (SmolLM<n> <n>B).
+n=    13 | Built-in AI vision server ready at <url> (Qwen<n>-VL <n>B Instruct).
+n=    12 | Background AI re-check armed (every <n> min, <n> listings per pass).
+n=     7 | AI models ready at <path> (vision not requested).
+n=     6 | AI review enabled (built-in llama.cpp, budget <n>/scan, images on).
+n=     3 | AI review enabled (built-in llama.cpp, budget <n>/scan, images off).
+n=     2 | Built-in AI text server ready at <url> (qwen<n>-<n>b-instruct).
+n=     1 | AI connection test: ok - Connected - qwen<n>-<n>b-instruct is running locally through llama.cpp.
+n=     1 | AI models ready at <path> (vision included).
+n=     1 | Built-in AI vision server ready at <url> (qwen<n>-vl-<n>b-instruct).
+n=     1 | AI models ready at <path> (text SmolLM<n> <n>B, vision Qwen<n>-VL <n>B Instruct).
+AI reasons (kind, reason shape):
+
+######## 6. SCAN START LINES BY TRIGGER KIND
+n=    36 | manual | 2026-11-28=1, 2026-11-29=7, 2026-11-30=3, 2026-12-01=4, 2026-12-02=1, 2026-12-03=4, 2026-12-04=3, 2026-12-05=4, 2026-12-06=6, 2026-12-08=3
+n=     9 | quota-paced | 2026-12-06=1, 2026-12-07=8
+n=     5 | scheduled | 2026-11-29=4, 2026-11-30=1
+n=     1 | priority 169 targets | 2026-12-07=1
