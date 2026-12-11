@@ -19,6 +19,12 @@ public sealed class MoboParse
     public bool OemOrLaptop;
     /// <summary>CPU/RAM/GPU combo bundles - price can't be attributed to the board.</summary>
     public bool ComboBundle;
+    /// <summary>v7.9: the title names a CPU after "replacement for" ("Replacement
+    /// for E5 2660v2") - the board may be sold as a board + CPU set. The title does
+    /// not prove a bundle, so this is a review flag, not a reject.</summary>
+    public bool ComboSuspect;
+    /// <summary>v7.9: a server blade / appliance board ("Cisco UCS B200 M5 Blade").</summary>
+    public bool ServerBlade;
     /// <summary>Accessory products (shield only, brackets, cables, CMOS battery).</summary>
     public bool AccessoryProduct;
     /// <summary>v6.3: number of DIMM slots when the title states it ("4x DDR4",
@@ -49,7 +55,7 @@ public static partial class MoboParser
     {
         ("LGA 1155",  @"h61(?!\d)|h67(?!\d)|p67|z68|b75|h77(?!\d)|z77|q67|\b1155\b|c202|c204"),
         ("LGA 1150",  @"h81(?!\d)|b85(?!\d)|h87|z87|h97|z97|\b1150\b"),
-        ("LGA 1151 v1", @"h110|b150|h170|z170|q170|q150|b250|h270|z270|q270|q250|c232|c236"),
+        ("LGA 1151 v1", @"h110|b150|h170|z170|q170|q150|b250|h270|z270|q270|q250|c232|c236|e3-?12\d0\s*v[56]"),
         ("LGA 1151 v2", @"h310c?|b360|b365|h370|z370|z390|q370|c242|c246"),
         ("LGA 1200",  @"h410|b460|h470|z490|b560|h510|z590|w480|(?<![Ee]3-)\b1200\b"),
         ("LGA 1700",  @"h610|b660|h670|z690|b760|h770|z790|w680|w790|\b1700\b"),
@@ -83,7 +89,19 @@ public static partial class MoboParser
         @"|(?:cpu|ram|memory|gpu|psu)\s*(?:\+|and|with)\s*(?:motherboard|board)" +
         @"|\b(?:with|w/|\+)\s+(?:intel\s+|amd\s+)?(?:xeon|ryzen|celeron|pentium|epyc)\b(?!\s+(?:support|compatib|readiness))" +
         @"|\b(?:with|w/|\+)\s+(?:intel\s+|amd\s+)?i[3579][- ]\d{3,4}[a-z]?\b" +
-        @"|\bbundle\b|\bcombo\b|\btested bundle\b|complete\s+build|ready\s+to\s+go\s+build", O);
+        @"|\bbundle\b|\bcombo\b|\btested bundle\b|complete\s+build|ready\s+to\s+go\s+build" +
+        // v7.9: the store "sets" and pick-lists ("Motherboard Set With LGA2011 Combos
+        // Xeon E5 2689 CPU", "Optional Xeon E5 2650 V2 CPU", "Kit Set") and the
+        // "With For LGA2011 E5 2670V2 CPU" shape. "supports / compatible with <CPU>"
+        // stays compatibility talk - only the words that say what is SOLD match.
+        @"|\bcombos?\b|\bkit\s*sets?\b|\bsets?\s+with\b|\boptional\s+(?:xeon|intel|amd|e[35]-?\d|i[3579]-?\d|ryzen)" +
+        @"|\b(?:with|w/|\+|&|includes?|comes\s+with)\s+(?:for\s+)?(?:(?:lga|socket)\s*-?\s*\d{3,4}\s+)?(?:an?\s+)?(?:intel\s+|amd\s+)?(?:xeon\s+|core\s+)?(?:e[35]-?\s?\d{3,4}(?:\s*v[1-5])?|i[3579]-?\d{3,4}[a-z]?|ryzen\s+\d\s?\d{4}[a-z]{0,2})\b", O);
+    /// <summary>v7.9: "Replacement for &lt;CPU model&gt;" names a CPU next to the board -
+    /// a possible board + CPU set. Flagged, never rejected.</summary>
+    private static readonly Regex ComboSuspectRx = new(@"\breplacement\s+for\s+(?:xeon\s+|intel\s+|amd\s+)?e[35]-?\s?\d{3,4}", O);
+    /// <summary>v7.9: server blades and appliance boards ("Cisco UCS B200 M5 Blade",
+    /// "BladeSystem", "PowerEdge M620") - the price is a blade, not a tower board.</summary>
+    private static readonly Regex ServerBladeRx = new(@"\bblade\b|\bucs\b|\bappliance\b|bladesystem|bladecenter|poweredge\s+m\d|proliant\s+bl", O);
     private static readonly Regex AccessoryRx = new(
         @"\bio\s+shield\s+only\b|shield\s+only|replacement\s+(?:io\s+)?shield|back\s?plate\s+only|\bcables?\b|standoffs?|mounting\s+kit|screw\s+kit|heat ?sink\s+kit|\bbattery\b|cmos\s+battery|brace|front\s+panel|q-?connector|replacement\s+(?:bracket|plate)", O);
     /// <summary>v6.3: DIMM-slot counts - "4x DDR4", "4 DIMM", "4 memory slots",
@@ -128,6 +146,8 @@ public static partial class MoboParser
         p.ShieldMissing = ShieldMissingRx.IsMatch(t) && !ShieldIncludedRx.IsMatch(t);
         p.OemOrLaptop = OemRx.IsMatch(t);
         p.ComboBundle = ComboRx.IsMatch(t);
+        p.ComboSuspect = ComboSuspectRx.IsMatch(t);
+        p.ServerBlade = ServerBladeRx.IsMatch(t);
         p.AccessoryProduct = AccessoryRx.IsMatch(t);
         // v6.3: DIMM slot count. Explicit count first; channel wording is the
         // fallback (dual = 2, triple/quad = 3/4). Never guess from "4x PCIe".

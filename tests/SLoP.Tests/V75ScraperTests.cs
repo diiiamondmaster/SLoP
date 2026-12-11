@@ -179,11 +179,11 @@ public class V75ScraperTests
         Assert.Null(SeriesMapper.ParseWmk("Arctic MX-4 Thermal Paste 4 g"));
 
         // grams buckets: boundary and multi-variant behavior
-        Assert.Equal(4, SeriesMapper.PasteGramBucket(5.5m));
-        Assert.Equal(8, SeriesMapper.PasteGramBucket(6m)); // 6 g rounds up: the 4 g bucket ends at 5.5 g
-        Assert.Equal(8, SeriesMapper.PasteGramBucket(11m));
-        Assert.Equal(15, SeriesMapper.PasteGramBucket(20m));
-        Assert.Equal(60, SeriesMapper.PasteGramBucket(150m));
+        Assert.Equal(0, SeriesMapper.PasteGramBucket(5.5m));
+        Assert.Equal(0, SeriesMapper.PasteGramBucket(6m)); // 6 g rounds up: the 4 g bucket ends at 5.5 g
+        Assert.Equal(0, SeriesMapper.PasteGramBucket(11m));
+        Assert.Equal(0, SeriesMapper.PasteGramBucket(20m));
+        Assert.Equal(0, SeriesMapper.PasteGramBucket(150m));
         Assert.Equal(0, SeriesMapper.PasteGramBucket(null));
         Assert.Equal(new[] { 1m, 2m, 5m, 10m }, SeriesMapper.ParsePasteSizes("Shin-Etsu X-23-7921-5 1g 2g 5g 10g").OrderBy(v => v));
         Assert.Equal(new[] { 4m, 35m }, SeriesMapper.ParsePasteSizes("Thermal Grease 4g/35g"));

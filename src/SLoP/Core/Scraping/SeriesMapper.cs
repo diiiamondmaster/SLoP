@@ -441,7 +441,9 @@ public static class SeriesMapper
     {
         why = "";
         var p = PartListingParser.ParseMonitor(title);
-        if (p.Accessory || p.AmbiguousSize) { why = "monitor accessory or multi-size listing"; return null; }
+        if (p.BarePanel) { why = "bare LCD panel, not a monitor"; return null; }
+        if (p.AmbiguousSize) { why = "multi-size listing - the price is only the smallest size"; return null; }
+        if (p.Accessory) { why = "monitor accessory"; return null; }
         if (MonitorNotMonitorRx.IsMatch(title)) { why = "not a desktop PC monitor (TV, panel, touch or industrial screen, accessory)"; return null; }
         if (MonitorMultiPackRx.IsMatch(title)) { why = "multi-pack of monitors"; return null; }
         if (p.AmbiguousResolution) { why = "multi-resolution pick-list (price is only the cheapest option)"; return null; }
@@ -542,7 +544,10 @@ public static class SeriesMapper
             if (!q.SocketAmbiguous) p.Socket = q.Socket;
         }
         if (p.Socket.Length == 0 || p.SocketAmbiguous) { why = "socket not identified"; return null; }
-        if (p.OemOrLaptop || p.ComboBundle || p.AccessoryProduct) { why = "OEM / laptop board, bundle or accessory"; return null; }
+        if (p.ServerBlade) { why = "server blade board"; return null; }
+        // v7.9: the store search gets the eBay combo rule (MoboParser.ComboRx).
+        if (p.ComboBundle) { why = "board + CPU/RAM bundle - the price is not for the board alone"; return null; }
+        if (p.OemOrLaptop || p.AccessoryProduct) { why = "OEM / laptop board or accessory"; return null; }
         if (!Regex.IsMatch(title + " " + socketSpec, @"\bmotherboard\b|\bmainboard\b|\bmain\s+board\b|\bmobo\b", O))
         { why = "not a motherboard"; return null; }
         var series = PartsCatalog.MotherboardSeries.FirstOrDefault(s => s.CapacityLabel == p.Socket);
@@ -553,7 +558,9 @@ public static class SeriesMapper
         Put(l.Specs, "memory_slots", slotsText);
         Put(l.Specs, "chipset", SpecContains(l.Specs, "chipset", "north bridge"));
         var slots = FirstInt(slotsText, 1, 16);
-        return new PartListing { Candidate = ToCandidate(l), Series = series, FormFactor = p.FormFactor, RamSlots = slots };
+        var part = new PartListing { Candidate = ToCandidate(l), Series = series, FormFactor = p.FormFactor, RamSlots = slots };
+        if (p.ComboSuspect) part.FlagReason = "may be sold as a board + CPU set - verify the price is for the board alone";
+        return part;
     }
 
     // ------------------------------------------------------------------ coolers
@@ -720,13 +727,34 @@ public static class SeriesMapper
         if (PastePadRx.IsMatch(title) && !PasteCoreRx.IsMatch(title)) { why = "thermal pad, not paste"; return null; }
         if (PasteToolOnlyRx.IsMatch(title)) { why = "tools or adhesive, not paste"; return null; }
 
+        // v7.9: a cleaner / remover kit is not paste ("ArctiClean 60ml Kit Thermal
+        // Grease Remover & Purifier"). Only a title that states no gram size and
+        // no conductivity: "MX-7 (4g) with 6pcs MX Cleaner" is paste with a cleaner.
+        if (PasteCleanerRx.IsMatch(title) && !Regex.IsMatch(title, @"\d\s*(?:g|gram|grams)\b", O) && !ParseWmk(title).HasValue)
+        { why = "paste cleaner/remover"; return null; }
+
         var wmk = ParseWmk(title);
         var sizes = ParsePasteSizes(title);
-        // A multi-variant title names several sizes; the shown price is the
-        // cheapest one, so the smallest size is what the row and the price
-        // belong to, and the listing carries a flag about the other sizes.
+        // v7.9: a title naming several sizes is a pick-list whose search price is
+        // only the cheapest option - rejected like every other pick-list. A single
+        // size must sit within 10% of a tracked size, otherwise it is not tracked.
+        if (sizes.Count > 1)
+        {
+            why = "multi-size listing - the shown price is for " + sizes.Min().ToString("0.##", CultureInfo.InvariantCulture)
+                + " g, the smallest size (price is only the cheapest option)";
+            return null;
+        }
         var size = sizes.Count > 0 ? sizes.Min() : (decimal?)null;
-        var series = PartsCatalog.Find(PasteSeries(wmk, title, size));
+        if (size.HasValue && PasteGramBucket(size) == 0)
+        { why = $"paste size is not tracked ({size.Value.ToString("0.##", CultureInfo.InvariantCulture)}g)"; return null; }
+        // A conductivity the seller states wins; without one the product table
+        // classifies the well-known pastes instead of leaving them "unrated".
+        var seriesWmk = wmk;
+        var tier = "";
+        if (!wmk.HasValue)
+            foreach (var (rx, productWmk, productTier) in PasteProducts)
+                if (rx.IsMatch(title)) { seriesWmk = productWmk; tier = productTier; break; }
+        var series = PartsCatalog.Find(PasteSeries(seriesWmk, title, size, tier));
         if (series == null) { why = "no paste series"; return null; }
         var units = PackCount(title);
         l.Units = units;
@@ -738,7 +766,10 @@ public static class SeriesMapper
         if (wmk.HasValue) part.Attr("wmk", wmk.Value.ToString("0.##", CultureInfo.InvariantCulture));
         if (size.HasValue) part.Attr("size", size.Value.ToString("0.##", CultureInfo.InvariantCulture) + "g");
         if (LiquidMetalRx.IsMatch(title)) part.Attr("type", "liquid metal");
-        if (sizes.Count > 1) part.FlagReason = "multi-size listing - the shown price is for " + size.Value.ToString("0.##", CultureInfo.InvariantCulture) + " g, the smallest size";
+        // v7.9: paste sold together with a cleaner is not comparable with paste alone
+        // ("MX-7 (4g) with 6pcs MX Cleaner"). Cleaning wipes in the retail box are not.
+        if (Regex.IsMatch(title, @"\bcleaners?\b", O))
+            part.FlagReason = Join(part.FlagReason, "includes a cleaner (bundle) - the price is not for paste alone");
         return part;
     }
 
@@ -755,21 +786,45 @@ public static class SeriesMapper
         return values;
     }
 
-    /// <summary>The grams bucket a size belongs to (PartsCatalog.PasteGrams).
-    /// 0 is the "size not stated" row: 1 g samples, 2 g and 4 g syringes, 8 g
-    /// and 15 g tubes, 30 g pots, 60 g and up tubs. The boundaries sit between
-    /// the common syringe sizes so a 3.5 g pot (GELID) stays a 4 g row.</summary>
-    public static int PasteGramBucket(decimal? grams) => grams switch
+    /// <summary>v7.9: cleaner / remover kits ("ArctiClean ... Remover &amp; Purifier").</summary>
+    private static readonly Regex PasteCleanerRx = new(
+        @"\barcticlean\b|\bpurifier\b|\bremover\b|\bcleanser\b", O);
+
+    /// <summary>
+    /// v7.9: the conductivity of well-known pastes for a title that states no
+    /// W/mK itself (a value the seller states always wins). The numbers are the
+    /// makers' published figures (ARCTIC, Thermal Grizzly, Thermalright); Noctua
+    /// publishes no figure for NT-H1 / NT-H2, so those are classed by product
+    /// type as mainstream paste instead of by a number.
+    /// </summary>
+    public static readonly (Regex rx, decimal wmk, string tier)[] PasteProducts =
     {
-        null or <= 0 => 0,
-        < 1.5m => 1,
-        < 3m => 2,
-        < 6m => 4,
-        < 11.5m => 8,
-        < 22.5m => 15,
-        < 45m => 30,
-        _ => 60,
+        (new Regex(@"\bmx\s*-?\s*6\b", O), 12.8m, ""),
+        (new Regex(@"\bmx\s*-?\s*5\b", O), 10.1m, ""),
+        (new Regex(@"\bmx\s*-?\s*4\b", O), 8.5m, ""),
+        (new Regex(@"\bmx\s*-?\s*2\b", O), 5.6m, ""),
+        (new Regex(@"\bkryonaut\s+extreme\b", O), 14.2m, ""),
+        (new Regex(@"\bkryonaut\b", O), 12.5m, ""),
+        (new Regex(@"\bhydronaut\b", O), 11.8m, ""),
+        (new Regex(@"\btf\s*-?\s*7\b", O), 12.8m, ""),
+        (new Regex(@"\bnt-?h[12]\b", O), 0m, "standard"),
     };
+
+    /// <summary>
+    /// The grams bucket a size belongs to (PartsCatalog.PasteGrams).
+    /// v7.9: a stated size snaps to a tracked size only within 10% of it (3.5 g
+    /// is a 4 g row, 1.8 g a 2 g row); anything else returns 0. The owner's data
+    /// showed 20 g, 50 g and 150 g tubes anchoring the 15 g and 60 g rows, so a
+    /// size outside the tolerance is now rejected by the mapper instead of being
+    /// rounded into the nearest row.
+    /// </summary>
+    public static int PasteGramBucket(decimal? grams)
+    {
+        if (grams is null or <= 0) return 0;
+        foreach (var g in PartsCatalog.PasteGrams)
+            if (Math.Abs(grams.Value - g) <= g * 0.1m) return g;
+        return 0;
+    }
 
     // ----------------------------------------------------------------- zip ties
 
@@ -819,6 +874,10 @@ public static class SeriesMapper
         var head = Regex.Split(title, @"\s+for\s+", O)[0];
         if (!ExtensionRx.IsMatch(head)) { why = "not an extension cable"; return null; }
         if (!CablePsuRx.IsMatch(head)) { why = "not a PSU cable"; return null; }
+        // v7.9: a fan splitter / hub calls itself an extension cable too - it is a
+        // different product ("1 to 2/3/4 ways", "fan hub").
+        if (Regex.IsMatch(head, @"\bsplitters?\b|\bfan\s+hubs?\b|\b1\s*to\s*[234]\b|\b[234]\s*-?\s*ways?\b", O))
+        { why = "fan splitter/hub, not an extension cable"; return null; }
         if (CableJunkRx.IsMatch(title)) { why = "USB / video / SATA / wall cable"; return null; }
         if (CableStripRx.IsMatch(head) && !ExtensionCableRx.IsMatch(head)) { why = "a light strip, not an extension cable"; return null; }
 
@@ -903,6 +962,7 @@ public static class SeriesMapper
         // title names no single wattage ("ASUS TUF GAMING 450B PSU" + "450 W").
         var p = PartListingParser.ParsePsu(title, ListingFacts(l));
         if (PsuNotDesktopRx.IsMatch(title)) { why = "not a desktop PC power supply (OEM, server, industrial or pulled)"; return null; }
+        if (p.NonStandard) { why = "not a standard ATX power supply (pico / DC-DC / external unit)"; return null; }
         if (p.NonAtxFormFactor) { why = "SFX / TFX / Flex or server-redundant unit"; return null; }
         if (p.CablesAreTheProduct) { why = "modular cable kit, not the unit"; return null; }
         if (p.CablesMissing || p.UnitOnly) { why = "unit sold without its cables"; return null; }
@@ -952,6 +1012,7 @@ public static class SeriesMapper
         if (!PartListingParser.IsChargerTitle(title)) { why = "not a charger or AC adapter"; return null; }
         var p = PartListingParser.ParseCharger(title);
         if (p.Accessory) { why = "charger accessory (cable, tip, car charger, power bank)"; return null; }
+        if (p.PhoneCharger) { why = "phone charger"; return null; }
         if (LaptopNotChargerRx.IsMatch(title)) { why = "the laptop itself, not its charger"; return null; }
         if (p.WattageAmbiguous) { why = "multi-wattage pick-list (price is only the cheapest option)"; return null; }
         if (p.WattageW == 0) { why = "wattage not stated"; return null; }
@@ -969,10 +1030,25 @@ public static class SeriesMapper
         };
         if (p.Universal) part.FlagReason = "universal/multi-brand charger - verify the tip fits your model";
         if (p.Brand.Length == 0) part.FlagReason = Join(part.FlagReason, "brand not stated - verify connector compatibility");
+        if (p.MultiPort) part.FlagReason = Join(part.FlagReason, "multi-port USB charger - check the wattage on one port");
         return part;
     }
 
     // ------------------------------------------------------------------ drives
+
+    /// <summary>
+    /// v7.9: drive brands the owner's reliability list leaves out (the no-name
+    /// labels that fill the cheap end of Newegg: Fanxiang, KingSpec, OSCOO,
+    /// Bestoss, Timetec, GUDGA, Hajaan, and the ones the stored titles showed:
+    /// Dogfish, Kingshark, Kingdata, ZTC). Only a NAMED off-list brand is flagged -
+    /// a title that names no brand is not flagged, because an unknown word may be
+    /// a model number rather than a maker.
+    /// </summary>
+    private static readonly Regex DriveOffListBrandRx = new(
+        @"\bfanxiang\b|\bkingspec\b|\boscoo\b|\bbestoss\b|\btimetec\b|\bgudga\b|\bhajaan\b|\bdogfish\b|\bkingshark\b|\bkingdata\b|\bztc\b", O);
+    /// <summary>An M.2 2230 / 2242 stick: most desktop M.2 slots take a 2280 card,
+    /// so these need an adapter. 2280 is the normal size and is not flagged.</summary>
+    private static readonly Regex ShortStickRx = new(@"\b(?:2230|2242)\b", O);
 
     /// Drive accessories, the drives that are not one internal drive (external,
     /// portable, USB), and multi-packs whose price covers several drives.
@@ -1042,6 +1118,10 @@ public static class SeriesMapper
             Candidate = ToCandidate(l), Series = series, CapacityGb = p.CapacityGb, PcieGen = gen,
         };
         if (typeId == "hdd" && p.Is25Inch) part.FlagReason = "2.5-inch laptop-size HDD - 3.5-inch series";
+        if (typeId == "nvme" && ShortStickRx.IsMatch(title))
+            part.FlagReason = Join(part.FlagReason, "short 2230/2242 stick - needs an adapter in most desktops");
+        if (DriveOffListBrandRx.IsMatch(title))
+            part.FlagReason = Join(part.FlagReason, "drive brand not on the reliability list - verify the capacity");
         return part;
     }
 
@@ -1202,8 +1282,10 @@ public static class SeriesMapper
     /// (main metric) x the W/mK tier (second dimension), both from
     /// PartsCatalog. "paste-4g-standard" is a 4 g syringe at 8 to 12 W/mK;
     /// grams 0 is the "size not stated" row.</summary>
-    public static string PasteSeries(decimal? wmk, string text, decimal? grams) => wmk switch
+    public static string PasteSeries(decimal? wmk, string text, decimal? grams, string? tier = null) => wmk switch
     {
+        // v7.9: a product classed by the table (its maker publishes no figure).
+        _ when tier is { Length: > 0 } => $"paste-{PasteGramBucket(grams)}g-{tier}",
         null when LiquidMetalRx.IsMatch(text) => $"paste-{PasteGramBucket(grams)}g-liquid-metal",
         null => $"paste-{PasteGramBucket(grams)}g-unrated",
         _ when wmk >= 30 => $"paste-{PasteGramBucket(grams)}g-liquid-metal",

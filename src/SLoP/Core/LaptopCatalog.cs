@@ -130,8 +130,21 @@ public static class LaptopCatalog
     {
         Id = m.Id, Kind = PartKind.Laptop, TypeId = "laptop", TypeName = "Gaming laptop",
         CapacityLabel = m.Gpu, Name = m.Name,
-        SearchQuery = $"{m.Gpu} gaming laptop", SearchFloorUsd = 220,
+        SearchQuery = ModelQuery(m), SearchFloorUsd = 220,
     }).ToList();
+
+    /// <summary>
+    /// v7.9: the eBay query of a NAMED model series carries the model's own words
+    /// ("ASUS TUF Gaming A15 RTX 3060 laptop") instead of the family's broad
+    /// "RTX 3060 gaming laptop". Plain positive single words only (no comma
+    /// group, no negation - those rules live in EbayCategory.Query, which appends
+    /// the exclusions); the generic family series keep the broad query.
+    /// </summary>
+    public static string ModelQuery(LaptopModel m)
+    {
+        var line = m.Name.Split('(')[0].Trim();
+        return $"{line} {m.Gpu} laptop";
+    }
 
     /// <summary>One generic series per searched GPU family - the fallback that
     /// keeps a non-catalog line (a no-name "RTX 4050 gaming laptop", a 2026

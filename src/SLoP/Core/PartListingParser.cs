@@ -70,6 +70,8 @@ public sealed class PsuParse
     public bool UnitOnly;               // "UNIT ONLY" / "PSU only" (v3.0)
     public bool CablesAreTheProduct;   // "cables only" / "modular cable kit"
     public bool NonAtxFormFactor;      // SFX / TFX / Flex ATX / server-redundant units
+    /// <summary>v7.9: pico / DC-input / external / NUC supply - not a standard ATX unit.</summary>
+    public bool NonStandard;
     public bool MultiPack;              // "2x PSU", "lot of 2 power supplies"
 }
 
@@ -522,6 +524,15 @@ public static partial class PartListingParser
         @"cables?\s+only\b|modular\s+cable|cable\s+(?:kit|set|sleeve)|\bkit\s+of\s+cables?\b|\bpci-?e\s+cables?\b|\bsata\s+(?:power\s+)?cables?\b|\beps\s+cables?\b|\b24\s*-?\s*pin\s+cable\b", O);
     private static readonly Regex PsuNonAtxRx = new(
         @"\bsfx(?![a-z])|\btfx\b|\bflex\s?atx\b|\b1u\b\s+psu|redundant|\bserver\s+psu\b|\bswitch(ing)?\s+power\s+supply\b|\bhp\s+psu\b|\bdell\s+psu\b", O);
+    /// <summary>
+    /// v7.9: supplies that are not a standard ATX desktop PSU - pico boards
+    /// ("Pico PSU", "DC ATX"), anything with a DC input ("24Pin 12V DC Input"),
+    /// external bricks and NUC units ("For FSP Intel NUC9"). A DC-DC converter
+    /// DESIGN inside an ATX unit ("Full Bridge LLC + DC-DC Design") is deliberately
+    /// not matched: only the product-class wording counts, never a bare "DC-DC".
+    /// </summary>
+    private static readonly Regex PsuNonStandardRx = new(
+        @"\bpico\b|\bdc\s*input\b|\bdc\s*-?\s*atx\b|\bdc\s*-?\s*dc\s+atx\b|\bnuc\d*\b|\bexternal\s+(?:psu|atx|power\s+suppl)|\bpsu\s+external\b", O);
     private static readonly Regex PsuMultiPackRx = new(
         @"\b[2-9]\s*x\s*(?:\d{3,4}\s*w|psu|power\s+suppl)|\b[2-9]\s*x\b[\w\s-]{0,40}\bpsus?\b|lot\s+of\s+\d\b[\w\s-]{0,40}(?:psus?|power)|\bpair\s+of\s+psu", O);
 
@@ -571,6 +582,7 @@ public static partial class PartListingParser
         p.UnitOnly = PsuUnitOnlyRx.IsMatch(title);
         p.CablesAreTheProduct = PsuCablesProductRx.IsMatch(title);
         p.NonAtxFormFactor = PsuNonAtxRx.IsMatch(title);
+        p.NonStandard = PsuNonStandardRx.IsMatch(title);
         p.MultiPack = PsuMultiPackRx.IsMatch(title);
         return p;
     }
@@ -661,6 +673,9 @@ public sealed class MonitorParse
     /// ("22/23/24 inch", "24 27 32inch") - a multi-size listing whose search
     /// price cannot be attributed to one band.</summary>
     public bool AmbiguousSize;
+    /// <summary>v7.9: an LCD / LED "screen" or "panel" for the repair trade in a title
+    /// that never says "monitor" or "display" - not a monitor.</summary>
+    public bool BarePanel;
     /// <summary>v7.6: the title names more than one resolution ("2K/4K",
     /// "1080P 2K 4K") - a pick-list, unless the panel is a dual-mode one.</summary>
     public bool AmbiguousResolution;
@@ -702,6 +717,10 @@ public sealed class ChargerParse
     /// <summary>True for the accessory trade: a cable, a tip, a car charger,
     /// a power bank, a dock - not the AC brick itself.</summary>
     public bool Accessory;
+    /// <summary>v7.9: a phone charger, not a laptop brick.</summary>
+    public bool PhoneCharger;
+    /// <summary>v7.9: a USB wall charger with several ports.</summary>
+    public bool MultiPort;
 }
 
 public static partial class PartListingParser
@@ -725,13 +744,27 @@ public static partial class PartListingParser
         @"^\s*cable\b|\bcable\s+only\b|\busb-?c?\s*cable\b|\bcharging\s+cable\b|\b(?:tip|plug)\s+only\b|\bcar\s+charger\b|\bpower\s+bank\b|\bdock\b" +
         @"|\bbattery\b|\busb\s+hub\b|\bconnector\s+only\b", O);
     private static readonly Regex ChargerUniversalRx = new(@"\buniversal\b|\bmulti[-\s]?brand\b|\bfor\s+all\s+laptops\b", O);
+    /// <summary>v7.9: phone-charger wording (a "phone charger", "for iPhone", a
+    /// smart watch / earbud charger). A phone charger that carries "laptop" only as
+    /// search spam is caught by "phone charger" once no laptop word backs it up;
+    /// a telescopic cable is a phone charger whatever else the title says.</summary>
+    private static readonly Regex PhoneChargerRx = new(
+        @"\bphone\s+chargers?\b|\bsmart\s?phone\b|\bfor\s+(?:iphone|ipad|galaxy\s+s\d)\b|\bwatch\s+charger|\bearbuds?\b|\bairpods?\b", O);
+    private static readonly Regex LaptopChargerRx = new(
+        @"\b(?:laptop|notebook|macbook|ultrabook|chromebook)s?\b|\bxps\b|\bthinkpad\b|\bideapad\b|\blegion\b|\bpavilion\b|\bzenbook\b|\bvivobook\b" +
+        @"|\belitebook\b|\bprobook\b|\binspiron\b|\bpredator\b|\bnitro\b|\bsurface\b|\bdell\b|\bhp\b|\blenovo\b|\basus\b|\bacer\b|\bmsi\b|\brazer\b|\balienware\b", O);
+    /// <summary>A USB wall charger with several sockets: the stated wattage is the
+    /// total, not what one port delivers.</summary>
+    private static readonly Regex ChargerMultiPortRx = new(@"\b\d\s*-?\s*ports?\b|\bmulti\s*-?\s*ports?\b|\bdual\s+ports?\b", O);
+    /// <summary>A brick with a DC output plus USB service ports is still one laptop charger.</summary>
+    private static readonly Regex ChargerDcOutRx = new(@"\bdc\s+(?:out|output|jack)\b|\b\d\s*dc\s*[&+]\s*\d\s*usb", O);
 
     public static ChargerParse ParseCharger(string title)
     {
         var r = new ChargerParse();
         var watts = new HashSet<int>();
         foreach (Match m in ChargerWattRx.Matches(title))
-            if (int.TryParse(m.Groups[1].Value, out var w) && w is >= 30 and <= 400)
+            if (int.TryParse(m.Groups[1].Value, out var w) && w is >= 18 and <= 400)
                 watts.Add(w);
         if (watts.Count > 1) r.WattageAmbiguous = true;
         else r.WattageW = watts.Count == 1 ? watts.First() : 0;
@@ -751,6 +784,9 @@ public static partial class PartListingParser
         }
         r.Universal = ChargerUniversalRx.IsMatch(title);
         r.Accessory = ChargerAccessoryRx.IsMatch(title);
+        r.PhoneCharger = Regex.IsMatch(title, @"\btelescopic\b", O)
+            || (PhoneChargerRx.IsMatch(title) && !LaptopChargerRx.IsMatch(title));
+        r.MultiPort = ChargerMultiPortRx.IsMatch(title) && !ChargerDcOutRx.IsMatch(title);
         return r;
     }
 
@@ -1030,7 +1066,7 @@ public static partial class PartListingParser
     // v7.6: one-digit diagonals too ("6-inch camera field monitor"), so a small
     // screen is seen as small instead of reading as "size not stated".
     private static readonly Regex InchRx = new(
-        @"(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:-\s*)?(?:inch\b|in\b|in\.|[\x22\u2032\u2033\u201d])", O);
+        @"(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:-\s*)?(?:inch\b|in\b(?!\s+[1-9]\b)|in\.|[\x22\u2032\u2033\u201d])", O);
     private static readonly Regex HzRx = new(@"(?<![\d.])(\d{2,3})\s*hz\b", O);
     private static readonly Regex PanelRx = new(
         @"\b(fast\s+ips|nano\s+ips|super\s+ips|ips|va|tn|pls|oled|qdoled|woled|quad\s+dot\s+oled)\b", O);
@@ -1067,6 +1103,19 @@ public static partial class PartListingParser
         @"\bstand\s+only\b|\bspeakers?\s+for\b|\bbutton\s+(?:control\s+)?panel\b|\bcontrol\s+panel\b" +
         @"|\bmain\s+board\b|\bpcb\b|\bbase\s+(?:led\s+)?panel\b|\baccessor(?:y|ies)\s+for\b" +
         @"|\bpower\s+board\b|\bscreen\s+only\b|\bpanel\s+only\b", O);
+    /// <summary>v7.9: the repair-part trade. A title that calls its product an LCD/LED
+    /// "screen" or "panel" and never says "monitor" or "display" is a bare panel
+    /// ("Original 27 Inch LCD Screen LM270WQ4-SSA1 ..."). A real monitor may say
+    /// "LED Screen" next to the word monitor and is not touched.</summary>
+    private static readonly Regex BarePanelRx = new(
+        @"\b(?:lcd|led)\s+(?:screen|panel)\b|\bscreen\s+(?:replacement|assembly)\b|\b(?:replacement|laptop)\s+(?:lcd\s+|led\s+)?(?:screen|panel)\b", O);
+    private static readonly Regex MonitorWordRx = new(@"\bmonitors?\b|\bdisplays?\b", O);
+    /// <summary>v7.9: a second diagonal right after "monitor / screen / display" that
+    /// is not followed by a unit ("24 inch 144hz monitor 27 ultra-thin") - one title
+    /// selling several sizes. "Monitor 27 inch" is the normal order and a refresh
+    /// rate or model digit after the number cancels the match.</summary>
+    private static readonly Regex SecondSizeRx = new(
+        @"\b(?:monitors?|screens?|displays?)\s+(?:[a-z]+\s+){0,2}(\d{1,2}(?:\.\d)?)(?!\s*(?:inch|in\b|[\x22\u2033\u201d]|ms\b|hz\b|:|\d|k\b))", O);
 
     /// <summary>A width x height pair read like <see cref="SeriesMapper.ResolutionOf"/>:
     /// by the height, since that is what the names mean (1440 lines = "1440p").</summary>
@@ -1143,6 +1192,15 @@ public static partial class PartListingParser
         // leaves the tracked one empty; the mapper says so.
         if (classes.Count == 0 && r.UntrackedResolution.Length > 0) r.Resolution = "";
 
+        r.BarePanel = BarePanelRx.IsMatch(title) && !MonitorWordRx.IsMatch(title);
+        // v7.9: a second diagonal behind the product word makes the title a pick-list.
+        var second = SecondSizeRx.Match(title);
+        if (second.Success && double.TryParse(second.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var extra))
+        {
+            var extraIn = (int)Math.Round(extra, MidpointRounding.AwayFromZero);
+            if (extraIn is >= 15 and <= 45 && sizes.Count > 0 && !sizes.Contains(extraIn)) r.AmbiguousSize = true;
+        }
+
         var hz = HzRx.Match(title);
         if (hz.Success && int.TryParse(hz.Groups[1].Value, out var hzVal) && hzVal is >= 24 and <= 500)
             r.RefreshHz = hzVal;
@@ -1189,12 +1247,14 @@ public static partial class PartListingParser
     private static readonly Regex LaptopNoDriveRx = new(@"no\s+(?:ssd|drive|hard\s?drive|hdd|nvme)|storage\s+not\s+included", O);
     private static readonly Regex LaptopNoChargerRx = new(@"no\s+charger|charger\s+not\s+included|no\s+power\s+(?:adapter|cord)|without\s+charger", O);
     private static readonly Regex LaptopChargerYesRx = new(
-        @"with\s+(?:oem\s+|original\s+)?(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)" +
+        @"with\s+(?:oem\s+|original\s+)?(?:charger|ac\s+adapter|power\s+adapter|power\s+cord|ps\b|psu\b|power\s+supply)" +
         @"|(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)\s+(?:is\s+)?included" +
         @"|includes?\s+(?:the\s+)?(?:charger|ac\s+adapter|power\s+adapter)" +
         @"|(?:charger|adapter)\s*(?:&|and|\+)\s*cable", O);
     private static readonly Regex LaptopChargerNoRx = new(
-        @"no\s+(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)" +
+        // v7.9: "No PS", "No PSU", "w/o charger" (Eluktronics titles) and "no AC /
+        // power adapter". "No Power Supply Needed" is deliberately not listed.
+        @"no\s+(?:charger|ac\s+adapter|power\s+adapter|power\s+cord|ps|psu)\b|w/o\s+(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)" +
         @"|(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)\s+(?:not\s+included|missing|excluded)" +
         @"|without\s+(?:charger|ac\s+adapter|power\s+adapter|power\s+cord)", O);
     private static readonly Regex LaptopNoOsRx = new(@"no\s+os\b|no\s+operating\s+system", O);
@@ -1241,7 +1301,8 @@ public static partial class PartListingParser
         }
         if (LaptopNoRamRx.IsMatch(title)) AddState("noram");
         if (LaptopNoDriveRx.IsMatch(title)) AddState("nodrive");
-        if (LaptopNoChargerRx.IsMatch(title)) AddState("nocharger");
+        if (LaptopNoChargerRx.IsMatch(title) ||
+            (!LaptopChargerYesRx.IsMatch(title) && LaptopChargerNoRx.IsMatch(title))) AddState("nocharger");
         if (LaptopChargerYesRx.IsMatch(title)) r.ChargerState = "yes";
         else if (LaptopChargerNoRx.IsMatch(title)) r.ChargerState = "no";
         if (LaptopNoOsRx.IsMatch(title)) AddState("noos");
