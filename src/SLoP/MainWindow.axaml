@@ -184,18 +184,18 @@
                 </StackPanel>
               </Button>
 
-              <!-- The direction SLoP is heading (kept visible on purpose):
-                   more part categories (coolers, cases, monitors, small parts)
-                   and a laptop mini-wizard on top of the price data. One compact
-                   caption - the categories each get their own rail section when
-                   they actually ship. -->
+              <!-- The direction SLoP is heading (kept visible on purpose). v7.9
+                   (UI-44): only what is still planned. Coolers, cases, monitors
+                   and small parts have shipped, so they left this box; what is
+                   left is the laptop mini-wizard and the hosted web version
+                   (docs/ROADMAP.md, direction item 5). -->
               <Border Background="{StaticResource App.Inset}" BorderBrush="{StaticResource App.BorderSoft}" BorderThickness="0,1,0,0"
                       Padding="14,10,14,12" Margin="0,8,0,0">
                 <StackPanel Orientation="Vertical" Spacing="2">
                   <TextBlock Text="ON THE ROADMAP" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource App.Faint}"
-                             LetterSpacing="0.8" ToolTip.Tip="Categories and tools planned next - not built yet"/>
-                  <TextBlock Text="Coolers &#183; cases &amp; monitors &#183; small parts" FontSize="10.5" Foreground="{StaticResource App.Disabled}" TextWrapping="Wrap"/>
+                             LetterSpacing="0.8" ToolTip.Tip="Planned next - not built yet"/>
                   <TextBlock Text="Laptop mini-wizard on the build engine" FontSize="10.5" Foreground="{StaticResource App.Disabled}" TextWrapping="Wrap"/>
+                  <TextBlock Text="Linux build and a hosted web version" FontSize="10.5" Foreground="{StaticResource App.Disabled}" TextWrapping="Wrap"/>
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -251,7 +251,9 @@
                    Foreground="{StaticResource App.Faint}" TextTrimming="CharacterEllipsis"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
           <Path Classes="ticon" Data="{StaticResource Icon.Db}" Stroke="{StaticResource App.Faint}" Width="12" Height="12"/>
-          <TextBlock Text="All data stays local in %APPDATA%\SLoP" FontSize="11" Foreground="{StaticResource App.Faint}"/>
+          <!-- v7.9 (UI-45): the real data folder is written here at run time. -->
+          <TextBlock x:Name="FooterDataPath" Text="All data stays local" FontSize="11" Foreground="{StaticResource App.Faint}"
+                     ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
         </StackPanel>
       </Grid>
     </Border>

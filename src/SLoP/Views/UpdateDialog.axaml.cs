@@ -53,8 +53,9 @@ public partial class UpdateDialog : Window
                 NotesBorder.IsVisible = !string.IsNullOrEmpty(info.Notes);
                 return;
             }
+            // v7.9 (UI-45): the real folders - "%APPDATA%\SLoP" does not exist on Linux/macOS.
             StatusText.Text = info.HasAsset
-                ? "Your settings, database and logs live in %APPDATA%\\SLoP and are never touched by updates. A backup of the database is made automatically before installing.\nUpdate progress is written to %APPDATA%\\SLoP\\logs\\update.log."
+                ? $"Your settings, database and logs live in {DataFolders.Root} and are never touched by updates. A backup of the database is made automatically before installing.\nUpdate progress is written to {DataFolders.UpdateLog}."
                 : "This release has no downloadable package. Get it from the Releases page manually.";
             NotesText.Text = info.Notes;
             NotesBorder.IsVisible = !string.IsNullOrEmpty(info.Notes);

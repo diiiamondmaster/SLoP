@@ -170,8 +170,10 @@ public partial class SettingsPage : UserControl
         RebuildModelList();
         UpdateModelsCount();
         var v = UpdaterService.CurrentVersion;
-        AboutText.Text = $"SLoP v{v.Major}.{v.Minor}.{v.Build} - eBay deal hunter for GPUs, RAM and drives with long-term price tracking. " +
-                         $"Data: {AppServices.Database.Path}\nMIT licensed. GPU specs and Time Spy scores are baked in; see docs/TIME_SPY.md for sources.";
+        // v7.9 (UI-44, UI-45): one product name, and the real folders instead of "%APPDATA%\SLoP".
+        AboutText.Text = ProductName.About(v) +
+                         $" Data: {AppServices.Database.Path}\nMIT licensed. GPU specs and Time Spy scores are baked in; see docs/TIME_SPY.md for sources.";
+        DataPathNote.Text = $"All data lives in {DataFolders.Root}, so app updates never touch it. Backups go to {DataFolders.Backups}.";
         LoadDataStats();
     }
 

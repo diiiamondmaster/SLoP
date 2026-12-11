@@ -33,7 +33,9 @@ public partial class MainWindow : Window
     /// list page, history page) triple - the nav shows the list, the header's
     /// List/Chart segment flips between them.</summary>
     private (Button nav, Control list, Control chart)[] _categories = Array.Empty<(Button, Control, Control)>();
-    /// <summary>The active category's pair, or null on Scan/Settings pages.</summary>
+    /// <summary>The category whose list or chart page was last shown. It is NOT
+    /// cleared on Scan/Settings/Wizard - the List/Chart switch decides whether it
+    /// belongs there from the page on screen (v7.9, UI-08: CategorySwitch.Shown).</summary>
     private (Control list, Control chart)? _activePair;
     /// <summary>v2.3 (user report: "make sure that the chart toggle stays on when you
     /// switch categories"): the List/Chart choice is a VIEW MODE, not per-category
@@ -46,7 +48,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         var version = UpdaterService.CurrentVersion;
         VersionText.Text = $"v{version.Major}.{version.Minor}.{version.Build}";
-        Title = AppServices.DemoMode ? "SLoP - DEMO MODE" : "SLoP - eBay Deal Hunter";
+        // v7.9 (UI-44): one product name - the XAML title, the title bar and the
+        // About text all say "SLoP - Scraped List of Parts".
+        Title = ProductName.WindowTitle(AppServices.DemoMode);
         DemoBadge.IsVisible = AppServices.DemoMode;
         var icon = App.LoadIcon();
         if (icon != null) Icon = icon;
@@ -337,7 +341,11 @@ public partial class MainWindow : Window
             }
             var isList = _activePage != null && _activePair is { } pair && ReferenceEquals(_activePage, pair.list);
             var isChart = _activePage != null && _activePair is { } pair2 && ReferenceEquals(_activePage, pair2.chart);
-            ViewToggle.IsVisible = _activePair != null;
+            // v7.9 (UI-08): the switch belongs to the page on screen. It used to be
+            // shown whenever a category had ever been opened (_activePair is never
+            // cleared), so it sat on Scan, Wizard and Settings too - and clicking
+            // "Chart" there jumped back to the last category without meaning to.
+            ViewToggle.IsVisible = CategorySwitch.Shown(isList, isChart);
             SegList.IsChecked = isList;
             SegChart.IsChecked = isChart;
         }
@@ -410,6 +418,9 @@ public partial class MainWindow : Window
             PageSubtitle.Text = LaptopListPage.SummaryText();
         else if (ReferenceEquals(_activePage, LaptopHistoryPage))
             PageSubtitle.Text = "Average of the 3 lowest clean gaming laptops per GPU family, shipping included";
+        // v7.9 (UI-46): the charger chart alone had no subtitle - every other chart says what it plots.
+        else if (ReferenceEquals(_activePage, ChargerHistoryPage))
+            PageSubtitle.Text = "Average of the 3 lowest clean listings per wattage, shipping included";
         else if (ReferenceEquals(_activePage, AccessoryListPage))
             PageSubtitle.Text = "Wi-Fi adapters, case fans, thermal paste, zip ties, cable extensions, RAM heatsinks and ARGB controllers";
         else if (ReferenceEquals(_activePage, ScanPage))
@@ -440,6 +451,8 @@ public partial class MainWindow : Window
     {
         try
         {
+            // v7.9 (UI-45): the real folder, not "%APPDATA%\SLoP" (Windows-only path).
+            FooterDataPath.Text = $"All data stays local in {DataFolders.Root}";
             var stats = AppServices.Database.Stats();
             FooterInfo.Text =
                 $"{stats.points:N0} price points | {stats.runs:N0} {(stats.runs == 1 ? "scan" : "scans")} | {stats.sizeBytes / 1024.0 / 1024.0:F1} MB database | {AppServices.Catalog.Models.Count} GPU models | {Core.PartsCatalog.RamSeries.Count()} RAM capacities | {Core.PartsCatalog.DriveSeries.Count()} drive buckets";

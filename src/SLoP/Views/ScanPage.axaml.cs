@@ -24,10 +24,10 @@ public partial class ScanPage : UserControl
         BtnRun.Click += (_, _) => RunScan();
         BtnCancel.Click += (_, _) => AppServices.Scanner.Cancel();
         BtnSaveTimes.Click += (_, _) => SaveTimes();
-        BtnEvery3h.Click += (_, _) => SetTimes(Every3h());
-        BtnEvery2hDay.Click += (_, _) => SetTimes(Every2hDay());
-        BtnFourDaily.Click += (_, _) => SetTimes(FourDaily());
-        BtnHourly.Click += (_, _) => SetTimes(Hourly());
+        BtnEvery3h.Click += (_, _) => SetTimes(ScanPresets.Every3h());
+        BtnEvery2hDay.Click += (_, _) => SetTimes(ScanPresets.Every2hDay());
+        BtnFourDaily.Click += (_, _) => SetTimes(ScanPresets.FourDaily());
+        BtnHourly.Click += (_, _) => SetTimes(ScanPresets.Hourly());
 
         // v2.1 quota controls
         AutoScanToggle.IsCheckedChanged += (_, _) =>
@@ -92,10 +92,8 @@ public partial class ScanPage : UserControl
         AppendInitialLog();
     }
 
-    private static string[] Every3h() => Enumerable.Range(0, 8).Select(i => $"{i * 3:D2}:00").ToArray();
-    private static string[] Every2hDay() => Enumerable.Range(4, 8).Select(i => $"{8 + i * 2 - 2:D2}:00").ToArray();
-    private static string[] FourDaily() => new[] { "09:00", "13:00", "17:00", "21:00" };
-    private static string[] Hourly() => Enumerable.Range(0, 24).Select(i => $"{i:D2}:00").ToArray();
+    // v7.9 (UI-07): the preset times come from ScanPresets (pure, tested) - the
+    // private copies here wrote 14:00 to 28:00 for "Every 2h (8-22)".
 
     private void RunScan()
     {
@@ -366,10 +364,10 @@ public partial class ScanPage : UserControl
         var current = string.Join(",", AppServices.Settings.ScanTimes);
         (Avalonia.Controls.Button b, string key)[] presets =
         {
-            (BtnEvery3h, string.Join(",", Every3h())),
-            (BtnEvery2hDay, string.Join(",", Every2hDay())),
-            (BtnFourDaily, string.Join(",", FourDaily())),
-            (BtnHourly, string.Join(",", Hourly())),
+            (BtnEvery3h, string.Join(",", ScanPresets.Every3h())),
+            (BtnEvery2hDay, string.Join(",", ScanPresets.Every2hDay())),
+            (BtnFourDaily, string.Join(",", ScanPresets.FourDaily())),
+            (BtnHourly, string.Join(",", ScanPresets.Hourly())),
         };
         foreach (var (b, key) in presets)
             b.Classes.Set("active", current == key);
@@ -392,6 +390,14 @@ public partial class ScanPage : UserControl
 
     private void SetTimes(string[] times)
     {
+        // v7.9 (UI-07): a preset may only write real times of day. Nothing is saved
+        // and the reason is shown when one does not parse - never a silently
+        // shortened schedule.
+        if (times.Any(t => !ScanPresets.IsTimeOfDay(t)))
+        {
+            TimesValidation.Text = "That preset would write a time that does not exist - nothing was saved.";
+            return;
+        }
         TimesInput.Text = string.Join(", ", times);
         SaveTimes();
     }

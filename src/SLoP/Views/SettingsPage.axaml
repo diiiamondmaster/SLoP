@@ -418,8 +418,10 @@
             <TextBlock x:Name="ResetHistoryNote" Text="Deletes all recorded prices and listings (settings are kept) - useful after a filter overhaul. A backup is written first."
                        Foreground="{StaticResource App.Dim}" FontSize="11.5" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="640"/>
           </StackPanel>
-          <TextBlock Text="All data lives in %APPDATA%\SLoP, so app updates never touch it. Backups go to %APPDATA%\SLoP\backups."
-                     Foreground="{StaticResource App.Faint}" FontSize="11.5" TextWrapping="Wrap"/>
+          <!-- v7.9 (UI-45): the real folders are written here at run time. -->
+          <TextBlock x:Name="DataPathNote" Text="All data lives in the app data folder, so app updates never touch it."
+                     Foreground="{StaticResource App.Faint}" FontSize="11.5" TextWrapping="Wrap"
+                     ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
         </StackPanel>
       </Border>
 
