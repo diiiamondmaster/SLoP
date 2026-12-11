@@ -128,8 +128,13 @@ public class V61CategoryTests
     {
         var filter = Filter();
         var air = PartsCatalog.CoolerSeries.First(s => s.TypeId == "air");
-        Assert.Null(filter.Evaluate(air, L("AM4 CPU Cooler Mounting Bracket Kit Backplate", 12m), null));
-        Assert.Null(filter.Evaluate(air, L("Dell Latitude 3490 Laptop CPU Cooling Fan Heatsink", 12m), null));
+        // v7.9: these are NAMED rejects now (the scan log counts them). A named
+        // reject still never enters the list; a clean listing would still fail.
+        foreach (var title in new[] { "AM4 CPU Cooler Mounting Bracket Kit Backplate", "Dell Latitude 3490 Laptop CPU Cooling Fan Heatsink" })
+        {
+            var part = filter.Evaluate(air, L(title, 12m), null);
+            Assert.True(part == null || !string.IsNullOrEmpty(part.RejectReason), title);
+        }
     }
 
     // ---------------- case parser + filter ----------------
@@ -243,9 +248,18 @@ public class V61CategoryTests
     {
         var filter = Filter();
         var mon = PartsCatalog.MonitorSeries.First(s => s.Id == "mon-27-1440p");
-        Assert.Null(filter.Evaluate(mon, L("Alienware 27\" Gaming Monitor Stand Only, Pre-Owned", 30m), null));
-        Assert.Null(filter.Evaluate(mon, L("Left and Right Speakers For ASUS TUF Gaming 27 1440P Monitor", 32m), null));
-        Assert.Null(filter.Evaluate(mon, L("ASUS TUF Gaming 27 1440P Monitor - PCB Main Board Assembly", 30m), null));
+        // v7.9: these are NAMED rejects now (the scan log counts them). A named
+        // reject still never enters the list; a clean listing would still fail.
+        foreach (var (title, price) in new[]
+        {
+            ("Alienware 27\" Gaming Monitor Stand Only, Pre-Owned", 30m),
+            ("Left and Right Speakers For ASUS TUF Gaming 27 1440P Monitor", 32m),
+            ("ASUS TUF Gaming 27 1440P Monitor - PCB Main Board Assembly", 30m),
+        })
+        {
+            var part = filter.Evaluate(mon, L(title, price), null);
+            Assert.True(part == null || !string.IsNullOrEmpty(part.RejectReason), title);
+        }
     }
 
     // ---------------- laptop parser + filter ----------------
@@ -343,7 +357,10 @@ public class V61CategoryRegressionTests
     {
         var filter = Filter();
         var aio240 = PartsCatalog.CoolerSeries.First(s => s.Id.EndsWith("240"));
-        Assert.Null(filter.Evaluate(aio240, L("Corsair H100i 240mm AIO Liquid CPU Cooler Radiator Pump No Fans", 25m), null));
+        // v7.9: these are NAMED rejects now (the scan log counts them). A named
+        // reject still never enters the list; a clean listing would still fail.
+        var noFans = filter.Evaluate(aio240, L("Corsair H100i 240mm AIO Liquid CPU Cooler Radiator Pump No Fans", 25m), null);
+        Assert.True(noFans == null || !string.IsNullOrEmpty(noFans.RejectReason));
     }
 
     [Fact]
@@ -351,7 +368,10 @@ public class V61CategoryRegressionTests
     {
         var filter = Filter();
         var mon = PartsCatalog.MonitorSeries.First(s => s.Id == "mon-24-1080p");
-        Assert.Null(filter.Evaluate(mon, L("22/23/24 inch DELL ASUS SAMSUNG BenQ 1080p FHD Widescreen Monitor", 38m), null));
+        // v7.9: these are NAMED rejects now (the scan log counts them). A named
+        // reject still never enters the list; a clean listing would still fail.
+        var multiSize = filter.Evaluate(mon, L("22/23/24 inch DELL ASUS SAMSUNG BenQ 1080p FHD Widescreen Monitor", 38m), null);
+        Assert.True(multiSize == null || !string.IsNullOrEmpty(multiSize.RejectReason));
     }
 
     [Fact]

@@ -101,7 +101,10 @@ public class MoboTests
     [InlineData("mobo-lga-1700", "ASUS Z690 untested pull")]                       // untested
     public void Junk_And_Wrong_Socket_Are_Rejected(string seriesId, string title)
     {
-        Assert.Null(Eval(seriesId, title, 79.00m));
+        // v7.9: a junk board can be a NAMED reject ("board + CPU/RAM bundle") - it
+        // still never enters the list; a clean listing would still fail.
+        var part = Eval(seriesId, title, 79.00m);
+        Assert.True(part == null || !string.IsNullOrEmpty(part.RejectReason));
     }
 
     [Fact]

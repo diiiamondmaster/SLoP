@@ -116,8 +116,11 @@ public class V72Tests
     [InlineData("CPU Heatsink Dell VNX78 CPU Heatsink - Integrated")]
     public void Air_Cooler_List_Drops_Laptop_Heatsinks(string title)
     {
+        // v7.9: the cooler rejects are NAMED now (the scan log counts them). A named
+        // reject still never enters the list; a clean listing would still fail.
         var air = PartsCatalog.Find("cooler-air")!;
-        Assert.Null(Filter().Evaluate(air, L(title, 9m), null));
+        var part = Filter().Evaluate(air, L(title, 9m), null);
+        Assert.True(part == null || !string.IsNullOrEmpty(part.RejectReason));
     }
 
     [Theory]
@@ -141,8 +144,11 @@ public class V72Tests
     [InlineData("Used CPU Cooler Untested 360mm radiator and heatsink pump AIO")]
     public void Aio_List_Drops_Custom_Loop_Parts_And_Fan_Packs(string title)
     {
+        // v7.9: the cooler rejects are NAMED now (the scan log counts them). A named
+        // reject still never enters the list; a clean listing would still fail.
         var aio = PartsCatalog.Find("cooler-aio-240")!;
-        Assert.Null(Filter().Evaluate(aio, L(title, 30m), null));
+        var part = Filter().Evaluate(aio, L(title, 30m), null);
+        Assert.True(part == null || !string.IsNullOrEmpty(part.RejectReason));
     }
 
     [Theory]
@@ -205,7 +211,9 @@ public class V72Tests
         var lga1700 = PartsCatalog.Find("mobo-lga-1700")!;
         Assert.Null(Filter().Evaluate(lga1700, L("GIGABYTE Z790 EAGLE AX LGA1700 DDR5 ATX Motherboard - *REPAIRED* *BOARD ONLY*", 49m), null));
         var lga1155 = PartsCatalog.Find("mobo-lga-1155")!;
-        Assert.Null(Filter().Evaluate(lga1155, L("ASRock H61M-DGS MicroATX Desktop Motherboard & CPU | DDR3 LGA 1155", 32m), null));
+        // v7.9: a board + CPU listing is a NAMED reject ("board + CPU/RAM bundle").
+        var combo = Filter().Evaluate(lga1155, L("ASRock H61M-DGS MicroATX Desktop Motherboard & CPU | DDR3 LGA 1155", 32m), null);
+        Assert.True(combo == null || !string.IsNullOrEmpty(combo.RejectReason));
         // "E3-1200 v5" is a Xeon model, not the LGA 1200 socket.
         Assert.NotEqual("LGA 1200", MoboParser.Parse("Supermicro Socket H4 LGA1151 E3-1200 v5/v6 Motherboard").Socket);
         // X99 is DDR4-only.

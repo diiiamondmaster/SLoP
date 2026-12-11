@@ -54,9 +54,18 @@ public class V63CategoryTests
     public void Cooler_Rejects_Laptop_And_Server_Heatsinks()
     {
         var series = PartsCatalog.Find("cooler-air")!;
-        Assert.Null(Filter().Evaluate(series, L("Genuine Dell XPS 14Z CPU Cooling Fan w/Heatsink AT0JN001DM0"), null));
-        Assert.Null(Filter().Evaluate(series, L("Dell OptiPlex 3050 5050 7050 4-Pin CPU Cooler Heatsink & Fan"), null));
-        Assert.Null(Filter().Evaluate(series, L("2 PCS 12 CM CPU Heatsink Fan Buckle"), null));
+        // v7.9: these are NAMED rejects now (the scan log counts them). A named
+        // reject still never enters the list; a clean listing would still fail.
+        foreach (var title in new[]
+        {
+            "Genuine Dell XPS 14Z CPU Cooling Fan w/Heatsink AT0JN001DM0",
+            "Dell OptiPlex 3050 5050 7050 4-Pin CPU Cooler Heatsink & Fan",
+            "2 PCS 12 CM CPU Heatsink Fan Buckle",
+        })
+        {
+            var part = Filter().Evaluate(series, L(title), null);
+            Assert.True(part == null || !string.IsNullOrEmpty(part.RejectReason), title);
+        }
     }
 
     [Fact]

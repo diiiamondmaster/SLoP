@@ -737,7 +737,7 @@ public static class SeriesMapper
         var sizes = ParsePasteSizes(title);
         // v7.9: a title naming several sizes is a pick-list whose search price is
         // only the cheapest option - rejected like every other pick-list. A single
-        // size must sit within 10% of a tracked size, otherwise it is not tracked.
+        // size must sit within 15% of a tracked size, otherwise it is not tracked.
         if (sizes.Count > 1)
         {
             why = "multi-size listing - the shown price is for " + sizes.Min().ToString("0.##", CultureInfo.InvariantCulture)
@@ -812,8 +812,9 @@ public static class SeriesMapper
 
     /// <summary>
     /// The grams bucket a size belongs to (PartsCatalog.PasteGrams).
-    /// v7.9: a stated size snaps to a tracked size only within 10% of it (3.5 g
-    /// is a 4 g row, 1.8 g a 2 g row); anything else returns 0. The owner's data
+    /// v7.9: a stated size snaps to a tracked size only within 15% of it (3.5 g
+    /// is a 4 g row - Noctua's standard NT-H1 syringe sits 12.5% under it - and
+    /// 1.8 g a 2 g row); anything else returns 0. The owner's data
     /// showed 20 g, 50 g and 150 g tubes anchoring the 15 g and 60 g rows, so a
     /// size outside the tolerance is now rejected by the mapper instead of being
     /// rounded into the nearest row.
@@ -822,7 +823,7 @@ public static class SeriesMapper
     {
         if (grams is null or <= 0) return 0;
         foreach (var g in PartsCatalog.PasteGrams)
-            if (Math.Abs(grams.Value - g) <= g * 0.1m) return g;
+            if (Math.Abs(grams.Value - g) <= g * 0.15m) return g;
         return 0;
     }
 
@@ -872,12 +873,15 @@ public static class SeriesMapper
     {
         why = "";
         var head = Regex.Split(title, @"\s+for\s+", O)[0];
-        if (!ExtensionRx.IsMatch(head)) { why = "not an extension cable"; return null; }
-        if (!CablePsuRx.IsMatch(head)) { why = "not a PSU cable"; return null; }
         // v7.9: a fan splitter / hub calls itself an extension cable too - it is a
-        // different product ("1 to 2/3/4 ways", "fan hub").
+        // different product ("1 to 2/3/4 ways", "fan hub"). Asked FIRST: the
+        // owner's data stored a "2/3/4 Way PWM Fan Splitter Cable" as a clean
+        // extension cable, and such a title need not say "extension" at all, so
+        // the log must name the product instead of "not an extension cable".
         if (Regex.IsMatch(head, @"\bsplitters?\b|\bfan\s+hubs?\b|\b1\s*to\s*[234]\b|\b[234]\s*-?\s*ways?\b", O))
         { why = "fan splitter/hub, not an extension cable"; return null; }
+        if (!ExtensionRx.IsMatch(head)) { why = "not an extension cable"; return null; }
+        if (!CablePsuRx.IsMatch(head)) { why = "not a PSU cable"; return null; }
         if (CableJunkRx.IsMatch(title)) { why = "USB / video / SATA / wall cable"; return null; }
         if (CableStripRx.IsMatch(head) && !ExtensionCableRx.IsMatch(head)) { why = "a light strip, not an extension cable"; return null; }
 

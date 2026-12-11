@@ -913,9 +913,12 @@ public class PartPipelineTests : IDisposable
         var ddr5 = _db.LatestPoints().Single(p => p.ModelId == "ram-ddr5-16gb");
         Assert.Equal(54.0, ddr5.TrendUsd, 3);
 
-        // Drives: avg of lowest 3 totals: v1=62, v4=58+6=64, v3=69 -> (62+64+69)/3
+        // Drives: avg of lowest 3 CLEAN totals: v1=62, v3=69, v2=66+4=70 -> (62+69+70)/3.
+        // v7.9: v4 (KingSpec, 58+6=64) is no longer clean - the brand is not on the
+        // reliability list (the owner's data stored such no-name SSDs as clean
+        // prices) - so it is flagged for review, and a flagged listing never counts.
         var nvme = _db.LatestPoints().Single(p => p.ModelId == "drv-nvme4-1tb");   // all four mock listings are Gen4 models
-        Assert.Equal((62 + 64 + 69) / 3.0, nvme.AvgLow3, 2);
+        Assert.Equal((62 + 69 + 70) / 3.0, nvme.AvgLow3, 2);
         Assert.Equal(62, nvme.Low1Total);
     }
 

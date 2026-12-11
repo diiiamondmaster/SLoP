@@ -163,8 +163,13 @@ public class V79FilterTests
 
     [Theory]
     [InlineData("Arctic ACTCP00079A MX-6 (2 g) Thermal Compound", "paste-2g-high")]
-    [InlineData("Thermal Grizzly Kryonaut Extreme", "paste-0g-high")]
-    [InlineData("Noctua NT-H1 3.5g Thermal Paste", "paste-0g-standard")]
+    // The first row is the real title the owner's data stored as "unrated" (a
+    // Kryonaut Extreme is 14.2 W/mK). The v7.5 gate still needs a paste word in
+    // the title and every stored Kryonaut title carries one, so the row keeps the
+    // real wording. 3.5 g is Noctua's standard syringe: it sits in the 4 g row.
+    [InlineData("1g Thermal Grizzly Kryonaut Extreme KE Thermal Paste Silicone for CPU/GPU Cooler Large Capacity Compound Cooling Grease", "paste-1g-high")]
+    [InlineData("Thermal Grizzly Kryonaut Thermal Paste for CPU and GPU", "paste-0g-high")]
+    [InlineData("Noctua NT-H1 3.5g Thermal Paste", "paste-4g-standard")]
     public void G_F1h_KnownPaste_Product_Sets_The_Tier(string title, string seriesId)
     {
         Assert.True(SeriesMapper.TryMap(Store(title, 9m), SeriesMapper.ThermalPaste, out var part, out _));
@@ -343,11 +348,15 @@ public class V79FilterTests
     [InlineData("laptop-lenovo-legion-5-pro-rtx3070", "Lenovo Legion 5 Pro RTX 3070 laptop")]
     public void G_F2_NamedModelSeries_Query_Carries_The_ModelName(string id, string query)
     {
-        Assert.Equal(query, LaptopCatalog.Series.First(s => s.Id == id).SearchQuery);
-        var group = PartsCatalog.LaptopGroups.First(g => g.Id == "laptopgrp-" + id);
-        Assert.Equal(query, group.SearchQuery);
+        var series = LaptopCatalog.Series.First(s => s.Id == id);
+        Assert.Equal(query, series.SearchQuery);
         Assert.Equal(query + " -sleeve -bag -dock -skin -shell -hinge -motherboard -desktop -lot -keychain",
-            PartsCatalog.SpecFor(group).Query);
+            PartsCatalog.SpecFor(series).Query);
+        // The scan unit stays the GPU-family group ("laptopgrp-<gpu slug>"): a named
+        // model adds no search of its own, so its listings arrive with the family.
+        var group = PartsCatalog.LaptopGroups.First(g => g.Id == "laptopgrp-" + series.CapacityLabel.ToLowerInvariant().Replace(" ", "-"));
+        Assert.Equal(series.CapacityLabel, group.SearchQuery);
+        Assert.Contains(series, group.Series);
     }
 
     [Fact]

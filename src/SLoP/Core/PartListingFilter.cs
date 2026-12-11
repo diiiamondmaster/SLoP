@@ -760,7 +760,7 @@ public sealed partial class PartListingFilter
             if (!Regex.IsMatch(title, @"\bwi-?fi\b|wireless|802\.11", O)) return null;
             // v7.9: an M.2 / mini-PCIe / CNVi module is not a full-size PCIe card.
             if (series.Id.StartsWith("wifi-pcie", StringComparison.Ordinal) &&
-                Regex.IsMatch(title, @"\bm\.?\s?2\b|\bngff\b|mini\s*-?pci-?e|\bcmv?io2?\b|\bcnvi", O))
+                Regex.IsMatch(title, @"\bm\.?\s?2\b|\bngff\b|\bm(?:ini)?\s*-?\s*pci-?e\b|\bcmv?io2?\b|\bcnvi", O))
                 flags.Add("M.2/mini-PCIe card, not a full-size PCIe card");
         }
         else if (t is "fan-120" or "fan-140")
@@ -1120,16 +1120,16 @@ public sealed partial class PartListingFilter
         "motherboards & combo boards", "server components",
     };
 
-    /// <summary>Motherboard evaluation: working consumer boards, one series per CPU
-    /// socket, ATX and mATX (ITX/EATX left for later - the schema is ready), I/O
-    /// shield checked at the title level and again in the item specifics at deep
-    /// verification. At least 5 clean listings are collected per scan (10 stored,
-    /// 3 charted) so there is always a pool to choose from.</summary>
     /// <summary>v7.9: a listing thrown out for a named reason (counted in the scan
     /// log, never in the stats) - the same shape the multi-wattage reject uses.</summary>
     private static PartListing Reject(ListingCandidate l, PartSeries series, string reason) =>
         new() { Candidate = l, Series = series, CapacityGb = 0, RejectReason = reason };
 
+    /// <summary>Motherboard evaluation: working consumer boards, one series per CPU
+    /// socket, ATX and mATX (ITX/EATX left for later - the schema is ready), I/O
+    /// shield checked at the title level and again in the item specifics at deep
+    /// verification. At least 5 clean listings are collected per scan (10 stored,
+    /// 3 charted) so there is always a pool to choose from.</summary>
     private PartListing? EvaluateMobo(PartSeries series, ListingCandidate l, string title)
     {
         // Category gate: motherboards live in their own categories; laptop/AIO boards
@@ -1182,6 +1182,10 @@ public sealed partial class PartListingFilter
         }
 
         var flags = new List<string>();
+        // v7.9: "Replacement for <CPU>" names a CPU next to the board (the owner's
+        // data stored "X79 ... Replacement for E5 2660v2" as a board-only price).
+        // Not a reject - the board may well be sold alone - but never counted.
+        if (p.ComboSuspect) flags.Add("may be sold as a board + CPU set - verify the price is for the board alone");
         foreach (var (rx, label) in FlagPatterns)
             if (rx.IsMatch(title)) { flags.Add(label); break; }
         // v3.0: unknown shipping is not a suspicion signal (see ListingFilter's note).
